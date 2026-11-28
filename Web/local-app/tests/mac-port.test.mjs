@@ -143,3 +143,35 @@ test("no Apple Health, Game Center or forbidden phrase in the web UI", async () 
     assert.doesNotMatch(src, /HealthKit|Apple Health|Game Center|GameCenter|Endgame Engine/i, f);
   }
 });
+
+// Adversarial verification 2026-11-28: outputs hand-computed from the Swift source.
+test("detectPRs follows GameRules.swift (best per rep count, e1RM baseline fixed before the loop)", () => {
+  // known {5:100} → e1RM 117. Session 10x100 (133) then 8x100 (127): Swift counts both against 117 → 2.
+  const rec = { bench: { 5: 100 } };
+  assert.equal(R.detectPRs([{ key: "bench", sets: [{ reps: 10, weight: 100 }, { reps: 8, weight: 100 }] }], rec), 2);
+  // Two sets at the same rep count beating the record are one PR (best per rep count).
+  const rec2 = { bench: { 5: 100 } };
+  assert.equal(R.detectPRs([{ key: "bench", sets: [{ reps: 5, weight: 110 }, { reps: 5, weight: 120 }] }], rec2), 1);
+  assert.equal(rec2.bench[5], 120);
+});
+test("Tools calculators truncate like the Mac's Int()", () => {
+  assert.equal(Math.trunc(X.oneRepMax(225, 5)), 262); // 262.5 → 262
+  assert.equal(X.oneRepMax(225, 0), 0);
+  assert.deepEqual(X.macros(2000, "Maintenance"), { protein: 150, carbs: 200, fats: 66 }); // 600/9 = 66.7 → 66
+  assert.equal(X.tdee(150, 64, 30, "Female", "Moderate"), 2147); // BMR 1385.39 × 1.55 = 2147.35
+  const b = X.bmi(145.6, 64); // 24.988… → Normal weight, shown "25.0"
+  assert.equal(b.category, "Normal weight");
+  assert.equal(b.value, "25.0");
+});
+test("lastPerformance merges every entry of the exercise in a session", () => {
+  const s = [{ id: "a", date: "2026-11-20", exercises: [{ key: "sq", sets: [{ reps: 5, weight: 225, completed: true }] }, { key: "sq", sets: [{ reps: 5, weight: 235, completed: true }] }] }];
+  assert.equal(X.lastPerformance("sq", s).sets.length, 2);
+});
+test("hero class uses the last 28 days only (LocalGame.affinity)", () => {
+  const now = t;
+  const g = { totalWorkouts: 6, sessions: {
+    old1: { counted: true, performedAt: now - 40 * 86400, votes: { endurance: 50 } },
+    new1: { counted: true, performedAt: now - 86400, votes: { strength: 9, endurance: 1 } },
+  } };
+  assert.equal(L.heroClassFor(g, now), "juggernaut");
+});

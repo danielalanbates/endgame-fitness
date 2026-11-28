@@ -5,21 +5,22 @@ export const toDisplay = (lb, unit) => (unit === "kg" ? lb / LB_PER_KG : lb);
 export const fromDisplay = (v, unit) => (unit === "kg" ? v * LB_PER_KG : v);
 export const fmtWeight = (lb, unit) => { const v = toDisplay(lb, unit); return (Math.round(v * 10) / 10).toLocaleString("en-US") + " " + unit; };
 
-export const oneRepMax = (w, r) => (r <= 1 ? w : w * (1 + r / 30));
+/** ProgressionEngine.e1RM (Epley); the Mac shows Int(result), i.e. truncated. */
+export const oneRepMax = (w, r) => (!(r > 0) || !(w > 0) ? 0 : r === 1 ? w : w * (1 + r / 30));
 export function bmi(lb, inches) {
-  const v = Math.round((703 * lb / (inches * inches)) * 10) / 10;
-  return { value: v, category: v < 18.5 ? "Underweight" : v < 25 ? "Normal weight" : v < 30 ? "Overweight" : "Obese" };
+  const v = 703 * lb / (inches * inches); // category from the unrounded value, shown "%.1f" (Mac)
+  return { value: v.toFixed(1), category: v < 18.5 ? "Underweight" : v < 25 ? "Normal weight" : v < 30 ? "Overweight" : "Obese" };
 }
 export const ACTIVITY = { Sedentary: 1.2, Light: 1.375, Moderate: 1.55, Active: 1.725, "Very Active": 1.9 };
 export function tdee(lb, inches, age, gender, activity) {
-  const kg = lb / LB_PER_KG, cm = inches * 2.54;
+  const kg = lb * 0.453592, cm = inches * 2.54;
   const bmr = 10 * kg + 6.25 * cm - 5 * age + (gender === "Male" ? 5 : -161);
-  return Math.round(bmr * ACTIVITY[activity]);
+  return Math.trunc(bmr * (ACTIVITY[activity] ?? 1.55)); // Mac: Int(tdee)
 }
 export const MACRO_SPLITS = { "Weight Loss": [40, 30, 30], Maintenance: [30, 40, 30], "Muscle Gain": [30, 50, 20] };
 export function macros(cal, goal) {
   const [p, c, f] = MACRO_SPLITS[goal];
-  return { protein: Math.round(cal * p / 100 / 4), carbs: Math.round(cal * c / 100 / 4), fats: Math.round(cal * f / 100 / 9) };
+  return { protein: Math.trunc(cal * p / 100 / 4), carbs: Math.trunc(cal * c / 100 / 4), fats: Math.trunc(cal * f / 100 / 9) }; // Mac: Int()
 }
 export const PLATES = { lb: [45, 35, 25, 10, 5, 2.5], kg: [25, 20, 15, 10, 5, 2.5, 1.25] };
 /** Greedy per side; target/bar in the display unit. */
@@ -28,7 +29,7 @@ export function plateMath(target, bar, unit) {
   let side = (target - bar) / 2;
   const plates = [];
   for (const p of PLATES[unit]) while (side + 1e-9 >= p) { plates.push(p); side -= p; }
-  const short = Math.round(side * 100) / 100;
+  const short = Math.max(0, Math.round(side * 1000) / 1000);
   return { underBar: false, plates, exact: short < 1e-6, short, closest: target - short * 2 };
 }
 export const repMaxChart = orm => Array.from({ length: 11 }, (_, i) => 100 - i * 5).map(pct => ({ pct, weight: Math.floor(orm * pct / 100) }));
@@ -46,8 +47,7 @@ export function lastPerformance(key, sessions, excludingId) {
   let best = null;
   for (const s of sessions) {
     if (s.id === excludingId) continue;
-    const e = s.exercises.find(x => x.key === key);
-    const sets = e?.sets.filter(x => x.completed) || [];
+    const sets = s.exercises.filter(x => x.key === key).flatMap(x => x.sets.filter(y => y.completed));
     if (sets.length && (!best || s.date > best.date)) best = { date: s.date, sets };
   }
   return best;
