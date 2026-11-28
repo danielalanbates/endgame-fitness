@@ -3,7 +3,31 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated November 18, 2026.
+Updated November 28, 2026.
+
+## v7.0.0 (branch `v7-worldclass-2026-11-28`, NOT pushed or deployed)
+
+Verified 2026-11-28 by an independent pass:
+
+| Check | Result |
+| --- | --- |
+| Web unit tests (`cd Web/local-app && npm test`) | 46 pass / 0 fail |
+| Server tests (`node --test Server/tests/*.test.mjs`) | 29 pass / 0 fail |
+| `node scripts/build-web.mjs` | 19 assets, engine drift check OK |
+| `npx wrangler deploy --config Server/wrangler.toml --dry-run` | OK (84 KiB, DB + ASSETS bindings) |
+| Playwright smoke on `build/web` (Playwright 1.58.0, 390 + 1280px) | ALL PASSED, guest + mocked signed-in |
+| Hand checks | e1RM factor (5 reps = 1.1458), loadFor inverse, DOTS constants match the published IPF DOTS polynomial (700 kg @ 100 kg male = 430.9) |
+| SQL | All D1 queries use bound parameters; migration 0005 tables do not collide with 0001–0004 |
+
+### v7 next steps / pathways
+
+1. **Deploy:** apply `Server/migrations/0005_social.sql` to `batesai-db`, deploy Worker, publish `build/web` to batesai.org/endgamefitness, then real-account smoke (feed, kudos, rival, leaderboard).
+2. **XP economy:** credit achievement/quest/challenge XP into the player's total (engine change + server authority so it cannot be spoofed).
+3. **Signed-out `/me`:** return 200 `{user:null}` instead of 401 (update `auth.test.mjs` assertions and `app.mjs` boot) to remove the console error.
+4. **Device → account merge:** today only export backup → sign in → import.
+5. **Engine:** add arm isolation exercises; tune 4-day gym push:pull (16:10); raid damage should use the anti-cheat set limits once raid test fixtures use realistic sets.
+6. **Mac app parity:** native Swift engine does not use `science.mjs`; either port or embed the web app.
+7. Docs: `Docs/TRAINING_SCIENCE.md` (engine + audit weights), `Docs/SOCIAL_DESIGN.md` (v7 social).
 
 ## Current login and deployment
 
