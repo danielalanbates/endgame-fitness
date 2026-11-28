@@ -49,14 +49,18 @@ function startPolling() {
   if (!party.active || party.mode !== "remote") return;
   const interval = document.hidden ? 10000 : 2000;
   party.timer = setTimeout(async () => {
+    // Re-render only when something changed: a full re-render every poll would eat taps mid-click and reset the steppers.
+    const sig = () => JSON.stringify([party.seq, party.members.map(m => m.userId), party.boss, party.hits.length, party.status, party.active]);
+    const before = sig();
     try {
       const r = await api(`party/state?code=${party.code}&since=0`);
-      absorb(r.party); party.fails = 0; if (party.status === "Reconnecting…") party.status = null;
+      await absorb(r.party); party.fails = 0; if (party.status === "Reconnecting…") party.status = null;
     } catch (e) {
       if (e.status === 404 || e.status === 403) { party.status = "The party ended."; party.active = false; partyRender(); return; }
       if (++party.fails >= 2) party.status = "Reconnecting…";
     }
-    partyRender(); startPolling();
+    if (sig() !== before) partyRender();
+    startPolling();
   }, interval);
 }
 async function absorb(p) {
