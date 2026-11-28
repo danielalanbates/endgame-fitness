@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.0.0] - 2026-11-28 (branch v7-worldclass-2026-11-28, not yet deployed)
+
+### Added
+- Training science engine (`Web/local-app/science.mjs`) with program audit; wired via `makeSciencePlan`, `nextLoadScience`, `auditPlan` in `engine.mjs`.
+- Social game API: feed, kudos, fair leaderboards (relative volume / DOTS / days), rival challenges, achievements, weekly quests, raid contributors, anti-cheat (`Server/functions/_lib/social-api.mjs`, migration `0005_social.sql`).
+- Web UI: device-only play with persisted onboarding, Program Lab, RIR logger, volume dashboard, Community tabs, celebrations, joints-to-protect onboarding question.
+- Playwright smoke test `Web/local-app/tests/e2e/smoke.e2e.mjs` (390px + 1280px).
+
+### Known gaps
+- Achievement / quest / challenge XP is shown but not added to the player's XP total.
+- Signed-out `GET /api/endgame/me` returns 401, which browsers log as a console error.
+- No arm isolation exercises in the library.
+
 ## [1.0.0] - 2025-11-02
 
 ### 🎉 Initial Release

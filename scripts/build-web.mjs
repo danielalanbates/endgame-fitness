@@ -22,6 +22,8 @@ for (const name of [
   "app.mjs",
   "engine.mjs",
   "native-programs.mjs",
+  "science.mjs",
+  "social.mjs",
   "seasons.mjs",
   "talents.mjs",
   "streaks.mjs",
@@ -40,5 +42,5 @@ for (const name of [
     new URL("build/web/" + name, root),
   );
 console.log(
-  "Web artifact ready: build/web (17 public assets; tests and development files excluded).",
+  "Web artifact ready: build/web (19 public assets; tests and development files excluded).",
 );

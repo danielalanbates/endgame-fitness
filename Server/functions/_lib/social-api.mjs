@@ -1,0 +1,215 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+// D1 handlers for /api/endgame/social/* and raid/contributors.
+// Scores are always recomputed from stored workout logs, never trusted from clients.
+import { byId } from "./endgame-engine.mjs";
+import {
+  KUDOS, CHALLENGE_METRICS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
+  weekStart, weeklyScores, rankBoard, resolveChallenge, feedEvents,
+  auditSessions, dotsCoefficient, achievementProgress, weeklyQuests, DEFAULT_BODYWEIGHT_KG,
+} from "./social.mjs";
+import { weekStart as raidWeek } from "./raid-rules.mjs";
+
+export const patternOf = (id) => byId(id)?.pattern || "";
+const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
+const fail = (msg) => { throw Error("Invalid " + msg); };
+const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
+
+export async function friendIds(db, user) {
+  const { results } = await q(db, "SELECT CASE WHEN requester=? THEN recipient ELSE requester END AS id FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)", user, user, user).all();
+  return results.map((r) => r.id);
+}
+export async function guildIds(db, user) {
+  const { results } = await q(db, "SELECT m.user_id AS id FROM ef_guild_members m WHERE m.guild_id=(SELECT guild_id FROM ef_guild_members WHERE user_id=?)", user).all();
+  return results.map((r) => r.id);
+}
+/** id -> {id,name,player,profile}; missing state yields player null. */
+async function loadPeople(db, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const { results } = await q(db, `SELECT a.id,a.display_name,s.data,p.bodyweight_kg,p.sex FROM ef_accounts a
+    LEFT JOIN ef_state s ON s.user_id=a.id LEFT JOIN ef_social_profiles p ON p.user_id=a.id
+    WHERE a.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(ids)])).all();
+  for (const r of results) {
+    let player = null;
+    try { player = JSON.parse(r.data || "null")?.players?.[0] || null; } catch {}
+    out.set(r.id, { id: r.id, name: r.display_name, player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
+  }
+  return out;
+}
+const scoresFor = (person, epoch) => person.player
+  ? weeklyScores(person.player, person.profile, epoch, patternOf)
+  : { week: weekStart(epoch), normalized: false, dots: 0, relVolume: 0, days: 0, volumeKg: 0, sets: 0, prs: 0, flagged: 0 };
+
+// ------------------------------------------------------------ profile
+export async function getProfile(db, user) {
+  const row = await q(db, "SELECT bodyweight_kg,sex FROM ef_social_profiles WHERE user_id=?", user).first();
+  return { bodyweightKg: row?.bodyweight_kg ?? null, sex: row?.sex || "m" };
+}
+export async function setProfile(db, user, body, epoch) {
+  const bw = body.bodyweightKg == null ? null : Number(body.bodyweightKg);
+  if (bw !== null && !(bw >= 30 && bw <= 300)) fail("bodyweight: use 30–300 kg.");
+  const sex = body.sex === "f" ? "f" : body.sex === "m" || body.sex == null ? "m" : fail("sex.");
+  await q(db, "INSERT INTO ef_social_profiles(user_id,bodyweight_kg,sex,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET bodyweight_kg=excluded.bodyweight_kg,sex=excluded.sex,updated_at=excluded.updated_at",
+    user, bw === null ? null : Math.round(bw * 10) / 10, sex, epoch).run();
+  return { ok: true, profile: { bodyweightKg: bw === null ? null : Math.round(bw * 10) / 10, sex } };
+}
+
+// ------------------------------------------------------------ feed + kudos
+export async function feed(db, user, epoch) {
+  const ids = [user, ...(await friendIds(db, user)), ...(await guildIds(db, user))];
+  const people = await loadPeople(db, ids);
+  const since = (epoch - FEED_DAYS * 86400) * 1000;
+  const events = [];
+  for (const p of people.values()) if (p.player)
+    events.push(...feedEvents(p.id, p.name, p.player, { sinceMs: since, patternOf, bodyweightKg: p.profile.bodyweightKg }));
+  events.sort((a, b) => b.at - a.at);
+  const top = events.slice(0, 100);
+  const { results } = await q(db, "SELECT event_id,user_id,emoji FROM ef_kudos WHERE event_id IN (SELECT value FROM json_each(?))", JSON.stringify(top.map((e) => e.id))).all();
+  for (const e of top) {
+    const mine = results.filter((k) => k.event_id === e.id);
+    e.kudos = Object.fromEntries(KUDOS.map((k) => [k, mine.filter((m) => m.emoji === k).length]).filter(([, n]) => n));
+    e.myKudos = mine.find((k) => k.user_id === user)?.emoji || null;
+    e.mine = e.user === user;
+  }
+  return { events: top };
+}
+export async function kudos(db, user, body, epoch) {
+  const eventId = String(body.eventId || ""), emoji = String(body.emoji || "");
+  if (!KUDOS.includes(emoji)) fail("reaction.");
+  const sep = eventId.indexOf(":");
+  if (sep < 1 || eventId.length > 200) fail("event.");
+  const owner = eventId.slice(0, sep), sessionId = eventId.slice(sep + 1);
+  if (owner === user) fail("event: you cannot react to your own workout.");
+  const allowed = new Set([...(await friendIds(db, user)), ...(await guildIds(db, user))]);
+  if (!allowed.has(owner)) fail("event: only friends and guildmates can react.");
+  const person = (await loadPeople(db, [owner])).get(owner);
+  if (!person?.player?.sessions?.some((s) => s.id === sessionId)) fail("event: workout not found.");
+  const existing = await q(db, "SELECT emoji FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).first();
+  if (existing?.emoji === emoji) {
+    await q(db, "DELETE FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).run();
+    return { ok: true, removed: true };
+  }
+  if (!existing) {
+    const today = await q(db, "SELECT count(*) AS n FROM ef_kudos WHERE user_id=? AND created_at>?", user, epoch - 86400).first();
+    if (today.n >= KUDOS_PER_DAY) fail("reaction: daily kudos limit reached.");
+  }
+  await q(db, "INSERT INTO ef_kudos(event_id,owner,user_id,emoji,created_at) VALUES(?,?,?,?,?) ON CONFLICT(event_id,user_id) DO UPDATE SET emoji=excluded.emoji",
+    eventId, owner, user, emoji, epoch).run();
+  return { ok: true };
+}
+
+// ------------------------------------------------------------ leaderboards
+export async function leaderboard(db, user, scope, metric, epoch) {
+  if (!["friends", "guild"].includes(scope)) fail("leaderboard scope.");
+  if (!BOARD_METRICS.includes(metric)) fail("leaderboard metric.");
+  const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : await guildIds(db, user);
+  if (scope === "guild" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGuild: false };
+  const people = await loadPeople(db, ids);
+  const entries = [...people.values()].map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
+  return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: rankBoard(entries, metric) };
+}
+
+// ------------------------------------------------------------ rival challenges
+export async function createChallenge(db, user, body, epoch) {
+  const opponent = String(body.opponentId || ""), metric = String(body.metric || "relVolume");
+  if (!CHALLENGE_METRICS.includes(metric)) fail("challenge metric.");
+  if (!(await friendIds(db, user)).includes(opponent)) fail("challenge: you can only challenge accepted friends.");
+  const id = crypto.randomUUID();
+  const r = await q(db, "INSERT OR IGNORE INTO ef_challenges(id,challenger,opponent,metric,week,status,created_at) VALUES(?,?,?,?,?,'pending',?)",
+    id, user, opponent, metric, weekStart(epoch), epoch).run();
+  if (!r.meta.changes) fail("challenge: you already have a challenge with this friend this week.");
+  return { ok: true, id };
+}
+export async function respondChallenge(db, user, body, epoch) {
+  if (typeof body.id !== "string" || typeof body.accept !== "boolean") fail("challenge response.");
+  const r = await q(db, "UPDATE ef_challenges SET status=? WHERE id=? AND opponent=? AND status='pending' AND week=?",
+    body.accept ? "active" : "declined", body.id, user, weekStart(epoch)).run();
+  if (!r.meta.changes) fail("challenge: not found or no longer pending.");
+  return { ok: true };
+}
+export async function listChallenges(db, user, epoch) {
+  const current = weekStart(epoch);
+  await q(db, "UPDATE ef_challenges SET status='declined' WHERE status='pending' AND week<?", current).run();
+  const { results } = await q(db, "SELECT * FROM ef_challenges WHERE challenger=? OR opponent=? ORDER BY week DESC,created_at DESC LIMIT 50", user, user).all();
+  const people = await loadPeople(db, results.flatMap((c) => [c.challenger, c.opponent]));
+  const out = [];
+  for (const c of results) {
+    const a = people.get(c.challenger), b = people.get(c.opponent);
+    if (c.status === "active" && c.week < current && a && b) {
+      const at = c.week + WEEK_SECS - 1, sa = scoresFor(a, at)[c.metric], sb = scoresFor(b, at)[c.metric];
+      const result = resolveChallenge({ [c.metric]: sa }, { [c.metric]: sb }, c.metric);
+      c.winner = result === "tie" ? "tie" : result === "challenger" ? c.challenger : c.opponent;
+      c.challenger_score = sa; c.opponent_score = sb; c.status = "done";
+      await q(db, "UPDATE ef_challenges SET status='done',winner=?,challenger_score=?,opponent_score=? WHERE id=? AND status='active'", c.winner, sa, sb, c.id).run();
+    }
+    const live = c.status === "active" && a && b;
+    const myScore = live ? scoresFor(c.challenger === user ? a : b, epoch)[c.metric] : (c.challenger === user ? c.challenger_score : c.opponent_score);
+    const theirScore = live ? scoresFor(c.challenger === user ? b : a, epoch)[c.metric] : (c.challenger === user ? c.opponent_score : c.challenger_score);
+    const outcome = c.status !== "done" ? null : c.winner === "tie" ? "tie" : c.winner === user ? "win" : "loss";
+    out.push({
+      id: c.id, metric: c.metric, week: c.week, status: c.status, incoming: c.opponent === user && c.status === "pending",
+      rival: { id: c.challenger === user ? c.opponent : c.challenger, name: (c.challenger === user ? b : a)?.name || "Former friend" },
+      myScore: myScore ?? null, theirScore: theirScore ?? null, outcome,
+      rewardXp: outcome ? CHALLENGE_REWARD_XP[outcome] : 0, endsAt: c.week + WEEK_SECS,
+    });
+  }
+  return { challenges: out };
+}
+
+// ------------------------------------------------------------ achievements + quests
+export function lifetimeFacts(player, profile) {
+  const audit = auditSessions(player, { bodyweightKg: profile.bodyweightKg || null, patternOf });
+  const coeff = dotsCoefficient(profile.bodyweightKg || DEFAULT_BODYWEIGHT_KG, profile.sex);
+  const weeks = new Map();
+  let volumeKg = 0, prs = 0, sessions = 0;
+  for (const s of audit.sessions) {
+    if (!s.sets.length) continue;
+    sessions++; prs += s.prs.length;
+    const wk = weekStart(s.finished / 1000), best = weeks.get(wk) || new Map();
+    for (const t of s.sets) {
+      volumeKg += (t.weightKg > 0 ? t.weightKg : (profile.bodyweightKg || DEFAULT_BODYWEIGHT_KG) * 0.65) * t.reps;
+      if (t.weightKg > 0) best.set(t.exercise, Math.max(best.get(t.exercise) || 0, t.e1rm));
+    }
+    weeks.set(wk, best);
+  }
+  let bestDots = 0;
+  for (const best of weeks.values())
+    bestDots = Math.max(bestDots, [...best.values()].sort((a, b) => b - a).slice(0, 3).reduce((x, y) => x + y, 0) * coeff);
+  return { sessions, volumeKg: Math.round(volumeKg), prs, bestDots: Math.round(bestDots), weeksTrained: weeks.size };
+}
+export async function achievements(db, user, epoch) {
+  const person = (await loadPeople(db, [user])).get(user);
+  const base = person?.player ? lifetimeFacts(person.player, person.profile) : { sessions: 0, volumeKg: 0, prs: 0, bestDots: 0, weeksTrained: 0 };
+  const week = weekStart(epoch);
+  const c = await q(db, `SELECT
+    (SELECT count(*) FROM ef_kudos WHERE user_id=?) AS kudosGiven,
+    (SELECT count(*) FROM ef_kudos WHERE owner=?) AS kudosReceived,
+    (SELECT count(*) FROM ef_challenges WHERE winner=?) AS challengesWon,
+    (SELECT count(*) FROM ef_raid_rewards WHERE user_id=? AND won=1) AS raidKills,
+    EXISTS(SELECT 1 FROM ef_guild_members WHERE user_id=?) AS inGuild,
+    (SELECT count(*) FROM ef_kudos WHERE user_id=? AND created_at>=?) AS weekKudos,
+    (SELECT coalesce(sum(damage),0) FROM ef_raid_hits WHERE user_id=? AND week=?) AS weekRaid,
+    (SELECT count(*) FROM ef_challenges WHERE (challenger=? OR opponent=?) AND week=? AND status IN ('active','done')) AS weekChallenges`,
+    user, user, user, user, user, user, week, user, raidWeek(epoch), user, user, week).first();
+  const facts = { ...base, friends: (await friendIds(db, user)).length, inGuild: c.inGuild ? 1 : 0,
+    kudosGiven: c.kudosGiven, kudosReceived: c.kudosReceived, challengesWon: c.challengesWon, raidKills: c.raidKills };
+  const list = achievementProgress(facts);
+  const newly = list.filter((a) => a.unlocked).map((a) => a.id);
+  if (newly.length) await db.batch(newly.map((id) => q(db, "INSERT OR IGNORE INTO ef_achievements(user_id,achievement,unlocked_at) VALUES(?,?,?)", user, id, epoch)));
+  const { results } = await q(db, "SELECT achievement,unlocked_at FROM ef_achievements WHERE user_id=?", user).all();
+  const at = new Map(results.map((r) => [r.achievement, r.unlocked_at]));
+  // Once unlocked, always unlocked (even if a friend is later removed).
+  for (const a of list) if (at.has(a.id)) { a.unlocked = true; a.progress = a.goal; a.unlockedAt = at.get(a.id); }
+  const ws = person ? scoresFor(person, epoch) : { days: 0, prs: 0, relVolume: 0 };
+  const quests = weeklyQuests(epoch, { days: ws.days, prs: ws.prs, relVolume: ws.relVolume, kudosGiven: c.weekKudos, raidDamage: c.weekRaid, challenges: c.weekChallenges });
+  return { achievements: list, quests, facts, xp: list.filter((a) => a.unlocked).reduce((n, a) => n + a.xp, 0) };
+}
+
+// ------------------------------------------------------------ guild raid breakdown
+export async function raidContributors(db, user, epoch) {
+  const owner = (await q(db, "SELECT guild_id FROM ef_guild_members WHERE user_id=?", user).first())?.guild_id || "solo:" + user;
+  const week = raidWeek(epoch);
+  const raid = await q(db, "SELECT boss,hp,damage,defeated FROM ef_raids WHERE owner=? AND week=?", owner, week).first();
+  const { results } = await q(db, "SELECT h.user_id AS id,a.display_name AS name,sum(h.damage) AS damage,count(*) AS hits FROM ef_raid_hits h JOIN ef_accounts a ON a.id=h.user_id WHERE h.owner=? AND h.week=? GROUP BY h.user_id ORDER BY damage DESC", owner, week).all();
+  return { week, raid: raid || null, contributors: results.map((r) => ({ ...r, me: r.id === user, share: raid?.damage ? Math.round((r.damage / raid.damage) * 1000) / 10 : 0 })) };
+}

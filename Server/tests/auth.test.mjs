@@ -14,7 +14,7 @@ function db() {
     ),
   );
   raw.exec(readFileSync(new URL("../migrations/0002_batesai_membership.sql", import.meta.url), "utf8"));
-  for (const file of ["0003_guilds.sql","0004_weekly_raids.sql"]) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+  for (const file of ["0003_guilds.sql","0004_weekly_raids.sql","0005_social.sql"]) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
   raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT);
     CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);`);
   return {

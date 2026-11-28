@@ -16,7 +16,9 @@ Google and Apple membership system is the only login system.
 | Area | Behavior |
 | --- | --- |
 | Web app | Equipment-aware plans, readiness and recovery adjustments, conservative progression, resumable workout logging, history, XP/levels/quests, unit conversion, backup export/import, and cloud saves with revision checks |
-| Social | Private friend codes, mutual invitations, aggregate stats and a weekly consistency quest. No contact import or automatic social posts |
+| Training science (v7) | `science.mjs`: blended Epley/Brzycki e1RM with RIR, RIR double progression, per-muscle MEV/MAV/MRV volume, 5-week mesocycles with scheduled + fatigue-triggered deloads, daily undulating rep ranges, injury/equipment filters, plateau swaps, and a 0–100 program audit (engine plans score ≥90; classic splits 33–61) |
+| Game layer (v7) | Program Lab audit tab, RIR logger with live e1RM, volume dashboard, celebrations, XP bar; "Play on this device" keeps profile + onboarding answers across reloads |
+| Social (v7) | Friend codes and guilds, plus activity feed with kudos, weekly friend/guild leaderboards (relative volume, DOTS, days), 1v1 rival challenges, achievements, weekly quests and raid damage meter. Scores are recomputed server-side with anti-cheat limits. No contact import or automatic posts |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
 | Data | Web training records are stored per BatesAI account. Native training history remains on the Mac and does not yet sync with the web format |
@@ -41,7 +43,10 @@ Node 22+ (`node:sqlite`), Python 3, Xcode and XcodeGen are used locally. No
 GitHub-hosted compute is part of the build or deployment path.
 
 ```sh
-node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs
+(cd Web/local-app && npm test)        # 46 tests
+node --test Server/tests/*.test.mjs  # 29 tests
+# browser smoke (needs Playwright 1.58 + a static server on build/web):
+# PLAYWRIGHT_MODULE=<pw>/index.mjs BASE=http://127.0.0.1:4319/ node Web/local-app/tests/e2e/smoke.e2e.mjs
 node scripts/build-web.mjs
 wrangler deploy --config Server/wrangler.toml --dry-run
 xcodegen generate --spec App/project.yml
@@ -87,7 +92,9 @@ wrangler deploy --config Server/wrangler.toml
 - Automated tests mock Google/Apple API responses. Complete one real production login with each provider before describing provider integration as end-to-end tested.
 - Native and browser training models differ. Design and validate a versioned migration before enabling workout synchronization; never overwrite a native history with the smaller web schema.
 - Current friend-code requests are self-reported. Add user controls, block/report flows, and rate limits before broad social promotion.
-- The deterministic program generator is conservative guidance, not proof of superiority over a qualified coach or every user-built plan.
+- The program audit is our own rubric (Docs/TRAINING_SCIENCE.md). Engine plans scoring higher than user plans on it is not proof of superiority over a qualified coach.
+- v7 social endpoints have only run against in-memory SQLite and a mocked browser API. Apply `Server/migrations/0005_social.sql` to D1 before deploying the Worker, then smoke-test with a real account.
+- See Docs/STATUS.md "v7 next steps / pathways" for the full open list.
 - If Endgame's account table is rebuilt, replace the legacy `facebook_id` column with a provider-neutral schema and migrate only after confirming existing `ef_accounts` counts and backups.
 
 ## License
