@@ -1,0 +1,244 @@
+// local-game.mjs — LocalGame.swift / LocalPlayers.swift on the web: household players,
+// per-player game state and training log, applied on every finished workout.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as G from "./game-rules.mjs";
+import { seasonAt, tierForXp, rewardFor } from "./seasons.mjs";
+
+export const STORE_KEY = "endgamefitness.mac-port.v1";
+export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🛡️", "🐇", "🐢", "🐾", "☀️"];
+export const COLORS = ["#9466ED", "#FF9966", "#66DEAB", "#54ABED", "#FFDE66", "#FF6FB5", "#30B0C7", "#FF453A"];
+const newId = () => crypto.randomUUID();
+
+export function freshGame() {
+  return { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0,
+    totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"],
+    cosmetics: [], raidsWon: 0, title: null, cosmetic: null, bio: "", isPublic: true, units: "lb", onboarded: false, affinity: {} };
+}
+export function freshTraining() {
+  return { profile: null, sessions: [], schedule: [], programName: null, programConfig: null, scheduleMode: "weekly", trainingWeekdays: [],
+    cycleDaysOn: 3, cycleDaysOff: 1, cycleStartDay: null, rotationIndexed: true, mesoPhases: null, customRanges: {}, active: null,
+    settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } };
+}
+export function freshStore() {
+  return { version: 1, players: [], currentPlayerId: null, games: {}, training: {}, household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] },
+    rivals: [], membershipLinks: {}, splashSeen: false };
+}
+export function load(storage) {
+  try { const raw = storage?.getItem(STORE_KEY); if (raw) return { ...freshStore(), ...JSON.parse(raw) }; } catch {}
+  return freshStore();
+}
+export function save(storage, store) { try { storage?.setItem(STORE_KEY, JSON.stringify(store)); return true; } catch { return false; } }
+
+export async function pinHash(id, pin) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id}:${pin}`));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+export function validatePlayerName(store, name, exceptId) {
+  const n = String(name || "").trim();
+  if (!n) return "Pick a name.";
+  if (store.players.some(p => p.id !== exceptId && p.name.toLowerCase() === n.toLowerCase())) return "Someone on this device already uses that name.";
+  return null;
+}
+export function addPlayer(store, { name, symbol = 0, colorIndex = 0, pinHash = null }, now = Date.now()) {
+  const p = { id: newId(), name: String(name).trim().slice(0, 40), symbol, colorIndex, pinHash, createdAt: now };
+  store.players.push(p);
+  store.games[p.id] = freshGame();
+  store.training[p.id] = freshTraining();
+  // Party Up / Party of Two: everyone else just gained a household member.
+  for (const other of store.players) if (other.id !== p.id) advanceQuests(store, other.id, { friends: 1 }, Math.floor(now / 1000));
+  return p;
+}
+export function deletePlayer(store, id) {
+  store.players = store.players.filter(p => p.id !== id);
+  delete store.games[id]; delete store.training[id];
+  if (store.currentPlayerId === id) store.currentPlayerId = null;
+}
+export const game = (store, id) => (store.games[id] ||= freshGame());
+export const training = (store, id) => (store.training[id] ||= freshTraining());
+
+export function post(store, playerId, kind, text, t) {
+  const p = store.players.find(x => x.id === playerId);
+  store.household.feed.unshift({ id: newId(), playerId, name: p?.name || "Player", kind, text, at: t, reactions: {}, comments: [] });
+  store.household.feed.length = Math.min(store.household.feed.length, 1000);
+}
+
+/** Active quests for a player at time t (creates records for the current board). */
+export function activeQuests(store, id, t) {
+  const g = game(store, id);
+  for (const q of Object.keys(g.quests)) if (g.quests[q].expiresAt <= t && g.quests[q].claimed) delete g.quests[q];
+  return G.board(id, t).map(b => (g.quests[b.id] ||= { id: b.id, questKey: b.def.key, kind: b.kind, title: b.def.title, desc: b.def.desc, metric: b.def.metric,
+    target: b.def.target, progress: 0, xpReward: b.def.xp, expiresAt: b.expiresAt, completedAt: null, claimed: false }));
+}
+export function advanceQuests(store, id, event, t) {
+  for (const q of activeQuests(store, id, t)) {
+    if (q.completedAt) continue;
+    const add = event[q.metric] || 0;
+    if (!add) continue;
+    q.progress = Math.min(q.target, q.progress + add);
+    if (q.progress >= q.target) q.completedAt = t;
+  }
+}
+export function claimQuest(store, id, questId, t) {
+  const g = game(store, id), q = g.quests[questId];
+  if (!q || !q.completedAt || q.claimed) return { xp: 0 };
+  q.claimed = true;
+  const r = grantXP(store, id, q.xpReward);
+  post(store, id, "quest", `completed the ${q.kind} quest "${q.title}"`, t);
+  return { xp: q.xpReward, ...r };
+}
+function grantXP(store, id, xp) {
+  const g = game(store, id);
+  const before = g.level;
+  g.xp += xp;
+  g.level = G.levelForXP(g.xp);
+  if (g.level > before) {
+    g.talentPoints += (g.level - before) + G.bonusTalentPoints(g.talentRanks, before, g.level);
+    for (const l of G.RANK_TITLE_LEVELS) if (g.level >= l) { const t = G.rankBand(l); if (!g.titles.includes(t)) g.titles.push(t); }
+  }
+  return { levelUp: g.level > before ? g.level : null };
+}
+function checkAchievements(store, id, t) {
+  const g = game(store, id);
+  const unlocked = [];
+  for (let pass = 0; pass < 5; pass++) {
+    const stats = { totalWorkouts: g.totalWorkouts, longestStreak: g.streak.longest, totalVolume: g.totalVolume, level: g.level,
+      friendCount: store.players.length - 1, inGuild: !!store.household.guild?.members?.[id], raidsWon: g.raidsWon };
+    const fresh = G.ACHIEVEMENTS.filter(a => !g.achievements[a.id] && a.rule(stats));
+    if (!fresh.length) break;
+    for (const a of fresh) { g.achievements[a.id] = t; if (!g.titles.includes(a.title)) g.titles.push(a.title); grantXP(store, id, a.xp); unlocked.push(a); post(store, id, "achievement", `unlocked ${a.title}`, t); }
+  }
+  return unlocked;
+}
+export function raidKey(store, id, t) {
+  const guild = store.household.guild;
+  const owner = guild?.members?.[id] ? guild.id : `solo:${id}`;
+  return `${owner}|${G.weekStart(t)}`;
+}
+export function currentRaid(store, id, t) {
+  const key = raidKey(store, id, t);
+  const boss = G.bossForWeek(t);
+  const members = store.household.guild?.members?.[id] ? Object.keys(store.household.guild.members).length : 1;
+  return (store.household.raids[key] ||= { ownerKey: key.split("|")[0], weekStart: G.weekStart(t), bossID: boss.id, hp: G.hpForGuild(boss, members), memberCount: members, damage: {}, hits: {}, defeatedAt: null });
+}
+function raidHit(store, id, dmg, t) {
+  const raid = currentRaid(store, id, t);
+  const boss = G.BOSS_CATALOG.find(b => b.id === raid.bossID);
+  raid.damage[id] = (raid.damage[id] || 0) + dmg;
+  raid.hits[id] = (raid.hits[id] || 0) + 1;
+  const total = Object.values(raid.damage).reduce((a, b) => a + b, 0);
+  const reward = pid => { const g = game(store, pid); g.raidsWon++; if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); grantXP(store, pid, boss.rewardXP); post(store, pid, "raid_defeated", `helped defeat ${boss.name}`, t); };
+  if (!raid.defeatedAt && total >= raid.hp) { raid.defeatedAt = t; for (const [pid, d] of Object.entries(raid.damage)) if (d > 0) reward(pid); }
+  else if (raid.defeatedAt && dmg > 0) { const g = game(store, id); if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); }
+  // keep 12 weeks
+  const cutoff = G.weekStart(t) - 12 * G.WEEK_SECS;
+  for (const k of Object.keys(store.household.raids)) if (store.household.raids[k].weekStart < cutoff) delete store.household.raids[k];
+}
+
+/** WorkoutSession (training log shape) → evaluated sync session. */
+export function syncSession(session) {
+  return { performedAt: Math.floor(new Date(session.date).getTime() / 1000), durationSecs: session.duration || 0,
+    exercises: session.exercises.map(e => ({ key: e.key, name: e.name, category: e.category, sets: e.sets.filter(s => s.completed).map(s => ({ reps: s.reps || 0, weight: s.weight || 0 })) })) };
+}
+
+/** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → raid → achievements. */
+export function applySession(store, id, session, { now = Math.floor(Date.now() / 1000), tzOffsetMin = -new Date().getTimezoneOffset() } = {}) {
+  const g = game(store, id);
+  if (g.sessions[session.id]) return { xpGained: 0, duplicate: true };
+  const clean = G.evaluate(syncSession(session), now);
+  const minutes = clean.durationSecs / 60;
+  const rec = { performedAt: clean.performedAt, volume: clean.volume, reps: clean.reps, durationSecs: clean.durationSecs, xp: 0, counted: !clean.flagged, prs: 0 };
+  g.sessions[session.id] = rec;
+  if (clean.flagged) return { xpGained: 0, flagged: clean.reasons };
+  const day = G.localDayKey(clean.performedAt, tzOffsetMin);
+  const st = G.applySessionDay(g.streak, day, G.streakShieldDays(g.talentRanks));
+  g.streak = { lastDate: st.lastDate, current: st.current, longest: st.longest, freezes: st.freezes };
+  const inGuild = !!store.household.guild?.members?.[id];
+  const base = G.xpForWorkout(clean.volume, clean.reps, clean.durationSecs);
+  const xp = G.applyTalentEffects(base, g.talentRanks, { volume: clean.volume, streak: g.streak.current, friends: store.players.length - 1, inGuild });
+  const prs = G.detectPRs(clean.exercises, g.records);
+  rec.xp = xp; rec.prs = prs;
+  const { levelUp } = grantXP(store, id, xp);
+  g.totalWorkouts++; g.totalVolume += clean.volume; g.totalReps += clean.reps;
+  const season = seasonAt(now);
+  if (season?.active) { const sid = `s${season.number}`; g.seasonXP[sid] = (g.seasonXP[sid] || 0) + xp; }
+  for (const e of clean.exercises) { const cat = G.affinityCategory(e.category, e.name); g.affinity[cat] = (g.affinity[cat] || 0) + e.sets.length; }
+  post(store, id, "workout", `finished ${session.programName || "a workout"} — ${Math.round(clean.volume).toLocaleString("en-US")} lb moved`, now);
+  if (prs) post(store, id, "pr", `set ${prs} new personal record${prs === 1 ? "" : "s"}`, now);
+  if (levelUp) post(store, id, "level_up", `reached level ${levelUp}`, now);
+  advanceQuests(store, id, { workouts: 1, volume: clean.volume, reps: clean.reps, minutes, prs }, now);
+  raidHit(store, id, G.raidDamage(clean.volume, prs), now);
+  const achievements = checkAchievements(store, id, now);
+  return { xpGained: xp, prs, levelUp, achievements, streak: g.streak.current };
+}
+export function heroClassFor(g) {
+  const total = Object.values(g.affinity || {}).reduce((a, b) => a + b, 0) || 1;
+  const share = Object.fromEntries(Object.entries(g.affinity || {}).map(([k, v]) => [k, v / total]));
+  return G.heroClass(share, g.totalWorkouts);
+}
+export function claimSeasonTier(store, id, tier, now) {
+  const g = game(store, id), season = seasonAt(now);
+  if (!season?.active) throw Error("The season hasn't started yet.");
+  if (tier < 1 || tier > G.TIER_COUNT) throw Error("That tier doesn't exist.");
+  const sid = `s${season.number}`;
+  if (tierForXp(g.seasonXP[sid] || 0) < tier) throw Error("Tier not reached yet.");
+  const claims = (g.seasonClaims[sid] ||= []);
+  if (claims.includes(tier)) throw Error("Already claimed.");
+  const r = rewardFor(season.number, tier);
+  if (r.type === "streak_freeze" && g.streak.freezes >= G.MAX_STREAK_FREEZES) throw Error(`Your streak freezes are full (${G.MAX_STREAK_FREEZES}). Use one first.`);
+  if (r.type === "title") g.titles.includes(r.value) || g.titles.push(r.value);
+  else if (r.type === "cosmetic") g.cosmetics.includes(r.value) || g.cosmetics.push(r.value);
+  else if (r.type === "talent_point") g.talentPoints++;
+  else g.streak.freezes++;
+  claims.push(tier);
+  return r;
+}
+export function spendTalent(store, id, talentId) {
+  const g = game(store, id);
+  const err = G.validateSpend(g.talentRanks, g.talentPoints, talentId);
+  if (err) throw Error(err);
+  g.talentRanks[talentId] = (g.talentRanks[talentId] || 0) + 1; g.talentPoints--;
+}
+export function respec(store, id) { const g = game(store, id); g.talentPoints += G.pointsSpent(g.talentRanks); g.talentRanks = {}; }
+
+/** Simple Mac sidebar streak: consecutive calendar days with a session ending today or yesterday. */
+export function calculateStreak(sessions, today = new Date()) {
+  const days = new Set(sessions.map(s => new Date(s.date).toDateString()));
+  const d = new Date(today); d.setHours(0, 0, 0, 0);
+  if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(d.toDateString())) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+export const isRecovery = s => s.programName === "Recovery Session";
+export function workoutsThisWeek(sessions, now = new Date()) {
+  const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return sessions.filter(s => !isRecovery(s) && new Date(s.date) >= start).length;
+}
+
+/** Settings › Your Data. */
+export function exportWorkouts(sessions) { return JSON.stringify({ format: "endgame-fitness-workouts", version: 1, sessions }, null, 2); }
+export function importWorkouts(existing, text) {
+  let data;
+  try { data = JSON.parse(text); } catch { return { error: "That file could not be read." }; }
+  const list = Array.isArray(data) ? data : data?.sessions;
+  if (!Array.isArray(list) || list.some(s => !s || !s.id || !s.date || !Array.isArray(s.exercises))) return { error: "That file is not an Endgame Fitness workout export." };
+  const known = new Set(existing.map(s => s.id));
+  const fresh = list.filter(s => !known.has(s.id));
+  if (!fresh.length) return { error: "No new workouts in that file." };
+  return { sessions: [...existing, ...fresh].sort((a, b) => new Date(a.date) - new Date(b.date)), added: fresh.length };
+}
+export function exportPlayer(store, id) {
+  const p = store.players.find(x => x.id === id);
+  return JSON.stringify({ format: "endgame-fitness-player", version: 1, player: p, game: store.games[id], training: store.training[id] }, null, 2);
+}
+export function importPlayer(store, text) {
+  let d; try { d = JSON.parse(text); } catch { throw Error("That file could not be read."); }
+  if (d?.format !== "endgame-fitness-player" || !d.player?.name) throw Error("That file is not an Endgame Fitness player backup.");
+  const oldId = d.player.id, id = newId();
+  let name = d.player.name; while (validatePlayerName(store, name)) name += " 2";
+  const game = JSON.parse(JSON.stringify(d.game || freshGame()).split(oldId).join(id));
+  store.players.push({ ...d.player, id, name });
+  store.games[id] = { ...freshGame(), ...game };
+  store.training[id] = { ...freshTraining(), ...(d.training || {}) };
+  return id;
+}
