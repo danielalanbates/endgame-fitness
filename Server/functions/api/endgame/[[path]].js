@@ -1,6 +1,7 @@
 import {raidWrites,raidStatus,raidRewards} from "../../_lib/weekly-raids.mjs";
 import {guildAction} from "../../_lib/guilds.mjs";
 import {partyAction,PartyError} from "../../_lib/party.mjs";
+import * as Social from "../../_lib/social-api.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // BatesAI Membership is the sole identity system. Endgame accepts its shared
 // Google/Apple session and never receives provider tokens.
@@ -191,6 +192,19 @@ export async function onRequest({ request, env, params }) {
         );
       return reply({ revision: b.revision + 1, raidRewards: await raidRewards(env.DB,user.id) });
     }
+    if (path === "raid/contributors" && request.method === "GET") return reply(await Social.raidContributors(env.DB,user.id,now()));
+    if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id));
+    if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/feed" && request.method === "GET") return reply(await Social.feed(env.DB,user.id,now()));
+    if (path === "social/kudos" && request.method === "POST") return reply(await Social.kudos(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/leaderboard" && request.method === "GET") {
+      const u = new URL(request.url);
+      return reply(await Social.leaderboard(env.DB,user.id,u.searchParams.get("scope") || "friends",u.searchParams.get("metric") || "relVolume",now()));
+    }
+    if (path === "social/challenges" && request.method === "GET") return reply(await Social.listChallenges(env.DB,user.id,now()));
+    if (path === "social/challenges" && request.method === "POST") return reply(await Social.createChallenge(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/challenges/respond" && request.method === "POST") return reply(await Social.respondChallenge(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/achievements" && request.method === "GET") return reply(await Social.achievements(env.DB,user.id,now()));
     if (path === "raid/status" && request.method === "GET") return reply(await raidStatus(env.DB,user.id,now()));
     if (path === "guild/status" && request.method === "GET")
       return reply(await guildAction(env.DB,user.id,"status",{}));
@@ -306,6 +320,10 @@ export async function onRequest({ request, env, params }) {
           "DELETE FROM ef_friendships WHERE requester=? OR recipient=?",
         ).bind(user.id, user.id),
         env.DB.prepare("DELETE FROM ef_state WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_kudos WHERE user_id=? OR owner=?").bind(user.id, user.id),
+        env.DB.prepare("DELETE FROM ef_challenges WHERE challenger=? OR opponent=?").bind(user.id, user.id),
+        env.DB.prepare("DELETE FROM ef_achievements WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_social_profiles WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_native_codes WHERE user_id=?").bind(
           user.id,
         ),

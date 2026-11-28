@@ -1,4 +1,4 @@
-// Gym Party server actions (Server/migrations/0005_gym_party.sql). Polling transport.
+// Gym Party server actions (Server/migrations/0006_gym_party.sql). Polling transport.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { PARTY_CAP, partyHP, hitDamage, newCode, normalizeCode, validCode } from "./gym-party.mjs";
 import { decodeCard } from "./player-card.mjs";

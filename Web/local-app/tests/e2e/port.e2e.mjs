@@ -195,7 +195,7 @@ test("offline Gym Party on one device", async () => {
 function partyDB() {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT); INSERT INTO ef_accounts VALUES('uA','Avery'),('uB','Blake');");
-  raw.exec(readFileSync(new URL("../../../../Server/migrations/0005_gym_party.sql", import.meta.url), "utf8"));
+  raw.exec(readFileSync(new URL("../../../../Server/migrations/0006_gym_party.sql", import.meta.url), "utf8"));
   const prepare = sql => ({ bind: (...a) => ({
     first: async () => raw.prepare(sql).get(...a) || null,
     all: async () => ({ results: raw.prepare(sql).all(...a) }),
