@@ -16,7 +16,7 @@ Google and Apple membership system is the only login system.
 | Area | Behavior |
 | --- | --- |
 | Web app (7.1.0, branch `web-port-of-mac-2026-11-28`, not yet deployed) | A port of the Mac app, mobile friendly: same 8 sidebar sections and names (phone tab bar: Home, Workout, Community, Progress, More), splash, optional sign-in, household players with PINs, 7-step onboarding, the 16 Mac programs, program builder, live workout logging with double progression, the six Tools calculators, XP/levels/quests/achievements/talents/streaks/seasons/raids/hero class with the Mac's numbers. Training data stays in the browser; export/import works. No Apple Health and no Game Center |
-| Social | Household players on one device (leaderboard, guild, raid, challenges, feed); signed-in friends by friend code; Gym Party: start or join by QR code or 6-character code, shared co-op boss (8,000 HP per member, weight × reps or reps × 25 bodyweight, each hit counted once), polled every 2 s through `/api/endgame/party/*` (migration `0005_gym_party.sql`), plus an offline pass-the-phone mode. Gym Party gives no extra XP, as on the Mac |
+| Social | Household players on one device (leaderboard, guild, raid, challenges, feed); signed-in friends by friend code; Gym Party: start or join by QR code or 6-character code, shared co-op boss (8,000 HP per member, weight × reps or reps × 25 bodyweight, each hit counted once), polled every 2 s through `/api/endgame/party/*` (migration `0006_gym_party.sql`), plus an offline pass-the-phone mode. Gym Party gives no extra XP, as on the Mac |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
 | Data | Web training records are stored per BatesAI account. Native training history remains on the Mac and does not yet sync with the web format |
@@ -73,7 +73,7 @@ Deploy the additive D1 profile-link table before the Worker code:
 ```sh
 wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0002_batesai_membership.sql
 # 7.1.0 Gym Party (not yet applied to production):
-wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0005_gym_party.sql
+wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0006_gym_party.sql
 wrangler deploy --config Server/wrangler.toml
 ```
 
@@ -89,7 +89,7 @@ wrangler deploy --config Server/wrangler.toml
 ## Known limits and next paths
 
 Web port (7.1.0) gaps, in suggested order:
-1. Deploy path: apply `0005_gym_party.sql`, deploy the Worker (its CSP now allows the cdnjs QR library), stage `build/web`, then test Gym Party between two real phones and one real Google and Apple sign-in. None of this has been done.
+1. Deploy path: apply `0006_gym_party.sql`, deploy the Worker (its CSP now allows the cdnjs QR library), stage `build/web`, then test Gym Party between two real phones and one real Google and Apple sign-in. None of this has been done.
 2. Port `SmartPlanner.swift` and `SmartCoach.swift` function by function. The web uses the simpler split rule and double progression only; injury and bodyweight swaps are approximations.
 3. Missing screens: avatar creator, "Your Training" message card, warm-up card, live duel card, editing past workouts, Feed report/block, the workout ⋯ menu (web has a plain Discard button).
 4. Online sync of training data and server-backed leaderboard, guild and raids (web versions are same-device only).

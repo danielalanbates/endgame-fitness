@@ -446,7 +446,7 @@ Endpoints (all require the BatesAI session, JSON):
 
 `party` shape: `{code, members:[{userId, name, card, joinedAt}], boss:{raidId, bossId, name, symbol, hp, damage, defeatedAt}|null, hits:[{id, seq, player, exercise, damage, at}], seq}`. Note: the Mac's HP uses `members + 1` because `members` excludes self; the server's member list includes everyone, so it is `8000 × max(1, members.length)` — same number.
 
-Migration `Server/migrations/0005_gym_party.sql` (proposal):
+Migration `Server/migrations/0006_gym_party.sql` (proposal):
 ```sql
 CREATE TABLE ef_parties (
  code TEXT PRIMARY KEY, created_by TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,
