@@ -109,7 +109,7 @@ function finishOnboarding() {
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
   return `<aside class="sidebar"><div class="side-brand">${dragon(30)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
-  <div class="side-foot"><div>🔥 ${plural(streak, "day")} streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
+  <div class="side-foot"><div>🔥 ${streak} day streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
   const more = MORE_TABS.includes(ui.tab);
