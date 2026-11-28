@@ -90,3 +90,79 @@ targets; the provisioning profiles must be regenerated to include it.
   and a signed build with the entitlement), Gym Party between two real devices,
   iOS camera scan, the share sheet targets, the iOS build (Simulator tools out
   of date on the build Mac).
+
+---
+
+# Web v7 social-game layer (server-backed, 2026-11-28)
+
+Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+
+The web app (batesai.org/endgamefitness) has BatesAI accounts, so its social
+layer runs on the Worker + D1. Everything is **recomputed from stored workout
+logs**; clients never submit scores.
+
+## Files
+
+| File | Role |
+|---|---|
+| `Web/local-app/social.mjs` | Shared pure rules (DOTS, anti-cheat, scores, achievements, quests) + `createSocialClient()` API wrapper |
+| `Server/functions/_lib/social.mjs` | Byte-identical copy (test enforces; copy after every edit) |
+| `Server/functions/_lib/social-api.mjs` | D1 handlers |
+| `Server/migrations/0005_social.sql` | `ef_social_profiles`, `ef_kudos`, `ef_challenges`, `ef_achievements` |
+| `Web/local-app/tests/social.test.mjs`, `Server/tests/social.test.mjs` | Tests |
+
+## Endpoints (`/api/endgame/…`, BatesAI session required)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET/PUT | `social/profile` | `{bodyweightKg (30–300 or null), sex: m/f}` — used for fair scoring |
+| GET | `social/feed` | Self + friends + guildmates, last 14 days, max 100 events, with kudos counts |
+| POST | `social/kudos` | `{eventId:"<userId>:<sessionId>", emoji}`; toggle/switch; friends/guildmates only, never self, 200/day |
+| GET | `social/leaderboard?scope=friends\|guild&metric=relVolume\|dots\|days` | Weekly (Mon 00:00 UTC) |
+| GET/POST | `social/challenges` | POST `{opponentId, metric}`; accepted friends only; one per pair per week |
+| POST | `social/challenges/respond` | `{id, accept}`; opponent only, current week only |
+| GET | `social/achievements` | Lifetime achievements (persisted once unlocked) + 3 weekly quests |
+| GET | `raid/contributors` | Per-member damage + share of this week's guild/solo boss |
+
+## Fairness
+
+- **relVolume** = clean tonnage (kg) / bodyweight. Bodyweight-only sets count 65% of bodyweight.
+- **dots** = sum of the 3 best clean e1RMs (Epley, reps clamped to 12) from distinct exercises × DOTS coefficient (clamped 40–210 kg men, 40–150 kg women).
+- **days** = distinct training days with at least one clean set.
+- No bodyweight set → 80 kg default and `normalized:false` (UI should prompt).
+
+## Anti-cheat (`sanityCheckSet`)
+
+| Rule | Limit |
+|---|---|
+| Reps | ≤ 100 per set |
+| Absolute e1RM | squat 500, hinge 510, push 360, pull 300, vertical 230, calf 600, core 200, other 510 kg |
+| Relative e1RM | ratio × bodyweight (squat 4.0, hinge 4.5, push 3.0, pull 2.5, vertical 2.2) |
+| Jump | > 25% over the lifter's prior clean best once that best ≥ 40 kg |
+| Session | finished ≥ started and ≤ 6 h long |
+
+Flagged sets are excluded from leaderboards, challenges, feed volume, PRs and
+achievements; they never raise the PR baseline. They are **not** deleted from
+the user's log. The weekly raid (`weekly-raids.mjs`) still uses its own older
+session-level limits — see "Next steps".
+
+## Challenges
+
+`pending` → opponent accepts (`active`) or declines. Pending challenges from
+past weeks become `declined`. Active challenges from past weeks resolve lazily on
+the next `GET social/challenges`, scored on that week's logs, and are stored as
+`done` with winner/scores. Reward XP values (`CHALLENGE_REWARD_XP` 150/75/25)
+are reported in the response.
+
+## Next steps / open pathways
+
+1. **UI** (app.mjs, out of this change's scope): Community tab panels for feed+kudos,
+   leaderboards (scope/metric toggles), challenges, achievements/quests, raid
+   contributors; prompt for bodyweight when `normalized:false`.
+2. **Build**: add `social.mjs` to the file list in `scripts/build-web.mjs` and the
+   service-worker cache in `sw.js` once app.mjs imports it.
+3. **XP**: achievement / challenge / quest XP is computed but not yet added to
+   `engine.mjs` `xp()`. Mirror the `raidRewards` pattern (server-injected into state).
+4. Apply `sanityCheckSet` to `weekly-raids.mjs` damage. The existing raid tests use
+   1000 lb × 100 rep fixtures, which would need realistic data first.
+5. Deploy: `wrangler d1 migrations apply` for `0005_social.sql` before the Worker.
