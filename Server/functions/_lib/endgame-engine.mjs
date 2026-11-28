@@ -681,3 +681,33 @@ export function load(storage) {
 export function save(storage, state) {
   storage.setItem(key, JSON.stringify(state));
 }
+// ---------- Training science (see Docs/TRAINING_SCIENCE.md) ----------
+import * as Science from "./science.mjs";
+export { Science };
+const isLower = ex => ["squat","hinge","calf"].includes(ex?.pattern) ||
+  /squat|deadlift|lunge|leg |calf|step-up|glute|nordic/i.test(ex?.name || "");
+/** Evidence-based plan (mesocycle, DUP, 2x frequency, RIR). Same shape as makePlan plus `science`. */
+export function makeSciencePlan(p, opts = {}) {
+  const goal = p.goal === "strength" ? "strength" : p.goal === "muscle" ? "muscle" : "balanced";
+  const prog = Science.generateProgram(exercises, {goal, equipment: p.equipment, days: p.days, minutes: p.minutes,
+    level: p.level, injuries: p.injuries || []}, opts);
+  return {id: crypto.randomUUID(), created: Date.now(), ...prog};
+}
+/** RIR-autoregulated double progression; same inputs as nextLoad plus target RIR. */
+export function nextLoadScience(p, id, low, high, targetRir = 2) {
+  const last = p.sessions.filter(s => s.exercises.some(e => e.id === id && e.sets.some(x => x.done && x.reps > 0)))
+    .reduce((a, s) => !a || s.finished >= a.finished ? s : a, null);
+  const sets = last ? last.exercises.filter(e => e.id === id).flatMap(e => e.sets) : [];
+  const out = Science.prescribe({sets, low, high, targetRir, unit: p.unit === "lb" ? "lb" : "kg", lower: isLower(byId(id))});
+  const hist = Science.e1rmHistory(p.sessions, id);
+  const plateau = Science.detectPlateau(hist);
+  if (plateau.plateau) {
+    const swap = Science.swapExercise(exercises, id, {equipment: p.equipment, injuries: p.injuries || []});
+    return {...out, plateau, swap: swap?.id || null};
+  }
+  return {...out, plateau};
+}
+/** Audit the player's current plan (generated or user-built). */
+export function auditPlan(p, plan = p.plan || makePlan(p)) {
+  return Science.auditProgram(plan, {library: availableMovements, daysPerWeek: p.days, equipment: p.equipment, injuries: p.injuries || []});
+}
