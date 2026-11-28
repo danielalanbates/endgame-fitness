@@ -1,5 +1,6 @@
 import {raidWrites,raidStatus,raidRewards} from "../../_lib/weekly-raids.mjs";
 import {guildAction} from "../../_lib/guilds.mjs";
+import {partyAction,PartyError} from "../../_lib/party.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // BatesAI Membership is the sole identity system. Endgame accepts its shared
 // Google/Apple session and never receives provider tokens.
@@ -195,6 +196,15 @@ export async function onRequest({ request, env, params }) {
       return reply(await guildAction(env.DB,user.id,"status",{}));
     if (["guild/create","guild/join","guild/leave"].includes(path) && request.method === "POST")
       return reply(await guildAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request)));
+    if (path === "party/state" && request.method === "GET") {
+      const q = new URL(request.url).searchParams;
+      try { return reply(await partyAction(env.DB,user,"state",{code:q.get("code"),since:q.get("since")},now())); }
+      catch (e) { if (e instanceof PartyError) return reply({error:e.message},e.status); throw e; }
+    }
+    if (["party/create","party/join","party/summon","party/hit","party/leave"].includes(path) && request.method === "POST") {
+      try { return reply(await partyAction(env.DB,user,path.split("/")[1],await boundedJSON(request),now())); }
+      catch (e) { if (e instanceof PartyError) return reply({error:e.message},e.status); throw e; }
+    }
     if (path === "friends" && request.method === "POST") {
       const b = await boundedJSON(request),
         code = String(b.code || "")
