@@ -1,996 +1,441 @@
-import {tiersFor} from "./seasons.mjs";
-import {TALENT_TREE, validateSpend} from "./talents.mjs";
-// Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { catalog, recipes } from "./native-programs.mjs";
-import * as E from "./engine.mjs";
-const $ = (s) => document.querySelector(s),
-  root = $("#app");
-const esc = (v) =>
-  String(v ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
-let state = E.fresh(),
-  user = null,
-  revision = 0,
-  tab = "home",
-  cloudStatus = "Checking connection",
-  social = null,
-  timerEnd = 0,
-  saving = false,
-  dirty = false,
-  saveTimer = null,
-  noticeTimer = null,
-  storageIssue = false,
-  saveEpoch = 0;
-let nativeExercises = [];
-const tabs = [
-  ["home", "◈", "Home"],
-  ["workout", "↗", "Workout"],
-  ["social", "♧", "Community"],
-  ["progress", "⌁", "Progress"],
-  ["program", "▦", "Programs"],
-  ["mesocycle", "▦", "Mesocycle"],
-  ["library", "⌕", "Tools"],
-  ["settings", "⚙", "Settings"],
-];
-const player = () => state.players.find((p) => p.id === state.selected);
-const fmt = (n) =>
-  new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
-const button = (label, action, cls = "", extra = "") =>
-  `<button class="${cls}" data-action="${action}" ${extra}>${label}</button>`;
-const progress = (n, total) =>
-  `<div class="progress"><span style="width:${Math.max(0, Math.min(100, (n / Math.max(total, 1)) * 100))}%"></span></div>`;
-function notice(text) {
-  $("#notice").textContent = text;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => ($("#notice").textContent = ""), 6500);
-}
-async function api(path, method = "GET", body) {
-  const r = await fetch("/api/endgame/" + path, {
-    method,
-    credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-    cache: "no-store",
-  });
-  const data = await r.json();
-  if (!r.ok) {
-    const error = Error(
-      data.error || "The server could not complete this request.",
-    );
-    error.status = r.status;
-    throw error;
-  }
-  return data;
-}
-function localKey() {
-  return E.key + "." + user.id;
-}
-function persist() {
-  try {
-    localStorage.setItem(
-      localKey(),
-      JSON.stringify({ state, revision, dirty: true }),
-    );
-    storageIssue = false;
-  } catch {
-    storageIssue = true;
-    notice(
-      "Device storage is full or unavailable. Keep this page open and export a backup.",
-    );
-  }
-  dirty = true;
-  saveEpoch++;
-  cloudStatus = "Changes saved on this device";
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(sync, 1200);
-}
-async function sync() {
-  if (saving || !dirty || !player() || !navigator.onLine) return;
-  saving = true;
-  const epoch = saveEpoch;
-  try {
-    const r = await api("state", "PUT", { state, revision });
-    revision = r.revision;
-    if (Array.isArray(r.raidRewards)) player().raidRewards = r.raidRewards;
-    dirty = saveEpoch !== epoch;
-    cloudStatus = dirty ? "Saving latest changes…" : "Saved to your account";
-    try {
-      localStorage.setItem(
-        localKey(),
-        JSON.stringify({ state, revision, dirty }),
-      );
-    } catch {
-      storageIssue = true;
-    }
-    if (dirty) {
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(sync, 100);
-    }
-  } catch (e) {
-    cloudStatus =
-      e.status === 409
-        ? "Cloud conflict · export a backup before reloading"
-        : "Saved on this device · cloud unavailable";
-    notice(e.message);
-  } finally {
-    saving = false;
-    updateStatus();
-  }
-}
-function updateStatus() {
-  const el = $("#cloud");
-  if (el) el.textContent = cloudStatus;
-}
-async function boot() {
-  fetch("./exercise_library.json").then(r => r.json()).then(data => {
-    nativeExercises = data.exercises;
-    if ($("#guides")) $("#guides").innerHTML = guides($("#search").value);
-  }).catch(() => {});
+// app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
+import * as L from "./local-game.mjs";
+import * as R from "./game-rules.mjs";
+import { GOALS, EXPERIENCE, todaysWorkout } from "./programs.mjs";
+import { WAIVER } from "./waiver.mjs";
+import { fmtWeight } from "./tools.mjs";
+import { workoutsView, programsView, progressView, mesocycleView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
+import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 
-  root.innerHTML =
-    '<div class="empty"><div class="glyph">◈</div><h1>Preparing your next level.</h1><p>Restoring your saved session…</p></div>';
-  try {
-    ({ user } = await api("me"));
-    try {
-      localStorage.setItem(E.key + ".last", JSON.stringify({ user }));
-    } catch {
-      storageIssue = true;
-    }
-    const cloud = await api("state");
-    revision = cloud.revision;
-    let cached = null;
-    try {
-      const raw = localStorage.getItem(localKey());
-      if (raw) {
-        cached = JSON.parse(raw);
-        cached.state = E.validateState(cached.state);
-        if (cached.state.selected !== user.id) cached = null;
-      }
-    } catch {
-      storageIssue = true;
-    }
-    if (cached && cached.state.players.length !== 1) cached = null;
-    if (cached?.dirty && cached.revision === revision) {
-      state = cached.state;
-      dirty = true;
-      cloudStatus = "Recovered unsynced device changes";
-    } else if (cloud.state) {
-      state = E.validateState(cloud.state);
-      cloudStatus = "Saved to your account";
-      if (cached?.dirty) {
-        localStorage.setItem(localKey() + ".recovery", JSON.stringify(cached));
-        notice(
-          "A newer cloud save was loaded. Your unsynced device backup is available in Settings.",
-        );
-      }
-    } else if (cached) {
-      state = cached.state;
-      dirty = !!cached.dirty;
-      cloudStatus = "Recovered device save";
-    } else state = E.fresh();
-  } catch (e) {
-    if (!user && !navigator.onLine) {
-      try {
-        const last = JSON.parse(localStorage.getItem(E.key + ".last"));
-        if (last?.user?.expires_at * 1000 > Date.now()) user = last.user;
-      } catch {}
-    }
-    if (user) {
-      try {
-        const cached = JSON.parse(localStorage.getItem(localKey()));
-        state = E.validateState(cached.state);
-        revision = cached.revision;
-        dirty = !!cached.dirty;
-        cloudStatus = "Offline · using your device save";
-      } catch {
-        user = null;
-        notice("Your cloud save could not be loaded. Retry when connected.");
-      }
-    }
-  }
-  render();
-  if (dirty) sync();
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
+const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
+  "Don't limit your challenges. Challenge your limits.", "Great things never come from comfort zones.", "Don't stop when you're tired. Stop when you're done.",
+  "Wake up with determination. Go to bed with satisfaction.", "Strong roots, strong future."];
+
+// Desktop order; tags only matter for deep links.
+export const TABS = [
+  ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
+  ["programs", "Programs", "Programs", "📄", "var(--amber)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["mesocycle", "Mesocycle", "Mesocycle", "🗓️", "var(--cyan)"], ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
+  ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
+];
+const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
+const MORE_TABS = ["programs", "mesocycle", "tools", "settings"];
+
+const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
+export { badge };
+export const dragon = (size = 30) => `<picture class="logo" style="width:${size}px;height:${size}px"><source media="(prefers-color-scheme: light)" srcset="./dragon-light.webp"><img src="./dragon-dark.webp" alt="" width="${size}" height="${size}"></picture>`;
+export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
+export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${icon}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">➜</span></button>`;
+export const stepper = (name, value, min, max, step = 1, label = v => v) => `<div class="stepper" data-name="${name}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" data-act="step" data-dir="-1" aria-label="Decrease">−</button><output>${esc(label(value))}</output><input type="hidden" name="${name}" value="${value}"><button type="button" data-act="step" data-dir="1" aria-label="Increase">+</button></div>`;
+export const segmented = (name, options, value) => `<div class="seg" role="radiogroup">${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`; }).join("")}</div>`;
+
+// ---------- Launch flow ----------
+function splash() {
+  ui.quote ||= QUOTES[Math.floor(Math.random() * QUOTES.length)];
+  return `<div class="splash" data-act="dismissSplash"><div class="splash-inner"><div class="splash-icon">🏋️</div><h1>Endgame Fitness</h1><p>${esc(ui.quote)}</p></div></div>`;
 }
-function welcome() {
-  const authError = new URLSearchParams(location.search).get("auth");
-  if (authError) {
-    const clean = new URL(location.href);
-    clean.searchParams.delete("auth");
-    history.replaceState({}, "", clean.pathname + clean.search + clean.hash);
-  }
-  const errors = {
-    cancelled: "Sign-in was cancelled. You can try again whenever you are ready.",
-    state_mismatch: "That sign-in attempt expired. Please try again.",
-    bad_response: "The sign-in provider returned an incomplete response. Please try again.",
-    sign_in_failed: "Sign-in could not be completed. Please try again.",
-    server_error: "The sign-in service is temporarily unavailable. Please try again.",
-  };
-  const error = errors[authError] || (authError ? "Sign-in could not be completed. Please try again." : "");
-  const returnTo = encodeURIComponent("/endgamefitness/");
-  return `<main class="welcome"><section><div class="brand">${dragonLogo()}<div>ENDGAME<small>FITNESS · LEVEL UP FOR LIFE</small></div></div><div class="eyebrow" style="margin-top:50px">Your strongest story starts here</div><h1>Real training.<br>Epic progress.<br><em>Your next level.</em></h1><p class="pitch">A smarter strength program. A party that shows up. Turn every workout into a little more of the person you want to become.</p><div class="benefits"><span>↗ Adaptive training</span><span>◈ Earn your progress</span><span>♧ Train with friends</span></div></section><section class="card"><span class="badge green">PUBLIC BETA · NO SUBSCRIPTION</span><h2 style="margin-top:25px">Your adventure, continued.</h2><p>Use your existing BatesAI account to save your program, remember your preferences, and build your training party.</p>${error ? `<p class="error">${esc(error)} Your training progress is safe.</p>` : ""}<a class="login primary" href="/api/auth/oauth/google?return_to=${returnTo}">Continue with Google →</a><a class="login" href="/api/auth/oauth/apple?return_to=${returnTo}">Continue with Apple →</a><p><small>Google and Apple authenticate your BatesAI account. Endgame never posts to those services or imports your contacts.</small></p><hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><div class="row"><a href="./privacy.html">Privacy & data</a><a href="https://github.com/danielalanbates/endgame-fitness">Explore the source ↗</a></div><p><small>Your native Mac training profile and onboarding answers stay on this Mac. Native and web training logs currently use separate formats.</small></p></section></main>`;
+function signIn() {
+  const back = encodeURIComponent("/endgamefitness/" + location.hash);
+  const err = new URLSearchParams(location.search).get("auth_error");
+  return `<main class="center-card"><section class="card signin">${dragon(72)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
+  ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
+  ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
+  <a class="btn primary wide" href="/api/auth/oauth/google?return_to=${back}">Continue with Google</a>
+  <a class="btn wide" href="/api/auth/oauth/apple?return_to=${back}">Continue with Apple</a>
+  <p class="caption">Use your existing BatesAI account. Your training answers stay on this device.</p>
+  <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
+  <a class="caption" href="https://batesai.org/endgamefitness/privacy.html">Privacy and data</a></section></main>`;
 }
-function dragonLogo() {
-  return '<picture><source media="(prefers-color-scheme: light)" srcset="./dragon-light.webp"><img src="./dragon-dark.webp" alt=""></picture>';
+function picker() {
+  const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">🔒</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
+  return `<main class="center-card wide"><section class="card"><h1 class="grad">Who's training?</h1><p class="muted">Everyone on this device gets their own hero, quests and streak. Train together as a household guild.</p>
+  <div class="pgrid">${tiles}<button class="ptile add" data-act="editPlayer"><span class="badge-av dashed">+</span><b>Add player</b></button></div>
+  <label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label>
+  ${store.players.length ? `<p class="caption">Long-press or right-click a player to edit or delete. <button class="btn link" data-act="managePlayers">Edit players</button></p>` : ""}</section></main>`;
+}
+
+// ---------- Onboarding (7 steps) ----------
+const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🛡️", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false });
+function canContinue(o) {
+  switch (o.step) {
+    case 0: return o.waiver;
+    case 2: return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
+    case 3: return o.goals.length > 0;
+    case 6: return [o.bench, o.squat, o.deadlift].every(v => Number(v) > 0);
+    default: return true;
+  }
 }
 function onboarding() {
-  return `<main class="welcome"><section><div class="brand">${dragonLogo()}ENDGAME FITNESS</div><span class="eyebrow" style="display:block;margin-top:45px">Welcome, ${esc(user.display_name)}</span><h1>Build your<br><em>starting point.</em></h1><p class="pitch">A plan that fits your equipment, your week, and your goals. These answers are saved to your account.</p><p>Start with comfortable loads, learn the movement, then progress. You can change your preferences anytime.</p>${button("Sign out", "logout", "quiet")}</section><section class="card"><h2>Make it yours</h2>${preferencesForm(null, "create")}<p><small>General strength training for adults. Adjust for your experience and health. Stop an exercise if it causes pain.</small></p></section></main>`;
+  const o = ob(), metric = o.units === "metric";
+  const bar = `<div class="segbar">${Array.from({ length: 7 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
+  let body = "";
+  if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
+  if (o.step === 1) body = `<div class="big-icon">${dragon(80)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["📄", "Programs and Phases", "16 ready-made programs, a program builder and mesocycle phases"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (o.step === 2) body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
+    <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
+    <label class="field">Name<input data-ob="name" placeholder="Your name" value="${esc(o.name)}" autocomplete="given-name"></label>
+    <label class="field">Age<input data-ob="age" placeholder="34" inputmode="numeric" maxlength="3" value="${esc(o.age)}"></label>
+    <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
+    ${metric ? `<label class="field">Height (cm)<select data-ob="cm">${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
+      : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft">${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch">${Array.from({ length: 12 }, (_, i) => i).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
+  if (o.step === 3) body = `<h2>What Are Your Goals?</h2><p class="muted">Select all that apply</p><div class="cards2">${GOAL_CARDS.map(([g, i, d, c]) => `<button class="goal ${o.goals.includes(g) ? "on" : ""}" style="--c:${c}" data-act="obGoal" data-v="${g}"><span>${i}</span><b>${g}</b><small>${d}</small></button>`).join("")}</div>`;
+  if (o.step === 4) body = `<h2>💡 Experience Level</h2><p class="muted">This helps us suggest appropriate weights and programs</p><div class="cards2">${[["Beginner", "🌱", "var(--green)"], ["Intermediate", "💪", "var(--blue)"], ["Advanced", "⚡", "var(--purple)"], ["Expert", "🏆", "var(--orange)"]].map(([v, i, c]) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${c}" data-act="obPick" data-k="experience" data-v="${v}"><span>${i}</span><b>${v}</b></button>`).join("")}</div>`;
+  if (o.step === 5) body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
+  if (o.step === 6) body = `<h2>💪 Strength Assessment</h2><p class="muted">Help us calibrate your program</p><p><b>What weight can you lift for 5 reps?</b></p>
+    ${[["bench", "Bench Press (5RM)", 185, 84], ["squat", "Squat (5RM)", 225, 102], ["deadlift", "Deadlift (5RM)", 275, 125]].map(([k, l, lb, kg]) => `<label class="field">${l}<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${kg})` : `Weight in lbs (e.g., ${lb})`}" value="${esc(o[k])}"></label>`).join("")}
+    <p class="hint">💡 Don't know? Just estimate - we'll adjust as you progress</p>`;
+  const last = o.step === 6;
+  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
+  ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
-const trainingTerms = [
-  [
-    "🏥 Medical Disclaimer",
-    "Endgame Fitness and its developers are not medical professionals and do not provide medical advice, diagnosis, or treatment. The information and workout programs provided by this application are for educational and informational purposes only.\n\nBefore beginning any exercise program, you should consult with your primary care physician or other qualified healthcare provider to ensure that exercise is safe and appropriate for your individual circumstances.\n\nIf you experience any pain, discomfort, dizziness, or other adverse symptoms during exercise, stop immediately and consult a healthcare professional."
-  ],
-  [
-    "⚠️ Assumption of Risk",
-    "You acknowledge and agree that participation in physical exercise activities involves inherent risks, including but not limited to:\n\n• Risk of serious injury or death\n• Muscle strains, sprains, and tears\n• Joint injuries\n• Cardiovascular incidents\n• Equipment-related injuries\n\nYou voluntarily assume all such risks and agree to participate at your own risk."
-  ],
-  [
-    "🛡️ Limitation of Liability",
-    "TO THE FULLEST EXTENT PERMITTED BY LAW, Bates LLC, its owners, developers, and affiliates SHALL NOT BE LIABLE for any injuries, damages, or losses of any kind arising from:\n\n• Use of this application\n• Following workout programs or recommendations\n• Use of exercise equipment\n• Any direct, indirect, incidental, consequential, or punitive damages\n\nYou release and hold harmless Bates LLC and all associated parties from any and all claims, liabilities, damages, or expenses arising from your use of this application."
-  ],
-  [
-    "🏢 Business Indemnification",
-    "You agree to indemnify and hold harmless Bates LLC, its officers, directors, employees, contractors, and agents from any claims, lawsuits, damages, losses, or expenses (including attorney fees) arising from:\n\n• Your use of this application\n• Your breach of these terms\n• Your violation of any law or rights of third parties\n\nBates LLC provides this software \"AS IS\" without warranties of any kind, either express or implied."
-  ],
-  [
-    "✅ Your Acknowledgment",
-    "By checking the box below, you acknowledge that:\n\n• You have read and understood all waivers and disclaimers\n• You have been advised to consult with a physician before starting any exercise program\n• You voluntarily assume all risks associated with physical exercise\n• You release Bates LLC from all liability\n• You are of legal age to enter into this agreement\n• This agreement is legally binding"
-  ]
-];
-const assessmentFields = [
-  ["age", "Age in years", 1], ["weight", "Body weight (lb)", 0.1],
-  ["height", "Height (in)", 0.1], ["bench", "Bench press five-rep weight (lb)", 0.5],
-  ["squat", "Squat five-rep weight (lb)", 0.5], ["deadlift", "Deadlift five-rep weight (lb)", 0.5]
-];
-function trainingProfileForm(player) {
-  const profile = player?.assessment || {};
-  return `<fieldset><legend>Training profile</legend><label>Experience<select name="experience">
-    ${["beginner","intermediate","advanced"].map(value => `<option ${value === profile.experience ? "selected" : ""}>${value}</option>`).join("")}</select></label>
-    <div class="formgrid">${assessmentFields.map(([key,label,step]) => `<label>${label}<input name="${key}" type="number" min="${["age","weight","height"].includes(key) ? step : 0}" step="${step}" value="${esc(profile[key] ?? "")}" required></label>`).join("")}</div></fieldset>
-    ${player?.assessment?.accepted ? "" : `<details><summary>Read the training terms</summary>${trainingTerms.map(([title,body]) => `<h3>${esc(title)}</h3><p style="white-space:pre-line">${esc(body)}</p>`).join("")}</details><label><input type="checkbox" name="accepted" required> I agree to the training terms.</label>`}`;
+function finishOnboarding() {
+  const o = ob(), metric = o.units === "metric", toLb = v => Math.round(metric ? Number(v) * 2.20462 : Number(v));
+  const weight = metric ? Number(o.weight) * 2.20462 : Number(o.weight);
+  const height = metric ? o.cm / 2.54 : o.ft * 12 + o.inch;
+  if (!(weight > 0) || !(height > 0) || !(Number(o.age) > 0)) { alert("Error\n\nPlease enter valid numbers for all fields"); return; }
+  const t = T(), g = G(), p = cur();
+  t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: o.experience, primaryGoals: [...o.goals], availableEquipment: o.equipment,
+    healthConditions: [], benchPress5RM: toLb(o.bench), squat5RM: toLb(o.squat), deadlift5RM: toLb(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
+  Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
+  if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
+  ui.onboarding = null; persist(); ui.tab = "dashboard"; route();
 }
-function preferencesForm(p, action) {
-  return `<form data-form="${action}"><label>Player name<input name="name" required maxlength="40" value="${esc(p?.name || user.display_name.slice(0, 40))}" autocomplete="nickname"></label><label>Your main goal<select name="goal">${[
-    ["balanced", "Build a balanced foundation"],
-    ["strength", "Get stronger"],
-    ["muscle", "Build muscle"],
-  ]
-    .map(
-      ([v, t]) =>
-        `<option value="${v}" ${p?.goal === v ? "selected" : ""}>${t}</option>`,
-    )
-    .join("")}</select></label><label>Your equipment<select name="equipment">${[
-    ["dumbbells", "Dumbbells at home"],
-    ["gym", "Full gym"],
-    ["bodyweight", "Bodyweight only"],
-  ]
-    .map(
-      ([v, t]) =>
-        `<option value="${v}" ${p?.equipment === v ? "selected" : ""}>${t}</option>`,
-    )
-    .join(
-      "",
-    )}</select></label><div class="formgrid"><label>Sessions per week<select name="days">${[2, 3, 4, 5, 6].map((n) => `<option ${n === (p?.days || 3) ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>Minutes per session<select name="minutes">${[20, 30, 45, 60].map((n) => `<option ${n === (p?.minutes || 45) ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>${trainingProfileForm(p)}${button(p ? "Update preferences & rebuild plan" : "Build my program →", "submit", "primary", 'type="submit" style="width:100%"')}</form>`;
+
+// ---------- Shell ----------
+function sidebar() {
+  const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
+  return `<aside class="sidebar"><div class="side-brand">${dragon(30)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
+  <div class="side-foot"><div>🔥 ${plural(streak, "day")} streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
-function frame(content) {
-  const p = player(),
-    s = E.stats(p);
-  return `<div class="layout"><aside class="sidebar"><div class="brand">${dragonLogo()}<div>ENDGAME<small>FITNESS</small></div></div><nav aria-label="Main navigation">${tabs.map(([id, icon, label]) => button(`<span class="navicon" aria-hidden="true">${icon}</span>${label}`, "nav", "", 'data-tab="' + id + '" ' + (id === tab ? 'aria-current="page"' : ""))).join("")}</nav><div class="playerbox"><div class="playerline"><span class="avatar">${esc(p.name.slice(0, 1).toUpperCase())}</span><div><strong>${esc(p.name)}</strong><br><small>Level ${s.level} · Adventurer</small></div></div><span class="badge green">● BatesAI account connected</span></div></aside><main class="main"><div class="topline"><span>YOUR JOURNEY / ${esc(tabs.find((t) => t[0] === tab)?.[2].toUpperCase())}</span><span id="cloud">${esc(cloudStatus)}</span></div>${content}<footer class="footer"><span>© 2026 Daniel Bates / Bates LLC. All rights reserved.</span><span><a href="./privacy.html">Privacy</a> · <a href="mailto:help@batesai.org">Support</a> · <a href="https://github.com/danielalanbates/endgame-fitness">Source ↗</a> · Public beta 1.1</span></footer></main></div>`;
+function tabbar() {
+  const more = MORE_TABS.includes(ui.tab);
+  return `<nav class="tabbar">${PHONE_TABS.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="${ui.tab === id ? "on" : ""}" style="--c:${t[4]}" data-act="tab" data-tab="${id}"><span>${t[3]}</span>${t[2]}</button>`; }).join("")}<button class="${more ? "on" : ""}" data-act="more"><span>⋯</span>More</button></nav>`;
 }
-function heading(eyebrow, title, description) {
-  return `<header class="pagehead"><div><span class="eyebrow">${eyebrow}</span><h1>${title}</h1><p>${description}</p></div><span class="badge green">✧ YOUR NEXT LEVEL IS EARNED</span></header>`;
+function moreSheet() {
+  return `<div class="sheet-wrap" data-act="closeSheetBg"><div class="sheet small"><header><h2>More</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>${MORE_TABS.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="row-btn" data-act="tab" data-tab="${id}"><span>${t[3]}</span>${t[1]}</button>`; }).join("")}</div></div>`;
 }
-function stat(label, value, detail) {
-  return `<div class="card stat"><span class="eyebrow muted">${label}</span><div class="number">${value}</div><small>${detail}</small></div>`;
-}
-function questList(p) {
-  return E.quests(p)
-    .map(
-      (q) =>
-        `<div class="quest"><div class="row"><h3>${q.claimed ? "✓ " : ""}${q.title}</h3><small class="lime">+75 XP</small></div><small>${q.detail}</small>${progress(q.current, q.target)}<div class="row"><small>${Math.min(q.current, q.target)} / ${q.target}</small>${button(q.claimed ? "Claimed" : q.current >= q.target ? "Claim reward" : "In progress", "claim", "quiet", `data-id="${q.id}" ${q.claimed || q.current < q.target ? "disabled" : ""}`)}</div></div>`,
-    )
-    .join("");
-}
-function home() {
-  const p = player(),
-    s = E.stats(p),
-    plan = p.plan || E.makePlan(p),
-    next =
-      plan.sessions[
-        p.sessions.filter((w) => w.planId === plan.id).length %
-          plan.sessions.length
-      ],
-    week = E.weeklySessions(p),
-    thisLevel = E.xpForLevel(s.level),
-    nextLevel = E.xpForLevel(s.level + 1);
-  return `${heading("THE LONG GAME", `Ready for your next level, ${esc(p.name.split(" ")[0])}?`, "Small wins. Stronger habits. A little more you, every session.")}<div class="grid"><section class="card hero"><span class="badge">${p.active ? "SESSION IN PROGRESS" : "YOUR NEXT WORKOUT"}</span><h2>${esc(p.active?.name || next.name)}</h2><div class="hero-meta"><span>◷ ~${p.minutes} min</span><span>▦ ${p.active?.exercises.length || next.exercises.length} exercises</span><span>↗ ${esc(p.goal === "muscle" ? "Hypertrophy" : p.goal === "strength" ? "Strength" : "Balanced")}</span></div><p>${p.active ? "Your session is saved. Pick up where you left off." : "A purposeful session, with room to recover. Warm up first and let good technique lead."}</p>${button(p.active ? "Resume workout →" : "Let’s train →", "start", "primary")}</section><section class="card"><div class="row"><span class="eyebrow purple">Your character</span><span class="avatar">✧</span></div><h2 style="margin-top:20px">Level ${s.level} adventurer</h2><p>Consistency is your superpower.</p>${progress(s.xp - thisLevel, nextLevel - thisLevel)}<div class="row"><small>${fmt(s.xp)} XP total</small><small>${fmt(nextLevel - s.xp)} to level ${s.level + 1}</small></div><p><small>Training rewards effort and consistency, never lifting heavier than you should.</small></p></section></div><div class="cards">${stat("Training days", new Set(week.map((s) => s.day)).size + "/" + p.days, "This week’s rhythm")}${stat(
-    "Working sets",
-    week.reduce((n, s) => n + E.completedSets(s).length, 0),
-    "Completed this week",
-  )}${stat("Sessions", s.sessions, "All-time adventures")}${stat("Total XP", fmt(s.xp), "Earned, never bought")}</div><div class="grid"><section class="card"><div class="row"><h2>Your week, your pace</h2><small>Recovery counts too</small></div>${calendar(p)}<div class="sectiontitle"><h2>Recent adventures</h2>${button("View progress ↗", "nav", "quiet", 'data-tab="progress"')}</div>${
-    p.sessions.length
-      ? p.sessions
-          .slice(-3)
-          .reverse()
-          .map(
-            (s) =>
-              `<div class="listrow row"><div><h3>${esc(s.name)}</h3><small>${esc(s.day)} · ${E.completedSets(s).length} sets</small></div><span class="lime">+${E.sessionXP(s)} XP</span></div>`,
-          )
-          .join("")
-      : "<p>Your story starts with one workout. Your first completed session will appear here.</p>"
-  }</section><section class="card"><div class="row"><h2>Your quests</h2><span class="purple">◈</span></div>${questList(p)}</section></div>`;
-}
-function calendar(p) {
-  const days = ["M", "T", "W", "T", "F", "S", "S"],
-    today = new Date(),
-    mon = new Date(today);
-  mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-  const done = new Set(p.sessions.map((s) => s.day));
-  return `<div class="schedule">${days
-    .map((d, i) => {
-      const date = new Date(mon);
-      date.setDate(date.getDate() + i);
-      const k = E.dayKey(date);
-      return `<div class="day ${done.has(k) ? "done" : ""} ${k === E.dayKey() ? "today" : ""}">${d}<strong>${date.getDate()}</strong>${done.has(k) ? "✓" : "·"}</div>`;
-    })
-    .join("")}</div>`;
-}
-function program() {
-  const p = player(),
-    plan = p.plan || E.makePlan(p);
-  return `${heading("INTENTION BEFORE INTENSITY", "A plan with a purpose.", "Train the patterns. Build your base. Progress when you’re ready.")}<div class="grid"><div class="stack"><section class="card"><span class="eyebrow purple">${esc(plan.split)} · ${plan.sessions.length} SCHEDULED WORKOUTS</span><h2 style="margin-top:15px">Your next training block</h2><p>${esc(plan.explanation)}</p><div class="actions">${button(p.active ? "Resume your session" : "Start next session →", "start", "primary")}</div></section>${plan.sessions
-    .map(
-      (s) =>
-        `<section class="card"><h2>${esc(s.name)}</h2>${s.exercises
-          .map((e) => {
-            const ex = E.byId(e.id),
-              suggestion = E.nextLoad(p, e.id, e.low, e.high);
-            return `<div class="listrow"><div class="row"><h3>${ex.name}</h3><small>${e.sets} × ${e.low}–${e.high}</small></div><small>${ex.muscle} · ${e.rest}s rest · ${suggestion.weight > 0 ? fmt(suggestion.weight) + " " + p.unit : "choose a comfortable load"}</small><details><summary>Why this load? / Movement guide</summary><p>${esc(suggestion.reason)}</p><p>${esc(ex.guide)}</p></details></div>`;
-          })
-          .join("")}</section>`,
-    )
-    .join(
-      "",
-    )}${programPicker()}</div><aside class="stack"><section class="card"><h2>The progression rule</h2><p>First, add good repetitions within your target range. When all sets at your heaviest load reach the top with at least one rep in reserve, the next session suggests more weight.</p><p>Otherwise, keep the weight and work toward another rep. Every fifth training week reduces volume; your readiness can trigger an earlier recovery session.</p><small>These are conservative programming rules, not a guarantee of individual outcomes. Bodyweight plans have limited pulling resistance.</small></section><section class="card"><h2>Fit your real life</h2><p>Sessions rotate by completion. Rest between hard sessions. A missed day never creates a debt you need to repay.</p>${button("Adjust preferences", "nav", "quiet", 'data-tab="settings"')}</section><section class="card"><h3>Built on evidence</h3><p><a href="https://pubmed.ncbi.nlm.nih.gov/19204579/" target="_blank" rel="noopener">ACSM progression guidance ↗</a><br><a href="https://pubmed.ncbi.nlm.nih.gov/38970765/" target="_blank" rel="noopener">Proximity to failure research ↗</a></p><small>Our specific rules are implementation choices. No study proves this app superior to every custom program.</small></section></aside></div>`;
-}
-function workout() {
-  const p = player(),
-    s = p.active;
-  if (!s)
-    return `${heading("SHOW UP. THAT’S STEP ONE.", "Your next adventure awaits.", "Choose your readiness, then start your next planned session.")}<div class="grid"><section class="card hero"><h2>Train with intention.</h2><p>Start light, warm up, and leave a few good repetitions in reserve. Nothing to prove. Progress to make.</p><label style="max-width:350px">How ready do you feel?<select id="readiness">${[
-      [1, "1 · Very low"],
-      [2, "2 · Need an easy day"],
-      [3, "3 · Ready"],
-      [4, "4 · Feeling good"],
-      [5, "5 · Excellent"],
-    ]
-      .map(
-        ([n, t]) =>
-          `<option value="${n}" ${n === (p.recovery || 3) ? "selected" : ""}>${t}</option>`,
-      )
-      .join(
-        "",
-      )}</select></label>${button("Start workout →", "start", "primary")}</section><section class="card"><h2>Your recovery matters.</h2><p>Low readiness reduces your sets and suggested load. If you’re unwell or in pain, take a rest day.</p><small>Reps in reserve (RIR) means how many more clean repetitions you could have performed. It’s a useful estimate, not a test you must push to failure to check.</small></section></div>`;
-  return `${heading(s.deload ? "RECOVERY SESSION" : "ONE GOOD SET AT A TIME", esc(s.name), "Your session saves as you go. Close the app and return when you’re ready.")}<div class="timer" ${timerEnd > Date.now() ? "" : "hidden"}><span>Rest · <strong id="countdown"></strong></span>${button("Skip rest", "skip", "quiet")}</div><div class="grid"><div class="stack">${s.exercises
-    .map(
-      (e, ei) =>
-        `<section class="card"><div class="row"><div><span class="eyebrow purple">${String(ei + 1).padStart(2, "0")} / ${s.exercises.length}</span><h2 style="margin-top:8px">${E.byId(e.id).name}</h2></div><span class="badge">${e.low}–${e.high} REPS</span></div><small>${esc(e.reason)}</small><details><summary>Movement guide</summary><p>${esc(E.byId(e.id).guide)}</p></details><div class="settable heading"><span>SET</span><span>${p.unit.toUpperCase()}</span><span>REPS</span><span>RIR</span><span>DONE</span></div>${e.sets
-          .map(
-            (t, si) =>
-              `<div class="settable"><span class="muted">${si + 1}</span>${[
-                ["weight", t.weight, 0, 2000, 0.5],
-                ["reps", t.reps, 1, 500, 1],
-                ["rir", t.rir, 0, 10, 1],
-              ]
-                .map(
-                  ([field, v, min, max, step]) =>
-                    `<input type="number" inputmode="decimal" aria-label="${E.byId(e.id).name} set ${si + 1} ${field}" data-ex="${ei}" data-set="${si}" data-field="${field}" value="${v}" min="${min}" max="${max}" step="${step}" ${t.done ? "disabled" : ""}>`,
-                )
-                .join(
-                  "",
-                )}${button(t.done ? "✓" : "Log", "set", t.done ? "checked" : "", `data-ex="${ei}" data-set="${si}" aria-label="${t.done ? "Undo" : "Log"} ${E.byId(e.id).name} set ${si + 1}" aria-pressed="${t.done}"`)}</div>`,
-          )
-          .join("")}</section>`,
-    )
-    .join(
-      "",
-    )}</div><aside class="stack" style="align-content:start"><section class="card"><span class="eyebrow">Session progress</span><div class="number">${E.completedSets(s).length} / ${s.exercises.reduce((n, e) => n + e.sets.length, 0)} sets</div>${progress(
-    E.completedSets(s).length,
-    s.exercises.reduce((n, e) => n + e.sets.length, 0),
-  )}<p>Only completed sets count. Bodyweight sets use 0 ${p.unit} of external load.</p>${button("Finish workout →", "finish", "primary", 'style="width:100%"')}<div class="actions">${button("Discard session", "discard", "danger quiet")}</div></section><section class="card"><h3>Keep a little in the tank.</h3><p>RIR 3 = about 3 more good reps possible. Your load suggestion adapts to reps and reserve, not just the biggest number you lifted.</p><small>Warm-up sets aren’t working sets. Take a few easier practice sets before logging your first working set.</small></section></aside></div>`;
-}
-function seasonAndTalents(p) {
-  const {season, total, tier, claims} = E.seasonProgress(p);
-  const streak = E.trainingStreak(p);
-  const points = E.unspentPoints(p), ranks = p.ranks || {};
-  return `<section class="card"><h2>${esc(season.name)}</h2><p>${esc(season.theme)}</p>
-    <p>${fmt(total)} season XP · Tier ${tier} of 30</p>
-    <details><summary>Season rewards</summary>${tiersFor(season.number).map(t => `<div class="listrow row"><span>Tier ${t.tier} · ${esc(t.reward.label)}</span>
-    ${claims.includes(t.tier) ? "Claimed" : t.tier <= tier ? button("Claim tier "+t.tier,"claimTier","primary",'data-tier="'+t.tier+'"') : fmt(t.xp_required)+" XP"}</div>`).join("")}</details></section>
-    <section class="card"><h2>Training streak</h2><p>${streak.current} days · Best ${streak.longest} · ${streak.freezes} available freezes</p></section><section class="card"><h2>Talents</h2><p>${points} unspent talent points</p>${TALENT_TREE.branches.map(branch => `<details><summary>${esc(branch.name)}</summary>${TALENT_TREE.nodes.filter(n => n.branch === branch.id).map(n => {
-      const allowed = validateSpend(ranks, points, n.id);
-      return `<div class="listrow"><h3>${esc(n.name)} · ${esc(ranks[n.id] || 0)}/${n.max_rank}</h3><p>${esc(n.description)}</p>${allowed.ok ? button("Spend one point","spendTalent","primary",'data-id="'+n.id+'"') : esc(allowed.error)}</div>`;
-    }).join("")}</details>`).join("")}</section>`;
-}
-function progressPage() {
-  const p = player(),
-    s = E.stats(p),
-    recent = p.sessions.slice(-8),
-    vol = (w) => E.completedSets(w).reduce((n, t) => n + t.weight * t.reps, 0),
-    max = Math.max(1, ...recent.map(vol));
-  return `${heading("PROOF YOU’RE SHOWING UP", "Look how far you’ve come.", "Your own history is the benchmark that matters.")}<div class="cards">${stat("Training days", s.days, "Different days trained")}${stat("Working sets", s.sets, "Lifetime completed sets")}${stat("External volume", fmt(s.volume), p.unit + " × reps · not a score")}${stat("Character level", s.level, fmt(s.xp) + " total XP")}</div>${seasonAndTalents(p)}${recent.length ? `<section class="card" style="padding-bottom:48px"><h2>Recent external load volume</h2><small>Compare like-for-like sessions. Bodyweight difficulty and range of motion aren’t captured here.</small><div class="volumechart">${recent.map((w) => `<div class="bar" style="height:${Math.max(3, (vol(w) / max) * 100)}%" title="${esc(w.day)}: ${fmt(vol(w))} ${p.unit} × reps"><small>${esc(w.day.slice(5))}</small></div>`).join("")}</div></section>` : ""}<section class="card" style="margin-top:22px"><h2>Your training journal</h2>${
-    p.sessions.length
-      ? p.sessions
-          .slice()
-          .reverse()
-          .map(
-            (w) =>
-              `<details class="listrow"><summary>${esc(w.name)} · ${esc(w.day)} · ${E.completedSets(w).length} sets · +${E.sessionXP(w)} XP</summary>${w.exercises
-                .filter((e) => e.sets.some((t) => t.done))
-                .map(
-                  (e) =>
-                    `<p class="historysets"><strong>${E.byId(e.id).name}</strong><br>${e.sets
-                      .filter((t) => t.done)
-                      .map(
-                        (t) =>
-                          `${fmt(t.weight)} ${p.unit} × ${t.reps} · ${t.rir} RIR`,
-                      )
-                      .join(" / ")}</p>`,
-                )
-                .join("")}</details>`,
-          )
-          .join("")
-      : '<div class="empty"><div class="glyph">⌁</div><h3>Your future self will thank you.</h3><p>Finish your first session to start your training journal.</p>' +
-        button("Start your journey →", "nav", "primary", 'data-tab="workout"') +
-        "</div>"
-  }</section>`;
-}
-function raidPanel(raid) {
-  if (!raid?.boss) return "";
-  return `<section class="card"><h2>${esc(raid.boss)}</h2><p>${esc(raid.group)} weekly raid · ${fmt(Math.min(raid.hp,raid.damage))} / ${fmt(raid.hp)} damage</p>
-    ${progress(raid.damage,raid.hp)}<p>${raid.damage >= raid.hp ? "Boss defeated" : "Saved workouts deal one damage per pound of volume. Personal records add bonus damage."}</p>
-    ${raid.rewards.length ? '<details><summary>Raid rewards</summary>'+raid.rewards.map(r=>'<p>'+esc(r.title)+' · '+esc(r.aura)+' · '+fmt(r.xp)+' XP</p>').join("")+'</details>' : ""}</section>`;
-}
-function guildPanel(status) {
-  if (!status) return '<section class="card"><h2>Guild</h2><p>Guild data is unavailable.</p></section>';
-  if (status.guild) {
-    const g = status.guild;
-    return `<section class="card"><h2>${esc(g.emblem)} ${esc(g.name)}</h2><p>${esc(g.motto)}</p><p>Invite code: <code>${esc(g.invite_code)}</code></p>
-      ${g.members.map(m => '<p>'+esc(m.name)+' · '+esc(m.role)+'</p>').join("")}
-      ${button("Leave guild","leaveGuild","quiet")}</section>`;
+function content() {
+  switch (ui.tab) {
+    case "workouts": return workoutsView();
+    case "programs": return programsView();
+    case "progress": return progressView();
+    case "mesocycle": return mesocycleView();
+    case "tools": return toolsView();
+    case "community": return communityView();
+    case "settings": return settingsView();
+    default: return dashboardView();
   }
-  return `<section class="card"><h2>Guilds</h2>
-    <form data-form="joinGuild"><label>Invite code<input name="code" maxlength="16" required></label><button>Join by code</button></form>
-    ${(status.open || []).map(g => '<div class="listrow">'+esc(g.name)+' · '+g.members+'/50 '+button("Join","joinOpenGuild","quiet",'data-id="'+esc(g.id)+'"')+'</div>').join("")}
-    <details><summary>Found a guild</summary><form data-form="createGuild"><label>Name<input name="name" minlength="3" maxlength="32" required></label>
-    <label>Motto<input name="motto" maxlength="160"></label><label>Emblem<input name="emblem" maxlength="16"></label><label><input type="checkbox" name="open"> Open to other players</label><button>Create guild</button></form></details></section>`;
 }
-function socialPage() {
-  const p = player(),
-    s = E.stats(p),
-    week = E.weeklySessions(p),
-    days = new Set(week.map((s) => s.day)).size;
-  return `${heading("STRONGER TOGETHER", "Find your training party.", "Real friends. Shared consistency. A reason to show up for each other.")}${guildPanel(social?.guildStatus)}${raidPanel(social?.raid)}<div class="grid"><div class="stack"><section class="card hero"><span class="eyebrow">WEEKLY PARTY QUEST</span><h2>Three days. One stronger party.</h2><p>Each party member aims to train on three different days this week. Every completed day is a step forward. The challenge resets on Monday.</p>${progress(days, 3)}<small>${days} / 3 training days · your contribution</small></section><section class="card"><h2>Your party this week</h2><p><small>Friends see your display name and aggregate training stats. These are self-reported logs, not independently verified results.</small></p><div class="listrow row"><div><h3>${esc(p.name)} <small>(you)</small></h3><small>Level ${s.level} · ${s.sessions} sessions</small></div><span class="lime">${days} / 3 days</span></div>${social ? social.friends.map((f) => `<div class="listrow row"><div><h3>${esc(f.name)}</h3><small>Level ${f.level} · ${f.sessions} sessions · ${f.weeklySets} sets this week</small></div><div><span class="lime">${f.weeklyDays} / 3 days</span><br>${button("Remove", "removeFriend", "quiet danger", `data-id="${esc(f.id)}"`)}</div></div>`).join("") : "<p>Loading party…</p>"}${social && !social.friends.length ? "<p>Your party is waiting to be formed. Share your friend code with someone you train with.</p>" : ""}</section>${social?.incoming.length ? `<section class="card"><h2>Party invitations</h2>${social.incoming.map((f) => `<div class="listrow row"><h3>${esc(f.name)}</h3><div class="actions">${button("Accept", "respond", "primary", `data-id="${esc(f.id)}" data-accept="true"`)}${button("Decline", "respond", "quiet", `data-id="${esc(f.id)}" data-accept="false"`)}</div></div>`).join("")}</section>` : ""}</div><aside class="stack"><section class="card"><span class="eyebrow purple">Your friend code</span><h2 class="readonlycode" style="font-size:20px;margin-top:16px;letter-spacing:2px">${esc(user.friend_code)}</h2><p>Share this code privately. A friend can send an invitation; you decide whether to accept.</p><div class="actions">${button("Copy invite link", "invite", "primary")}${button("Refresh party", "refresh", "quiet")}</div></section><section class="card"><h2>Add a friend</h2><form data-form="friend"><label>Friend code<input name="code" required maxlength="16" pattern="[a-fA-F0-9]{16}" placeholder="16-character code" autocomplete="off" value="${esc(new URLSearchParams(location.search).get("invite") || "")}"></label>${button("Send invitation →", "submit", "primary", 'type="submit"')}</form>${social?.outgoing.length ? `<p><small>${social.outgoing.length} invitation(s) awaiting acceptance.</small></p>` : ""}</section><section class="card"><h3>Your circle. Your choice.</h3><p>Your BatesAI account provides sign-in. Endgame friend codes build your party without importing your contacts or posting to your social feeds.</p><small>Workout detail and preferences stay private. No public global ranking, no pressure to lift beyond your ability.</small></section></aside></div>`;
+function sheets() {
+  const s = ui.sheet;
+  if (!s) return "";
+  if (s.name === "more") return moreSheet();
+  if (s.name === "account") return accountSheet();
+  if (s.name === "talents") return talentsSheet();
+  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>LEVEL</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
+  if (s.name === "playerEditor") return playerEditor(s);
+  if (s.name === "pin") return pinSheet(s);
+  if (s.name === "managePlayers") return managePlayers();
+  return trainSheets(s) || communitySheets(s) || "";
 }
-function makePhases(goal, weeks) {
-  const recipe = recipes[goal];
-  const total = recipe.reduce((sum, row) => sum + Number(row[1]), 0);
-  const phases = recipe.map(([name, share, reps, focus]) => ({
-    name, weeks: Math.max(1, Math.floor(weeks * share / total)), reps, focus
-  }));
-  let remaining = weeks - phases.reduce((sum, p) => sum + p.weeks, 0);
-  for (let i = 0; i < remaining; i++) phases[i % phases.length].weeks++;
-  return phases;
+
+// ---------- Dashboard ----------
+function dashboardView() {
+  const t = T(), g = G(), p = cur();
+  const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
+  const streak = L.calculateStreak(t.sessions);
+  if (!t.sessions.length && !t.schedule.length && !t.active) {
+    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(72)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>
+    ${hero("🧭", "Build your program", "A short setup: days, split, cycle length and goals", "openWizard")}
+    <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
+  }
+  const today = todaysWorkout(t);
+  const xpNow = g.xp - R.xpForLevel(g.level), xpNeed = R.xpForLevel(g.level + 1) - R.xpForLevel(g.level);
+  const quests = p ? L.activeQuests(store, p.id, now()).filter(q => q.kind === "daily") : [];
+  const last7 = t.sessions.filter(s => !L.isRecovery(s) && Date.now() - new Date(s.date) < 7 * 864e5).length;
+  const todayCount = t.sessions.filter(s => new Date(s.date).toDateString() === new Date().toDateString()).length;
+  const logged = t.sessions.filter(s => !L.isRecovery(s)).length, micro = logged % 12;
+  const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+  const goal = t.profile?.primaryGoals?.[0];
+  const focus = { "Build Muscle": "Hypertrophy", "Get Stronger": "Strength", "Lose Weight": "Fat Loss", "Improve Endurance": "Endurance", "Increase Flexibility": "Mobility", Longevity: "Longevity", "General Fitness": "General Fitness" }[goal] || "General Fitness";
+  const lvl = { Beginner: "beginner-friendly", Intermediate: "intermediate" }[t.profile?.experienceLevel] || "advanced";
+  let desc = `${/^[aeiou]/.test(lvl) ? "An" : "A"} ${lvl} ${goal ? goal.toLowerCase() : "general fitness"} program.`;
+  if ((focus === "Strength" || focus === "Hypertrophy") && t.profile?.benchPress5RM > 0) desc += ` Your starting 5-rep maxes: bench ${fmtWeight(t.profile.benchPress5RM, unit())}, squat ${fmtWeight(t.profile.squat5RM, unit())}, deadlift ${fmtWeight(t.profile.deadlift5RM, unit())}.`;
+  const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));
+  const perWeekText = Math.abs(perWeek - Math.round(perWeek)) < 0.05 ? String(Math.round(perWeek)) : perWeek.toFixed(1);
+  const avgMin = t.schedule.length ? t.schedule.reduce((s, w) => s + w.estimatedDuration, 0) / t.schedule.length : 0;
+  const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const todayName = weekdayNames[new Date().getDay()];
+  const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
+  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}
+  ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><button class="btn primary" data-act="tab" data-tab="workouts">Resume</button></div>` : ""}
+  ${!t.schedule.length ? hero("🧭", "Build Your Program", "A short setup: days, split, cycle length and goals", "openWizard") : ""}
+  <section class="card soft"><h3>Today</h3><div class="today">
+    <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
+    <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
+    <button class="tstat tile" data-act="startToday"><b>${today ? esc(today.workoutType) : "Today"}</b><small>${today ? `${today.exercises.length} exercises · ${today.estimatedDuration} min` : "Tap to log anything"}</small></button>
+  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}<button class="btn link" data-act="tab" data-tab="community">See all</button></div></section>
+  ${t.programUpdateNotice ? `<div class="banner"><div>${esc(t.programUpdateNotice)}</div><button class="btn" data-act="openWizard">Rebuild</button><button class="btn" data-act="dismissProgramNotice">Dismiss</button></div>` : ""}
+  ${t.schedule.length ? `<section class="card"><h3>Your Program</h3><p>${esc(desc)}</p><div class="kv"><span>Frequency</span><b>${perWeekText} days/week</b><span>Duration</span><b>${Math.round(avgMin * perWeek)} min/week</b><span>Focus</span><b>${focus}</b></div></section>` : ""}
+  <section class="card"><h3>This Week</h3>${t.schedule.length ? `${today ? "" : `<p class="muted">🛏️ Rest day. Nothing scheduled.</p>`}${upcoming[0] ? `<p><b>Up Next</b><br>Your next workout is ${esc(upcoming[0].dayOfWeek)}: ${esc(upcoming[0].workoutType)}</p>` : ""}<ul class="list">${upcoming.map(w => `<li><span>${esc(w.dayOfWeek)}</span><b>${esc(w.workoutType)}</b></li>`).join("")}</ul>`
+    : `<p><b>Don't know where to start?</b><br><span class="muted">Pick a ready-made program or build your own in the Programs tab.</span></p>`}
+    ${recent[0] ? `<p class="caption">Last Workout · ${relTime(recent[0].date)}</p>` : ""}</section>
+  <section class="card"><div class="row-between"><h3>Today's Quests</h3><button class="btn link" data-act="communityTo" data-s="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
+  <section class="card"><h3>Current Microcycle</h3><p>Week ${Math.floor(micro / 3) + 1} of 4</p><div class="segbar s12">${Array.from({ length: 12 }, (_, i) => `<span class="${i < micro ? "on" : ""}"></span>`).join("")}</div><p class="caption">${micro}/12 workouts</p><button class="btn" data-act="tab" data-tab="mesocycle">View Full Mesocycle</button></section>
+  <h3>Quick Actions</h3><div class="quick"><button style="--c:var(--green)" data-act="startToday">▶︎ Start Workout</button><button style="--c:var(--blue)" data-act="tab" data-tab="workouts">✚ Log Exercise</button><button style="--c:var(--purple)" data-act="tab" data-tab="programs">📄 View Programs</button><button style="--c:var(--orange)" data-act="tab" data-tab="progress">📈 Progress Report</button></div>
+  <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${fmtWeight(volumeOf(s), unit())}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
+  </div>`;
 }
-function mesocycle() {
-  const p = player();
-  const phases = p.phases || makePhases("general", 12);
-  const days = p.plan?.sessions.length || p.days;
-  const total = phases.reduce((sum, phase) => sum + phase.weeks, 0) * days;
-  const current = p.sessions.length % total;
-  let end = 0;
-  const active = phases.find(phase => current < (end += phase.weeks * days));
-  return heading("Mesocycle", "Mesocycle Training", "Plan training phases and track your place in the cycle.") +
-    `<section class="card"><h2>Current phase: ${esc(active.name)}</h2>${progress(current,total)}<p>Workout ${current} of ${total}</p></section>
-    <form class="card" data-form="template"><h2>Start from a template</h2><label>Goal<select name="goal">${Object.keys(recipes).map(key => '<option value="'+key+'">'+esc(key === "fatLoss" ? "Fat loss" : key)+'</option>').join("")}</select></label><label>Cycle length in weeks<input name="weeks" type="number" min="4" max="24" step="2" value="12" required></label><button>Use template</button></form>
-    <form class="card" data-form="phases"><h2>Your phases</h2>${phases.map(phase => `<fieldset><label>Phase name<input name="name" maxlength="60" value="${esc(phase.name)}" required></label><label>Weeks<input type="number" name="weeks" min="1" max="24" value="${phase.weeks}" required></label><label>Rep range<input name="reps" maxlength="30" value="${esc(phase.reps)}" required></label><label>Focus<input name="focus" maxlength="200" value="${esc(phase.focus)}"></label></fieldset>`).join("")}<button>Save phases</button></form>`;
+export const volumeOf = s => s.exercises.reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
+export const setsOf = s => s.exercises.reduce((n, e) => n + e.sets.filter(x => x.completed).length, 0);
+export function relTime(d) {
+  const days = Math.floor((Date.now() - new Date(d)) / 864e5);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }
-function programPicker() {
-  return `<section class="card"><h2>Pre-built programs</h2>${catalog.map((entry,i) => `<details class="listrow"><summary>${esc(entry.name)}</summary><p>${esc(entry.description)}</p>${entry.sessions.map(day => '<p><strong>'+esc(day.name)+'</strong> · '+esc(day.exercises.join(", "))+'</p>').join("")}<button data-action="useProgram" data-index="${i}">Use program</button></details>`).join("")}</section>
-    <form class="card" data-form="custom"><h2>Build a custom program</h2><label>Program name<input required maxlength="80" name="name"></label><label>Workout days<textarea required rows="5" name="days" placeholder="Upper body: Bench Press, Pull-ups&#10;Lower body: Squats, Calf Raises"></textarea></label><details><summary>Available exercise names</summary><p>${E.availableMovements.map(e => esc(e.name)).join(", ")}</p></details><button>Use custom program</button></form>`;
+export function questRow(q) {
+  return `<div class="quest"><div><b>${esc(q.title)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round(q.progress / q.target * 100)}%"></span></div></div><div class="right"><small>+${q.xpReward} XP</small>${q.claimed ? `<span class="done">Done</span>` : q.completedAt ? `<button class="btn primary sm" data-act="claimQuest" data-id="${esc(q.id)}">Claim</button>` : `<small>${fmt(q.progress)}/${fmt(q.target)}</small>`}</div></div>`;
 }
-function selectProgram(p, schedule) {
-  if (p.active) throw Error("Finish or discard your active workout before changing programs.");
-  const plan = E.makePlan({...p, schedule});
-  p.schedule = schedule;
-  p.plan = plan;
-  persist();
+
+// ---------- Settings ----------
+function settingsView() {
+  const s = T().settings, p = cur();
+  return `<div class="page">${title("Settings")}
+  <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount"><span>👤</span>${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
+  <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
+  <section class="card form"><h3>Workout Settings</h3><label class="field">Default Rest Time<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
+  <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
+  ${[["autoRest", "Auto rest timer after each set"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Sound when rest ends"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${s[k] ? "checked" : ""} data-change="setting"></label>`).join("")}
+  <p class="caption">Rest length uses Default Rest Time above. Set a per-exercise override from the exercise card during a workout.</p></section>
+  <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
+  <section class="card form"><h3>Programming</h3><button class="btn danger" data-act="resetProgramming">Reset All Programming</button><p class="caption">Clears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.</p></section>
+  <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
+}
+function accountSheet() {
+  const p = cur(), g = G();
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Player</h2><button class="btn primary sm" data-act="closeSheet">Done</button></header>
+  <section class="form"><h3>Player</h3><div class="row-between">${badge(p, 48)}<b>${esc(p?.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p?.id}">Edit</button></div>
+  <button class="btn" data-act="switchPlayer">Switch player</button>
+  ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/")}">Sign in to BatesAI (optional)</a>`}</section>
+  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
+  <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
+  <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
+  <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+  <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+  <p class="caption">Titles and auras come from levels, achievements, raids and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
+  <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
+  <section class="form"><h3>Safety and help</h3><a href="mailto:help@batesai.org">help@batesai.org</a></section>
+  <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;
+}
+function talentsSheet() {
+  const g = G(), branch = ui.sheet.branch || "strength";
+  const nodes = R.TALENT_TREE.nodes.filter(n => n.branch === branch).sort((a, b) => a.tier - b.tier);
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Talents</h2><button class="btn sm" data-act="respec">Reset</button><button class="btn primary sm" data-act="openAccount">Done</button></header>
+  <p>${plural(g.talentPoints, "unspent point")}</p><div class="seg">${R.TALENT_TREE.branches.map(b => `<label><input type="radio" name="branch" data-act="talentBranch" value="${b.id}" ${b.id === branch ? "checked" : ""}><span>${esc(b.name)} ${R.pointsSpentInBranch(g.talentRanks, b.id)}</span></label>`).join("")}</div>
+  ${nodes.map(n => `<div class="talent"><div><small>Tier ${n.tier}</small><b>${esc(n.name)}</b><small>${esc(n.description || "")}</small></div><div class="right"><b>${g.talentRanks[n.id] || 0}/${n.max_rank}</b><button class="btn sm" data-act="spendTalent" data-id="${n.id}" ${R.validateSpend(g.talentRanks, g.talentPoints, n.id) ? "disabled" : ""}>+</button></div></div>`).join("")}</div></div>`;
+}
+function playerEditor(s) {
+  const p = store.players.find(x => x.id === s.id);
+  const sym = s.symbol ?? p?.symbol ?? 0, col = s.color ?? p?.colorIndex ?? 0;
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${p ? "Edit player" : "New player"}</h2></header>
+  <div class="center">${badge({ symbol: sym, colorIndex: col }, 84)}</div>
+  <label class="field">Name<input name="pname" value="${esc(s.draftName ?? p?.name ?? "")}" maxlength="40"></label>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}
+  <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}">${e}</button>`).join("")}</div>
+  <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
+  <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
+  <label class="field">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  <p class="caption">Optional. A PIN keeps a sibling from logging sets as you; it isn't a password.</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePlayer" data-id="${p?.id || ""}">${p ? "Save" : "Create"}</button></footer></div></div>`;
+}
+function managePlayers() {
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Players</h2><button class="btn primary sm" data-act="closeSheet">Done</button></header>${store.players.map(p => `<div class="row-between">${badge(p, 36)}<b>${esc(p.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p.id}">Edit…</button><button class="btn sm danger" data-act="deletePlayer" data-id="${p.id}">Delete…</button></div>`).join("")}</div></div>`;
+}
+function pinSheet(s) {
+  const p = store.players.find(x => x.id === s.id);
+  return `<div class="sheet-wrap"><div class="sheet small"><div class="center">${badge(p, 64)}</div><h2 class="center">Enter ${esc(p.name)}'s PIN</h2><label class="field">PIN<input name="pinEntry" inputmode="numeric" maxlength="4" autocomplete="off" autofocus></label>${s.error ? `<p class="error">That PIN doesn't match.</p>` : ""}<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="unlock" data-id="${p.id}">Unlock</button></footer></div></div>`;
+}
+
+// ---------- Routing ----------
+function route() {
+  if (ui.stage === "splash") return render();
+  const p = cur();
+  if (!p) ui.stage = "picker";
+  else if (!L.game(store, p.id).onboarded) ui.stage = "onboarding";
+  else ui.stage = "app";
   render();
 }
-function library() {
-  const unit = player().unit;
-  const bar = unit === "kg" ? 20 : 45;
-  return heading("Tools", "Training tools", "Calculate plates per side or look up a movement.") +
-    `<section class="card"><h2>Plate calculator</h2><label>Target weight (${esc(unit)})<input type="number" step="any" min="0" id="targetWeight"></label><label>Bar weight (${esc(unit)})<input type="number" step="any" min="0" id="barWeight" value="${bar}"></label><output id="plateResult" aria-live="polite"></output></section>
-    <h2>Exercise guide</h2><label>Find an exercise<input id="search" placeholder="Exercise, muscle, or equipment" type="search"></label><div id="guides">${guides("")}</div>`;
+export function selectPlayer(id) {
+  store.currentPlayerId = id;
+  if (ui.user) store.membershipLinks[ui.user.membership_user_id || ui.user.id] = id;
+  persist(); ui.sheet = null; route(); handleDeepLinks();
 }
-function guides(query) {
-  const list = nativeExercises.length ? nativeExercises : E.exercises.map(e => ({
-    name: e.name, primary: [e.muscle], equipment: e.equipment, instructions: [e.guide]
-  }));
-  const matches = list.filter(e => [e.name, ...e.primary, e.equipment].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  return `<p>${matches.length} exercises</p>` + matches.map(e =>
-    `<details class="listrow"><summary>${esc(e.name)}</summary><p>${esc(e.primary.join(", "))} · ${esc(e.equipment)}</p><ol>${e.instructions.map(line => "<li>" + esc(line) + "</li>").join("")}</ol></details>`
-  ).join("");
+function doRender() {
+  const root = document.getElementById("app");
+  let html;
+  if (ui.stage === "splash") html = splash();
+  else if (ui.stage === "signin") html = signIn();
+  else if (ui.stage === "picker") html = picker() + sheets();
+  else if (ui.stage === "onboarding") html = onboarding();
+  else html = `<div class="shell">${sidebar()}<main class="content" id="content">${content()}</main>${tabbar()}</div>${sheets()}`;
+  const scroll = document.getElementById("content")?.scrollTop;
+  root.innerHTML = html;
+  if (scroll && document.getElementById("content")) document.getElementById("content").scrollTop = scroll;
 }
-function updatePlates() {
-  const target = $("#targetWeight").valueAsNumber;
-  const bar = $("#barWeight").valueAsNumber;
-  const unit = player().unit;
-  const output = $("#plateResult");
-  if (!(target >= bar && bar >= 0)) {
-    output.textContent = "Enter a target at or above the bar weight.";
-    return;
-  }
-  let remaining = (target - bar) / 2;
-  const plates = unit === "kg" ? [25,20,15,10,5,2.5,1.25] : [45,35,25,10,5,2.5];
-  const parts = [];
-  for (const plate of plates) {
-    const count = Math.floor((remaining + 0.0001) / plate);
-    if (count) parts.push(count + " × " + plate + " " + unit);
-    remaining -= count * plate;
-  }
-  output.textContent = (parts.length ? "Per side: " + parts.join(", ") : "Bar only") +
-    (remaining > 0.0001 ? ". Closest total: " + fmt(target - 2 * remaining) + " " + unit : "");
-}
-function settings() {
-  const p = player();
-  return `${heading("MAKE IT WORK FOR YOU", "Your setup. Your data.", "Preferences stay remembered across sessions and devices.")}<div class="two"><section class="card"><h2>Training preferences</h2>${preferencesForm(p, "preferences")}</section><div class="stack"><section class="card"><h2>Units & data</h2><label>External load unit<select id="unit"><option value="kg" ${p.unit === "kg" ? "selected" : ""}>Kilograms (kg)</option><option value="lb" ${p.unit === "lb" ? "selected" : ""}>Pounds (lb)</option></select></label><p>Changing units converts all stored loads and active sets.</p><div class="actions">${button("Export backup", "export", "primary")}${button("Import web backup", "import", "quiet")}${button("Export recovered device copy", "recovered", "quiet")}${button("Save to cloud now", "sync", "quiet")}</div><input type="file" id="importFile" accept="application/json,.json" hidden><p><small>Backups contain personal training data. Store them privately. Web backups restore to your BatesAI account. Mac backups use a separate format.</small></p></section><section class="card"><h2>BatesAI account</h2><p>Signed in as ${esc(user.display_name)}. Your shared BatesAI session lasts up to 30 days; Google or Apple may ask you to sign in again.</p>${button("Sign out", "logout", "quiet")}<p><small>Signing out keeps your device backup for recovery. Clearing site data removes device saves.</small></p></section><section class="card"><h2>Account deletion</h2><p>Delete your Endgame profile, cloud training log, friendships and current BatesAI session. This cannot be undone. Export a backup first.</p>${button("Delete my Endgame account", "deleteAccount", "quiet danger")}</section></div></div>`;
-}
-function render() {
-  root.innerHTML = !user
-    ? welcome()
-    : !player()
-      ? onboarding()
-      : frame(
-          (
-            {
-              home,
-              workout,
-              program,
-              progress: progressPage,
-              social: socialPage,
-              mesocycle,
-              library,
-              settings,
-            }[tab] || home
-          )(),
-        );
-  if (user && player() && tab === "social" && !social) refreshSocial();
-  tick();
-}
-async function refreshSocial() {
-  try {
-    const [party,guildStatus,raid] = await Promise.all([api("social"),api("guild/status").catch(() => null),api("raid/status").catch(() => null)]);
-    social = {...party,guildStatus,raid};
-    if (player() && guildStatus && Array.isArray(party.friends))
-      player().community = {friends:party.friends.length,inGuild:Boolean(guildStatus.guild)};
-    if (player() && Array.isArray(raid?.rewards)) player().raidRewards = raid.rewards;
-    if (tab === "social") render();
-  } catch (e) {
-    social = { friends: [], incoming: [], outgoing: [] };
-    notice(e.message);
-    if (tab === "social") render();
-  }
-}
-function download(content, name) {
-  const url = URL.createObjectURL(
-      new Blob([content], { type: "application/json" }),
-    ),
-    a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function confirmAction(title, text, callback) {
-  const d = document.createElement("dialog");
-  d.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="actions"><button data-ok class="danger">Confirm</button><button data-cancel>Cancel</button></div>`;
-  document.body.append(d);
-  d.querySelector("[data-cancel]").onclick = () => d.close();
-  d.querySelector("[data-ok]").onclick = async () => {
-    d.close();
-    try {
-      await callback();
-    } catch (e) {
-      notice(e.message);
+setRender(doRender);
+
+// ---------- Actions ----------
+Object.assign(actions, {
+  dismissSplash() { ui.stage = "start"; afterSplash(); },
+  deviceOnly() { store.deviceOnly = true; persist(); route(); },
+  tab(el) { ui.tab = el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); },
+  more() { openSheet("more"); },
+  closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
+  communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
+  pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
+  async unlock(el) { const id = el.dataset.id; const p = store.players.find(x => x.id === id); if ((await L.pinHash(id, val("pinEntry"))) === p.pinHash) selectPlayer(id); else openSheet("pin", { id, error: true }); },
+  editPlayer(el) { openSheet("playerEditor", { id: el.dataset.id || null }); },
+  managePlayers() { openSheet("managePlayers"); },
+  pedSym(el) { Object.assign(ui.sheet, { symbol: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
+  pedCol(el) { Object.assign(ui.sheet, { color: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
+  async savePlayer(el) {
+    const id = el.dataset.id || null, name = val("pname").trim(), pin = val("pin"), usePin = checked("usePin"), s = ui.sheet;
+    const err = L.validatePlayerName(store, name, id) || (usePin && (pin || !id) && !/^\d{4}$/.test(pin) ? "A PIN is 4 digits." : null);
+    if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
+    const existing = store.players.find(x => x.id === id);
+    const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? 0;
+    if (existing) {
+      Object.assign(existing, { name, symbol, colorIndex });
+      if (!usePin) existing.pinHash = null; else if (pin) existing.pinHash = await L.pinHash(existing.id, pin);
+    } else {
+      const p = L.addPlayer(store, { name, symbol, colorIndex });
+      if (usePin) p.pinHash = await L.pinHash(p.id, pin);
+      if (ui.stage === "picker") { persist(); return selectPlayer(p.id); }
     }
-  };
-  d.addEventListener("close", () => d.remove());
-  d.showModal();
-}
-root.addEventListener("click", async (event) => {
-  const b = event.target.closest("[data-action]");
-  if (!b || b.disabled || (b.type === "submit" && b.closest("form"))) return;
-  const p = player();
-  try {
-    switch (b.dataset.action) {
-      case "useProgram": {
-        const entry = catalog[Number(b.dataset.index)];
-        const sessions = entry.sessions.map(day => ({ name: day.name,
-          exercises: day.exercises.map(name => ({id: "catalog:" + name, sets: entry.sets, low: entry.low, high: entry.high, rest: 90})) }));
-        selectProgram(p, {name: entry.name, sessions});
-        break;
-      }
-      case "retry":
-        await boot();
-        break;
-      case "nav":
-        tab = b.dataset.tab;
-        render();
-        window.scrollTo(0, 0);
-        break;
-      case "start":
-        if (!p.plan) p.plan = E.makePlan(p);
-        p.recovery = Number($("#readiness")?.value || p.recovery || 3);
-        E.startWorkout(p, p.recovery);
-        persist();
-        tab = "workout";
-        render();
-        window.scrollTo(0, 0);
-        break;
-      case "set": {
-        if (
-          ![...root.querySelectorAll("input[data-field]")].every((i) =>
-            i.checkValidity(),
-          )
-        )
-          throw Error("Correct invalid set values before logging.");
-        const e = p.active.exercises[Number(b.dataset.ex)],
-          s = e.sets[Number(b.dataset.set)];
-        if (
-          s.reps < 1 ||
-          !Number.isInteger(s.reps) ||
-          s.weight < 0 ||
-          s.weight > 2000 ||
-          s.rir < 0 ||
-          s.rir > 10
-        )
-          throw Error("Enter valid load, repetitions, and RIR before logging.");
-        s.done = !s.done;
-        if (s.done) timerEnd = Date.now() + e.rest * 1000;
-        persist();
-        const y = window.scrollY;
-        render();
-        window.scrollTo(0, y);
-        break;
-      }
-      case "skip":
-        timerEnd = 0;
-        render();
-        break;
-      case "finish": {
-        const activeId = p.active?.id;
-        if (!activeId) return;
-        if (!E.completedSets(p.active).length) throw Error("Complete at least one set before finishing.");
-        b.disabled = true;
-        if ((p.ranks?.rally || p.ranks?.guild_banner) && navigator.onLine) {
-          try { p.community = await api("talents/community"); } catch { /* Offline workouts use the last saved membership. */ }
-        }
-        if (player() !== p || p.active?.id !== activeId) return;
-        const w = E.finishWorkout(p);
-        timerEnd = 0;
-        persist();
-        tab = "home";
-        render();
-        window.scrollTo(0, 0);
-        notice(
-          `Workout saved. +${E.sessionXP(w)} XP. That’s another step forward.`,
-        );
-        break;
-      }
-      case "discard":
-        confirmAction(
-          "Discard this workout?",
-          "Completed sets in this active workout will not enter your history.",
-          () => {
-            p.active = null;
-            timerEnd = 0;
-            persist();
-            render();
-          },
-        );
-        break;
-      case "joinOpenGuild":
-        await api("guild/join","POST",{id:b.dataset.id});
-        await refreshSocial(); break;
-      case "leaveGuild":
-        confirmAction("Leave this guild?", "Ownership passes to another member when the owner leaves.", async () => {
-          await api("guild/leave","POST",{}); await refreshSocial();
-        });
-        break;
-      case "claimTier":
-        notice(E.claimTier(p, Number(b.dataset.tier)));
-        persist(); render(); break;
-      case "spendTalent":
-        E.spendTalent(p, b.dataset.id);
-        persist(); render(); break;
-      case "claim":
-        E.claim(p, b.dataset.id);
-        persist();
-        render();
-        notice("+75 XP · Quest complete.");
-        break;
-      case "sync":
-        dirty = true;
-        await sync();
-        break;
-      case "export":
-        download(
-          JSON.stringify(state, null, 2),
-          "endgame-web-backup-" + E.dayKey() + ".json",
-        );
-        break;
-      case "recovered": {
-        const raw =
-          localStorage.getItem(localKey() + ".recovery") ||
-          localStorage.getItem(localKey());
-        if (!raw) throw Error("No device recovery copy found.");
-        download(raw, "endgame-device-recovery-" + E.dayKey() + ".json");
-        break;
-      }
-      case "import":
-        $("#importFile").click();
-        break;
-      case "invite": {
-        const link =
-          location.origin + "/endgamefitness/?invite=" + user.friend_code;
-        try {
-          await navigator.clipboard.writeText(link);
-          notice("Invite link copied.");
-        } catch {
-          notice("Your friend code: " + user.friend_code);
-        }
-        break;
-      }
-      case "refresh":
-        social = null;
-        await refreshSocial();
-        break;
-      case "respond":
-        await api("friends/respond", "POST", {
-          id: b.dataset.id,
-          accept: b.dataset.accept === "true",
-        });
-        await refreshSocial();
-        break;
-      case "removeFriend":
-        confirmAction(
-          "Remove this friend?",
-          "Your aggregate training stats will no longer be shared with this player.",
-          async () => {
-            await api("friends/remove", "POST", { id: b.dataset.id });
-            await refreshSocial();
-          },
-        );
-        break;
-      case "logout":
-        await sync();
-        if (dirty) {
-          confirmAction(
-            "Sign out with unsynced changes?",
-            "Your device backup is kept. Export a backup if you want another copy.",
-            async () => {
-              await api("logout", "POST", {});
-              user = null;
-              localStorage.removeItem(E.key + ".last");
-              render();
-            },
-          );
-        } else {
-          await api("logout", "POST", {});
-          user = null;
-          localStorage.removeItem(E.key + ".last");
-          state = E.fresh();
-          render();
-        }
-        break;
-      case "deleteAccount":
-        confirmAction(
-          "Permanently delete your Endgame account?",
-          "All cloud training data, invitations, friendships and sessions will be removed. This action cannot be undone.",
-          async () => {
-            await api("account", "DELETE", { confirm: "DELETE" });
-            clearTimeout(saveTimer);
-            localStorage.removeItem(localKey());
-            localStorage.removeItem(E.key);
-            localStorage.removeItem(E.key + ".last");
-            user = null;
-            state = E.fresh();
-            dirty = false;
-            render();
-            notice("Your Endgame account has been deleted.");
-          },
-        );
-        break;
-    }
-  } catch (e) {
-    notice(e.message);
-  }
+    persist(); closeSheet();
+  },
+  deletePlayer(el) {
+    const p = store.players.find(x => x.id === el.dataset.id);
+    if (!p || !confirm(`Delete ${p.name}?\n\nTheir progress is erased from this device and their workout log is set aside.`)) return;
+    L.deletePlayer(store, p.id); persist(); ui.sheet = null; route();
+  },
+  switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
+  obGoal(el) { const o = ob(), g = el.dataset.v; const first = !o.goals.length; o.goals = o.goals.includes(g) ? o.goals.filter(x => x !== g) : [...o.goals, g]; if (first && !o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; } render(); },
+  obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
+  obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
+  obNext() { const o = ob(); if (!canContinue(o)) return; if (o.step === 6) return finishOnboarding(); o.step++; render(); },
+  startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
+  dismissProgramNotice() { T().programUpdateNotice = null; persist(); render(); },
+  claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
+  openAccount() { openSheet("account"); },
+  openTalents() { openSheet("talents"); },
+  talentBranch(el) { ui.sheet.branch = el.value; render(); },
+  spendTalent(el) { try { L.spendTalent(store, cur().id, el.dataset.id); persist(); } catch (e) { note(e.message); } render(); },
+  respec() { if (confirm("Refund every point\n\nEvery spent point comes back as unspent. This is free for now.")) { L.respec(store, cur().id); persist(); render(); } },
+  saveProfile() {
+    const p = cur(), g = G(), name = val("heroName").trim();
+    const err = L.validatePlayerName(store, name, p.id); if (err) return note(err);
+    p.name = name; g.bio = val("bio").trim().slice(0, 160); g.title = val("titlePick") || null; g.cosmetic = val("auraPick") || null; persist(); note("Profile saved."); render();
+  },
+  exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
+  exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
+  resetProgramming() { if (confirm("Reset all programming?\n\nClears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.")) { Object.assign(T(), { schedule: [], programName: null, programConfig: null }); persist(); render(); } },
+  async signOut() { try { await api("logout", "POST", {}); } catch {} ui.user = null; render(); },
+  step(el) {
+    const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
+    const v = Math.min(Number(box.dataset.max), Math.max(Number(box.dataset.min), Number(input.value) + Number(el.dataset.dir) * Number(box.dataset.step)));
+    input.value = v; out.textContent = (out.textContent.match(/[^\d.-]+$/) ? v + out.textContent.match(/[^\d.-]+$/)[0] : v);
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  },
 });
-root.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.target,
-    data = new FormData(form),
-    p = player();
-  try {
-    if (["createGuild","joinGuild"].includes(form.dataset.form)) {
-      const creating = form.dataset.form === "createGuild";
-      await api(creating ? "guild/create" : "guild/join","POST",{...Object.fromEntries(data),open:data.has("open")});
-      await refreshSocial(); return;
-    }
-    if (form.dataset.form === "template") {
-      p.phases = makePhases(data.get("goal"), Number(data.get("weeks")));
-      persist(); render(); return;
-    }
-    if (form.dataset.form === "phases") {
-      p.phases = data.getAll("name").map((name,i) => ({ name, weeks: Number(data.getAll("weeks")[i]), reps: data.getAll("reps")[i], focus: data.getAll("focus")[i] }));
-      persist(); render(); return;
-    }
-    if (form.dataset.form === "custom") {
-      const sessions = data.get("days").trim().split(/\r?\n/).map(line => {
-        const [name, names] = line.split(":");
-        if (!names) throw Error("Use one day per line: day name followed by a colon and exercises.");
-        const exercises = names.split(",").map(text => {
-          const e = E.availableMovements.find(item => item.name.toLowerCase() === text.trim().toLowerCase());
-          if (!e) throw Error("Unknown exercise: " + text);
-          return {id: e.id, sets: 3, low: 8, high: 12, rest: 90};
-        });
-        return {name: name.trim(), exercises};
-      });
-      selectProgram(p, {name: data.get("name").trim(), sessions}); return;
-    }
-    if (["create", "preferences"].includes(form.dataset.form)) {
-      if (p?.active)
-        throw Error(
-          "Finish or discard your active workout before rebuilding your plan.",
-        );
-      const prefs = E.newPlayer(
-        String(data.get("name")),
-        String(data.get("goal")),
-        String(data.get("equipment")),
-        Number(data.get("days")),
-        Number(data.get("minutes")),
-      );
-      prefs.assessment = Object.fromEntries(assessmentFields.map(([key]) => [key, Number(data.get(key))]));
-      prefs.assessment.experience = data.get("experience");
-      prefs.assessment.accepted = Boolean(p?.assessment?.accepted || data.has("accepted"));
-      if (!p) {
-        prefs.id = user.id;
-        prefs.plan = E.makePlan(prefs);
-        state = { version: 1, selected: user.id, players: [prefs], rivals: [] };
-      } else {
-        for (const k of ["name", "goal", "equipment", "days", "minutes", "assessment"])
-          p[k] = prefs[k];
-        p.plan = E.makePlan(p);
-      }
-      persist();
-      render();
-      notice("Your training preferences are saved.");
-    } else if (form.dataset.form === "friend") {
-      await api("friends", "POST", { code: data.get("code") });
-      form.reset();
-      await refreshSocial();
-      notice("Invitation sent. Your friend can accept it in their party.");
-    }
-  } catch (e) {
-    notice(e.message);
+export function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const changes = {
+  setting(el) { const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist(); },
+  isPublic(el) { G().isPublic = el.checked; persist(); },
+  async importWorkouts(el) {
+    const text = await el.files[0]?.text(); if (!text) return;
+    const r = L.importWorkouts(T().sessions, text);
+    if (r.error) return note(r.error);
+    T().sessions = r.sessions; persist(); note(`Imported ${plural(r.added, "workout")}.`); render();
+  },
+  async importPlayer(el) {
+    const text = await el.files[0]?.text(); if (!text) return;
+    try { const id = L.importPlayer(store, text); persist(); note("Player imported."); if (ui.stage === "picker") selectPlayer(id); else render(); } catch (e) { note(e.message); }
+  },
+};
+function onChange(ev) {
+  const el = ev.target;
+  if (el.name === "units" && ui.stage === "app" && ui.tab === "settings") { G().units = el.value; persist(); render(); return; }
+  if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
+  if (el.dataset.ob) { const o = ob(); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
+  const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
+  if (fn) fn(el, ev);
+}
+function onInput(ev) {
+  const el = ev.target;
+  if (el.dataset.ob && el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio") {
+    ob()[el.dataset.ob] = el.value;
+    const btn = document.querySelector('[data-act="obNext"]'); if (btn) btn.disabled = !canContinue(ob());
   }
-});
-root.addEventListener("input", (event) => {
-  const t = event.target,
-    p = player();
-  if (["targetWeight", "barWeight"].includes(t.id)) updatePlates();
-  if (t.id === "search") {
-    $("#guides").innerHTML = guides(t.value);
-    return;
-  }
-  if (t.dataset.field && p?.active) {
-    const value = Number(t.value),
-      limits = { weight: [0, 2000], reps: [1, 500], rir: [0, 10] },
-      [min, max] = limits[t.dataset.field];
-    if (
-      t.value === "" ||
-      !Number.isFinite(value) ||
-      value < min ||
-      value > max ||
-      (t.dataset.field !== "weight" && !Number.isInteger(value))
-    ) {
-      t.setCustomValidity(
-        `Enter ${min}–${max}${t.dataset.field === "weight" ? "" : " as a whole number"}.`,
-      );
-      t.reportValidity();
-      return;
+  const fn = globalThis.__inputs?.[el.dataset.input];
+  if (fn) fn(el, ev);
+}
+function onClick(ev) {
+  const el = ev.target.closest("[data-act]");
+  if (!el || el.disabled) return;
+  const fn = actions[el.dataset.act];
+  if (!fn) return;
+  if (el.tagName === "A") return;
+  if (el.tagName !== "INPUT") ev.preventDefault();
+  Promise.resolve(fn(el, ev)).catch(e => note(e.message || String(e)));
+}
+function onContext(ev) {
+  const el = ev.target.closest(".ptile[data-id]");
+  if (el) { ev.preventDefault(); openSheet("managePlayers"); }
+}
+
+// ---------- Boot ----------
+async function checkAuth() {
+  try { const r = await api("me"); ui.user = r.user; } catch { ui.user = null; }
+  ui.authChecked = true;
+  if (ui.user) {
+    const key = ui.user.membership_user_id || ui.user.id;
+    let id = store.membershipLinks[key];
+    if (!id || !store.players.some(p => p.id === id)) {
+      if (!Object.keys(store.membershipLinks).length && store.currentPlayerId) id = store.currentPlayerId;
+      else if (!store.currentPlayerId) id = L.addPlayer(store, { name: L.validatePlayerName(store, ui.user.display_name) ? ui.user.display_name + " 2" : ui.user.display_name }).id;
+      else id = store.currentPlayerId;
+      store.membershipLinks[key] = id; persist();
     }
-    t.setCustomValidity("");
-    p.active.exercises[+t.dataset.ex].sets[+t.dataset.set][t.dataset.field] =
-      value;
-    persist();
-  }
-});
-root.addEventListener("change", async (event) => {
-  const t = event.target,
-    p = player();
-  try {
-    if (t.id === "unit" && t.value !== p.unit) {
-      const factor = t.value === "lb" ? 2.2046226218 : 1 / 2.2046226218;
-      for (const s of [...p.sessions, ...(p.active ? [p.active] : [])])
-        for (const e of s.exercises)
-          for (const set of e.sets)
-            set.weight = Math.round(set.weight * factor * 100) / 100;
-      p.unit = t.value;
-      persist();
-      notice("All logged and active loads converted.");
-    }
-    if (t.id === "importFile" && t.files[0]) {
-      const file = t.files[0];
-      if (file.size > 3000000) throw Error("Backup exceeds the 3 MB limit.");
-      let incoming = JSON.parse(await file.text());
-      if (incoming.state) incoming = incoming.state;
-      incoming = E.validateState(incoming);
-      if (incoming.players.length !== 1)
-        throw Error("Import a single-player web backup.");
-      confirmAction(
-        "Restore this web backup?",
-        "This replaces the training data in your current BatesAI account. Export your current data first.",
-        () => {
-          const imported = incoming.players[0];
-          imported.id = user.id;
-          state = {
-            version: 1,
-            selected: user.id,
-            players: [imported],
-            rivals: [],
-          };
-          persist();
-          tab = "home";
-          render();
-          notice("Backup restored. Saving to your account.");
-        },
-      );
-    }
-  } catch (e) {
-    notice(e.message);
-  }
-});
-function tick() {
-  const c = $("#countdown");
-  if (c) {
-    const sec = Math.max(0, Math.ceil((timerEnd - Date.now()) / 1000));
-    c.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-    if (sec === 0) {
-      timerEnd = 0;
-      const t = $(".timer");
-      if (t) t.hidden = true;
-    }
+    if (!store.currentPlayerId) store.currentPlayerId = id;
   }
 }
-setInterval(tick, 1000);
-window.addEventListener("online", () => {
-  notice("You’re back online. Syncing your progress.");
-  sync();
-});
-window.addEventListener("beforeunload", (e) => {
-  if (storageIssue && dirty) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
-});
-boot();
+async function afterSplash() {
+  if (!ui.authChecked) await checkAuth();
+  if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
+  route(); handleDeepLinks();
+}
+function boot() {
+  document.addEventListener("click", onClick);
+  document.addEventListener("change", onChange);
+  document.addEventListener("input", onInput);
+  document.addEventListener("contextmenu", onContext);
+  addEventListener("online", () => { ui.online = true; });
+  addEventListener("offline", () => { ui.online = false; });
+  addEventListener("hashchange", handleDeepLinks);
+  fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+  checkAuth().then(() => { if (ui.stage === "signin") route(); });
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  render();
+  setTimeout(() => { if (ui.stage === "splash") actions.dismissSplash(); }, reduce ? 300 : 1500);
+}
+if (typeof document !== "undefined") boot();
