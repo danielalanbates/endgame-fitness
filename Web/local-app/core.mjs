@@ -1,0 +1,78 @@
+// core.mjs — shared state, persistence, helpers and action registry for the web port.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as L from "./local-game.mjs";
+import { inferTracking, normalizeName, parseTarget } from "./programs.mjs";
+
+const storage = (() => { try { const s = globalThis.localStorage; s.getItem("x"); return s; } catch { return null; } })();
+export const store = L.load(storage);
+export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
+  user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
+
+export function persist() {
+  if (!L.save(storage, store)) note("Couldn't save on this device. Export a backup from Settings.");
+}
+export const cur = () => store.players.find(p => p.id === store.currentPlayerId) || null;
+export const T = () => (cur() ? L.training(store, cur().id) : L.freshTraining());
+export const G = () => (cur() ? L.game(store, cur().id) : L.freshGame());
+export const unit = () => G().units || "lb";
+export const now = () => Math.floor(Date.now() / 1000);
+
+export const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const attr = esc;
+export const fmt = n => Math.round(n).toLocaleString("en-US");
+export const plural = (n, w, p = w + "s") => `${n} ${n === 1 ? w : p}`;
+
+let noticeTimer;
+export function note(text) {
+  const el = globalThis.document?.getElementById("notice");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle("show", !!text);
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.textContent = ""; el.classList.remove("show"); }, 5000);
+}
+
+export const actions = {};
+let renderFn = () => {};
+export const setRender = fn => { renderFn = fn; };
+export const render = () => renderFn();
+export const openSheet = (name, data = {}) => { ui.sheet = { name, ...data }; render(); };
+export const closeSheet = () => { ui.sheet = null; render(); };
+export const val = name => globalThis.document.querySelector(`[name="${name}"]`)?.value ?? "";
+export const checked = name => !!globalThis.document.querySelector(`[name="${name}"]`)?.checked;
+
+export async function api(path, method = "GET", body) {
+  const r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store",
+    headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  let data = {};
+  try { data = await r.json(); } catch {}
+  if (!r.ok) { const e = Error(data.error || "The server could not complete this request."); e.status = r.status; throw e; }
+  return data;
+}
+
+/** Library helpers (ExerciseLibrary.match / entry). */
+export function setLibrary(list) {
+  ui.library = list;
+  ui.libraryById = new Map(list.map(e => [e.id, e]));
+  ui.libraryByName = new Map(list.map(e => [normalizeName(e.name), e]));
+}
+export function libraryMatch(name) {
+  const base = normalizeName(parseTarget(name).name);
+  return ui.libraryByName.get(base) || ui.libraryByName.get("barbell " + base) || null;
+}
+/** A fresh Exercise for the active workout from a plan or a name. */
+export function makeExercise(nameOrPlan) {
+  const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
+  const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
+  const tracking = plan.seconds != null ? "timed" : inferTracking(plan.name, entry);
+  return { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
+    category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
+    targetSets: plan.sets ?? null, targetRepMin: plan.repMin ?? null, targetRepMax: plan.repMax ?? null, targetSeconds: plan.seconds ?? null,
+    targetLoadLb: plan.loadLb ?? null, sets: [] };
+}
+
+/** Sign-in status line: truthful, never "Offline" when the browser is online. */
+export function statusText() {
+  if (ui.user) return `Signed in as ${ui.user.display_name}`;
+  return "Saved on this device";
+}
