@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.1.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
+
+### Added
+- Web app rebuilt as a port of the Mac app, mobile friendly: Mac section order and names, phone tab bar, splash, optional sign-in, household players with PINs, 7-step onboarding with the Mac waiver, 16 Mac programs, program builder, Quick Program Builder, Create Your Own Workout, live workout logging, Progress, Mesocycle, Tools, Community (10 sections), Settings.
+- Gym Party on the web: QR code and 6-character join code, shared co-op boss, 2-second polling via new `/api/endgame/party/*` endpoints and migration `0005_gym_party.sql`, offline pass-the-phone mode.
+- Unit tests ported from EngineSelfTest (44 web, 27 server) and a Playwright e2e suite (6 tests).
+
+### Removed
+- Apple Health and Game Center from the web app; a test fails if either name, or the internal engine name, appears.
+
+### Fixed (adversarial check against the Swift source)
+- PR detection now matches GameRules.detectPRs (best set per rep count; e1RM baseline fixed before comparing). Before, two sets at the same reps counted twice and set order changed the count.
+- Hero class now uses the last 28 days of sessions with shares rounded to 0.001, as LocalGame.affinity does; it used lifetime totals.
+- Quest, achievement and raid XP now also counts toward season XP (LocalGame.award).
+- Raid hits are skipped when damage is 0.
+- Session checks keep exercises with no counted sets, cap at 120 exercises / 80 sets, and use the Mac flag name `weight_cap`.
+- Tools: 1RM, TDEE and macros truncate like the Mac's `Int()` (2,000 kcal maintenance fats: 66 g, not 67); BMI category uses the unrounded value and shows one decimal.
+- Progression: last performance merges every entry of the same exercise in a session.
+
 ## [1.0.0] - 2025-11-02
 
 ### 🎉 Initial Release

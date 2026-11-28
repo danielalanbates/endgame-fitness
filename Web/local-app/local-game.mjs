@@ -82,14 +82,17 @@ export function claimQuest(store, id, questId, t) {
   const g = game(store, id), q = g.quests[questId];
   if (!q || !q.completedAt || q.claimed) return { xp: 0 };
   q.claimed = true;
-  const r = grantXP(store, id, q.xpReward);
+  const r = grantXP(store, id, q.xpReward, { t });
   post(store, id, "quest", `completed the ${q.kind} quest "${q.title}"`, t);
   return { xp: q.xpReward, ...r };
 }
-function grantXP(store, id, xp) {
+function grantXP(store, id, xp, { season = true, t = Math.floor(Date.now() / 1000) } = {}) {
   const g = game(store, id);
   const before = g.level;
+  if (!(xp > 0)) return { levelUp: null };
   g.xp += xp;
+  // LocalGame.award credits season XP for quest, achievement, raid and challenge rewards too.
+  if (season) { const ss = seasonAt(t); if (ss?.active) { const sid = `s${ss.number}`; g.seasonXP[sid] = (g.seasonXP[sid] || 0) + xp; } }
   g.level = G.levelForXP(g.xp);
   if (g.level > before) {
     g.talentPoints += (g.level - before) + G.bonusTalentPoints(g.talentRanks, before, g.level);
@@ -105,7 +108,7 @@ function checkAchievements(store, id, t) {
       friendCount: store.players.length - 1, inGuild: !!store.household.guild?.members?.[id], raidsWon: g.raidsWon };
     const fresh = G.ACHIEVEMENTS.filter(a => !g.achievements[a.id] && a.rule(stats));
     if (!fresh.length) break;
-    for (const a of fresh) { g.achievements[a.id] = t; if (!g.titles.includes(a.title)) g.titles.push(a.title); grantXP(store, id, a.xp); unlocked.push(a); post(store, id, "achievement", `unlocked ${a.title}`, t); }
+    for (const a of fresh) { g.achievements[a.id] = t; if (!g.titles.includes(a.title)) g.titles.push(a.title); grantXP(store, id, a.xp, { t }); unlocked.push(a); post(store, id, "achievement", `unlocked ${a.title}`, t); }
   }
   return unlocked;
 }
@@ -126,7 +129,7 @@ function raidHit(store, id, dmg, t) {
   raid.damage[id] = (raid.damage[id] || 0) + dmg;
   raid.hits[id] = (raid.hits[id] || 0) + 1;
   const total = Object.values(raid.damage).reduce((a, b) => a + b, 0);
-  const reward = pid => { const g = game(store, pid); g.raidsWon++; if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); grantXP(store, pid, boss.rewardXP); post(store, pid, "raid_defeated", `helped defeat ${boss.name}`, t); };
+  const reward = pid => { const g = game(store, pid); g.raidsWon++; if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); grantXP(store, pid, boss.rewardXP, { t }); post(store, pid, "raid_defeated", `helped defeat ${boss.name}`, t); };
   if (!raid.defeatedAt && total >= raid.hp) { raid.defeatedAt = t; for (const [pid, d] of Object.entries(raid.damage)) if (d > 0) reward(pid); }
   else if (raid.defeatedAt && dmg > 0) { const g = game(store, id); if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); }
   // keep 12 weeks
@@ -157,22 +160,30 @@ export function applySession(store, id, session, { now = Math.floor(Date.now() /
   const xp = G.applyTalentEffects(base, g.talentRanks, { volume: clean.volume, streak: g.streak.current, friends: store.players.length - 1, inGuild });
   const prs = G.detectPRs(clean.exercises, g.records);
   rec.xp = xp; rec.prs = prs;
-  const { levelUp } = grantXP(store, id, xp);
+  const { levelUp } = grantXP(store, id, xp, { t: now });
   g.totalWorkouts++; g.totalVolume += clean.volume; g.totalReps += clean.reps;
-  const season = seasonAt(now);
-  if (season?.active) { const sid = `s${season.number}`; g.seasonXP[sid] = (g.seasonXP[sid] || 0) + xp; }
-  for (const e of clean.exercises) { const cat = G.affinityCategory(e.category, e.name); g.affinity[cat] = (g.affinity[cat] || 0) + e.sets.length; }
+  // Hero-class votes per session (Mac: max(1, sets) per exercise, counted over the last 28 days).
+  rec.votes = {};
+  for (const e of clean.exercises) { const cat = G.affinityCategory(e.category, e.name); rec.votes[cat] = (rec.votes[cat] || 0) + Math.max(1, e.sets.length); g.affinity[cat] = (g.affinity[cat] || 0) + Math.max(1, e.sets.length); }
   post(store, id, "workout", `finished ${session.programName || "a workout"} — ${Math.round(clean.volume).toLocaleString("en-US")} lb moved`, now);
   if (prs) post(store, id, "pr", `set ${prs} new personal record${prs === 1 ? "" : "s"}`, now);
   if (levelUp) post(store, id, "level_up", `reached level ${levelUp}`, now);
   advanceQuests(store, id, { workouts: 1, volume: clean.volume, reps: clean.reps, minutes, prs }, now);
-  raidHit(store, id, G.raidDamage(clean.volume, prs), now);
+  const damage = G.raidDamage(clean.volume, prs);
+  if (damage > 0) raidHit(store, id, damage, now);
   const achievements = checkAchievements(store, id, now);
   return { xpGained: xp, prs, levelUp, achievements, streak: g.streak.current };
 }
-export function heroClassFor(g) {
-  const total = Object.values(g.affinity || {}).reduce((a, b) => a + b, 0) || 1;
-  const share = Object.fromEntries(Object.entries(g.affinity || {}).map(([k, v]) => [k, v / total]));
+/** LocalGame.affinity + heroClass: votes from counted sessions in the last 28 days, shares rounded to 0.001. */
+export const HERO_WINDOW_SECS = 28 * 86400;
+export function heroClassFor(g, t = Math.floor(Date.now() / 1000)) {
+  const votes = { strength: 0, endurance: 0, mobility: 0, athletic: 0 };
+  for (const r of Object.values(g.sessions || {})) {
+    if (!r.counted || r.performedAt < t - HERO_WINDOW_SECS || !r.votes) continue;
+    for (const [k, v] of Object.entries(r.votes)) votes[k] = (votes[k] || 0) + v;
+  }
+  const total = Object.values(votes).reduce((a, b) => a + b, 0);
+  const share = Object.fromEntries(Object.entries(votes).map(([k, v]) => [k, total ? Math.round(v / total * 1000) / 1000 : 0]));
   return G.heroClass(share, g.totalWorkouts);
 }
 export function claimSeasonTier(store, id, tier, now) {

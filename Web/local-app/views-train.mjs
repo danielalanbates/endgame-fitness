@@ -390,9 +390,9 @@ function toolSheet(s) {
   const [, name] = TOOLS.find(t => t[0] === s.id), u = unit(), r = s.result;
   const num = (n, l, v = "") => `<label class="field">${l}<input name="${n}" inputmode="decimal" value="${esc(v)}"></label>`;
   let body = "";
-  if (s.id === "orm") body = num("w", "Weight Lifted") + num("r", "Reps Completed") + (r != null ? `<div class="result"><small>Your Estimated 1RM</small><b>${fmt(r)} ${u}</b></div>` : "");
+  if (s.id === "orm") body = num("w", "Weight Lifted") + num("r", "Reps Completed") + (r != null ? `<div class="result"><small>Your Estimated 1RM</small><b>${Math.trunc(r)} ${u}</b></div>` : "");
   if (s.id === "bmi") body = num("w", "Weight (lbs)", "150") + num("h", "Height (inches)", "64") + (r ? `<div class="result"><b>${r.value}</b><small>${r.category}</small></div>` : "");
-  if (s.id === "tdee") body = num("w", "Weight (lbs)", "150") + num("h", "Height (inches)", "64") + num("a", "Age", "30") + `<label class="field">Gender${segmented("g", ["Male", "Female"], "Female")}</label><label class="field">Activity<select name="act">${Object.keys(X.ACTIVITY).map(k => `<option ${k === "Moderate" ? "selected" : ""}>${k}</option>`).join("")}</select></label>` + (r != null ? `<div class="result"><b>${fmt(r)} cal/day</b></div>` : "");
+  if (s.id === "tdee") body = num("w", "Weight (lbs)", "150") + num("h", "Height (inches)", "64") + num("a", "Age", "30") + `<label class="field">Gender${segmented("g", ["Male", "Female"], "Female")}</label><label class="field">Activity<select name="act">${Object.keys(X.ACTIVITY).map(k => `<option ${k === "Moderate" ? "selected" : ""}>${k}</option>`).join("")}</select></label>` + (r != null ? `<div class="result"><b>${r} cal/day</b></div>` : "");
   if (s.id === "macro") body = num("c", "Daily Calories", "2000") + `<label class="field">Goal${segmented("goal", Object.keys(X.MACRO_SPLITS), "Maintenance")}</label>` + (r ? `<div class="result macros"><span style="color:var(--red)">Protein<b>${r.protein}g</b></span><span style="color:var(--blue)">Carbs<b>${r.carbs}g</b></span><span style="color:var(--amber)">Fats<b>${r.fats}g</b></span></div>` : "");
   if (s.id === "plate") body = num("t", `Target Weight (${u})`) + num("b", `Bar Weight (${u})`, u === "kg" ? "20" : "45") + (r ? `<div class="result">${r.underBar ? `That's less than the ${r.bar} ${u} bar.` : !r.plates.length ? "Just the bar." : `<small>Plates Per Side</small><b>${r.plates.join(" + ")}</b>`}${!r.underBar && !r.exact ? `<p class="warn">Standard plates can't make this exactly. Closest: ${r.closest} ${u}, ${r.short} ${u} short per side.</p>` : ""}</div>` : "");
   if (s.id === "chart") body = num("o", `1RM (${u})`) + (r ? `<table class="rm">${r.map(x => `<tr><td>${x.pct}%</td><td>${x.weight} ${u}</td></tr>`).join("")}</table>` : "");
@@ -402,7 +402,7 @@ Object.assign(actions, {
   openTool(el) { openSheet("tool", { id: el.dataset.id }); },
   calc() {
     const s = ui.sheet, n = k => Number(val(k)), radio = k => document.querySelector(`[name="${k}"]:checked`)?.value;
-    if (s.id === "orm") s.result = X.oneRepMax(n("w"), n("r"));
+    if (s.id === "orm") s.result = n("r") > 0 && n("w") > 0 ? X.oneRepMax(n("w"), n("r")) : null;
     if (s.id === "bmi") s.result = X.bmi(n("w"), n("h"));
     if (s.id === "tdee") s.result = X.tdee(n("w"), n("h"), n("a"), radio("g"), val("act"));
     if (s.id === "macro") s.result = X.macros(n("c"), radio("goal"));

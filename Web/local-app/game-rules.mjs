@@ -55,16 +55,17 @@ export function evaluate(s, now) {
   const raw = s.exercises || [];
   if (raw.length > 60) reasons.add("exercise_cap");
   let volume = 0, reps = 0;
-  const exercises = raw.slice(0, 60).map(e => {
+  // Mac: first 120 exercises, first 80 sets each; exercises with no counted sets are kept (they still vote for hero class).
+  const exercises = raw.slice(0, 120).filter(e => e.key || e.name).map(e => {
     if ((e.sets || []).length > 40) reasons.add("set_cap");
-    const sets = (e.sets || []).filter(x => x.reps >= 1).map(x => {
+    const sets = (e.sets || []).slice(0, 80).filter(x => x.reps >= 1).map(x => {
       if (x.reps > 100) reasons.add("reps_cap");
-      if (x.weight < 0 || x.weight > 1500) reasons.add("weight_range");
+      if (x.weight < 0 || x.weight > 1500) reasons.add("weight_cap");
       volume += x.reps * Math.max(0, x.weight); reps += x.reps;
-      return { reps: x.reps, weight: Math.max(0, x.weight) };
+      return { reps: x.reps, weight: x.weight };
     });
     return { ...e, sets };
-  }).filter(e => e.sets.length);
+  });
   volume = Math.round(volume * 100) / 100;
   if (volume > 250000) reasons.add("volume_cap");
   if (reps > 5000) reasons.add("reps_total_cap");
@@ -72,25 +73,29 @@ export function evaluate(s, now) {
 }
 
 export const e1rm = (w, r) => Math.round(w * (1 + r / 30));
-/** GameRules.detectPRs — mutates records {key:{reps:best}}; returns PR count. */
+/** GameRules.detectPRs — best weight per rep count per exercise, then compared with records
+ *  {key:{reps:best}} (mutated). First log of an exercise is the baseline. Returns PR count. */
 export function detectPRs(exercises, records) {
+  const order = [], bestByKey = new Map();
+  for (const e of exercises) for (const s of e.sets) {
+    if (!(s.weight > 0 && s.reps >= 1 && s.reps <= 100)) continue;
+    if (!bestByKey.has(e.key)) { bestByKey.set(e.key, new Map()); order.push(e.key); }
+    const m = bestByKey.get(e.key);
+    if ((m.get(s.reps) ?? -1) < s.weight) m.set(s.reps, s.weight);
+  }
   let prs = 0;
-  for (const e of exercises) {
-    const known = records[e.key];
-    if (!known) {
-      const base = {};
-      for (const s of e.sets) if (s.weight > 0) base[s.reps] = Math.max(base[s.reps] || 0, s.weight);
-      records[e.key] = base;
-      continue;
+  for (const key of order) {
+    const best = bestByKey.get(key);
+    const known = records[key] || {};
+    if (!Object.keys(known).length) { for (const [r, w] of best) known[r] = w; records[key] = known; continue; }
+    let bestE = 0;
+    for (const [r, w] of Object.entries(known)) bestE = Math.max(bestE, e1rm(w, Number(r) || 0));
+    for (const [r, w] of [...best].sort((a, b) => a[0] - b[0])) {
+      const old = known[r];
+      if (old != null) { if (w > old) { prs++; known[r] = w; } }
+      else { known[r] = w; if (e1rm(w, r) > bestE) prs++; }
     }
-    for (const s of e.sets) {
-      if (s.weight <= 0) continue;
-      const best = known[s.reps];
-      if (best != null) { if (s.weight > best) { known[s.reps] = s.weight; prs++; } continue; }
-      const bestE = Math.max(0, ...Object.entries(known).map(([r, w]) => e1rm(w, Number(r))));
-      if (e1rm(s.weight, s.reps) > bestE) prs++;
-      known[s.reps] = s.weight;
-    }
+    records[key] = known;
   }
   return prs;
 }

@@ -3,7 +3,33 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated November 18, 2026.
+Updated November 28, 2026.
+
+## Web port 7.1.0 (2026-11-28)
+
+Branch `web-port-of-mac-2026-11-28`; nothing pushed or deployed. The web app
+is now a port of the Mac app (source of truth: `App/Sources/EndgameFitness`),
+spec in `Docs/WEB_PORT_SPEC.md`. Apple Health and Game Center are removed;
+Gym Party is kept (QR + join code, Worker/D1 polling, offline mode).
+
+Verified on 2026-11-28: web unit tests 44/44, server tests 27/27,
+`node scripts/build-web.mjs` (27 files), Playwright e2e 6/6 (headless
+Chromium, Gym Party online test used a fake server built from the real
+`party.mjs` + migration, not wrangler).
+
+Adversarial check: 13 Swift areas compared with the JS by hand-computed
+outputs (levels/session XP, quests, achievements, talents, seasons, streak
+rules, raids, hero class, PR detection, session checks, Gym Party, Tools
+calculators, double progression). Levels, XP, quests, achievements, talents,
+seasons, raids and Gym Party matched. Fixed: PR detection, hero-class window,
+season XP from rewards, zero-damage raid hits, session-check caps, Tools
+rounding, last-performance merge (see CHANGELOG 7.1.0).
+
+Not done: real-device Gym Party, real sign-in, production migration/deploy,
+SmartPlanner/SmartCoach port, avatar creator, training-message/warm-up/duel
+cards, editing past workouts, Feed report/block, online training sync,
+server-backed leaderboard/guild/raids, offline QR drawing. Next paths are
+listed in README "Known limits and next paths".
 
 ## Current login and deployment
 
