@@ -430,7 +430,7 @@ Object.assign(actions, {
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
   resetProgramming() { if (confirm("Reset all programming?\n\nClears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.")) { Object.assign(T(), { schedule: [], programName: null, programConfig: null }); persist(); render(); } },
-  async signOut() { try { await api("logout", "POST", {}); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
+  async signOut() { try { await api("logout", "POST", {}); } catch {} try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
     const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
     const v = Math.min(Number(box.dataset.max), Math.max(Number(box.dataset.min), Number(input.value) + Number(el.dataset.dir) * Number(box.dataset.step)));
