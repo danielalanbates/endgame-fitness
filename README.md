@@ -15,10 +15,8 @@ Google and Apple membership system is the only login system.
 
 | Area | Behavior |
 | --- | --- |
-| Web app | Equipment-aware plans, readiness and recovery adjustments, conservative progression, resumable workout logging, history, XP/levels/quests, unit conversion, backup export/import, and cloud saves with revision checks |
-| Training science (v7) | `science.mjs`: blended Epley/Brzycki e1RM with RIR, RIR double progression, per-muscle MEV/MAV/MRV volume, 5-week mesocycles with scheduled + fatigue-triggered deloads, daily undulating rep ranges, injury/equipment filters, plateau swaps, and a 0–100 program audit (engine plans score ≥90; classic splits 33–61) |
-| Game layer (v7) | Program Lab audit tab, RIR logger with live e1RM, volume dashboard, celebrations, XP bar; "Play on this device" keeps profile + onboarding answers across reloads |
-| Social (v7) | Friend codes and guilds, plus activity feed with kudos, weekly friend/guild leaderboards (relative volume, DOTS, days), 1v1 rival challenges, achievements, weekly quests and raid damage meter. Scores are recomputed server-side with anti-cheat limits. No contact import or automatic posts |
+| Web app (7.1.0, branch `web-port-of-mac-2026-11-28`, not yet deployed) | A port of the Mac app, mobile friendly: same 8 sidebar sections and names (phone tab bar: Home, Workout, Community, Progress, More), splash, optional sign-in, household players with PINs, 7-step onboarding, the 16 Mac programs, program builder, live workout logging with double progression, the six Tools calculators, XP/levels/quests/achievements/talents/streaks/seasons/raids/hero class with the Mac's numbers. Training data stays in the browser; export/import works. No Apple Health and no Game Center |
+| Social | Household players on one device (leaderboard, guild, raid, challenges, feed); signed-in friends by friend code; Gym Party: start or join by QR code or 6-character code, shared co-op boss (8,000 HP per member, weight × reps or reps × 25 bodyweight, each hit counted once), polled every 2 s through `/api/endgame/party/*` (migration `0006_gym_party.sql`), plus an offline pass-the-phone mode. Gym Party gives no extra XP, as on the Mac |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
 | Data | Web training records are stored per BatesAI account. Native training history remains on the Mac and does not yet sync with the web format |
@@ -43,10 +41,9 @@ Node 22+ (`node:sqlite`), Python 3, Xcode and XcodeGen are used locally. No
 GitHub-hosted compute is part of the build or deployment path.
 
 ```sh
-(cd Web/local-app && npm test)        # 46 tests
-node --test Server/tests/*.test.mjs  # 29 tests
-# browser smoke (needs Playwright 1.58 + a static server on build/web):
-# PLAYWRIGHT_MODULE=<pw>/index.mjs BASE=http://127.0.0.1:4319/ node Web/local-app/tests/e2e/smoke.e2e.mjs
+node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs
+# browser e2e: serve Web/local-app on 127.0.0.1:4318, then
+# PLAYWRIGHT_DIR=<dir with playwright> CHROMIUM=<headless shell> node --test Web/local-app/tests/e2e/port.e2e.mjs
 node scripts/build-web.mjs
 wrangler deploy --config Server/wrangler.toml --dry-run
 xcodegen generate --spec App/project.yml
@@ -64,7 +61,7 @@ checks are in `scripts/verify/web_flow.py`; preview uses
 ## Website publishing
 
 The website checkout is `../endgame-fitness-website`. Its local deployment
-script stages the eight-file Endgame web artifact at
+script stages the Endgame web artifact (`build/web`, 27 files for 7.1.0) at
 `public/endgamefitness/`, applies its idempotent auth handoff migration, builds
 Astro and deploys Cloudflare Pages. The Worker routes only
 `batesai.org/api/endgame/*`. Read
@@ -75,6 +72,8 @@ Deploy the additive D1 profile-link table before the Worker code:
 
 ```sh
 wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0002_batesai_membership.sql
+# 7.1.0 Gym Party (not yet applied to production):
+wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0006_gym_party.sql
 wrangler deploy --config Server/wrangler.toml
 ```
 
@@ -88,6 +87,15 @@ wrangler deploy --config Server/wrangler.toml
 - Keep credentials and personal training backups in ignored local storage or Cloudflare secret storage. Never commit them.
 
 ## Known limits and next paths
+
+Web port 7.2.0 status (branch only, not deployed): generator, combiner, Gym Party QR, missing Mac screens and signed-in community are built; 60 web + 34 server unit tests and 11 e2e pass; wrangler dry-run OK. Next: merge `origin/main` (10 file conflicts, no SQL conflicts), apply migration 0006 and deploy, upload web workouts, port the Swift placement search. Full detail: `Docs/STATUS.md`.
+
+Older 7.1.0 gap list (items 2, 3 and 5 are now done in 7.2.0):
+1. Deploy path: apply `0006_gym_party.sql`, deploy the Worker (its CSP is `script-src 'self'`; the QR library is vendored), stage `build/web`, then test Gym Party between two real phones and one real Google and Apple sign-in. None of this has been done.
+2. Port `SmartPlanner.swift` and `SmartCoach.swift` function by function. The web uses the simpler split rule and double progression only; injury and bodyweight swaps are approximations.
+3. Missing screens: avatar creator, "Your Training" message card, warm-up card, live duel card, editing past workouts, Feed report/block, the workout ⋯ menu (web has a plain Discard button).
+4. Online sync of training data and server-backed leaderboard, guild and raids (web versions are same-device only).
+5. Bundle the QR library so codes draw offline; test player-card exchange against the Mac app.
 
 - Automated tests mock Google/Apple API responses. Complete one real production login with each provider before describing provider integration as end-to-end tested.
 - Native and browser training models differ. Design and validate a versioned migration before enabling workout synchronization; never overwrite a native history with the smaller web schema.

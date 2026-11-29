@@ -1,0 +1,712 @@
+// smart-planner.mjs — function-by-function port of SmartPlanner.swift (Smart Advisor planner, version 3).
+// Constants (catalog, drill pools, rep ranges, per-set minutes, warm-ups, goal templates, volume ranges) are
+// copied from the Swift source. Not ported: the placement cost search (cost/place), adjustVolume's
+// swap heuristics, qualityScore and rest-day walk planning — program-generator.mjs replaces those with a
+// priority-aware placement, an MRV-capped volume fitter and a program audit.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { LANDMARKS } from "./smart-coach.mjs";
+
+export const VERSION = 3;
+export const COMPOUND = new Set(["squat", "hinge", "lunge", "hPush", "vPush", "hPull", "vPull"]);
+export const isCompound = p => COMPOUND.has(p);
+export const MUSCLE_GROUPS = ["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"];
+export const MAJOR_GROUPS = ["Chest", "Back", "Shoulders", "Quads", "Hamstrings", "Glutes"];
+const M = m => ({ heavy: false, beginner: true, flags: [], reps: null, heavyOnly: false, safeFor: [], longevity: 0, longevityOnly: false, ...m });
+const disjoint = (a, b) => { const s = new Set(b); return !a.some(x => s.has(x)); };
+
+export const CATALOG = [
+  // Squat
+  M({ name: "Back Squats", pattern: "squat", gear: ["barbell"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, flags: ["Knee", "Low back"], longevity: -1 }),
+  M({ name: "Barbell Box Squats", pattern: "squat", gear: ["barbell"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, flags: ["Low back"], longevity: -1 }),
+  M({ name: "Front Squats", pattern: "squat", gear: ["barbell"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee", "Low back"], longevity: -1 }),
+  M({ name: "Belt Squats", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, flags: ["Knee"], safeFor: ["Low back"] }),
+  M({ name: "Leg Press", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
+  M({ name: "Goblet Squats", pattern: "squat", gear: ["dumbbell", "kettlebell"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
+  M({ name: "Safety Bar Squats", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Low back"], longevity: 1, longevityOnly: true }),
+  M({ name: "Pistol Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee"], reps: "3-6", heavyOnly: true, longevity: -1 }),
+  M({ name: "Bodyweight Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "15-20" }),
+  M({ name: "Box Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "12-15" }),
+  // Hinge
+  M({ name: "Deadlifts", pattern: "hinge", gear: ["barbell"], muscles: {"Hamstrings": 1, "Glutes": 1, "Back": 0.5}, heavy: true, beginner: false, flags: ["Low back"], longevity: -1 }),
+  M({ name: "Trap Bar Deadlifts", pattern: "hinge", gear: ["machine"], muscles: {"Hamstrings": 0.5, "Glutes": 1, "Quads": 0.5}, heavy: true, flags: ["Low back"], longevity: -1 }),
+  M({ name: "High-Handle Trap Bar Deadlifts", pattern: "hinge", gear: ["machine"], muscles: {"Hamstrings": 0.5, "Glutes": 1, "Quads": 0.5}, flags: ["Low back"], longevity: 1, longevityOnly: true }),
+  M({ name: "Dumbbell Romanian Deadlifts", pattern: "hinge", gear: ["dumbbell", "kettlebell"], muscles: {"Hamstrings": 1, "Glutes": 0.5}, flags: ["Low back"], longevity: 1, longevityOnly: true }),
+  M({ name: "Romanian Deadlifts", pattern: "hinge", gear: ["barbell", "dumbbell"], muscles: {"Hamstrings": 1, "Glutes": 0.5}, flags: ["Low back"], longevity: -1 }),
+  M({ name: "Kettlebell Swings", pattern: "hinge", gear: ["kettlebell"], muscles: {"Hamstrings": 0.5, "Glutes": 1}, beginner: false, flags: ["Low back"], reps: "15-20", longevity: -1 }),
+  M({ name: "Back Extensions", pattern: "hinge", gear: ["machine"], muscles: {"Hamstrings": 0.5, "Glutes": 0.5, "Back": 0.5}, flags: ["Low back"] }),
+  M({ name: "Single-Leg Hip Hinges", pattern: "hinge", gear: ["bodyweight"], muscles: {"Hamstrings": 0.5, "Glutes": 0.5}, reps: "10-12" }),
+  // Lunge / single leg
+  M({ name: "Bulgarian Split Squats", pattern: "lunge", gear: ["dumbbell", "barbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, beginner: false, flags: ["Knee"] }),
+  M({ name: "Split Squats", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, flags: ["Knee"], longevity: 1, longevityOnly: true }),
+  M({ name: "Walking Lunges", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
+  M({ name: "Reverse Lunges", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
+  M({ name: "Step-ups", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
+  // Horizontal push
+  M({ name: "Barbell Bench Press", pattern: "hPush", gear: ["barbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
+  M({ name: "Dumbbell Bench Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, longevity: 1 }),
+  M({ name: "Incline Dumbbell Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Shoulders": 0.5, "Triceps": 0.5} }),
+  M({ name: "Machine Chest Press", pattern: "hPush", gear: ["machine"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5} }),
+  M({ name: "Neutral-Grip Dumbbell Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
+  M({ name: "Dumbbell Floor Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5}, safeFor: ["Shoulder"] }),
+  M({ name: "Weighted Dips", pattern: "hPush", gear: ["machine"], muscles: {"Chest": 1, "Triceps": 1, "Shoulders": 0.5}, heavy: true, beginner: false, flags: ["Shoulder"], heavyOnly: true, longevity: -1 }),
+  M({ name: "Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "8-15", longevity: 1 }),
+  M({ name: "Incline Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "10-15" }),
+  M({ name: "Archer Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, beginner: false, reps: "4-8", heavyOnly: true, longevity: -1 }),
+  // Vertical push
+  M({ name: "Overhead Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
+  M({ name: "Dumbbell Shoulder Press", pattern: "vPush", gear: ["dumbbell", "kettlebell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"] }),
+  M({ name: "Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
+  M({ name: "Half-Kneeling Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
+  M({ name: "Pike Push-ups", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, beginner: false, flags: ["Shoulder"], reps: "6-12", longevity: -1 }),
+  M({ name: "Incline Pike Push-ups", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"], reps: "6-10" }),
+  // Horizontal pull
+  M({ name: "Barbell Rows", pattern: "hPull", gear: ["barbell"], muscles: {"Back": 1, "Biceps": 0.5}, heavy: true, beginner: false, flags: ["Low back"], longevity: -1 }),
+  M({ name: "Chest-Supported Rows", pattern: "hPull", gear: ["dumbbell", "machine"], muscles: {"Back": 1, "Biceps": 0.5}, longevity: 1 }),
+  M({ name: "One-Arm Dumbbell Rows", pattern: "hPull", gear: ["dumbbell", "kettlebell"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Seated Cable Rows", pattern: "hPull", gear: ["cable"], muscles: {"Back": 1, "Biceps": 0.5}, longevity: 1 }),
+  M({ name: "Inverted Rows", pattern: "hPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Band Rows", pattern: "hPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Doorframe Rows", pattern: "hPull", gear: ["bodyweight"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15" }),
+  M({ name: "Towel Rows", pattern: "hPull", gear: ["bodyweight"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15" }),
+  // Vertical pull
+  M({ name: "Weighted Pull-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, heavy: true, beginner: false, flags: ["Shoulder"], heavyOnly: true, longevity: -1 }),
+  M({ name: "Pull-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
+  M({ name: "Lat Pulldowns", pattern: "vPull", gear: ["cable"], muscles: {"Back": 1, "Biceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
+  M({ name: "Chin-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 1}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
+  M({ name: "Assisted Pull-ups", pattern: "vPull", gear: ["machine"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], longevity: 1, longevityOnly: true }),
+  // Needs a bar and a band; ranks with the band moves, so a gym's lat pulldown or assisted machine comes first.
+  M({ name: "Band-Assisted Pull-ups", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], reps: "5-8" }),
+  M({ name: "Band Lat Pulldowns", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Prone Lat Pulls", pattern: "vPull", gear: ["bodyweight"], muscles: {"Back": 1}, reps: "12-15" }),
+  // Core / carry
+  M({ name: "Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "40s" }),
+  M({ name: "Dead Bug", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
+  M({ name: "Pallof Press", pattern: "core", gear: ["band", "cable"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
+  M({ name: "Hanging Knee Raises", pattern: "core", gear: ["pullupBar"], muscles: {"Core": 1}, reps: "10-12", longevity: -1 }),
+  M({ name: "Side Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "30s", longevity: 1 }),
+  M({ name: "Bird Dog", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "8", longevity: 1, longevityOnly: true }),
+  M({ name: "Ab Wheel Rollouts", pattern: "core", gear: ["machine"], muscles: {"Core": 1}, beginner: false, flags: ["Low back"], reps: "8-12", longevity: -1 }),
+  M({ name: "Farmer's Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 0.5, "Back": 0.5}, reps: "40m", longevity: 1 }),
+  M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
+  // Calves
+  M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1} }),
+  M({ name: "Dumbbell Calf Raises", pattern: "calf", gear: ["dumbbell"], muscles: {"Calves": 1} }),
+  M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15" }),
+  // Arms
+  M({ name: "Barbell Curls", pattern: "biceps", gear: ["barbell"], muscles: {"Biceps": 1} }),
+  M({ name: "Dumbbell Curls", pattern: "biceps", gear: ["dumbbell"], muscles: {"Biceps": 1} }),
+  M({ name: "Hammer Curls", pattern: "biceps", gear: ["dumbbell"], muscles: {"Biceps": 1} }),
+  M({ name: "Cable Curls", pattern: "biceps", gear: ["cable"], muscles: {"Biceps": 1} }),
+  M({ name: "Band Curls", pattern: "biceps", gear: ["band"], muscles: {"Biceps": 1} }),
+  M({ name: "Cable Pushdowns", pattern: "triceps", gear: ["cable"], muscles: {"Triceps": 1}, longevity: 1 }),
+  M({ name: "Overhead Dumbbell Extensions", pattern: "triceps", gear: ["dumbbell"], muscles: {"Triceps": 1} }),
+  M({ name: "Skull Crushers", pattern: "triceps", gear: ["barbell", "dumbbell"], muscles: {"Triceps": 1}, longevity: -1 }),
+  M({ name: "Band Pushdowns", pattern: "triceps", gear: ["band"], muscles: {"Triceps": 1} }),
+  M({ name: "Diamond Push-ups", pattern: "triceps", gear: ["bodyweight"], muscles: {"Triceps": 1, "Chest": 0.5}, reps: "8-15" }),
+  // Shoulders
+  M({ name: "Lateral Raises", pattern: "lateral", gear: ["dumbbell"], muscles: {"Shoulders": 1} }),
+  M({ name: "Cable Lateral Raises", pattern: "lateral", gear: ["cable"], muscles: {"Shoulders": 1} }),
+  M({ name: "Band Lateral Raises", pattern: "lateral", gear: ["band"], muscles: {"Shoulders": 1} }),
+  M({ name: "Prone Y-T-W Raises", pattern: "lateral", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Back": 0.25}, reps: "10" }),
+  M({ name: "Face Pulls", pattern: "rearDelt", gear: ["cable"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
+  M({ name: "Band Face Pulls", pattern: "rearDelt", gear: ["band"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
+  M({ name: "Rear Delt Flyes", pattern: "rearDelt", gear: ["dumbbell"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
+  M({ name: "Reverse Snow Angels", pattern: "rearDelt", gear: ["bodyweight"], muscles: {"Shoulders": 0.5, "Back": 0.5}, reps: "10-12" }),
+  // Chest isolation
+  M({ name: "Cable Flyes", pattern: "chestIso", gear: ["cable"], muscles: {"Chest": 1} }),
+  M({ name: "Pec Deck", pattern: "chestIso", gear: ["machine"], muscles: {"Chest": 1}, flags: ["Shoulder"] }),
+  M({ name: "Dumbbell Flyes", pattern: "chestIso", gear: ["dumbbell"], muscles: {"Chest": 1}, flags: ["Shoulder"] }),
+  // Glutes / hamstrings / quads isolation
+  M({ name: "Barbell Hip Thrusts", pattern: "glute", gear: ["barbell"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, heavy: true }),
+  M({ name: "Hip Thrusts", pattern: "glute", gear: ["dumbbell", "machine"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, longevity: 1 }),
+  M({ name: "Glute Bridges", pattern: "glute", gear: ["bodyweight"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, reps: "12-20", longevity: 1 }),
+  M({ name: "Single-Leg Glute Bridges", pattern: "glute", gear: ["bodyweight"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, reps: "10-12" }),
+  M({ name: "Leg Curls", pattern: "hamIso", gear: ["machine"], muscles: {"Hamstrings": 1} }),
+  M({ name: "Sliding Leg Curls", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, reps: "6-10" }),
+  M({ name: "Nordic Curls", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, beginner: false, reps: "4-6", longevity: -1 }),
+  M({ name: "Leg Extensions", pattern: "quadIso", gear: ["machine"], muscles: {"Quads": 1}, flags: ["Knee"] }),
+  M({ name: "Wall Sits", pattern: "quadIso", gear: ["bodyweight"], muscles: {"Quads": 1}, reps: "45s" }),
+];
+const ORDER = new Map(CATALOG.map((m, i) => [m.name, i]));
+
+const D = (name, scheme, flags = [], gear = null) => ({ name, scheme, flags, gear });
+export const MOBILITY_POOL = [D("Cat-Cow", "2x10"), D("World's Greatest Stretch", "2x5"), D("Hip Flexor Stretch", "2x45s"), D("Thoracic Rotations", "2x10"),
+  D("90/90 Hip Switches", "2x8"), D("Deep Squat Hold", "2x30s", ["Knee"]), D("Hamstring Floss", "2x10"), D("Shoulder CARs", "2x5"),
+  D("Ankle Rocks", "2x10"), D("Couch Stretch", "2x45s", ["Knee"]), D("Child's Pose", "2x45s"), D("Thread the Needle", "2x8")];
+export const BALANCE_POOL = [D("Single-Leg Balance", "3x30s"), D("Tandem Stance", "3x30s"), D("Heel-to-Toe Walk", "3x10"),
+  D("Single-Leg Clock Reaches", "2x6", ["Knee"]), D("Eyes-Closed Single-Leg Balance", "3x20s")];
+export const STABILITY_POOL = [D("Dead Bug", "3x10"), D("Bird Dog", "3x8"), D("Side Plank", "3x30s"), D("Glute Bridge Hold", "3x30s"), D("Pallof Press", "3x10", [], ["band", "cable"])];
+
+// ---------- Items / sessions ----------
+export function item(o) { return { kind: "lift", name: "", sets: 1, reps: "", minutes: 0, pattern: null, muscles: {}, perSet: 0, heavyLoad: false, aerobic: 0, gear: [], essential: false, superset: false, warmDrill: false, ...o }; }
+export function duration(it) {
+  if (it.kind === "lift") return it.superset ? it.sets * it.perSet * 0.65 + 0.5 : it.sets * it.perSet + 1;
+  if (it.kind === "outside") return 0;
+  return it.minutes;
+}
+export function itemText(it) {
+  if (it.kind === "lift") return `${it.name} ${it.sets}x${it.reps}`;
+  if (["warmup", "cardio", "walk", "outside"].includes(it.kind)) return `${it.name} ${Math.round(it.minutes)} min`;
+  return `${it.name} ${it.reps}`;
+}
+export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0);
+export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
+
+// ---------- Context (SmartPlanner.Ctx) ----------
+const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"],
+  "Home Gym": ["barbell", "dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
+/** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
+ *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
+ *  (sort lower-risk variations first without filtering), extraFlags (name → injury flags for areas Swift has no tags for). */
+export function makeCtx(config) {
+  const c = { goal: "General Fitness", experience: "Beginner", equipment: "Full Gym", injuries: [], sessionLength: 60, includeDeload: true, mesocycleWeeks: 6, ...config };
+  const goal = c.goal, exp = c.experience, beginner = exp === "Beginner";
+  return {
+    config: c, goal, beginner, injuries: [...c.injuries],
+    length: Math.min(120, Math.max(15, c.sessionLength)),
+    gear: GEAR[c.equipment] || GEAR["Full Gym"],
+    healthGoal: !["Build Muscle", "Get Stronger"].includes(goal),
+    jointSafe: c.jointSafe ?? goal === "Longevity",
+    preferLongevity: !!c.preferLongevity,
+    extraFlags: c.extraFlags || {},
+    maxExercises: { Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5,
+    maxSets: beginner ? 4 : 5,
+    compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
+    isoSets: beginner ? 2 : 3,
+  };
+}
+const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
+
+export function fatigueOf(t) {
+  switch (t) {
+    case "fullBody": case "limbs": return [2, 3, 3];
+    case "upper": case "push": case "pull": case "chest": case "torso": return [3, 0, 2];
+    case "back": return [3, 1, 2];
+    case "shoulders": return [3, 0, 1];
+    case "arms": return [2, 0, 1];
+    default: return [0, 3, 3];
+  }
+}
+export function specFatigue(s) {
+  switch (s.kind) {
+    case "strength": { const ts = s.groups?.length ? s.groups : [s.template || "fullBody"]; const f = [0, 0, 0]; for (const t of ts) fatigueOf(t).forEach((v, i) => { f[i] = Math.max(f[i], v); }); return f; }
+    case "mixed": return s.template === "upper" ? [3, 1, 2] : s.template === "lower" ? [0, 3, 2] : [2, 2, 2];
+    case "zone2": return [0, 1, 1];
+    case "intervals": return [0, 2, 3];
+    case "gentleIntervals": return [0, 2, 2];
+    default: return [0, 0, 0];
+  }
+}
+export const isHard = s => Math.max(...specFatigue(s)) >= 3;
+
+export function patterns(t, variant) {
+  switch (t) {
+    case "fullBody": return [["squat", "hPush", "hPull", "hamIso", "core", "vPull", "lateral", "glute", "calf", "biceps", "triceps"],
+      ["hinge", "vPush", "vPull", "lunge", "carry", "hPush", "hamIso", "rearDelt", "triceps", "biceps"],
+      ["squat", "hPush", "hPull", "hinge", "core", "vPush", "lateral", "rearDelt", "biceps", "triceps"]][variant % 3];
+    case "upper": return ["hPush", "hPull", "vPull", "vPush", "chestIso", "lateral", "triceps", "biceps", "rearDelt"];
+    case "lower": return variant % 2 === 0 ? ["squat", "hinge", "lunge", "hamIso", "calf", "core", "glute", "quadIso"] : ["hinge", "squat", "glute", "quadIso", "hamIso", "calf", "core", "lunge"];
+    case "push": return ["hPush", "vPush", "chestIso", "lateral", "triceps", "hPush"];
+    case "pull": return ["vPull", "hPull", "rearDelt", "biceps", "hPull", "biceps"];
+    case "legs": return ["squat", "hinge", "lunge", "quadIso", "hamIso", "calf", "glute", "core"];
+    case "chest": return ["hPush", "hPush", "chestIso", "hPush", "triceps"];
+    case "back": return ["vPull", "hPull", "hPull", "vPull", "rearDelt"];
+    case "shoulders": return ["vPush", "lateral", "rearDelt", "vPush", "lateral"];
+    case "arms": return ["biceps", "triceps", "biceps", "triceps", "biceps", "triceps"];
+    case "torso": return ["hPush", "hPull", "vPush", "vPull", "chestIso", "rearDelt"];
+    case "limbs": return ["squat", "hinge", "biceps", "triceps", "lunge", "calf"];
+  }
+  return [];
+}
+export function fallback(p) {
+  switch (p) {
+    case "lunge": case "hinge": case "squat": return ["glute"];
+    case "vPull": return ["hPull"];
+    case "vPush": case "rearDelt": return ["lateral"];
+    case "chestIso": case "triceps": return ["hPush"];
+    case "quadIso": return ["squat"];
+    case "hamIso": return ["hinge", "glute"];
+    case "carry": return ["core"];
+    default: return [];
+  }
+}
+export function gearRank(m, ctx) {
+  const g = m.gear.filter(x => ctx.gear.includes(x));
+  if (g.some(x => x === "barbell" || x === "machine")) return 0;
+  if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar"].includes(x))) return 1;
+  return g.includes("band") ? 2 : 3;
+}
+export function ranked(q, ctx, intensity, used) {
+  let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries));
+  c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
+  if (ctx.beginner) c = c.filter(m => m.beginner);
+  if (intensity === "heavy") { const h = c.filter(m => m.heavy); if (h.length) c = h; }
+  else { const l = c.filter(m => !m.heavyOnly); if (l.length) c = l; }
+  if (intensity === "endurance" || intensity === "circuit") { const l = c.filter(m => !m.heavy); if (l.length) c = l; }
+  c = c.filter(m => !used.has(m.name));
+  if (!c.length) return [];
+  if (q !== "core" && q !== "carry") {
+    const tier = m => Math.min(2, Math.max(0, gearRank(m, ctx) - 1));
+    const best = Math.min(...c.map(tier));
+    c = c.filter(m => tier(m) === best);
+  }
+  const lon = ctx.jointSafe || ctx.preferLongevity;
+  return c.sort((a, b) => {
+    const sa = disjoint(a.safeFor, ctx.injuries) ? 1 : 0, sb = disjoint(b.safeFor, ctx.injuries) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    if (lon && a.longevity !== b.longevity) return b.longevity - a.longevity;
+    const ra = gearRank(a, ctx), rb = gearRank(b, ctx);
+    if (ra !== rb) return ra - rb;
+    return ORDER.get(a.name) - ORDER.get(b.name);
+  });
+}
+export function pick(p, variant, ctx, intensity, used, present = new Set()) {
+  const chain = [p, ...fallback(p).filter(x => !present.has(x))];
+  for (let qi = 0; qi < chain.length; qi++) {
+    const c = ranked(chain[qi], ctx, intensity, used);
+    if (!c.length) continue;
+    if (qi === 0 && intensity === "heavy" && !c.some(m => m.heavy) && gearRank(c[0], ctx) >= 2) {
+      for (const f of chain.slice(1)) { const h = ranked(f, ctx, "heavy", used).find(m => m.heavy); if (h) return h; }
+    }
+    if (ctx.jointSafe) {
+      const key = m => `${disjoint(m.safeFor, ctx.injuries) ? 1 : 0}|${m.longevity}`;
+      const top = key(c[0]), best = c.filter(m => key(m) === top);
+      return best[variant % Math.min(best.length, 3)];
+    }
+    return c[variant % Math.min(c.length, 3)];
+  }
+  return null;
+}
+export function reps(i, compound, ctx) {
+  const exp = ctx.config.experience;
+  switch (i) {
+    case "heavy": return compound ? (ctx.beginner ? "5" : exp === "Intermediate" ? "4-6" : "3-5") : "8-12";
+    case "hypertrophy": return compound ? (ctx.beginner ? "8-12" : "6-10") : "10-15";
+    case "foundation": return compound ? (ctx.beginner ? "10-15" : "8-12") : (ctx.beginner ? "12-15" : "10-15");
+    case "general": return compound ? "8-12" : "10-15";
+    case "endurance": return compound ? "12-15" : "15-20";
+    case "circuit": return compound ? "10-12" : "12-15";
+  }
+  return "8-12";
+}
+export function perSet(i, compound) {
+  if (!compound) return i === "circuit" ? 1.5 : 2.0;
+  return { heavy: 3.5, hypertrophy: 2.75, foundation: 2.75, general: 2.5, endurance: 2.0, circuit: 1.75 }[i];
+}
+export function region(p) {
+  if (p === "hPush" || p === "vPush") return 0;
+  if (p === "hPull" || p === "vPull") return 1;
+  if (p === "squat" || p === "hinge" || p === "lunge") return 2;
+  return null;
+}
+export function makeItem(m, sets, intensity, ctx) {
+  const compound = isCompound(m.pattern);
+  let r = m.reps ?? (intensity === "heavy" && compound && !m.heavy ? "6-8" : reps(intensity, compound, ctx));
+  const lo = parseInt(r.split("-")[0], 10);
+  if (ctx.jointSafe && Number.isFinite(lo) && lo < (ctx.beginner && compound ? 10 : 8)) r = compound ? reps("foundation", true, ctx) : "8-12";
+  return item({ kind: "lift", name: m.name, sets, reps: r, pattern: m.pattern, muscles: { ...m.muscles }, perSet: perSet(intensity, compound),
+    heavyLoad: intensity === "heavy" && compound && m.heavy, gear: [...m.gear] });
+}
+export function strengthItems(input, variant, intensity, budget, ctx, used) {
+  let pats = [...input];
+  if (ctx.goal === "Build Muscle") pats = [...pats.filter(p => p !== "core" && p !== "carry"), ...pats.filter(p => p === "core" || p === "carry")];
+  const ess = [];
+  for (let r = 0; r < 3; r++) {
+    const i = pats.findIndex(p => region(p) === r && region(pick(p, variant, ctx, intensity, used)?.pattern) === r);
+    if (i >= 0) ess.push(i);
+  }
+  ess.sort((a, b) => a - b);
+  pats = [...ess.map(i => pats[i]), ...pats.filter((_, i) => !ess.includes(i))];
+  let items = [];
+  const present = new Set();
+  pats.forEach((p, k) => {
+    if (items.length >= ctx.maxExercises) return;
+    const m = pick(p, variant, ctx, intensity, used, present);
+    if (!m) return;
+    if (m.pattern !== p && present.has(m.pattern)) return;
+    const compound = isCompound(m.pattern);
+    let sets = compound ? (intensity === "heavy" ? ctx.compoundSets : Math.min(3, ctx.compoundSets)) : ctx.isoSets;
+    if (intensity === "heavy" && compound && !ctx.beginner) sets += 1;
+    used.add(m.name); present.add(m.pattern);
+    const it = makeItem(m, sets, intensity, ctx);
+    it.essential = k < ess.length && region(m.pattern) != null;
+    items.push(it);
+  });
+  const time = () => items.reduce((a, it) => a + duration(it), 0);
+  const lastIdx = f => { for (let i = items.length - 1; i >= 0; i--) if (f(items[i])) return i; return -1; };
+  const superset = () => {
+    const pu = items.findIndex(it => it.essential && region(it.pattern) === 0), pl = items.findIndex(it => it.essential && region(it.pattern) === 1);
+    if (pu < 0 || pl < 0 || items[pu].superset) return;
+    items[pu].superset = true; items[pl].superset = true;
+    if (pl !== pu + 1) { const [pull] = items.splice(pl, 1); items.splice(pl > pu ? pu + 1 : pu, 0, pull); }
+  };
+  const loop = (cond, f, act) => { let i; while (cond() && (i = lastIdx(f)) >= 0) act(i); };
+  if (ctx.length <= 40 && time() > budget) superset();
+  loop(() => time() > budget, it => !it.essential && it.sets > 2, i => items[i].sets--);
+  loop(() => time() > budget, it => it.essential && it.sets > 3, i => items[i].sets--);
+  loop(() => time() > budget && items.length > 4, it => !it.essential, i => items.splice(i, 1));
+  if (time() > budget) superset();
+  loop(() => time() > budget, it => !it.essential, i => items.splice(i, 1));
+  loop(() => time() > budget, it => it.sets > 2, i => items[i].sets--);
+  loop(() => time() > budget, it => it.sets > 1, i => items[i].sets--);
+  while (time() > budget && items.length > 1) items.pop();
+  for (const compoundPass of [true, false]) {
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const it of items) {
+        if (isCompound(it.pattern) !== compoundPass) continue;
+        const cap = compoundPass ? ctx.maxSets : ctx.isoSets + 1;
+        const step = it.superset ? it.perSet * 0.65 : it.perSet;
+        if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
+      }
+    }
+  }
+  return items;
+}
+export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false) {
+  if (minutes < 2) return [];
+  const ok = d => disjoint(d.flags, ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
+  const mob = MOBILITY_POOL.filter(ok), bal = BALANCE_POOL.filter(ok), stab = STABILITY_POOL.filter(ok);
+  let order = [["mobility", mob, 2.5]];
+  if (balance) order.push(["balance", bal, 3]);
+  order.push(["mobility", mob, 2.5]);
+  if (stability) order.push(["stability", stab, 3]);
+  if (coreFirst) order = [["stability", stab.filter(d => d.name !== "Glute Bridge Hold"), 2.5], ["balance", bal, 2.5], ["mobility", mob, 2.5]];
+  const items = [], counters = {};
+  let spent = 0, k = 0;
+  while (spent + 2.5 <= minutes + 0.5 && k < 40) {
+    const [kind, pool, t] = order[k % order.length];
+    k++;
+    if (!pool.length) continue;
+    let n = counters[kind] || 0, d = pool[(offset + n) % pool.length], tries = 0;
+    while (used.has(d.name) && tries < pool.length) { n++; tries++; d = pool[(offset + n) % pool.length]; }
+    counters[kind] = n + 1;
+    if (used.has(d.name)) continue;
+    used.add(d.name);
+    const it = item({ kind, name: d.name, reps: d.scheme, minutes: t });
+    if (kind === "stability" && d.name !== "Glute Bridge Hold") { it.sets = parseInt(d.scheme.split("x")[0], 10) || 0; it.muscles = { Core: 1 }; }
+    items.push(it);
+    spent += t;
+  }
+  return items;
+}
+export function zone2Name(ctx) {
+  if (ctx.gear.includes("machine")) return "Zone 2 Cardio (bike, rower or incline walk)";
+  if (ctx.injuries.includes("Knee")) return "Zone 2 Cardio (cycling, swimming or brisk walk)";
+  return "Zone 2 Cardio (brisk walk or easy jog)";
+}
+export const gentleRaise = minutes => item({ kind: "warmup", name: "Warm-up: Gentle Pulse Raise (slow walk, marching, arm swings)", minutes, aerobic: minutes * 0.5 });
+export const zone2 = (minutes, ctx) => item({ kind: "cardio", name: zone2Name(ctx), minutes: Math.round(minutes), aerobic: Math.round(minutes) });
+const LETTERS = ["A", "B", "C", "D", "E", "F"];
+export function strengthLabel(t, i, variant) {
+  const tag = { heavy: "Heavy", hypertrophy: "Hypertrophy", endurance: "Strength-Endurance", circuit: "Strength Circuit" }[i] || "Strength";
+  const letter = LETTERS[variant % 6];
+  const name = { fullBody: "Full Body", upper: "Upper Body", lower: "Lower Body", push: "Push", pull: "Pull", legs: "Legs" }[t] || t[0].toUpperCase() + t.slice(1);
+  return `${name} ${tag} ${letter}`;
+}
+export function sessionCap(kind, ctx) {
+  const len = ctx.length;
+  switch (kind) {
+    case "strength": case "mixed": return len;
+    case "intervals": return Math.min(len, ctx.goal === "Longevity" ? 55 : 50);
+    case "gentleIntervals": return Math.min(len, ctx.goal === "Longevity" ? 50 : 45);
+    case "mobility": return Math.min(len, ctx.goal === "Increase Flexibility" ? 45 : 40);
+    case "recovery": return Math.min(len, 40);
+    case "zone2": return ctx.healthGoal ? len : Math.min(len, 45);
+  }
+  return len;
+}
+export function intervalMode(ctx) {
+  if (ctx.gear.includes("machine")) return "bike or rower";
+  if (ctx.injuries.includes("Knee")) return "bike or uphill walk";
+  return "hill run or fast uphill walk";
+}
+
+// ---------- Warm-up ----------
+const W = (name, flags = [], gear = null) => ({ name, flags, gear });
+export const WARM_DRILLS = {
+  0: [W("Scapular Push-ups (10)"), W("Wall Slides (10)", ["Shoulder"]), W("Band Pull-Aparts (15)", [], ["band", "cable"]), W("Arm Circles (10 each way)")],
+  1: [W("Open-Book T-Spine Rotations (8 each side)"), W("Band Pull-Aparts (15)", [], ["band", "cable"]), W("Arm Circles (10 each way)"), W("Prone Swimmers (8)")],
+  2: [W("Leg Swings (10 each leg)"), W("Knee-to-Wall Ankle Rocks (10 each side)"), W("Spiderman Lunge with Reach (5 each side)", ["Knee"]), W("Slow Bodyweight Box Squats (8)")],
+  3: [W("Hip Hinge Drill (10)"), W("Bodyweight Glute Bridges (12)"), W("Leg Swings (10 each leg)"), W("Inchworm Walkouts (5)", ["Low back"])],
+  4: [W("Leg Swings (10 each leg)"), W("Walking Knee Hugs (8 each leg)"), W("Knee-to-Wall Ankle Rocks (10 each side)"), W("Build-up Efforts (3 x 20 s, getting faster)")],
+};
+export const BUILD_UPS = "Build-up Efforts (3 x 20 s, getting faster)";
+export function strengthWarmup(len, ctx) {
+  if (len >= 45) return { raise: 5, drills: ctx.healthGoal ? 4 : 3, ramp: 3 };
+  if (len >= 30) return { raise: 3, drills: 3, ramp: 2 };
+  return { raise: 2, drills: 3, ramp: 2 };
+}
+export const isLoadable = (it, ctx) => it.gear.filter(g => ctx.gear.includes(g)).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
+export function pulseRaiseName(ctx) {
+  if (ctx.gear.includes("machine")) return "Warm-up: Easy Cardio (bike, rower or brisk incline walk)";
+  if (ctx.injuries.includes("Knee")) return "Warm-up: Easy Cardio (bike or brisk walk)";
+  return "Warm-up: Easy Cardio (brisk walk, marching or easy jog)";
+}
+export function warmDrillItems(areasIn, count, ctx, exclude = new Set()) {
+  const out = [], taken = new Set(exclude), areas = areasIn.length ? areasIn : [2, 0, 1];
+  let k = 0;
+  while (out.length < count && k < 40) {
+    const a = areas[k % areas.length]; k++;
+    const d = (WARM_DRILLS[a] || []).find(d => disjoint(d.flags, ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true) && !taken.has(d.name));
+    if (!d) continue;
+    taken.add(d.name);
+    out.push(item({ kind: "warmup", name: `Warm-up: ${d.name}`, minutes: 1, warmDrill: true }));
+  }
+  return out;
+}
+export function liftWarmup(lifts, ctx, len) {
+  const w = strengthWarmup(len, ctx), areas = [];
+  for (const it of lifts) {
+    const a = { hPush: 0, vPush: 0, hPull: 1, vPull: 1, squat: 2, lunge: 2, hinge: 3 }[it.pattern];
+    if (a != null && !areas.includes(a)) areas.push(a);
+  }
+  let items = [item({ kind: "warmup", name: pulseRaiseName(ctx), minutes: w.raise })];
+  const first = lifts.find(it => it.kind === "lift" && isCompound(it.pattern)) || lifts.find(it => it.kind === "lift");
+  const loadable = first ? isLoadable(first, ctx) : false;
+  items = items.concat(warmDrillItems(areas, w.drills, ctx));
+  if (first) items.push(loadable ? item({ kind: "warmup", name: `Warm-up: Ramp-up Sets for ${first.name} (2-3 lighter sets building to your working weight)`, minutes: w.ramp })
+    : item({ kind: "warmup", name: `Warm-up: Practice Set of ${first.name} (1 easy set at half your reps)`, minutes: 1 }));
+  else if (w.ramp > 0) items = items.concat(warmDrillItems(areas, w.ramp, ctx, new Set(items.map(i => i.name.slice(9)))));
+  return items;
+}
+export const liftWarmupMinutes = (len, ctx) => { const w = strengthWarmup(len, ctx); return w.raise + w.drills + w.ramp; };
+
+// ---------- Session builder (SmartPlanner.build) ----------
+export function build(spec, ctx, avoid = new Set()) {
+  spec = { intensity: "general", variant: 0, groups: [], label: null, template: null, ...spec };
+  const len = sessionCap(spec.kind, ctx), used = new Set(avoid);
+  let items = [], label, budget = len;
+  const mobFinisher = ctx.goal === "Longevity" || ctx.goal === "Increase Flexibility" ? (len >= 45 ? 10 : 5) : (len >= 45 ? 5 : 0);
+  const noCoreLift = () => !items.some(it => it.kind === "lift" && (it.pattern === "core" || it.pattern === "carry"));
+  switch (spec.kind) {
+    case "strength": {
+      const groups = spec.groups.length ? spec.groups : [spec.template || "fullBody"];
+      let pats = [];
+      if (groups.length === 1) pats = patterns(groups[0], spec.variant);
+      else { const lists = groups.map(g => patterns(g, spec.variant)); const mx = Math.max(...lists.map(l => l.length)); for (let i = 0; i < mx; i++) for (const l of lists) if (i < l.length) pats.push(l[i]); }
+      const finisher = spec.groups.length ? 0 : (mobFinisher >= 10 && ctx.goal !== "Increase Flexibility" ? 5 : mobFinisher);
+      budget = len - finisher - liftWarmupMinutes(len, ctx);
+      items = strengthItems(pats, spec.variant, spec.intensity, budget, ctx, used);
+      items = [...liftWarmup(items, ctx, len), ...items];
+      items = items.concat(drills(finisher, ctx.goal === "Longevity", false, spec.variant * 3, ctx, used, ctx.jointSafe && noCoreLift()));
+      const shown = spec.intensity === "heavy" && !items.some(it => it.heavyLoad) ? "endurance" : spec.intensity;
+      label = spec.label ?? strengthLabel(groups[0], shown, spec.variant);
+      if (spec.label == null && items.some(it => it.superset)) label += " (Push/Pull Superset)";
+      break;
+    }
+    case "mixed": {
+      const t = spec.template || "fullBody", warm = liftWarmupMinutes(len, ctx), fin = len >= 45 ? Math.min(mobFinisher, 8) : 0;
+      budget = Math.max(8, Math.min(Math.max(Math.round(len * 0.55), Math.min(len, 20)) - 5, len - warm - fin - 10));
+      items = strengthItems(patterns(t, spec.variant), spec.variant, spec.intensity, budget, ctx, used);
+      const lifted = items.reduce((a, it) => a + duration(it), 0);
+      items = [...liftWarmup(items, ctx, len), ...items];
+      const rest = Math.max(10, len - lifted - items.filter(it => it.kind === "warmup").reduce((a, it) => a + it.minutes, 0) - fin);
+      if (ctx.goal === "Increase Flexibility") {
+        items = items.concat(drills(rest + fin, true, true, spec.variant * 2, ctx, used));
+        label = `Strength + Mobility ${LETTERS[spec.variant % 6]}`;
+      } else {
+        const noCore = noCoreLift();
+        let z = rest;
+        if (ctx.jointSafe && noCore && fin === 0 && rest >= 12.5) {
+          items = items.concat(drills(2.5, false, true, spec.variant * 2 + 5, ctx, used, true));
+          z = rest - items.filter(it => it.kind === "stability").reduce((a, it) => a + it.minutes, 0);
+        }
+        items.push(zone2(z, ctx));
+        items = items.concat(drills(fin, ctx.goal === "Longevity", false, spec.variant * 2 + 5, ctx, used, ctx.jointSafe && noCore));
+        label = `Strength + Zone 2 ${LETTERS[spec.variant % 6]}`;
+      }
+      break;
+    }
+    case "zone2": {
+      const mob = len >= 40 ? (ctx.healthGoal ? 10 : 5) : 0, b = len >= 30 ? 5 : 3;
+      items = [item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: b, aerobic: b }), zone2(len - mob - b, ctx)];
+      items = items.concat(drills(mob, ctx.goal === "Longevity", false, spec.variant * 4 + 1, ctx, used));
+      label = ctx.goal === "Longevity" && mob > 0 ? "Zone 2 + Mobility & Balance" : (mob > 0 ? "Zone 2 + Mobility" : "Zone 2 Cardio");
+      break;
+    }
+    case "intervals": {
+      const short = len < 45, warm = short ? 6 : 10, cool = short ? 4 : 5, bal = ctx.goal === "Longevity" && len >= 45 ? 5 : 0;
+      const hard = short ? 3 : 4, easy = short ? 2 : 3;
+      const n = short ? Math.min(5, Math.max(3, Math.floor((len - warm - cool) / 5))) : Math.min(6, Math.max(4, Math.floor((len - warm - cool - bal) / 7)));
+      const block = n * (hard + easy), nDrills = short ? 2 : 3, raise = warm - nDrills;
+      items = [item({ kind: "warmup", name: "Warm-up: Easy Cardio (same machine or route as the intervals)", minutes: raise, aerobic: raise })];
+      items = items.concat(warmDrillItems([4], nDrills - 1, ctx, new Set([BUILD_UPS])));
+      items.push(item({ kind: "warmup", name: `Warm-up: ${BUILD_UPS}`, minutes: 1, warmDrill: true }));
+      items.push(item({ kind: "intervals", name: `VO2max Intervals: ${hard} min hard / ${easy} min easy (${intervalMode(ctx)})`, sets: n, reps: `${n}x${hard * 60}s`, minutes: block, aerobic: n * hard * 2 + n * easy }),
+        item({ kind: "cardio", name: "Easy Cool-down", minutes: cool, aerobic: cool }));
+      items = items.concat(drills(Math.min(bal, Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used));
+      label = ctx.goal === "Longevity" && items.some(it => it.kind === "balance") ? "VO2max Intervals + Balance" : "VO2max Intervals";
+      break;
+    }
+    case "gentleIntervals": {
+      const short = len < 40, warm = short ? 5 : 8, cool = short ? 3 : 5, bal = ctx.goal === "Longevity" && !short ? 5 : 0;
+      const n = Math.min(10, Math.max(4, Math.floor((len - warm - cool - bal) / 3))), block = n * 3, raise = warm - 2;
+      items = [item({ kind: "warmup", name: "Warm-up: Easy Walk, building to brisk", minutes: raise, aerobic: raise })];
+      items = items.concat(warmDrillItems([4], 2, ctx, new Set([BUILD_UPS])));
+      items.push(item({ kind: "intervals", name: "Uphill Walk Intervals: 1 min brisk / 2 min easy", sets: n, reps: `${n}x60s`, minutes: block, aerobic: n * 4 }),
+        item({ kind: "cardio", name: "Easy Cool-down", minutes: cool, aerobic: cool }));
+      items = items.concat(drills(Math.min(Math.max(bal, 2.5), Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used));
+      label = items.some(it => it.kind === "balance") ? "Gentle Intervals + Balance" : "Gentle Intervals";
+      break;
+    }
+    case "mobility": {
+      const raise = 3, walk = len >= 40 && ctx.goal !== "Increase Flexibility" ? 12 : 0;
+      items = [gentleRaise(raise)];
+      if (walk > 0) items.push(item({ kind: "walk", name: "Easy Walk", minutes: walk, aerobic: walk * 0.5 }));
+      items = items.concat(drills(len - walk - raise, true, true, spec.variant * 5, ctx, used));
+      label = "Mobility, Balance & Core";
+      break;
+    }
+    default: {
+      const raise = 3, walk = Math.round(len * 0.6) - raise;
+      items = [gentleRaise(raise), item({ kind: "walk", name: "Easy Walk", minutes: walk, aerobic: walk * 0.5 })];
+      items = items.concat(drills(len - walk - raise, false, false, spec.variant * 5 + 2, ctx, used));
+      label = "Recovery: Easy Walk + Mobility";
+    }
+  }
+  return { spec, label, items, budget };
+}
+
+// ---------- Training-day sequence ----------
+export const WEEK_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export function weekdays(config) {
+  let days = WEEK_ORDER.filter(d => (config.weekdays || []).includes(d));
+  if (days.length < config.daysPerWeek) { for (const d of WEEK_ORDER) if (!days.includes(d) && days.length < config.daysPerWeek) days.push(d); days = WEEK_ORDER.filter(d => days.includes(d)); }
+  return days.slice(0, Math.max(1, config.daysPerWeek));
+}
+/** One block of slots (2 weeks weekly, or rolling cycles covering ~2 weeks). startIdx: Monday = 0. */
+export function slots(config, startIdx = 0, cycleMultiple = 1) {
+  if (config.scheduleMode === "rolling") {
+    const on = Math.max(1, config.daysOn), off = Math.max(0, config.daysOff), cycle = on + off, k = Math.max(1, cycleMultiple);
+    let c = Math.max(1, Math.ceil(14 / cycle)); c = Math.ceil(c / k) * k;
+    while (c > k && c * on > 42) c -= k;
+    const out = [];
+    for (let ci = 0; ci < c; ci++) for (let d = 0; d < on; d++) out.push({ label: `Day ${d + 1} · Cycle ${ci + 1}`, day: ci * cycle + d, restBefore: d === 0 ? off : 0, cycle: ci });
+    return { slots: out, blockDays: c * cycle };
+  }
+  const days = weekdays(config);
+  const order = days.map(n => [n, (WEEK_ORDER.indexOf(n) - startIdx + 7) % 7]).sort((a, b) => a[1] - b[1]);
+  const out = [];
+  for (let w = 0; w < 2; w++) for (const [name, o] of order) out.push({ label: `${name} · Wk ${w + 1}`, day: w * 7 + o, restBefore: 0, cycle: w });
+  return { slots: out.map((s, i) => ({ ...s, restBefore: Math.max(0, s.day - (i === 0 ? out[out.length - 1].day - 14 : out[i - 1].day) - 1) })), blockDays: 14 };
+}
+export function hardCapacity(sl) {
+  if (!sl.length) return 0;
+  if (sl.every(s => s.restBefore === 0)) return Math.max(1, Math.floor(sl.length / 2));
+  const runs = [], start = Math.max(0, sl.findIndex(s => s.restBefore > 0));
+  let len = 0;
+  for (let k = 0; k < sl.length; k++) { const s = sl[(start + k) % sl.length]; if (s.restBefore > 0 && len > 0) { runs.push(len); len = 0; } len++; }
+  runs.push(len);
+  return runs.reduce((a, r) => a + Math.floor((r + 1) / 2), 0);
+}
+export const decay = rest => (rest === 0 ? 1 : rest === 1 ? 0.35 : 0.1);
+export const overlap = (a, b) => (a[0] >= 2 && b[0] >= 2) || (a[1] >= 2 && b[1] >= 2);
+export function assignVariants(specs) {
+  const counts = {};
+  return specs.map(s0 => {
+    const s = { groups: [], label: null, template: null, ...s0 };
+    const kind = s.kind === "mixed" && !s.groups.length ? "strength" : s.kind;
+    const key = `${kind}|${s.template || (s.kind === "mixed" ? "fullBody" : s.groups.join(""))}|${s.label || ""}`;
+    s.variant = counts[key] || 0; counts[key] = s.variant + 1;
+    return s;
+  });
+}
+
+// ---------- Goal templates ----------
+export function strengthIntensity(goal) {
+  return { "Build Muscle": "hypertrophy", "Get Stronger": "heavy", Longevity: "foundation", "Improve Endurance": "endurance", "Lose Weight": "circuit" }[goal] || "general";
+}
+const S = (kind, template = null, intensity = "general") => ({ kind, template, intensity });
+export function candidates(ctx, sl, blockDays) {
+  const n = sl.length, w = blockDays / 7, f = n / w, blk = pw => Math.round(pw * w), intensity = strengthIntensity(ctx.goal), out = [];
+  const fill = (base, restKinds) => { const s = [...base]; let k = 0; while (s.length < n) { s.push(S(restKinds[k % restKinds.length])); k++; } return s.slice(0, n); };
+  if (ctx.goal === "Build Muscle" || ctx.goal === "Get Stronger") {
+    const cap = ctx.goal === "Build Muscle" ? (ctx.beginner ? 4 : 6) : (ctx.beginner ? 3 : 4);
+    const opts = [Math.min(f, cap)]; if (Math.min(f, cap) - 1 >= 2) opts.push(Math.min(f, cap) - 1);
+    for (const pw of opts) {
+      const s = Math.max(1, Math.min(n, blk(pw))), i = intensity, templates = [];
+      const R = k => Array.from({ length: s }, (_, j) => k(j));
+      templates.push(R(() => S("strength", "fullBody", i)));
+      const fullBodyOnly = ctx.goal === "Build Muscle" && pw < 3.5;
+      if (s >= 2 && !fullBodyOnly) {
+        if (ctx.goal === "Get Stronger") {
+          const cyc = [S("strength", "upper", "heavy"), S("strength", "lower", "heavy"), S("strength", "upper", "hypertrophy"), S("strength", "lower", "hypertrophy")];
+          templates.push(R(j => cyc[j % 4]));
+          const lu = [S("strength", "lower", "heavy"), S("strength", "upper", "heavy"), S("strength", "fullBody", "heavy")];
+          templates.push(R(j => lu[j % 3]));
+        } else templates.push(R(j => S("strength", j % 2 === 0 ? "upper" : "lower", i)));
+      }
+      if (ctx.goal === "Build Muscle" && !ctx.beginner && pw >= 5) {
+        const ppl = ["push", "pull", "legs"], pul = ["push", "pull", "legs", "upper", "lower"];
+        templates.push(R(j => S("strength", ppl[j % 3], i)), R(j => S("strength", pul[j % 5], i)));
+      }
+      for (const t of templates) { out.push(fill(t, ["zone2", "recovery"])); if (n - s >= 2) out.push(fill(t, ["zone2", "mobility"])); }
+    }
+    return out;
+  }
+  if (ctx.goal === "Longevity" && f <= 2.5) return [Array.from({ length: n }, () => S("mixed", "fullBody", intensity))];
+  let strengthOpts, intervalOpts, mixedOpts = [0, 1, 2], restKinds;
+  switch (ctx.goal) {
+    case "Longevity": strengthOpts = [2, 2.5, 3]; intervalOpts = f >= 3 ? (ctx.length < 45 ? [1, 0] : [1]) : [0]; restKinds = [["zone2", "mobility"], ["zone2", "zone2", "mobility"], ["zone2", "recovery"]]; break;
+    case "Lose Weight": strengthOpts = f >= 3 ? [3] : [2]; intervalOpts = f >= 6 && !ctx.beginner ? [1, 2] : f >= 4 ? [1] : [0]; restKinds = [["zone2"], ["zone2", "recovery"]]; break;
+    case "Improve Endurance": strengthOpts = f <= 2.5 ? [0] : f <= 3.5 ? [1] : [2]; intervalOpts = f >= 5 && !ctx.beginner ? [1, 2] : [1]; mixedOpts = [0]; restKinds = f >= 5 ? [["zone2"], ["zone2", "zone2", "recovery"]] : [["zone2"]]; break;
+    case "Increase Flexibility": strengthOpts = [2]; intervalOpts = [0]; restKinds = [["mobility"], ["mobility", "mobility", "zone2"]]; break;
+    default: strengthOpts = [2, 3]; intervalOpts = f >= 4 ? [1] : [0]; restKinds = [["zone2", "mobility"], ["mobility", "zone2"]];
+  }
+  const cap = hardCapacity(sl), intervalKind = ctx.beginner ? "gentleIntervals" : "intervals";
+  for (const so of strengthOpts) for (const io of intervalOpts) for (const mo of mixedOpts) {
+    let s = blk(so), i = Math.max(io > 0 ? 1 : 0, blk(io)), m = blk(mo);
+    if (f <= 2.5) { s = Math.min(s, n); m = 0; }
+    if (ctx.goal === "Improve Endurance") i = Math.min(i, Math.max(0, n - 1));
+    while (s + i + m > n && m > 0) m--;
+    while (s + i + m > n && i > 0) i--;
+    while (s + i + m > n && s > 1) s--;
+    const hardI = intervalKind === "intervals" ? i : 0;
+    let excess = s + hardI + m - cap;
+    while (excess > 0 && m > 0) { m--; excess--; }
+    for (const pair of excess > 0 && hardI > 0 && s >= 2 && ctx.length >= 45 ? [true, false] : [false]) {
+      let s2 = s, i2 = i, ex = excess, upper = 0;
+      if (pair) { upper = 1; ex--; }
+      while (ex > 0 && s2 > 1) { s2--; ex--; }
+      while (ex > 0 && i2 > 0) { i2--; ex--; }
+      if (i2 === 0 || s2 < 2) upper = 0;
+      const base = [...Array.from({ length: s2 }, (_, k) => S("strength", k < upper ? "upper" : "fullBody", intensity)), ...Array.from({ length: i2 }, () => S(intervalKind)), ...Array.from({ length: m }, () => S("mixed", "fullBody", intensity))];
+      for (const rk of restKinds) out.push(fill(base, rk));
+    }
+  }
+  if (f <= 2.5 && ctx.goal !== "Improve Endurance") out.push(Array.from({ length: n }, () => S("mixed", "fullBody", intensity)));
+  return out;
+}
+
+// ---------- Volume ----------
+/** Weekly set range per landmark group for this goal and lifter (targetRange). */
+export function targetRange(group, config) {
+  const lm = LANDMARKS.find(l => l.group === group);
+  if (!lm) return [0, 0];
+  const beginner = config.experience === "Beginner";
+  let lo, hi;
+  switch (config.goal) {
+    case "Build Muscle": lo = beginner ? lm.mev : Math.floor((lm.mev + lm.mav[0]) / 2); hi = beginner ? lm.mav[0] + 2 : lm.mav[1]; break;
+    case "Get Stronger": lo = Math.max(3, Math.floor(lm.mev * 0.75)); hi = beginner ? lm.mav[0] : lm.mav[0] + 2; break;
+    default:
+      lo = MAJOR_GROUPS.includes(group) || group === "Core" ? Math.max(2, Math.ceil(lm.mev * 0.5)) : 0;
+      hi = beginner ? Math.max(lo + 2, Math.floor(lm.mav[0] * 0.8)) : lm.mav[0];
+  }
+  if (!(config.includeDeload ?? true) && (config.mesocycleWeeks ?? 6) >= 6) hi = Math.max(lo, Math.floor(hi * 0.9));
+  hi = Math.min(hi, lm.mrv);
+  return [lo, Math.max(lo, hi)];
+}
+export function isoPattern(group) {
+  return { Chest: ["chestIso", "hPush"], Back: ["hPull", "vPull"], Shoulders: ["lateral", "vPush"], Biceps: ["biceps"], Triceps: ["triceps"],
+    Quads: ["quadIso", "squat"], Hamstrings: ["hamIso", "hinge"], Glutes: ["glute"], Calves: ["calf"] }[group] || ["core"];
+}
+/** Weekly sets per group across sessions (sessions = one block of `weeks` weeks). */
+export function volumeReport(sessions, config, weeks = 1) {
+  return MUSCLE_GROUPS.map(g => {
+    const total = sessions.reduce((a, s) => a + setsOf(s, g), 0);
+    const lm = LANDMARKS.find(l => l.group === g);
+    return { group: g, sets: total / weeks, target: targetRange(g, config), mrv: lm?.mrv ?? 99 };
+  });
+}

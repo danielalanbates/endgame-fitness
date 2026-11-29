@@ -1,0 +1,405 @@
+// port.e2e.mjs — headless browser checks for the Mac → web port.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+//
+// Run (needs Playwright installed somewhere and the app served on BASE):
+//   python3 -m http.server 4318 --bind 127.0.0.1   (from Web/local-app)
+//   PLAYWRIGHT_DIR=/path/to/dir/with/node_modules node --test tests/e2e/port.e2e.mjs
+// Optional: CHROMIUM=/path/to/chrome-headless-shell, SHOTS=dir for screenshots.
+//
+// Gym Party runs against a MOCKED /api/endgame: requests are intercepted with
+// page.route and answered by the real Server/functions/_lib/party.mjs over an
+// in-memory node:sqlite database built from migration 0005. It is not a
+// wrangler/Worker run; auth (/me) is faked per browser context.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const BASE = process.env.BASE || "http://127.0.0.1:4318/";
+const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../../../../Docs/screenshots/web-port/", import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+const require = createRequire(join(process.env.PLAYWRIGHT_DIR || process.cwd(), "noop.js"));
+const { chromium } = require("playwright");
+const { partyAction, PartyError } = await import("../../../../Server/functions/_lib/party.mjs");
+
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+test.after(() => browser.close());
+
+const SIZES = [[1280, 860], [390, 844], [360, 740]];
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Programs"], ["progress", "Progress"],
+  ["mesocycle", "Mesocycle"], ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Choose Your Program$/, progress: /^Progress$/,
+  mesocycle: /^Mesocycle Training$/, tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
+const COMMUNITY = ["Feed", "Leaderboard", "Friends", "Rivals", "Gym Party", "Guild", "Season", "Challenges", "Quests", "Share"];
+
+/** Collects console errors and page errors; 401 from /api/endgame/me while signed out is expected. */
+function watch(page) {
+  const errors = [];
+  page.on("dialog", d => d.accept()); // finish/discard use native confirm()
+  page.on("pageerror", e => errors.push("pageerror: " + e.message));
+  page.on("console", m => { if (m.type() === "error" && !/401|Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
+  page.on("response", r => { if (r.status() >= 400 && !([401, 404].includes(r.status()) && r.url().includes("/api/endgame/"))) errors.push(`http ${r.status()} ${r.url()}`); });
+  return errors;
+}
+async function newPage(ctx) { const page = await ctx.newPage(); const errors = watch(page); return { page, errors }; }
+const click = (page, sel) => page.locator(sel).first().click();
+async function noOverflow(page, label) {
+  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+  assert.ok(o.sw <= o.cw + 1, `${label}: horizontal overflow ${o.sw} > ${o.cw}`);
+}
+async function noOffline(page, label) {
+  const txt = await page.evaluate(() => document.body.innerText);
+  assert.ok(!/\bOffline\b/.test(txt), `${label}: says Offline while online`);
+  assert.ok(!/Endgame Engine|Apple Health|HealthKit|Game Center/i.test(txt), `${label}: forbidden phrase`);
+}
+
+async function onboard(page, name = "Dana") {
+  await page.waitForSelector('[data-act="obNext"]');
+  await page.check('[data-ob="waiver"]'); await click(page, '[data-act="obNext"]');
+  await page.getByText("Smart Progression").waitFor(); await click(page, '[data-act="obNext"]');
+  await page.fill('[data-ob="name"]', name); await page.fill('[data-ob="age"]', "34"); await page.fill('[data-ob="weight"]', "180");
+  await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="obGoal"][data-v="Build Muscle"]');
+  await page.getByText("⚕️ Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
+  await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="obPick"][data-v="Intermediate"]'); await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
+  await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225"); await page.fill('[data-ob="deadlift"]', "275");
+  await click(page, '[data-act="obNext"]');
+  await page.getByText("What matters most?").waitFor();
+  await click(page, '[data-act="pfRank"][data-i="1"][data-d="-1"]'); // Get stronger above Build muscle
+  await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="pfInjury"][data-v="Knee"]');
+  await page.getByRole("button", { name: "✓ Get Started" }).click();
+}
+async function gotoTab(page, id) {
+  const side = page.locator(`.sidebar [data-act="tab"][data-tab="${id}"]`);
+  if (await side.isVisible()) return side.click();
+  const bar = page.locator(`.tabbar [data-act="tab"][data-tab="${id}"]`);
+  if (await bar.isVisible()) return bar.click();
+  await click(page, '.tabbar [data-act="more"]');
+  await page.locator(`.sheet [data-act="tab"][data-tab="${id}"]`).click();
+}
+
+// ---------- Solo flow (one context, signed out, static server only) ----------
+const solo = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+const { page, errors } = await newPage(solo);
+
+test("first launch → sign-in → new player → onboarding → program generated", async () => {
+  await page.goto(BASE);
+  await page.getByText("Real training. Epic progress. Your next level.").waitFor({ timeout: 15000 });
+  await page.screenshot({ path: SHOTS + "01-signin-1280.png" });
+  await page.getByRole("button", { name: "Continue on this device without signing in" }).click();
+  await page.getByRole("heading", { name: "Who's training?" }).waitFor();
+  await click(page, '[data-act="editPlayer"]');
+  await page.fill('.sheet input[name="pname"], .sheet input[name="name"]', "Dana");
+  await click(page, '.sheet [data-act="savePlayer"]');
+  await page.screenshot({ path: SHOTS + "02-onboarding-waiver-1280.png" });
+  await onboard(page);
+  // Onboarding now builds a program from the ranked priorities and training profile.
+  await page.getByText("Your Program").first().waitFor();
+  await page.screenshot({ path: SHOTS + "03-get-set-up-1280.png" });
+  await gotoTab(page, "settings");
+  assert.match(await page.locator(".content").innerText(), /1\. Get stronger · 2\. Build muscle[\s\S]*Knee[\s\S]*program audit \d+\/100/);
+  await gotoTab(page, "programs");
+  await click(page, '[data-act="openWizard"]');
+  await page.getByText("Build Your Program").first().waitFor();
+  for (let i = 0; i < 4; i++) await click(page, '[data-act="wizNext"]');
+  await page.screenshot({ path: SHOTS + "04-wizard-review-1280.png" });
+  await page.getByRole("button", { name: "Generate Program" }).click();
+  await click(page, '[data-act="quitReplace"]'); // a program already exists from onboarding
+  await gotoTab(page, "workouts");
+  await page.getByRole("button", { name: "Start This Workout" }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("reload keeps player and answers; no onboarding again", async () => {
+  await page.reload();
+  await page.waitForSelector(".shell", { timeout: 15000 });
+  assert.equal(await page.locator('[data-act="obNext"]').count(), 0);
+  await gotoTab(page, "settings");
+  assert.match(await page.locator(".content").innerText(), /Dana/);
+  await gotoTab(page, "dashboard");
+  assert.match(await page.locator(".page-title").first().innerText(), /Welcome back, Dana/);
+  assert.deepEqual(errors, []);
+});
+
+test("start and finish a workout with set logging and a progression suggestion", async () => {
+  await gotoTab(page, "workouts");
+  await page.getByRole("button", { name: "Start This Workout" }).click();
+  await page.waitForSelector(".setrow");
+  const row = page.locator('.setrow:has(input[aria-label="Weight"])').first(); // skip timed warm-ups
+  const w = row.locator('input[aria-label="Weight"]'), r = row.locator('input[aria-label="Reps"]');
+  await w.fill("100"); await w.dispatchEvent("change");
+  await r.fill("12"); await r.dispatchEvent("change");
+  await page.locator('.setrow:has(input[aria-label="Weight"])').first().locator('[data-act="toggleSet"]').click();
+  await page.waitForSelector('.setrow.done:has(input[aria-label="Weight"])');
+  await page.screenshot({ path: SHOTS + "05-active-workout-1280.png" });
+  await click(page, '[data-act="finishWorkout"]');
+  await page.getByText("Session Complete").waitFor();
+  await page.screenshot({ path: SHOTS + "06-session-complete-1280.png" });
+  await page.getByRole("button", { name: "Done" }).click();
+  // Same workout again: the logged exercise now carries a suggestion chip.
+  await gotoTab(page, "workouts");
+  const start = page.getByRole("button", { name: "Start This Workout" });
+  // browse back to the workout we did (first page) if the browser moved on
+  for (let i = 0; i < 8 && !(await page.locator(".content").innerText()).includes("1 of"); i++) await click(page, '[data-act="browse"][data-d="-1"]');
+  await start.click();
+  await page.waitForSelector(".chip.hint", { timeout: 3000 });
+  const hint = await page.locator(".chip.hint").first().innerText();
+  assert.match(hint, /Next:|Aim for|Top of range/);
+  await click(page, '.wk-head .menu summary');
+  await click(page, '[data-act="discardWorkout"]');
+  const discard = page.locator(".sheet, .alert").getByRole("button", { name: "Discard Workout" });
+  if (await discard.isVisible().catch(() => false)) await discard.click();
+  assert.deepEqual(errors, []);
+});
+
+test("dashboard Your Training card, edit a past workout, avatar creator", async () => {
+  await gotoTab(page, "dashboard");
+  await page.locator(".insight").getByText("Your Training").waitFor();
+  await click(page, ".session-row");
+  await click(page, '[data-act="editSession"]');
+  await page.getByRole("heading", { name: "Edit Workout" }).waitFor();
+  await page.fill('input[name="edName"]', "Edited session");
+  await click(page, '[data-act="edSave"]');
+  await page.locator(".content").getByText("Edited session").first().waitFor();
+  await page.evaluate(async () => (await import("./core.mjs")).actions.openAccount());
+  await click(page, '[data-act="avatarStart"]');
+  for (const v of ["Tall", "Athletic", "Flat"]) { await click(page, `[data-act="avatarPick"][data-v="${v}"]`); await click(page, '[data-act="avatarNext"]'); }
+  await page.getByText("Meet Your Avatar!").waitFor();
+  await click(page, '[data-act="avatarSave"]');
+  await page.waitForSelector(".sheet svg.blob");
+  await page.screenshot({ path: SHOTS + "07-avatar-1280.png" });
+  await click(page, '[data-act="closeSheet"]');
+  assert.deepEqual(errors, []);
+});
+
+// ---------- Programming: priorities / age / injuries change the program; combiner; mesocycle ----------
+const progPrint = page => page.evaluate(async () => { const t = (await import("./core.mjs")).T(), p = t.customProgram;
+  return { name: t.programName, loading: p.meso.loadingWeeks, minRir: p.meso.endRir, phases: (t.mesoPhases || []).map(x => x.name + x.weeks),
+    lifts: p.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => `${d.label}|${i.name}|${i.sets}|${i.reps}`)) }; });
+async function rebuildFromProfile(page, tweak) {
+  await gotoTab(page, "settings");
+  await click(page, '[data-act="pfEdit"]');
+  await page.locator(".sheet").getByRole("heading", { name: "Programming Profile" }).waitFor();
+  await tweak();
+  await noOverflow(page, "profile sheet");
+  await click(page, '[data-act="pfSave"][data-rebuild="1"]');
+  await page.waitForSelector(".sheet", { state: "detached" });
+}
+
+test("program differs for priority order, age and injuries (Settings → Programming Profile)", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const base = await progPrint(page); // onboarding: 1. Get stronger, 2. Build muscle, age 34, Knee
+  assert.ok(base.lifts.length > 0);
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfRank"][data-i="1"][data-d="-1"]')); // Build muscle back on top
+  const reordered = await progPrint(page);
+  assert.notDeepEqual(reordered.lifts, base.lifts, "priority order changes the program");
+  await rebuildFromProfile(page, () => page.selectOption('.sheet select[name="age"]', "65"));
+  const older = await progPrint(page);
+  assert.ok(older.loading <= 3, `55+ caps loading weeks at 3 (got ${older.loading})`);
+  assert.ok(older.minRir >= 2, `55+ never closer than 2 RIR (got ${older.minRir})`);
+  assert.notDeepEqual(older.lifts, reordered.lifts, "age changes the program");
+  await rebuildFromProfile(page, async () => { await page.selectOption('.sheet select[name="age"]', "34"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); await click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]'); });
+  const shoulder = await progPrint(page);
+  assert.notDeepEqual(shoulder.lifts, reordered.lifts, "injuries change the program");
+  assert.ok(!shoulder.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + shoulder.lifts.join("; "));
+  assert.match(await page.locator(".content").innerText(), /Shoulder/);
+  await page.screenshot({ path: SHOTS + "08-programming-profile-390.png" });
+  assert.deepEqual(errors, []);
+});
+
+test("program combiner: merge two programs, edit, save; mesocycle view follows; survives reload", async () => {
+  for (const [w, h] of [[360, 740], [1280, 860]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await gotoTab(page, "programs");
+    await click(page, '[data-act="openCombiner"]');
+    await page.getByRole("heading", { name: "Combine Programs" }).waitFor();
+    await click(page, '[data-act="cbPick"][data-v="@gen"]');
+    await page.locator('[data-act="cbPick"]').nth(1).click();
+    await click(page, '[data-act="cbBuild"]');
+    await page.locator(".sheet").getByText(/Audit \d+\/100/).waitFor();
+    await noOverflow(page, `combiner@${w}`);
+    const setsOf = () => page.locator('.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]').first().getAttribute("data-sets");
+    const minus = Number(await setsOf()); // the "−" button carries sets-1
+    await click(page, '.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]:nth-of-type(2)'); // "+"
+    const after = await page.evaluate(async () => (await import("./core.mjs")).ui.sheet.program.days[0].items.find(i => i.kind === "lift").sets);
+    assert.ok(after === minus + 2 || /warn/.test(await page.locator(".sheet").innerHTML()), `+ adds a set or warns (sets ${after}, before ${minus + 1})`);
+    const n0 = await page.locator('.sheet [data-op="remove"]').count();
+    await click(page, '.sheet [data-op="remove"]');
+    assert.equal(await page.locator('.sheet [data-op="remove"]').count(), n0 - 1);
+    const firstDay = await page.locator(".sheet .row-head b").first().innerText();
+    await click(page, '.sheet [data-op="moveDay"][data-to="1"]');
+    assert.notEqual(await page.locator(".sheet .row-head b").first().innerText(), firstDay);
+    if (w === 360) { await page.screenshot({ path: SHOTS + "09-combiner-360.png" }); await click(page, '[data-act="closeSheet"]'); continue; }
+    await page.screenshot({ path: SHOTS + "09-combiner-1280.png" });
+    await click(page, '[data-act="cbSave"]');
+  }
+  const saved = await progPrint(page);
+  assert.match(saved.name, /^Combined: My priorities \+ /);
+  await gotoTab(page, "mesocycle");
+  const meso = await page.locator(".content").innerText();
+  assert.match(meso, new RegExp(`${saved.loading + 1}-week cycle`), "mesocycle view uses the program's cycle");
+  assert.match(meso, /Deload/i);
+  await page.screenshot({ path: SHOTS + "10-mesocycle-1280.png" });
+  await page.reload(); await page.waitForSelector(".shell", { timeout: 15000 });
+  assert.deepEqual(await progPrint(page), saved, "combined program survives reload");
+  assert.deepEqual(errors, []);
+});
+
+test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    if (w >= 900) {
+      const labels = await page.locator(".sidebar nav [data-act=tab]").allInnerTexts();
+      assert.deepEqual(labels.map(s => s.replace(/^\S+\s*/u, "").trim()), TABS.map(t => t[1]));
+    } else {
+      const labels = await page.locator(".tabbar button").allInnerTexts();
+      assert.deepEqual(labels.map(s => s.split("\n").pop().trim()), ["Home", "Workout", "Community", "Progress", "More"]);
+    }
+    for (const [id] of TABS) {
+      await gotoTab(page, id);
+      await page.waitForTimeout(80);
+      if (TITLES[id] && !(id === "workouts" && await page.locator(".wk-head").count())) assert.match((await page.locator(".content .page-title").first().innerText()).trim(), TITLES[id], `${id} title`);
+      await noOverflow(page, `${id}@${w}`); await noOffline(page, `${id}@${w}`);
+      await page.screenshot({ path: `${SHOTS}tab-${id}-${w}.png`, fullPage: false });
+      if (id === "community") {
+        const secs = await page.locator(".content .secbar button, .content [data-act=communitySection], .content [data-act=section]").allInnerTexts();
+        if (secs.length) assert.deepEqual(secs.map(s => s.replace(/^\S+\s*/u, "").trim()), COMMUNITY);
+        for (const s of COMMUNITY) {
+          await page.locator(".content").getByRole("button", { name: s, exact: false }).first().click();
+          await page.waitForTimeout(40);
+          await noOverflow(page, `community/${s}@${w}`);
+          if (w === 390) await page.screenshot({ path: `${SHOTS}community-${s.replace(/\s/g, "-").toLowerCase()}-390.png` });
+        }
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("offline Gym Party on one device", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoTab(page, "community");
+  await page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
+  await click(page, '[data-act="partyLocal"]');
+  await click(page, '[data-act="partySummon"]');
+  await click(page, '[data-act="partyLog"]');
+  const txt = await page.locator(".content").innerText();
+  assert.match(txt, /1,080/); // 135 lb × 8 reps
+  await click(page, '[data-act="partyLeave"]');
+  assert.deepEqual(errors, []);
+});
+
+// ---------- Gym Party across two browser contexts (mocked API, real party.mjs) ----------
+function partyDB() {
+  const raw = new DatabaseSync(":memory:");
+  raw.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT); INSERT INTO ef_accounts VALUES('uA','Avery'),('uB','Blake');");
+  raw.exec(readFileSync(new URL("../../../../Server/migrations/0006_gym_party.sql", import.meta.url), "utf8"));
+  const prepare = sql => ({ bind: (...a) => ({
+    first: async () => raw.prepare(sql).get(...a) || null,
+    all: async () => ({ results: raw.prepare(sql).all(...a) }),
+    run: async () => ({ meta: { changes: Number(raw.prepare(sql).run(...a).changes) } }) }) });
+  return { prepare, async batch(list) { raw.exec("BEGIN"); try { for (const s of list) await s.run(); raw.exec("COMMIT"); } catch (e) { raw.exec("ROLLBACK"); throw e; } } };
+}
+async function mockAPI(ctx, db, user) {
+  await ctx.route("**/api/endgame/**", async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/^\/api\/endgame\//, "");
+    const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "me") return json({ user: { id: user.id, membership_user_id: "m" + user.id, display_name: user.display_name } });
+    if (path.startsWith("party/")) {
+      const action = path.split("/")[1];
+      const body = req.method() === "GET" ? { code: url.searchParams.get("code"), since: url.searchParams.get("since") } : JSON.parse(req.postData() || "{}");
+      try { return json(await partyAction(db, user, action, body, Math.floor(Date.now() / 1000))); }
+      catch (e) { return e instanceof PartyError ? json({ error: e.message }, e.status) : json({ error: String(e) }, 500); }
+    }
+    // Shapes match Server/functions/_lib/social-api.mjs, guilds.mjs and weekly-raids.mjs.
+    if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5 }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25 }] });
+    if (path === "guild/status") return json({ guild: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
+    if (path === "raid/status") return json({ boss: "Not a real boss", group: "Guild", hp: 10000, damage: 2500, rewards: [] });
+    if (path === "raid/contributors") return json({ week: 0, raid: null, contributors: [{ id: user.id, name: user.display_name, damage: 2500, hits: 3, me: true, share: 100 }] });
+    return json({ error: "Not mocked" }, 404);
+  });
+}
+
+test("Gym Party: create in one context, join by code in another, shared progress", async () => {
+  const db = partyDB();
+  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
+  await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
+  const A = await newPage(ctxA), B = await newPage(ctxB);
+  for (const [P, n] of [[A, "Avery"], [B, "Blake"]]) { await P.page.goto(BASE); await onboard(P.page, n); await P.page.waitForSelector(".shell"); }
+  await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
+  await click(A.page, '[data-act="partyStart"]');
+  await A.page.waitForSelector(".joincode .code");
+  const code = (await A.page.locator(".joincode .code").innerText()).trim();
+  assert.match(code, /^[A-Z2-9]{6}$/);
+
+  await gotoTab(B.page, "community"); await B.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
+  await B.page.fill('input[name="partyCode"]', code.toLowerCase());
+  await click(B.page, '[data-act="partyJoin"]');
+  await B.page.waitForSelector(".joincode .code");
+  await B.page.getByText("Avery").first().waitFor();
+  await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 }); // via polling
+  await click(B.page, '[data-act="partySummon"]');
+  await click(B.page, '[data-act="partyLog"]'); // 135 × 8 = 1,080
+  await A.page.waitForFunction(() => /14,920 \/ 16,000 HP/.test(document.querySelector(".content").innerText), null, { timeout: 6000 });
+  await click(A.page, '[data-act="partyLog"]');
+  await B.page.waitForFunction(() => /13,840 \/ 16,000 HP/.test(document.querySelector(".content").innerText), null, { timeout: 6000 });
+  await A.page.screenshot({ path: SHOTS + "party-A-390.png" });
+  await B.page.screenshot({ path: SHOTS + "party-B-1280.png" });
+  for (const P of [A, B]) { await noOffline(P.page, "party"); await noOverflow(P.page, "party"); }
+  const status = await A.page.evaluate(async () => (await import("./core.mjs")).statusText());
+  assert.equal(status, "Signed in as Avery");
+  assert.deepEqual([...A.errors, ...B.errors], []);
+  await ctxA.close(); await ctxB.close();
+});
+
+test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that return URL auto-joins", async () => {
+  const db = partyDB();
+  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
+  await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
+  const external = []; // the QR must draw with no third-party fetch (vendored qrcode.mjs)
+  for (const c of [ctxA, ctxB]) await c.route(u => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), r => { external.push(r.request().url()); return r.abort(); });
+  const A = await newPage(ctxA), B = await newPage(ctxB);
+  await A.page.goto(BASE); await onboard(A.page, "Avery"); await A.page.waitForSelector(".shell");
+  await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
+  await click(A.page, '[data-act="partyStart"]');
+  await A.page.waitForSelector(".joincode .qr svg");
+  const code = (await A.page.locator(".joincode .code").innerText()).trim();
+  const qr = await A.page.locator(".joincode .qr").getAttribute("data-qr");
+  assert.equal(qr, `https://batesai.org/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/?party=" + code)}`);
+  await B.page.goto(BASE + `?party=${code}&signed_in=1`); await onboard(B.page, "Blake");
+  await B.page.waitForSelector(".joincode .code");
+  assert.equal((await B.page.locator(".joincode .code").innerText()).trim(), code);
+  assert.ok(!B.page.url().includes("party="), "party param stripped: " + B.page.url());
+  assert.ok(await A.page.locator(".joincode .qr svg rect, .joincode .qr svg path").count() > 0, "QR drawn");
+  assert.deepEqual(external, [], "no external requests");
+  await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 });
+  assert.deepEqual([...A.errors, ...B.errors], []);
+  await ctxA.close(); await ctxB.close();
+});
+
+test("signed in: Leaderboard and Guild read the server (mocked shapes), with a truthful sync note", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await mockAPI(ctx, partyDB(), { id: "uA", display_name: "Avery" });
+  const P = await newPage(ctx);
+  await P.page.goto(BASE); await onboard(P.page, "Avery"); await P.page.waitForSelector(".shell");
+  await gotoTab(P.page, "community");
+  await P.page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
+  await P.page.locator(".content").getByText("Rowan").waitFor();
+  assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*doesn't upload them yet/);
+  await P.page.locator(".content").getByRole("button", { name: "Guild" }).first().click();
+  await P.page.locator(".content").getByText("Iron Owls").waitFor();
+  await P.page.locator(".content").getByText("2,500").first().waitFor();
+  await noOverflow(P.page, "online community");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
