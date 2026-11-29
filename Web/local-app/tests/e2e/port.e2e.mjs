@@ -31,7 +31,7 @@ test.after(() => browser.close());
 const SIZES = [[1280, 860], [390, 844], [360, 740]];
 const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Programs"], ["progress", "Progress"],
   ["mesocycle", "Mesocycle"], ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, // (an active workout shows its own name instead) programs: /^Choose Your Program$/, progress: /^Progress$/,
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Choose Your Program$/, progress: /^Progress$/,
   mesocycle: /^Mesocycle Training$/, tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
 const COMMUNITY = ["Feed", "Leaderboard", "Friends", "Rivals", "Gym Party", "Guild", "Season", "Challenges", "Quests", "Share"];
 
@@ -178,6 +178,79 @@ test("dashboard Your Training card, edit a past workout, avatar creator", async 
   assert.deepEqual(errors, []);
 });
 
+// ---------- Programming: priorities / age / injuries change the program; combiner; mesocycle ----------
+const progPrint = page => page.evaluate(async () => { const t = (await import("./core.mjs")).T(), p = t.customProgram;
+  return { name: t.programName, loading: p.meso.loadingWeeks, minRir: p.meso.endRir, phases: (t.mesoPhases || []).map(x => x.name + x.weeks),
+    lifts: p.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => `${d.label}|${i.name}|${i.sets}|${i.reps}`)) }; });
+async function rebuildFromProfile(page, tweak) {
+  await gotoTab(page, "settings");
+  await click(page, '[data-act="pfEdit"]');
+  await page.locator(".sheet").getByRole("heading", { name: "Programming Profile" }).waitFor();
+  await tweak();
+  await noOverflow(page, "profile sheet");
+  await click(page, '[data-act="pfSave"][data-rebuild="1"]');
+  await page.waitForSelector(".sheet", { state: "detached" });
+}
+
+test("program differs for priority order, age and injuries (Settings → Programming Profile)", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const base = await progPrint(page); // onboarding: 1. Get stronger, 2. Build muscle, age 34, Knee
+  assert.ok(base.lifts.length > 0);
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfRank"][data-i="1"][data-d="-1"]')); // Build muscle back on top
+  const reordered = await progPrint(page);
+  assert.notDeepEqual(reordered.lifts, base.lifts, "priority order changes the program");
+  await rebuildFromProfile(page, () => page.selectOption('.sheet select[name="age"]', "65"));
+  const older = await progPrint(page);
+  assert.ok(older.loading <= 3, `55+ caps loading weeks at 3 (got ${older.loading})`);
+  assert.ok(older.minRir >= 2, `55+ never closer than 2 RIR (got ${older.minRir})`);
+  assert.notDeepEqual(older.lifts, reordered.lifts, "age changes the program");
+  await rebuildFromProfile(page, async () => { await page.selectOption('.sheet select[name="age"]', "34"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); await click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]'); });
+  const shoulder = await progPrint(page);
+  assert.notDeepEqual(shoulder.lifts, reordered.lifts, "injuries change the program");
+  assert.ok(!shoulder.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + shoulder.lifts.join("; "));
+  assert.match(await page.locator(".content").innerText(), /Shoulder/);
+  await page.screenshot({ path: SHOTS + "08-programming-profile-390.png" });
+  assert.deepEqual(errors, []);
+});
+
+test("program combiner: merge two programs, edit, save; mesocycle view follows; survives reload", async () => {
+  for (const [w, h] of [[360, 740], [1280, 860]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await gotoTab(page, "programs");
+    await click(page, '[data-act="openCombiner"]');
+    await page.getByRole("heading", { name: "Combine Programs" }).waitFor();
+    await click(page, '[data-act="cbPick"][data-v="@gen"]');
+    await page.locator('[data-act="cbPick"]').nth(1).click();
+    await click(page, '[data-act="cbBuild"]');
+    await page.locator(".sheet").getByText(/Audit \d+\/100/).waitFor();
+    await noOverflow(page, `combiner@${w}`);
+    const setsOf = () => page.locator('.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]').first().getAttribute("data-sets");
+    const minus = Number(await setsOf()); // the "−" button carries sets-1
+    await click(page, '.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]:nth-of-type(2)'); // "+"
+    const after = await page.evaluate(async () => (await import("./core.mjs")).ui.sheet.program.days[0].items.find(i => i.kind === "lift").sets);
+    assert.ok(after === minus + 2 || /warn/.test(await page.locator(".sheet").innerHTML()), `+ adds a set or warns (sets ${after}, before ${minus + 1})`);
+    const n0 = await page.locator('.sheet [data-op="remove"]').count();
+    await click(page, '.sheet [data-op="remove"]');
+    assert.equal(await page.locator('.sheet [data-op="remove"]').count(), n0 - 1);
+    const firstDay = await page.locator(".sheet .row-head b").first().innerText();
+    await click(page, '.sheet [data-op="moveDay"][data-to="1"]');
+    assert.notEqual(await page.locator(".sheet .row-head b").first().innerText(), firstDay);
+    if (w === 360) { await page.screenshot({ path: SHOTS + "09-combiner-360.png" }); await click(page, '[data-act="closeSheet"]'); continue; }
+    await page.screenshot({ path: SHOTS + "09-combiner-1280.png" });
+    await click(page, '[data-act="cbSave"]');
+  }
+  const saved = await progPrint(page);
+  assert.match(saved.name, /^Combined: My priorities \+ /);
+  await gotoTab(page, "mesocycle");
+  const meso = await page.locator(".content").innerText();
+  assert.match(meso, new RegExp(`${saved.loading + 1}-week cycle`), "mesocycle view uses the program's cycle");
+  assert.match(meso, /Deload/i);
+  await page.screenshot({ path: SHOTS + "10-mesocycle-1280.png" });
+  await page.reload(); await page.waitForSelector(".shell", { timeout: 15000 });
+  assert.deepEqual(await progPrint(page), saved, "combined program survives reload");
+  assert.deepEqual(errors, []);
+});
+
 test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
@@ -293,6 +366,8 @@ test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that retu
   const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
   await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
+  const external = []; // the QR must draw with no third-party fetch (vendored qrcode.mjs)
+  for (const c of [ctxA, ctxB]) await c.route(u => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), r => { external.push(r.request().url()); return r.abort(); });
   const A = await newPage(ctxA), B = await newPage(ctxB);
   await A.page.goto(BASE); await onboard(A.page, "Avery"); await A.page.waitForSelector(".shell");
   await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
@@ -305,6 +380,8 @@ test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that retu
   await B.page.waitForSelector(".joincode .code");
   assert.equal((await B.page.locator(".joincode .code").innerText()).trim(), code);
   assert.ok(!B.page.url().includes("party="), "party param stripped: " + B.page.url());
+  assert.ok(await A.page.locator(".joincode .qr svg rect, .joincode .qr svg path").count() > 0, "QR drawn");
+  assert.deepEqual(external, [], "no external requests");
   await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 });
   assert.deepEqual([...A.errors, ...B.errors], []);
   await ctxA.close(); await ctxB.close();

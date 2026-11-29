@@ -237,3 +237,6 @@ svg.blob { display: block; margin: 8px auto; max-width: 100%; height: auto; }
 .rank-btns { display: flex; gap: 4px; flex: none; } .rank-btns .btn { min-width: 40px; min-height: 40px; }
 .row-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .code.long { font-size: 1.1rem; overflow-wrap: anywhere; display: block; }
+
+/* Combiner rows: keep −/sets/+/✕ on one line; the exercise name wraps instead. */
+.cb-ctl { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
