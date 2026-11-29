@@ -1,6 +1,7 @@
 // views-programming.mjs — priority ranking + training profile questions (onboarding and Settings),
 // and the Program Combiner sheet. Generation itself lives in program-generator.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { saveAnswersToAccount } from "./core.mjs";
 import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet } from "./core.mjs";
 import * as PG from "./program-generator.mjs";
 import { CATALOG } from "./programs.mjs";
@@ -81,7 +82,7 @@ Object.assign(actions, {
   pfSave(el) {
     const rebuild = el.dataset.rebuild === "1";
     if (rebuild && T().schedule.length && !confirm("Replace your current program?\n\nYour workout history is not affected.")) return;
-    applyAnswers(T(), ui.sheet.a, { replace: rebuild }); persist(); closeSheet(); note(rebuild ? "Program rebuilt from your answers." : "Answers saved.");
+    applyAnswers(T(), ui.sheet.a, { replace: rebuild }); T().programmingReview = null; persist(); closeSheet(); saveAnswersToAccount(); note(rebuild ? "Program rebuilt from your answers." : "Answers saved.");
   },
   openCombiner() { openSheet("combiner", { picks: [], program: null }); },
   cbPick(el) { const s = ui.sheet, v = el.dataset.v; s.picks = s.picks.includes(v) ? s.picks.filter(x => x !== v) : [...s.picks, v]; render(); },

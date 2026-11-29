@@ -1,15 +1,41 @@
 // core.mjs — shared state, persistence, helpers and action registry for the web port.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as L from "./local-game.mjs";
+import * as AS from "./account-sync.mjs";
 import { inferTracking, normalizeName, parseTarget } from "./programs.mjs";
 
 const storage = (() => { try { const s = globalThis.localStorage; s.getItem("x"); return s; } catch { return null; } })();
 export const store = L.load(storage);
+// One-time import of the previous web app's saves (legacy keys are left untouched).
+try { if (storage && !store.legacyMigrated) { AS.migrateLegacy(store, storage); L.save(storage, store); } } catch {}
 export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
   user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
 
 export function persist() {
   if (!L.save(storage, store)) note("Couldn't save on this device. Export a backup from Settings.");
+}
+/** Loads the account's cloud save (GET /api/endgame/state); null when there is none or it can't be read. */
+export async function loadCloud() {
+  try { const r = await api("state"); ui.cloud = { state: r.state || null, revision: r.revision || 0 }; } catch { ui.cloud = null; }
+  return ui.cloud;
+}
+/** Saves the current player's onboarding/profile answers to the BatesAI account (revision-checked PUT, one retry on 409). */
+export async function saveAnswersToAccount() {
+  const p = cur();
+  if (!ui.user || !p) return false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
+    const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
+    if (!state) return false;
+    try {
+      const r = await api("state", "PUT", { state, revision: cloud.revision });
+      ui.cloud = { state, revision: r.revision }; ui.cloudStatus = "answers saved to your account"; render(); return true;
+    } catch (e) {
+      ui.cloud = null;
+      if (e.status !== 409) { ui.cloudStatus = "answers saved on this device only"; render(); return false; }
+    }
+  }
+  ui.cloudStatus = "answers saved on this device only"; render(); return false;
 }
 export const cur = () => store.players.find(p => p.id === store.currentPlayerId) || null;
 export const T = () => (cur() ? L.training(store, cur().id) : L.freshTraining());
@@ -41,11 +67,17 @@ export const closeSheet = () => { ui.sheet = null; render(); };
 export const val = name => globalThis.document.querySelector(`[name="${name}"]`)?.value ?? "";
 export const checked = name => !!globalThis.document.querySelector(`[name="${name}"]`)?.checked;
 
+export const API_TIMEOUT_MS = 8000;
+/** A hung server must never strand the "Restoring your session…" screen: every call aborts after API_TIMEOUT_MS. */
 export async function api(path, method = "GET", body) {
-  const r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-  let data = {};
-  try { data = await r.json(); } catch {}
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), API_TIMEOUT_MS) : null;
+  let r, data = {};
+  try {
+    r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store", signal: ctl?.signal,
+      headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    try { data = await r.json(); } catch {}
+  } finally { if (timer) clearTimeout(timer); }
   if (!r.ok) { const e = Error(data.error || "The server could not complete this request."); e.status = r.status; throw e; }
   return data;
 }
@@ -73,6 +105,6 @@ export function makeExercise(nameOrPlan) {
 
 /** Sign-in status line: truthful, never "Offline" when the browser is online. */
 export function statusText() {
-  if (ui.user) return `Signed in as ${ui.user.display_name}`;
+  if (ui.user) return `Signed in as ${ui.user.display_name}` + (ui.cloudStatus ? ` · ${ui.cloudStatus}` : "");
   return "Saved on this device";
 }
