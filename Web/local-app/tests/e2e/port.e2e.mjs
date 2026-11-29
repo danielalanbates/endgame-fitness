@@ -480,3 +480,105 @@ test("API hung or down → falls back to local within the timeout, never stuck r
     await ctx.close();
   }
 });
+
+// ---------- Returning visitor with the old v7 stylesheet in the HTTP cache ----------
+// Live serves style.css with max-age=14400 but index.html/.mjs with max-age=0, so after the port deploy a
+// returning v7 visitor got the new app.mjs + the cached v7 style.css: unstyled buttons/links, wrong layout.
+// The route stands in for that HTTP cache: anything still asking for the bare ./style.css gets v7 CSS.
+test("stale v7 style.css in the browser cache is never used: stylesheet URL is versioned", async () => {
+  for (const w of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 844 }, serviceWorkers: "block" });
+    const stale = [];
+    await ctx.route(/\/style\.css$/, route => { stale.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: "text/css", headers: { "cache-control": "public, max-age=14400" },
+        body: ":root{color-scheme:dark;--bg:#11131b;--panel:#1a1d29}body{margin:0;background:var(--bg);color:#eef}a{color:#d7ff7a}" }); });
+    const P = await newPage(ctx);
+    await P.page.goto(BASE);
+    await P.page.waitForSelector('[data-act="deviceOnly"]', { timeout: 15000 });
+    assert.deepEqual(stale, [], "page requested the unversioned style.css");
+    const href = await P.page.evaluate(() => document.querySelector('link[rel="stylesheet"]').href);
+    assert.match(href, /style\.css\?v=css-[0-9a-f]{8}$/);
+    const btn = await P.page.evaluate(() => { const s = getComputedStyle(document.querySelector(".btn.primary")); return { bg: s.backgroundColor + s.backgroundImage, deco: s.textDecorationLine, radius: s.borderTopLeftRadius }; });
+    assert.notEqual(btn.deco, "underline", "primary button rendered as a bare link (stale CSS)");
+    assert.notEqual(btn.radius, "0px");
+    await P.page.screenshot({ path: SHOTS + `30-stale-css-guard-${w}.png` });
+    assert.deepEqual(P.errors, []);
+    await ctx.close();
+  }
+});
+
+// ---------- Returning v7 player: workout history must come across (was: empty dashboard, Level 1, 0 workouts) ----------
+const E7 = await import("../../../../Server/functions/_lib/endgame-engine.mjs");
+function v7HistoryState(id) {
+  const p = { ...E7.newPlayer("Daniel", "strength", "gym", 4, 60), unit: "lb", assessment: LEGACY_PLAYER.assessment };
+  if (id) p.id = id;
+  for (let i = 0; i < 3; i++) {
+    const a = E7.startWorkout(p); a.started -= 3000e3;
+    a.exercises.forEach(x => x.sets.forEach(t => { t.done = true; t.weight ||= 95; }));
+    const d = E7.finishWorkout(p), off = 86400e3 * (3 - i) * 2; d.started -= off; d.finished -= off; d.day = E7.dayKey(new Date(d.finished));
+  }
+  E7.startWorkout(p);
+  return E7.validateState(JSON.parse(JSON.stringify({ version: 1, selected: p.id, players: [p], rivals: [] })));
+}
+async function assertHistory(page, label) {
+  await page.waitForSelector(".shell", { timeout: 15000 });
+  assert.doesNotMatch(await page.locator(".content").innerText(), /Level 1\b/, `${label}: still Level 1`);
+  await gotoTab(page, "progress");
+  assert.match(await page.locator(".content").innerText(), /Workouts\s*3\b/, `${label}: Progress should show the 3 v7 workouts`);
+  await page.screenshot({ path: SHOTS + `31-${label}-progress.png`, fullPage: true });
+}
+
+test("legacy local save with v7 workout history → history, XP and level carried over (390 + 1280)", async () => {
+  for (const w of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 844 } });
+    await ctx.addInitScript(s => { if (!localStorage.getItem("endgamefitness.mac-port.v1")) localStorage.setItem("endgamefitness.local.v1", JSON.stringify(s)); }, v7HistoryState());
+    const P = await newPage(ctx);
+    await P.page.goto(BASE);
+    await assertHistory(P.page, `legacy-history-${w}`);
+    assert.deepEqual(P.errors, []);
+    await ctx.close();
+  }
+});
+
+test("store migrated by the first port build (no history) is backfilled on next load", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const s = v7HistoryState();
+  await ctx.addInitScript(s => {
+    if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
+    localStorage.setItem("endgamefitness.local.v1", JSON.stringify(s));
+    const id = "port-1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0,
+      sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, affinity: {} };
+    localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Daniel", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id,
+      games: { [id]: fresh }, training: { [id]: { profile: { name: "Daniel", age: 41, weight: 200, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" },
+        sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
+      household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+  }, s);
+  const P = await newPage(ctx);
+  await P.page.goto(BASE);
+  await assertHistory(P.page, "backfill-390");
+  await P.page.reload(); await gotoTab(P.page, "progress");
+  assert.match(await P.page.locator(".content").innerText(), /Workouts\s*3\b/, "no duplicates after reload");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("signed in with a v7 cloud save holding history → history restored (mocked /api/endgame shapes)", async () => {
+  for (const w of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 844 } });
+    const user = { id: "acct-7f3e", membership_user_id: "m-91", display_name: "Daniel Bates", friend_code: "EGF-7Q2K", expires_at: 9999999999 };
+    const state = v7HistoryState(user.id);
+    await ctx.route("**/api/endgame/**", route => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/endgame\//, ""), m = route.request().method();
+      const J = b => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(b) });
+      if (path === "me") return J({ user });
+      if (path === "state" && m === "GET") return J({ state, revision: 4 });
+      if (path === "state") return J({ revision: 5 });
+      return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    });
+    const P = await newPage(ctx);
+    await P.page.goto(BASE);
+    await assertHistory(P.page, `cloud-history-${w}`);
+    assert.deepEqual(P.errors, []);
+    await ctx.close();
+  }
+});

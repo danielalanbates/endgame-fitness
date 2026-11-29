@@ -514,7 +514,10 @@ async function doCheckAuth() {
       const p = store.players.find(x => x.id === id);
       if (p && !L.validatePlayerName(store, mapped.name, id)) p.name = mapped.name;
       ui.cloudStatus = "answers restored from your account"; persist();
-    } else if (L.game(store, id).onboarded && !cloud?.state?.players?.[0]?.port) saveAnswersToAccount();
+    } else {
+      if (mapped && AS.importSessions(store, id, mapped.sessions)) persist(); // workout history saved by the previous web app
+      if (L.game(store, id).onboarded && !cloud?.state?.players?.[0]?.port) saveAnswersToAccount();
+    }
   }
   ui.authChecked = true;
 }
