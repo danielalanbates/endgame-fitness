@@ -100,7 +100,9 @@ Older 7.1.0 gap list (items 2, 3 and 5 are now done in 7.2.0):
 - Automated tests mock Google/Apple API responses. Complete one real production login with each provider before describing provider integration as end-to-end tested.
 - Native and browser training models differ. Design and validate a versioned migration before enabling workout synchronization; never overwrite a native history with the smaller web schema.
 - Current friend-code requests are self-reported. Add user controls, block/report flows, and rate limits before broad social promotion.
-- The deterministic program generator is conservative guidance, not proof of superiority over a qualified coach or every user-built plan.
+- The program audit is our own rubric (Docs/TRAINING_SCIENCE.md). Engine plans scoring higher than user plans on it is not proof of superiority over a qualified coach.
+- v7 social endpoints have only run against in-memory SQLite and a mocked browser API. Apply `Server/migrations/0005_social.sql` to D1 before deploying the Worker, then smoke-test with a real account.
+- See Docs/STATUS.md "v7 next steps / pathways" for the full open list.
 - If Endgame's account table is rebuilt, replace the legacy `facebook_id` column with a provider-neutral schema and migrate only after confirming existing `ef_accounts` counts and backups.
 
 ## License

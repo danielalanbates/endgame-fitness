@@ -799,3 +799,14 @@ export const recipes = {
     ]
   ]
 };
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+/** A catalog entry in engine plan shape, so science.auditProgram can score it. */
+export function catalogAsProgram(entry) {
+  return {
+    split: entry.name,
+    sessions: entry.sessions.map(s => ({
+      name: s.name,
+      exercises: s.exercises.map(name => ({ id: "catalog:" + name, name, sets: entry.sets, low: entry.low, high: entry.high })),
+    })),
+  };
+}
