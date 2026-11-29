@@ -67,11 +67,17 @@ export const closeSheet = () => { ui.sheet = null; render(); };
 export const val = name => globalThis.document.querySelector(`[name="${name}"]`)?.value ?? "";
 export const checked = name => !!globalThis.document.querySelector(`[name="${name}"]`)?.checked;
 
+export const API_TIMEOUT_MS = 8000;
+/** A hung server must never strand the "Restoring your session…" screen: every call aborts after API_TIMEOUT_MS. */
 export async function api(path, method = "GET", body) {
-  const r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store",
-    headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-  let data = {};
-  try { data = await r.json(); } catch {}
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), API_TIMEOUT_MS) : null;
+  let r, data = {};
+  try {
+    r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store", signal: ctl?.signal,
+      headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    try { data = await r.json(); } catch {}
+  } finally { if (timer) clearTimeout(timer); }
   if (!r.ok) { const e = Error(data.error || "The server could not complete this request."); e.status = r.status; throw e; }
   return data;
 }
