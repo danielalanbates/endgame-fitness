@@ -75,3 +75,58 @@ test("cloud payload passes the server validator, keeps old data and round-trips 
   assert.equal(L.game(other, q.id).onboarded, true);
   assert.equal(AS.cloudPayload(null, user, L.freshStore(), "nobody"), null);
 });
+
+// ---------- Workout history from the previous web app (built with the old engine's own functions) ----------
+import * as E from "../../../Server/functions/_lib/endgame-engine.mjs";
+function v7PlayerWithHistory(unit = "lb") {
+  const p = { ...E.newPlayer("Daniel", "strength", "gym", 4, 60), unit, assessment: oldPlayer().assessment };
+  for (let i = 0; i < 3; i++) {
+    const a = E.startWorkout(p); a.started -= 3000e3;
+    a.exercises.forEach(x => x.sets.forEach(t => { t.done = true; t.weight ||= 40; }));
+    const d = E.finishWorkout(p), off = 86400e3 * (3 - i) * 2; d.started -= off; d.finished -= off; d.day = E.dayKey(new Date(d.finished));
+  }
+  E.startWorkout(p); // an unfinished v7 workout is not history
+  return validateState(JSON.parse(JSON.stringify(oldState(p)))).players[0];
+}
+
+test("legacy migration brings the old workout history: sessions, XP, level, records (not an empty dashboard)", () => {
+  const p = v7PlayerWithHistory();
+  const store = L.freshStore();
+  AS.migrateLegacy(store, mem({ [AS.LEGACY_KEY]: JSON.stringify(oldState(p)) }));
+  const id = store.players[0].id, t = store.training[id], g = store.games[id];
+  assert.equal(t.sessions.length, 3);
+  assert.ok(t.sessions.every(s => s.completed && s.exercises.length && s.exercises.every(e => e.sets.every(x => x.completed))));
+  assert.equal(t.sessions[0].exercises[0].name, E.byId(p.sessions[0].exercises[0].id).name);
+  assert.equal(g.totalWorkouts, 3); assert.ok(g.xp > 0 && g.level > 1);
+  assert.ok(t.sessions.every((s, i, a) => !i || new Date(a[i - 1].date) <= new Date(s.date)));
+});
+
+test("kg history converts to lb; flagged v7 sessions are kept but earn nothing", () => {
+  const p = v7PlayerWithHistory("kg");
+  p.sessions[0].flagged = true;
+  const s = AS.mapLegacySessions(p);
+  assert.equal(s[1].exercises[0].sets[0].weight, Math.round(p.sessions[1].exercises[0].sets[0].weight * 2.20462262 * 10) / 10);
+  const store = L.freshStore(), pl = L.addPlayer(store, { name: "D" });
+  AS.importSessions(store, pl.id, s);
+  assert.equal(store.training[pl.id].sessions.length, 3); assert.equal(store.games[pl.id].totalWorkouts, 2);
+});
+
+test("stores migrated before history import get it backfilled once, without duplicates or a second player", () => {
+  const p = v7PlayerWithHistory(), storage = mem({ [AS.LEGACY_KEY]: JSON.stringify(oldState(p)) });
+  const store = L.freshStore();
+  AS.migrateLegacy(store, storage);
+  const id = store.players[0].id;
+  store.training[id].sessions = []; store.games[id] = { ...L.freshGame(), onboarded: true }; delete store.legacySessionsImported; // the store the first port build left
+  AS.migrateLegacy(store, storage);
+  assert.equal(store.players.length, 1); assert.equal(store.training[id].sessions.length, 3); assert.equal(store.games[id].totalWorkouts, 3);
+  AS.migrateLegacy(store, storage); AS.importSessions(store, id, AS.mapLegacySessions(p));
+  assert.equal(store.training[id].sessions.length, 3); assert.equal(store.games[id].totalWorkouts, 3);
+});
+
+test("cloud save history maps too (signed-in returning user)", () => {
+  const p = { ...v7PlayerWithHistory(), id: "acct-1" };
+  const m = AS.mapLegacyPlayer(p);
+  assert.equal(m.sessions.length, 3);
+  const withPort = AS.mapLegacyPlayer({ ...p, port: { profile: m.profile, programming: m.programming, game: {} } });
+  assert.equal(withPort.sessions.length, 3);
+});
