@@ -7,7 +7,7 @@ import { inferTracking, normalizeName, parseTarget } from "./programs.mjs";
 const storage = (() => { try { const s = globalThis.localStorage; s.getItem("x"); return s; } catch { return null; } })();
 export const store = L.load(storage);
 // One-time import of the previous web app's saves (legacy keys are left untouched).
-try { if (storage && !store.legacyMigrated) { AS.migrateLegacy(store, storage); L.save(storage, store); } } catch {}
+try { if (storage && !(store.legacyMigrated && store.legacySessionsImported)) { AS.migrateLegacy(store, storage); L.save(storage, store); } } catch {}
 export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
   user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
 

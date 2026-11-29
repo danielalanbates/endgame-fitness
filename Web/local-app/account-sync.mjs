@@ -4,6 +4,7 @@
 // Pure: no DOM, no fetch. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as L from "./local-game.mjs";
 import * as PG from "./program-generator.mjs";
+import { byId } from "./engine.mjs";
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
 const GOAL = { balanced: "General Fitness", strength: "Get Stronger", muscle: "Build Muscle" };
@@ -30,7 +31,7 @@ export function isLegacyPlayer(p) {
 export function mapLegacyPlayer(p) {
   if (isObj(p?.port?.profile) && isObj(p.port.programming)) {
     return { name: String(p.port.profile.name || p.name || "").slice(0, 40), profile: p.port.profile, programming: PG.normalizeAnswers(p.port.programming),
-      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview };
+      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview, sessions: mapLegacySessions(p) };
   }
   if (!isLegacyPlayer(p)) return null;
   const a = isObj(p.assessment) ? p.assessment : {};
@@ -46,7 +47,29 @@ export function mapLegacyPlayer(p) {
     injuries: Array.isArray(p.injuries) ? p.injuries.map(x => String(x).replace(/^\w/, c => c.toUpperCase())) : [],
     equipment, daysPerWeek: p.days, sessionLength: p.minutes === 20 ? 30 : p.minutes });
   const game = { trainingGoal: goal, experienceLevel: experience, equipmentLevel: equipment, bodyWeight: weight || 0, heightInches: height || 0, units: unitPreference };
-  return { name: profile.name, profile, programming, game, needsReview: true };
+  return { name: profile.name, profile, programming, game, needsReview: true, sessions: mapLegacySessions(p) };
+}
+
+/**
+ * Old finished workouts → port WorkoutSessions (weights in lb, completed sets only). Without this a returning
+ * v7 player landed on an empty dashboard: 0 workouts, Level 1, no history — "nothing is loading".
+ */
+export function mapLegacySessions(p) {
+  const lb = p?.unit === "kg" ? 2.20462262 : 1;
+  const list = Array.isArray(p?.sessions) ? p.sessions : [];
+  return list.filter(s => isObj(s) && typeof s.id === "string" && Number.isFinite(s.started) && Array.isArray(s.exercises)).map(s => {
+    const exercises = s.exercises.filter(isObj).map(e => {
+      const name = byId(e.id)?.name || String(e.name || e.id || "Exercise");
+      const sets = (Array.isArray(e.sets) ? e.sets : []).filter(t => isObj(t) && t.done).map(t => ({ id: crypto.randomUUID(), reps: Math.max(0, Number(t.reps) || 0),
+        weight: Math.round(Math.max(0, Number(t.weight) || 0) * lb * 10) / 10, rir: Number.isFinite(t.rir) ? t.rir : null, completed: true }));
+      return { id: crypto.randomUUID(), name, key: String(e.id || name), exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: "weight",
+        targetSets: null, targetRepMin: e.low ?? null, targetRepMax: e.high ?? null, targetSeconds: null, targetLoadLb: null, sets };
+    }).filter(e => e.sets.length);
+    const finished = Number.isFinite(s.finished) ? s.finished : s.started;
+    return { id: "v7-" + s.id, date: new Date(s.started).toISOString(), programName: String(s.name || "Workout"), exercises,
+      duration: Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))), completed: true, clientRev: 1, updatedAt: new Date(finished).toISOString(),
+      flagged: !!s.flagged };
+  }).filter(s => s.exercises.length);
 }
 
 /** Writes mapped answers into a port player and marks them onboarded. Never overwrites an onboarded player. */
@@ -57,7 +80,22 @@ export function applyMapped(store, playerId, mapped) {
   t.programming = mapped.programming;
   if (mapped.needsReview) t.programmingReview = "pending";
   Object.assign(g, mapped.game, { onboarded: true });
+  importSessions(store, playerId, mapped.sessions);
   return true;
+}
+
+/** Adds mapped legacy sessions to the training log and replays them through the game (XP, streak, records). */
+export function importSessions(store, playerId, sessions) {
+  const t = L.training(store, playerId), known = new Set(t.sessions.map(s => s.id));
+  let n = 0;
+  for (const s of [...(sessions || [])].sort((a, b) => new Date(a.date) - new Date(b.date))) {
+    if (known.has(s.id)) continue;
+    const { flagged, ...session } = s;
+    t.sessions.push(session); known.add(s.id); n++;
+    if (!flagged) { try { session.xpEarned = L.applySession(store, playerId, session, { now: Math.floor(new Date(s.date).getTime() / 1000) }).xpGained || 0; } catch {} }
+  }
+  t.sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
+  return n;
 }
 
 /** All old-web-app states found in localStorage: [{ key, accountId|null, state }]. */
@@ -82,7 +120,8 @@ export function readLegacy(storage) {
  * Legacy keys are never modified or deleted. Returns the number of players onboarded from legacy data.
  */
 export function migrateLegacy(store, storage, now = Date.now()) {
-  if (store.legacyMigrated) return 0;
+  if (store.legacyMigrated && store.legacySessionsImported) return 0;
+  const first = !store.legacyMigrated; // later runs only backfill workout history for stores migrated before it was imported
   let n = 0;
   const seen = new Set();
   for (const { accountId, state } of readLegacy(storage)) {
@@ -94,13 +133,16 @@ export function migrateLegacy(store, storage, now = Date.now()) {
       seen.add(tag);
       let target = (accountId && store.players.find(x => x.legacyAccountId === accountId)) ||
         store.players.find(x => x.name.toLowerCase() === mapped.name.toLowerCase());
+      if (!target && !first) continue;
       if (!target) target = L.addPlayer(store, { name: mapped.name }, now);
       if (accountId && !target.legacyAccountId) target.legacyAccountId = accountId;
-      if (applyMapped(store, target.id, mapped)) n++;
+      if (first && applyMapped(store, target.id, mapped)) n++;
+      else importSessions(store, target.id, mapped.sessions);
     }
   }
-  if (!store.currentPlayerId && store.players.length === 1) store.currentPlayerId = store.players[0].id;
+  if (first && !store.currentPlayerId && store.players.length === 1) store.currentPlayerId = store.players[0].id;
   store.legacyMigrated = true;
+  store.legacySessionsImported = true;
   return n;
 }
 
