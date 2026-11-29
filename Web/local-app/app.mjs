@@ -1,5 +1,7 @@
 // app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as AS from "./account-sync.mjs";
+import { loadCloud, saveAnswersToAccount } from "./core.mjs";
 import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -47,7 +49,7 @@ function signIn() {
   ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
   <a class="btn primary wide" href="/api/auth/oauth/google?return_to=${back}">Continue with Google</a>
   <a class="btn wide" href="/api/auth/oauth/apple?return_to=${back}">Continue with Apple</a>
-  <p class="caption">Use your existing BatesAI account. Your training answers stay on this device.</p>
+  <p class="caption">Use your existing BatesAI account. Signed in, your onboarding answers are saved to your account so any device can restore them.</p>
   <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
   <a class="caption" href="https://batesai.org/endgamefitness/privacy.html">Privacy and data</a></section></main>`;
 }
@@ -107,7 +109,7 @@ function finishOnboarding() {
   Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment });
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; persist(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
+  ui.onboarding = null; persist(); saveAnswersToAccount(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }
 
 // ---------- Shell ----------
@@ -150,12 +152,13 @@ function sheets() {
 }
 
 // ---------- Dashboard ----------
+const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Review your new programming questions</b><small>We carried over your earlier answers and filled in priorities, sex, training age and injuries with sensible defaults. Check them when you have a minute.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
 function dashboardView() {
   const t = T(), g = G(), p = cur();
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(72)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>
+    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(72)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}
     ${hero("🧭", "Build your program", "A short setup: days, split, cycle length and goals", "openWizard")}
     <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
   }
@@ -177,7 +180,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}
+  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><button class="btn primary" data-act="tab" data-tab="workouts">Resume</button></div>` : ""}
   ${!t.schedule.length ? hero("🧭", "Build Your Program", "A short setup: days, split, cycle length and goals", "openWizard") : ""}
   <section class="card soft"><h3>Today</h3><div class="today">
@@ -352,6 +355,7 @@ function doRender() {
   const root = document.getElementById("app");
   let html;
   if (ui.stage === "splash") html = splash();
+  else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(72)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
   else if (ui.stage === "signin") html = signIn();
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "onboarding") html = onboarding();
@@ -416,10 +420,12 @@ Object.assign(actions, {
   talentBranch(el) { ui.sheet.branch = el.value; render(); },
   spendTalent(el) { try { L.spendTalent(store, cur().id, el.dataset.id); persist(); } catch (e) { note(e.message); } render(); },
   respec() { if (confirm("Refund every point\n\nEvery spent point comes back as unspent. This is free for now.")) { L.respec(store, cur().id); persist(); render(); } },
+  reviewProgramming() { T().programmingReview = null; persist(); actions.pfEdit(); },
+  dismissReview() { T().programmingReview = null; persist(); render(); saveAnswersToAccount(); },
   saveProfile() {
     const p = cur(), g = G(), name = val("heroName").trim();
     const err = L.validatePlayerName(store, name, p.id); if (err) return note(err);
-    p.name = name; g.bio = val("bio").trim().slice(0, 160); g.title = val("titlePick") || null; g.cosmetic = val("auraPick") || null; persist(); note("Profile saved."); render();
+    p.name = name; g.bio = val("bio").trim().slice(0, 160); g.title = val("titlePick") || null; g.cosmetic = val("auraPick") || null; persist(); note("Profile saved."); render(); saveAnswersToAccount();
   },
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
@@ -484,20 +490,33 @@ function onContext(ev) {
 }
 
 // ---------- Boot ----------
-async function checkAuth() {
+let authPromise = null;
+/** Session check runs once and always finishes before sign-in, picker or onboarding is shown. */
+function checkAuth() { return (authPromise ||= doCheckAuth()); }
+async function doCheckAuth() {
   try { const r = await api("me"); ui.user = r.user; } catch { ui.user = null; }
-  ui.authChecked = true;
   if (ui.user) {
     const key = ui.user.membership_user_id || ui.user.id;
     let id = store.membershipLinks[key];
     if (!id || !store.players.some(p => p.id === id)) {
-      if (!Object.keys(store.membershipLinks).length && store.currentPlayerId) id = store.currentPlayerId;
+      const legacy = store.players.find(p => p.legacyAccountId === ui.user.id);
+      if (legacy) id = legacy.id;
+      else if (!Object.keys(store.membershipLinks).length && store.currentPlayerId) id = store.currentPlayerId;
       else if (!store.currentPlayerId) id = L.addPlayer(store, { name: L.validatePlayerName(store, ui.user.display_name) ? ui.user.display_name + " 2" : ui.user.display_name }).id;
       else id = store.currentPlayerId;
       store.membershipLinks[key] = id; persist();
     }
     if (!store.currentPlayerId) store.currentPlayerId = id;
+    // Returning user: restore onboarding answers from the account's cloud save instead of re-asking.
+    const cloud = await loadCloud();
+    const mapped = AS.mapLegacyPlayer(cloud?.state?.players?.[0]);
+    if (mapped && AS.applyMapped(store, id, mapped)) {
+      const p = store.players.find(x => x.id === id);
+      if (p && !L.validatePlayerName(store, mapped.name, id)) p.name = mapped.name;
+      ui.cloudStatus = "answers restored from your account"; persist();
+    } else if (L.game(store, id).onboarded && !cloud?.state?.players?.[0]?.port) saveAnswersToAccount();
   }
+  ui.authChecked = true;
 }
 async function afterSplash() {
   if (!ui.authChecked) await checkAuth();

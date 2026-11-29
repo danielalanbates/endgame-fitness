@@ -20,7 +20,7 @@ for (const [web, server] of [["gym-party.mjs", "gym-party.mjs"], ["player-card.m
     throw Error(`Client/server drift in ${web}: copy it to Server/functions/_lib/ and run tests.`);
 await mkdir(new URL("build/web/", root), { recursive: true });
 await copyFile(new URL("App/Resources/exercise_library.json", root), new URL("build/web/exercise_library.json", root));
-const FILES = ["index.html", "app.mjs", "core.mjs", "views-train.mjs", "views-community.mjs", "local-game.mjs", "game-rules.mjs", "programs.mjs", "tools.mjs", "player-card.mjs", "gym-party.mjs", "qrcode.mjs", "avatar.mjs", "waiver.mjs", "engine.mjs", "native-programs.mjs", "seasons.mjs", "talents.mjs", "streaks.mjs", "smart-coach.mjs", "smart-planner.mjs", "program-generator.mjs", "views-programming.mjs", "style.css", "sw.js", "manifest.webmanifest", "dragon-dark.webp", "dragon-light.webp", "dragon-checkered.webp", "dragon-192.png", "dragon-512.png", "privacy.html"];
+const FILES = ["index.html", "app.mjs", "core.mjs", "views-train.mjs", "views-community.mjs", "local-game.mjs", "account-sync.mjs", "game-rules.mjs", "programs.mjs", "tools.mjs", "player-card.mjs", "gym-party.mjs", "qrcode.mjs", "avatar.mjs", "waiver.mjs", "engine.mjs", "native-programs.mjs", "seasons.mjs", "talents.mjs", "streaks.mjs", "smart-coach.mjs", "smart-planner.mjs", "program-generator.mjs", "views-programming.mjs", "style.css", "sw.js", "manifest.webmanifest", "dragon-dark.webp", "dragon-light.webp", "dragon-checkered.webp", "dragon-192.png", "dragon-512.png", "privacy.html"];
 for (const name of FILES)
   await copyFile(
     new URL("Web/local-app/" + name, root),
