@@ -460,3 +460,23 @@ test("fresh user (no legacy save, no cloud save) → onboarding", async () => {
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+test("API hung or down → falls back to local within the timeout, never stuck restoring", async () => {
+  for (const mode of ["hang", "500", "401-me-hang-state"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    await ctx.route("**/api/endgame/**", async route => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/endgame\//, "");
+      if (mode === "hang") return; // never answered
+      if (mode === "500") return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+      if (path === "me") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ user: { id: "uH", display_name: "Hana" } }) });
+      // state hangs for a signed-in user
+    });
+    const page = await ctx.newPage();
+    const t0 = Date.now();
+    await page.goto(BASE);
+    await page.waitForFunction(() => !/Restoring your session/.test(document.body.innerText) && document.querySelector("#app")?.innerText.trim(), null, { timeout: 14000 });
+    await page.waitForSelector('[data-act="deviceOnly"], [data-act="obNext"], .shell', { timeout: 14000 });
+    assert.ok(Date.now() - t0 < 14000, `${mode}: fell back in ${Date.now() - t0}ms`);
+    await ctx.close();
+  }
+});
