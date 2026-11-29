@@ -9,7 +9,7 @@ import { weekStart } from "../functions/_lib/social.mjs";
 function db() {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys=ON");
-  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql"])
+  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql", "0006_gym_party.sql"])
     raw.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
   raw.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,name TEXT); CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);");
   const bound = (sql, a) => { const s = raw.prepare(sql); return {

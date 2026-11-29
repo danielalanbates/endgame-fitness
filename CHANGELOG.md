@@ -5,18 +5,42 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.0.0] - 2026-11-28 (branch v7-worldclass-2026-11-28, not yet deployed)
+## [7.2.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
 
 ### Added
-- Training science engine (`Web/local-app/science.mjs`) with program audit; wired via `makeSciencePlan`, `nextLoadScience`, `auditPlan` in `engine.mjs`.
-- Social game API: feed, kudos, fair leaderboards (relative volume / DOTS / days), rival challenges, achievements, weekly quests, raid contributors, anti-cheat (`Server/functions/_lib/social-api.mjs`, migration `0005_social.sql`).
-- Web UI: device-only play with persisted onboarding, Program Lab, RIR logger, volume dashboard, Community tabs, celebrations, joints-to-protect onboarding question.
-- Playwright smoke test `Web/local-app/tests/e2e/smoke.e2e.mjs` (390px + 1280px).
+- Priority-weighted program generator (ranked priorities, age tiers 40+/55+, sex, training age, injuries, equipment, days, session length) on a function-by-function port of SmartPlanner.swift and SmartCoach.swift; one mesocycle with volume ramp, falling RIR and a deload.
+- Program combiner: any of the 16 catalog programs plus "My priorities" merged into one program; edits never push a muscle past its MRV.
+- Onboarding priority ranking and training profile steps; Settings Programming Profile editor.
+- Gym Party QR through BatesAI sign-in with `?party=CODE` auto-join; vendored QR library (CSP `script-src 'self'`).
+- Mac screens: Your Training, warm-up and duel cards, workout menu, past-workout editing, avatar creator, feed report/block.
+- Server-backed leaderboard, guild, raid and friends when signed in.
+- Tests: 60 web unit, 34 server, 11 Playwright e2e.
+
+### Fixed
+- Wrist injury with bodyweight-only gear gave 0 chest sets and 0:N push:pull; neutral-wrist push-ups are now added.
+- "Replace current program?" sheet never appeared; combiner buttons wrapped at 360px.
 
 ### Known gaps
-- Achievement / quest / challenge XP is shown but not added to the player's XP total.
-- Signed-out `GET /api/endgame/me` returns 401, which browsers log as a console error.
-- No arm isolation exercises in the library.
+- Web workouts are not uploaded; editing past workouts does not recalculate XP; back-to-back lower-body days possible; some muscle-first floors sit just under MEV; branch conflicts with `origin/main` in 10 files.
+
+## [7.1.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
+
+### Added
+- Web app rebuilt as a port of the Mac app, mobile friendly: Mac section order and names, phone tab bar, splash, optional sign-in, household players with PINs, 7-step onboarding with the Mac waiver, 16 Mac programs, program builder, Quick Program Builder, Create Your Own Workout, live workout logging, Progress, Mesocycle, Tools, Community (10 sections), Settings.
+- Gym Party on the web: QR code and 6-character join code, shared co-op boss, 2-second polling via new `/api/endgame/party/*` endpoints and migration `0005_gym_party.sql`, offline pass-the-phone mode.
+- Unit tests ported from EngineSelfTest (44 web, 27 server) and a Playwright e2e suite (6 tests).
+
+### Removed
+- Apple Health and Game Center from the web app; a test fails if either name, or the internal engine name, appears.
+
+### Fixed (adversarial check against the Swift source)
+- PR detection now matches GameRules.detectPRs (best set per rep count; e1RM baseline fixed before comparing). Before, two sets at the same reps counted twice and set order changed the count.
+- Hero class now uses the last 28 days of sessions with shares rounded to 0.001, as LocalGame.affinity does; it used lifetime totals.
+- Quest, achievement and raid XP now also counts toward season XP (LocalGame.award).
+- Raid hits are skipped when damage is 0.
+- Session checks keep exercises with no counted sets, cap at 120 exercises / 80 sets, and use the Mac flag name `weight_cap`.
+- Tools: 1RM, TDEE and macros truncate like the Mac's `Int()` (2,000 kcal maintenance fats: 66 g, not 67); BMI category uses the unrounded value and shows one decimal.
+- Progression: last performance merges every entry of the same exercise in a session.
 
 ## [1.0.0] - 2025-11-02
 
