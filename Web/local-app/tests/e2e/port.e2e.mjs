@@ -355,7 +355,7 @@ test("Gym Party: create in one context, join by code in another, shared progress
   await B.page.screenshot({ path: SHOTS + "party-B-1280.png" });
   for (const P of [A, B]) { await noOffline(P.page, "party"); await noOverflow(P.page, "party"); }
   const status = await A.page.evaluate(async () => (await import("./core.mjs")).statusText());
-  assert.equal(status, "Signed in as Avery");
+  assert.match(status, /^Signed in as Avery( · answers saved on this device only)?$/); // mock has no /state, so the save truthfully stays local
   assert.deepEqual([...A.errors, ...B.errors], []);
   await ctxA.close(); await ctxB.close();
 });
@@ -400,6 +400,63 @@ test("signed in: Leaderboard and Guild read the server (mocked shapes), with a t
   await P.page.locator(".content").getByText("Iron Owls").waitFor();
   await P.page.locator(".content").getByText("2,500").first().waitFor();
   await noOverflow(P.page, "online community");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+// ---------- Returning users never redo onboarding ----------
+const LEGACY_PLAYER = { id: "uL", name: "Logan", goal: "strength", equipment: "gym", days: 4, minutes: 60, unit: "lb", created: 1, sessions: [], active: null,
+  plan: null, claimed: [], recovery: 3, assessment: { experience: "intermediate", age: 41, weight: 200, height: 70, bench: 185, squat: 225, deadlift: 275, accepted: true } };
+
+test("legacy local save from the previous web app → no onboarding, review card shown", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.addInitScript(p => { if (!localStorage.getItem("endgamefitness.mac-port.v1")) localStorage.setItem("endgamefitness.local.v1", JSON.stringify({ version: 1, selected: p.id, players: [p], rivals: [] })); }, LEGACY_PLAYER);
+  const P = await newPage(ctx);
+  await P.page.goto(BASE);
+  await P.page.waitForSelector(".shell", { timeout: 15000 });
+  assert.equal(await P.page.locator('[data-act="obNext"]').count(), 0);
+  assert.match(await P.page.locator(".content").innerText(), /Logan[\s\S]*Review your new programming questions/);
+  assert.match(await P.page.locator(".sidebar").innerText(), /Saved on this device/);
+  assert.ok(await P.page.evaluate(() => !!localStorage.getItem("endgamefitness.local.v1")), "legacy key kept");
+  await click(P.page, '[data-act="dismissReview"]');
+  assert.equal(await P.page.getByText("Review your new programming questions").count(), 0);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("signed in with a cloud save → no onboarding; answers saved back with revision", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const puts = [];
+  await ctx.route("**/api/endgame/**", async route => {
+    const req = route.request(), path = new URL(req.url()).pathname.replace(/^\/api\/endgame\//, "");
+    const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
+    if (path === "me") return json({ user: { id: "uL", membership_user_id: "muL", display_name: "Logan Lee" } });
+    if (path === "state" && req.method() === "GET") return json({ state: { version: 1, selected: "uL", players: [LEGACY_PLAYER], rivals: [] }, revision: 7 });
+    if (path === "state" && req.method() === "PUT") { puts.push(JSON.parse(req.postData())); return json({ revision: 8, raidRewards: [] }); }
+    return json({ error: "Not mocked" }, 404);
+  });
+  const P = await newPage(ctx);
+  await P.page.goto(BASE);
+  await P.page.waitForSelector(".shell", { timeout: 15000 });
+  assert.equal(await P.page.locator('[data-act="obNext"]').count(), 0);
+  assert.match(await P.page.locator(".sidebar").innerText(), /Signed in as Logan Lee/);
+  await click(P.page, '[data-act="dismissReview"]');
+  await P.page.waitForFunction(() => /saved to your account/.test(document.querySelector(".sidebar").innerText), null, { timeout: 6000 });
+  const put = puts.at(-1);
+  assert.equal(put.revision, 7);
+  assert.equal(put.state.players[0].id, "uL");
+  assert.equal(put.state.players[0].port.programming.priorities[0], "strength");
+  assert.equal(put.state.players[0].port.needsReview, false);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("fresh user (no legacy save, no cloud save) → onboarding", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await mockAPI(ctx, partyDB(), { id: "uN", display_name: "Nova" });
+  const P = await newPage(ctx);
+  await P.page.goto(BASE);
+  await P.page.waitForSelector('[data-act="obNext"]', { timeout: 15000 });
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
