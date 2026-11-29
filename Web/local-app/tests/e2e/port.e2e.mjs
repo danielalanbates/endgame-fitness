@@ -556,7 +556,7 @@ test("store migrated by the first port build (no history) is backfilled on next 
   const P = await newPage(ctx);
   await P.page.goto(BASE);
   await assertHistory(P.page, "backfill-390");
-  await P.page.reload(); await gotoTab(P.page, "progress");
+  await P.page.reload(); await P.page.waitForSelector(".shell .content", { timeout: 15000 }); await gotoTab(P.page, "progress");
   assert.match(await P.page.locator(".content").innerText(), /Workouts\s*3\b/, "no duplicates after reload");
   assert.deepEqual(P.errors, []);
   await ctx.close();
