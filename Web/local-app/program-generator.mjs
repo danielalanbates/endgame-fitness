@@ -216,6 +216,7 @@ export function generateProgram(answers) {
     prevNames = new Set(items.filter(it => it.kind === "lift").map(it => it.name));
     return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), items };
   });
+  addNeutralWristPush(days, a);
   const targets = timeScaled(volumeTargets(a, w), days, a.sessionLength);
   const program = { version: 1, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: cfg };
   fitVolume(program);
@@ -229,6 +230,19 @@ export function timeScaled(targets, days, len) {
   const factor = Math.min(1, liftDays * Math.max(10, len - 15) / (3 * 45));
   if (factor >= 1) return targets;
   return Object.fromEntries(Object.entries(targets).map(([g, t]) => [g, { ...t, lo: r1(t.lo * factor), timeLimited: true }]));
+}
+/** Web-only guard (no Swift equivalent): a wrist injury with bodyweight-only gear leaves the planner no horizontal push
+ *  (every push-up is wrist-flagged), so chest and triceps got zero sets and push:pull went 0:N. Add neutral-wrist push-ups
+ *  (fists or handles keep the wrist straight) to the lifting days that have no push. */
+export const NEUTRAL_WRIST_PUSH = "Neutral-Wrist Push-ups (on fists or push-up handles)";
+function addNeutralWristPush(days, a) {
+  if (!a.injuries.includes("Wrist")) return;
+  const lifting = days.filter(d => d.kind === "strength" || d.kind === "mixed");
+  if (!lifting.length || lifting.some(d => d.items.some(it => it.kind === "lift" && PUSH.has(it.pattern)))) return;
+  for (const d of lifting) {
+    const at = d.items.map(it => it.kind === "lift").lastIndexOf(true);
+    d.items.splice(at + 1, 0, SP.item({ kind: "lift", name: NEUTRAL_WRIST_PUSH, sets: 3, reps: "6-15", pattern: "hPush", muscles: { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }, perSet: 2.75, gear: ["bodyweight"] }));
+  }
 }
 function bumpReps(r, n) {
   const m = /^(\d+)-(\d+)$/.exec(r);
@@ -428,7 +442,7 @@ const KEYWORD_FLAGS = [
   [/overhead press|military|push press|behind.the.neck|snatch|jerk/i, ["Shoulder", "Neck"]], [/bench press(?!.*dumbbell)|dips?\b/i, ["Shoulder"]],
   [/deadlift|good morning|barbell row|bent.over|clean/i, ["Low back"]], [/back squat|^squats?$|front squat/i, ["Knee", "Low back"]],
   [/lunge|jump|pistol|leg extension|split squat/i, ["Knee"]], [/skull|close.grip|tricep extension/i, ["Elbow"]],
-  [/push.?up|handstand|burpee|plank/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
+  [/^(?!neutral-wrist).*(push.?up|handstand|burpee|plank)/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
 ];
 
 // ---------- Catalog programs → planner sessions ----------

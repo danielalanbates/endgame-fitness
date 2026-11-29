@@ -163,3 +163,15 @@ test("answers normalise and keep the full priority ranking", () => {
   assert.equal(a.age, 100); assert.equal(a.daysPerWeek, 7); assert.deepEqual(a.injuries, ["Knee"]);
   assert.equal(G.experienceFor(0.5), "Beginner"); assert.equal(G.experienceFor(4), "Advanced");
 });
+
+test("wrist injury + bodyweight still gets a horizontal push (neutral-wrist push-ups), never a wrist-flagged one", () => {
+  for (const age of [25, 62]) {
+    const p = G.generateProgram({ priorities: ["mobility", "longevity"], age, injuries: ["Wrist"], equipment: "Bodyweight", daysPerWeek: 3 });
+    const v = G.weeklySets(p);
+    assert.ok(v.Chest > 0, `chest sets at age ${age}`);
+    const lifts = p.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
+    assert.ok(lifts.some(it => it.name === G.NEUTRAL_WRIST_PUSH));
+    assert.ok(!lifts.some(it => G.injuryFlags(it.name).includes("Wrist")));
+    assert.ok(!p.audit.deficiencies.some(d => /Push:pull/.test(d)));
+  }
+});

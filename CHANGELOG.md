@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.2.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
+
+### Added
+- Priority-weighted program generator (ranked priorities, age tiers 40+/55+, sex, training age, injuries, equipment, days, session length) on a function-by-function port of SmartPlanner.swift and SmartCoach.swift; one mesocycle with volume ramp, falling RIR and a deload.
+- Program combiner: any of the 16 catalog programs plus "My priorities" merged into one program; edits never push a muscle past its MRV.
+- Onboarding priority ranking and training profile steps; Settings Programming Profile editor.
+- Gym Party QR through BatesAI sign-in with `?party=CODE` auto-join; vendored QR library (CSP `script-src 'self'`).
+- Mac screens: Your Training, warm-up and duel cards, workout menu, past-workout editing, avatar creator, feed report/block.
+- Server-backed leaderboard, guild, raid and friends when signed in.
+- Tests: 60 web unit, 34 server, 11 Playwright e2e.
+
+### Fixed
+- Wrist injury with bodyweight-only gear gave 0 chest sets and 0:N push:pull; neutral-wrist push-ups are now added.
+- "Replace current program?" sheet never appeared; combiner buttons wrapped at 360px.
+
+### Known gaps
+- Web workouts are not uploaded; editing past workouts does not recalculate XP; back-to-back lower-body days possible; some muscle-first floors sit just under MEV; branch conflicts with `origin/main` in 10 files.
+
 ## [7.1.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
 
 ### Added

@@ -5,6 +5,57 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated November 28, 2026.
 
+## Web port 7.2.0 verification (2026-11-28)
+
+Branch `web-port-of-mac-2026-11-28`, nothing pushed or deployed. Adds the
+priority-weighted program generator, program combiner, Gym Party QR via BatesAI
+sign-in, the missing Mac screens and server-backed community when signed in.
+
+Adversarial check of the generator (8 hand-checked programs: muscle/strength/
+longevity/fat-loss/conditioning/mobility/sport first; ages 25, 45, 62; male and
+female; Knee, Low back, Shoulder, Wrist; bodyweight; one combined program):
+- No muscle exceeds its age/sex-adjusted MRV in the base week or in the peak
+  mesocycle week (`dayForWeek` caps the ramp).
+- No injury-flagged lift appears in any case (also swept 7 areas x 3 gear sets x
+  ages 25/62 with sport first, which adds the power block).
+- Every mesocycle ramps volume (0.9 to 1.0-1.2), lowers RIR (3 to 1-2, never
+  below 2 at 55+), caps loading at 3 weeks at 55+, and ends in a deload (0.5x
+  sets, RIR 4).
+- Priorities show: strength-first gets 4-6 heavy reps; fat-loss/conditioning
+  get finishers, zone 2 and VO2max days; longevity/mobility get balance and
+  mobility blocks and joint-safe picks; sport gets a power block.
+- Bug fixed: wrist injury + bodyweight produced 0 chest/triceps sets and 0:6
+  push:pull (every push-up is wrist-flagged). It now adds neutral-wrist
+  push-ups (fists or handles); audit 80 -> 94; new unit test.
+- Known weaknesses kept: weekly floors come from blended Swift goal ranges, so
+  even muscle-first programs can sit slightly under the literature MEV for
+  shoulders, biceps, calves and core (audit flags it); quads hit once a week on
+  some 3-day longevity/fat-loss weeks; two lower-body days can land back to
+  back on 4-6 day weeks; drills (side plank) are not injury-filtered.
+
+Checks: `npm test` 60/60, server tests 34/34, `build-web` OK (33 assets),
+`wrangler deploy --dry-run` OK (35 files, 94.9 KiB, D1 + Assets bindings).
+Playwright e2e last run 11/11 (commit a29c6e7), not re-run for this change.
+
+Migrations vs `origin/main`: `0005_social.sql` is byte-identical to main's;
+`0006_gym_party.sql` is new and creates only `ef_parties`, `ef_party_members`,
+`ef_party_hits` (no name clashes). No SQL conflict. The branch does NOT merge
+cleanly with `origin/main` (5 commits ahead, from PR #13): text conflicts in
+CHANGELOG, STATUS, README, `Server/functions/api/endgame/[[path]].js`,
+`Server/tests/auth.test.mjs`, `Server/tests/social.test.mjs`, `app.mjs`,
+`style.css`, `sw.js`, `scripts/build-web.mjs`.
+
+Next-step pathways:
+1. Merge `origin/main` into this branch and resolve the 10 conflicts (keep
+   main's social endpoints; keep this branch's web UI), then re-run all checks.
+2. Apply `0006_gym_party.sql` to D1, deploy, stage `build/web`, then test Gym
+   Party on two real phones and one real Google sign-in.
+3. Upload web workouts to the server so online leaderboards and raids count
+   web training.
+4. Port the Swift placement cost search and `adjustVolume` swap rules to end
+   back-to-back lower-body days; raise muscle-first floors to MEV.
+5. Recalculate XP when a past workout is edited.
+
 ## Web port 7.1.0 (2026-11-28)
 
 Branch `web-port-of-mac-2026-11-28`; nothing pushed or deployed. The web app

@@ -88,7 +88,9 @@ wrangler deploy --config Server/wrangler.toml
 
 ## Known limits and next paths
 
-Web port (7.1.0) gaps, in suggested order:
+Web port 7.2.0 status (branch only, not deployed): generator, combiner, Gym Party QR, missing Mac screens and signed-in community are built; 60 web + 34 server unit tests and 11 e2e pass; wrangler dry-run OK. Next: merge `origin/main` (10 file conflicts, no SQL conflicts), apply migration 0006 and deploy, upload web workouts, port the Swift placement search. Full detail: `Docs/STATUS.md`.
+
+Older 7.1.0 gap list (items 2, 3 and 5 are now done in 7.2.0):
 1. Deploy path: apply `0006_gym_party.sql`, deploy the Worker (its CSP is `script-src 'self'`; the QR library is vendored), stage `build/web`, then test Gym Party between two real phones and one real Google and Apple sign-in. None of this has been done.
 2. Port `SmartPlanner.swift` and `SmartCoach.swift` function by function. The web uses the simpler split rule and double progression only; injury and bodyweight swaps are approximations.
 3. Missing screens: avatar creator, "Your Training" message card, warm-up card, live duel card, editing past workouts, Feed report/block, the workout ⋯ menu (web has a plain Discard button).
