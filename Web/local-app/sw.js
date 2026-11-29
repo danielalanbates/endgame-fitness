@@ -1,5 +1,5 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-const CACHE='endgame-local-v2.0.0-mac-port-3';
+const CACHE='endgame-local-v2.0.0-mac-port-4';
 const BASE=new URL('./',self.location).pathname;
 const FILES=['','index.html','style.css','app.mjs','core.mjs','views-train.mjs','views-community.mjs','local-game.mjs','game-rules.mjs','programs.mjs','tools.mjs','player-card.mjs','gym-party.mjs','qrcode.mjs','avatar.mjs','waiver.mjs','seasons.mjs','talents.mjs','streaks.mjs','smart-coach.mjs','smart-planner.mjs','program-generator.mjs','views-programming.mjs','exercise_library.json','dragon-dark.webp','dragon-light.webp','dragon-checkered.webp','dragon-192.png','dragon-512.png','manifest.webmanifest','privacy.html'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>BASE+f)))));
