@@ -8,6 +8,7 @@ import { WAIVER } from "./waiver.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { workoutsView, programsView, progressView, mesocycleView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
+import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets } from "./views-programming.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -57,9 +58,9 @@ function picker() {
   ${store.players.length ? `<p class="caption">Long-press or right-click a player to edit or delete. <button class="btn link" data-act="managePlayers">Edit players</button></p>` : ""}</section></main>`;
 }
 
-// ---------- Onboarding (7 steps) ----------
+// ---------- Onboarding (9 steps: Mac app's 7 + priorities + training profile) ----------
 const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🛡️", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
-const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false });
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults() });
 function canContinue(o) {
   switch (o.step) {
     case 0: return o.waiver;
@@ -71,7 +72,7 @@ function canContinue(o) {
 }
 function onboarding() {
   const o = ob(), metric = o.units === "metric";
-  const bar = `<div class="segbar">${Array.from({ length: 7 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
+  const bar = `<div class="segbar">${Array.from({ length: 9 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
   if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
   if (o.step === 1) body = `<div class="big-icon">${dragon(80)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["📄", "Programs and Phases", "16 ready-made programs, a program builder and mesocycle phases"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
@@ -88,7 +89,9 @@ function onboarding() {
   if (o.step === 6) body = `<h2>💪 Strength Assessment</h2><p class="muted">Help us calibrate your program</p><p><b>What weight can you lift for 5 reps?</b></p>
     ${[["bench", "Bench Press (5RM)", 185, 84], ["squat", "Squat (5RM)", 225, 102], ["deadlift", "Deadlift (5RM)", 275, 125]].map(([k, l, lb, kg]) => `<label class="field">${l}<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${kg})` : `Weight in lbs (e.g., ${lb})`}" value="${esc(o[k])}"></label>`).join("")}
     <p class="hint">💡 Don't know? Just estimate - we'll adjust as you progress</p>`;
-  const last = o.step === 6;
+  if (o.step === 7) body = prioritiesStep(o);
+  if (o.step === 8) body = profileStep(o);
+  const last = o.step === 8;
   return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
@@ -101,6 +104,7 @@ function finishOnboarding() {
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: o.experience, primaryGoals: [...o.goals], availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: toLb(o.bench), squat5RM: toLb(o.squat), deadlift5RM: toLb(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
   Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
+  applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment });
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   ui.onboarding = null; persist(); ui.tab = "dashboard"; route();
 }
@@ -140,7 +144,7 @@ function sheets() {
   if (s.name === "playerEditor") return playerEditor(s);
   if (s.name === "pin") return pinSheet(s);
   if (s.name === "managePlayers") return managePlayers();
-  return trainSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || trainSheets(s) || communitySheets(s) || "";
 }
 
 // ---------- Dashboard ----------
@@ -213,6 +217,7 @@ function settingsView() {
   ${[["autoRest", "Auto rest timer after each set"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Sound when rest ends"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${s[k] ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Rest length uses Default Rest Time above. Set a per-exercise override from the exercise card during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
+  ${programmingCard()}
   <section class="card form"><h3>Programming</h3><button class="btn danger" data-act="resetProgramming">Reset All Programming</button><p class="caption">Clears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.</p></section>
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
@@ -327,7 +332,7 @@ Object.assign(actions, {
   obGoal(el) { const o = ob(), g = el.dataset.v; const first = !o.goals.length; o.goals = o.goals.includes(g) ? o.goals.filter(x => x !== g) : [...o.goals, g]; if (first && !o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; } render(); },
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
-  obNext() { const o = ob(); if (!canContinue(o)) return; if (o.step === 6) return finishOnboarding(); o.step++; render(); },
+  obNext() { const o = ob(); if (!canContinue(o)) return; if (o.step === 8) return finishOnboarding(); o.step++; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
   dismissProgramNotice() { T().programUpdateNotice = null; persist(); render(); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },

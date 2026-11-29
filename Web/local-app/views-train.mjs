@@ -195,6 +195,7 @@ export function programsView() {
   ${t.schedule.length ? `<div class="banner"><div><b>Current Program: ${esc(t.programName || "Custom Schedule")}</b></div><button class="btn sm" data-act="openCustom" data-edit="1">Edit Program</button><button class="btn sm" data-act="openWizard">Rebuild</button><button class="btn sm danger" data-act="dropProgram">Drop</button></div>` : ""}
   <button class="action-row" style="--g:linear-gradient(90deg,var(--blue),var(--green))" data-act="openWizard"><b>Build Your Program</b><small>Guided setup: days, session length, goal, split and progression</small></button>
   <button class="action-row" style="--g:linear-gradient(90deg,var(--purple),var(--blue))" data-act="openQuick"><b>Quick Program Builder</b><small>Answer three questions and get a ready-made weekly plan</small></button>
+  <button class="action-row" style="--g:linear-gradient(90deg,var(--green),var(--orange))" data-act="openCombiner"><b>Combine Programs</b><small>Merge several programs and your priorities into one program with one training cycle</small></button>
   <button class="action-row" style="--g:linear-gradient(90deg,var(--orange),var(--purple))" data-act="openCustom"><b>Create Your Own Workout</b><small>Build your week from scratch, day by day</small></button>
   <h2>Pre-Built Programs</h2><p class="muted">${P.CATALOG.length} programs — pick one that matches your goals</p>
   <div class="pcards">${P.CATALOG.map((p, i) => `<button class="pcard" data-act="pickProgram" data-i="${i}"><span class="emoji">${p.icon}</span>${t.programName === p.name ? `<span class="tag green">Active</span>` : ""}<b>${esc(p.name)}</b><small>${esc(p.description)}</small><div class="tags"><span class="t blue">${p.daysPerWeek}x/week</span><span class="t orange">${esc(p.difficulty)}</span><span class="t purple">${esc(p.goal)}</span></div></button>`).join("")}</div></div>`;
@@ -208,14 +209,14 @@ function applySchedule(name, schedule, mode = "replace", extra = {}) {
 function confirmReplace(name, schedule, extra) {
   const t = T();
   if (!t.schedule.length) return applySchedule(name, schedule, "replace", extra);
-  openSheet("quit", { name, schedule, extra });
+  openSheet("quit", { programName: name, schedule, extra }); // `name` would overwrite the sheet name
 }
 const wiz = () => (ui.wizard ||= { step: 0, cfg: { ...P.defaultConfig(), ...(T().programConfig || { experience: T().profile?.experienceLevel || "Beginner", goal: T().profile?.primaryGoals?.[0] || "General Fitness", equipment: { "Full Gym": "Full Gym", "Home Gym": "Home Gym", Minimal: "Minimal", Bodyweight: "Bodyweight" }[T().profile?.availableEquipment] || "Full Gym" }) } });
 Object.assign(actions, {
   dropProgram() { const t = T(); if (confirm(`Drop ${t.programName || "Custom Schedule"}?\n\nYour schedule is cleared. Logged workouts, PRs and game progress are kept.`)) { Object.assign(t, { schedule: [], programName: null, programConfig: null }); persist(); render(); } },
   pickProgram(el) { const p = P.CATALOG[Number(el.dataset.i)]; confirmReplace(p.name, P.scheduleFromCatalog(p)); },
-  quitReplace() { const s = ui.sheet; applySchedule(s.name, s.schedule, "replace", s.extra); },
-  quitAppend() { const s = ui.sheet; applySchedule(s.name, s.schedule, "append"); },
+  quitReplace() { const s = ui.sheet; applySchedule(s.programName, s.schedule, "replace", s.extra); },
+  quitAppend() { const s = ui.sheet; applySchedule(s.programName, s.schedule, "append"); },
   openWizard() { ui.wizard = null; wiz(); openSheet("wizard"); },
   wizNext() { const w = wiz(); readWizard(w); if (w.step < 4) { w.step++; render(); } else generate(w); },
   wizBack() { const w = wiz(); readWizard(w); w.step = Math.max(0, w.step - 1); render(); },
@@ -419,7 +420,7 @@ export function trainSheets(s) {
   if (s.name === "quick") return quickSheet();
   if (s.name === "custom") return customSheet();
   if (s.name === "tool") return toolSheet(s);
-  if (s.name === "quit") return `<div class="alert-wrap"><div class="alert"><h3>Quit ${esc(T().programName || "Custom Schedule")}?</h3><p>Are you sure you want to quit your current program? Replace overwrites your schedule with ${esc(s.name)}. Append adds its workouts after your current program.</p><button class="btn danger" data-act="quitReplace">Replace With ${esc(s.name)}</button><button class="btn" data-act="quitAppend">Append to Current Program</button><button class="btn" data-act="closeSheet">Cancel</button></div></div>`;
+  if (s.name === "quit") return `<div class="alert-wrap"><div class="alert"><h3>Quit ${esc(T().programName || "Custom Schedule")}?</h3><p>Are you sure you want to quit your current program? Replace overwrites your schedule with ${esc(s.programName)}. Append adds its workouts after your current program.</p><button class="btn danger" data-act="quitReplace">Replace With ${esc(s.programName)}</button><button class="btn" data-act="quitAppend">Append to Current Program</button><button class="btn" data-act="closeSheet">Cancel</button></div></div>`;
   if (s.name === "replaceWorkout") return `<div class="alert-wrap"><div class="alert"><h3>Workout in progress</h3><p>Starting ${esc(s.title)} would replace the workout you have going. Its logged sets would be deleted.</p><button class="btn primary" data-act="resumeCurrent">Resume Current Workout</button><button class="btn danger" data-act="discardAndStart">Discard and Start New</button></div></div>`;
   if (s.name === "picker") {
     const muscles = [...new Set(ui.library.flatMap(e => e.primary))].sort(), equip = [...new Set(ui.library.map(e => e.equipment || "other"))].sort();

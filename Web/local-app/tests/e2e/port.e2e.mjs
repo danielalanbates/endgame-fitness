@@ -68,6 +68,11 @@ async function onboard(page, name = "Dana") {
   await click(page, '[data-act="obPick"][data-v="Intermediate"]'); await click(page, '[data-act="obNext"]');
   await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
   await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225"); await page.fill('[data-ob="deadlift"]', "275");
+  await click(page, '[data-act="obNext"]');
+  await page.getByText("What matters most?").waitFor();
+  await click(page, '[data-act="pfRank"][data-i="1"][data-d="-1"]'); // Get stronger above Build muscle
+  await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="pfInjury"][data-v="Knee"]');
   await page.getByRole("button", { name: "✓ Get Started" }).click();
 }
 async function gotoTab(page, id) {
@@ -94,13 +99,18 @@ test("first launch → sign-in → new player → onboarding → program generat
   await click(page, '.sheet [data-act="savePlayer"]');
   await page.screenshot({ path: SHOTS + "02-onboarding-waiver-1280.png" });
   await onboard(page);
-  await page.getByText("One step left: build the program you'll train on.").waitFor();
+  // Onboarding now builds a program from the ranked priorities and training profile.
+  await page.getByText("Your Program").first().waitFor();
   await page.screenshot({ path: SHOTS + "03-get-set-up-1280.png" });
+  await gotoTab(page, "settings");
+  assert.match(await page.locator(".content").innerText(), /1\. Get stronger · 2\. Build muscle[\s\S]*Knee[\s\S]*program audit \d+\/100/);
+  await gotoTab(page, "programs");
   await click(page, '[data-act="openWizard"]');
   await page.getByText("Build Your Program").first().waitFor();
   for (let i = 0; i < 4; i++) await click(page, '[data-act="wizNext"]');
   await page.screenshot({ path: SHOTS + "04-wizard-review-1280.png" });
   await page.getByRole("button", { name: "Generate Program" }).click();
+  await click(page, '[data-act="quitReplace"]'); // a program already exists from onboarding
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).waitFor();
   assert.deepEqual(errors, []);
