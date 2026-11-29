@@ -3,8 +3,9 @@
 import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
-import { GOALS, EXPERIENCE, todaysWorkout } from "./programs.mjs";
+import { GOALS, EXPERIENCE, todaysWorkout, parseTarget } from "./programs.mjs";
 import { WAIVER } from "./waiver.mjs";
+import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { workoutsView, programsView, progressView, mesocycleView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
@@ -39,7 +40,7 @@ function splash() {
   return `<div class="splash" data-act="dismissSplash"><div class="splash-inner"><div class="splash-icon">🏋️</div><h1>Endgame Fitness</h1><p>${esc(ui.quote)}</p></div></div>`;
 }
 function signIn() {
-  const back = encodeURIComponent("/endgamefitness/" + location.hash);
+  const back = encodeURIComponent("/endgamefitness/" + (ui.pendingParty ? "?party=" + ui.pendingParty : "") + location.hash);
   const err = new URLSearchParams(location.search).get("auth_error");
   return `<main class="center-card"><section class="card signin">${dragon(72)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
@@ -106,7 +107,7 @@ function finishOnboarding() {
   Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment });
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; persist(); ui.tab = "dashboard"; route();
+  ui.onboarding = null; persist(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }
 
 // ---------- Shell ----------
@@ -142,6 +143,7 @@ function sheets() {
   if (s.name === "talents") return talentsSheet();
   if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>LEVEL</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
+  if (s.name === "avatar") return avatarSheet(s);
   if (s.name === "pin") return pinSheet(s);
   if (s.name === "managePlayers") return managePlayers();
   return progSheets(s) || trainSheets(s) || communitySheets(s) || "";
@@ -182,8 +184,9 @@ function dashboardView() {
     <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
     <button class="tstat tile" data-act="startToday"><b>${today ? esc(today.workoutType) : "Today"}</b><small>${today ? `${today.exercises.length} exercises · ${today.estimatedDuration} min` : "Tap to log anything"}</small></button>
-  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}<button class="btn link" data-act="tab" data-tab="community">See all</button></div></section>
+  </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}<button class="btn link" data-act="tab" data-tab="community">See all</button></div></section>
   ${t.programUpdateNotice ? `<div class="banner"><div>${esc(t.programUpdateNotice)}</div><button class="btn" data-act="openWizard">Rebuild</button><button class="btn" data-act="dismissProgramNotice">Dismiss</button></div>` : ""}
+  ${today ? warmupCard(today) : ""}${trainingCard(t)}
   ${t.schedule.length ? `<section class="card"><h3>Your Program</h3><p>${esc(desc)}</p><div class="kv"><span>Frequency</span><b>${perWeekText} days/week</b><span>Duration</span><b>${Math.round(avgMin * perWeek)} min/week</b><span>Focus</span><b>${focus}</b></div></section>` : ""}
   <section class="card"><h3>This Week</h3>${t.schedule.length ? `${today ? "" : `<p class="muted">🛏️ Rest day. Nothing scheduled.</p>`}${upcoming[0] ? `<p><b>Up Next</b><br>Your next workout is ${esc(upcoming[0].dayOfWeek)}: ${esc(upcoming[0].workoutType)}</p>` : ""}<ul class="list">${upcoming.map(w => `<li><span>${esc(w.dayOfWeek)}</span><b>${esc(w.workoutType)}</b></li>`).join("")}</ul>`
     : `<p><b>Don't know where to start?</b><br><span class="muted">Pick a ready-made program or build your own in the Programs tab.</span></p>`}
@@ -195,6 +198,63 @@ function dashboardView() {
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${fmtWeight(volumeOf(s), unit())}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
   </div>`;
+}
+// ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard), Live duel (LiveDuelCard) ----------
+/** TrainingInsightCard.insights: streak, week, mesocycle phase (Swift: 3 workouts/week, 12-week cycle), total. */
+export function trainingInsights(streak, weekly, total) {
+  const m = [], s = n => (n === 1 ? "" : "s");
+  if (streak === 0) m.push(["🎯", "Time to Build Momentum!", "Every champion started with their first workout. Today is your day to begin something incredible."]);
+  else if (streak < 3) m.push(["🔥", "Great Start!", `You're building consistency! ${streak} day${s(streak)} down. Each workout is a step toward your best self.`]);
+  else if (streak < 7) m.push(["💪", "Momentum Building!", `${streak} days strong! You're proving to yourself what you're capable of. This is where habits form.`]);
+  else if (streak < 14) m.push(["🚀", "On Fire!", `${streak} days! Your consistency is incredible. Your body is adapting, getting stronger every single day.`]);
+  else if (streak < 30) m.push(["⚡", "Unstoppable!", `${streak} day streak! You're in beast mode. This level of dedication separates good from great.`]);
+  else m.push(["👑", "Legend Status!", `${streak} days! You're not just working out - you're living a lifestyle. You're an inspiration.`]);
+  if (weekly === 0) m.push(["📅", "Fresh Week Ahead", "This week is a blank canvas. How will you paint your fitness story?"]);
+  else if (weekly < 3) m.push(["📈", "Building the Week", `${weekly} workout${s(weekly)} completed. You're making progress, one rep at a time.`]);
+  else m.push(["✨", "Crushing It This Week!", `${weekly} workouts! You're exceeding expectations and building real strength.`]);
+  const wk = Math.floor(total / 3) % 12, phase = wk < 4 ? "Hypertrophy" : wk < 8 ? "Strength" : "Endurance";
+  m.push({ Hypertrophy: ["💎", "Hypertrophy Phase Active", "Right now, your muscles are primed for growth. Every rep is building your physique."],
+    Strength: ["⚔️", "Strength Phase Active", "This is where you build real power. Heavy weights, low reps, maximum intensity."],
+    Endurance: ["🏃", "Endurance Phase Active", "Building your cardiovascular base and muscular endurance. This phase improves everything."] }[phase]);
+  if (total === 0) m.push(["🌟", "Your Journey Begins", "Welcome to your transformation! Every expert was once a beginner. You've got this."]);
+  else if (total < 10) m.push(["🌱", "Building Your Foundation", `${total} workouts completed! Your body is learning, adapting, growing stronger.`]);
+  else if (total < 50) m.push(["🔨", "Forging Strength", `${total} workouts! You're past the beginner phase. Real gains are happening now.`]);
+  else if (total < 100) m.push(["💯", "Approaching Mastery", `${total} workouts! You're becoming an athlete. Your dedication shows in every lift.`]);
+  else m.push(["🏆", "Elite Athlete", `${total} workouts! You've built something extraordinary. Your consistency is world-class.`]);
+  return m;
+}
+function trainingCard(t) {
+  const list = trainingInsights(L.calculateStreak(t.sessions), L.workoutsThisWeek(t.sessions), t.sessions.filter(s => !L.isRecovery(s)).length);
+  const [icon, head, msg] = list[(ui.insightIdx || 0) % list.length];
+  return `<section class="card soft insight"><div class="row-between"><div class="insight-head"><span class="insight-icon">${icon}</span><div><small class="muted">Your Training</small><h3>${esc(head)}</h3></div></div><button class="btn sm" data-act="nextInsight" aria-label="Next insight">›</button></div><p>${esc(msg)}</p></section>`;
+}
+/** SmartTodayCard.warmupSteps: the warm-up items of today's workout, in order, with their minutes. */
+export function warmupSteps(w) {
+  return (w?.exercises || []).map(e => (typeof e === "string" ? e : e?.name || "")).filter(n => /^warm-up\b|warm-up|dynamic drills|ramp-up sets|practice set/i.test(n)).map(raw => {
+    const p = parseTarget(raw), name = p.name.replace(/^Warm-up:\s*/i, "");
+    const secs = p.seconds || 0;
+    return { name, time: secs >= 60 ? `${Math.round(secs / 60)} min` : secs > 0 ? `${secs}s` : "" };
+  });
+}
+function warmupCard(w) {
+  const steps = warmupSteps(w);
+  if (!steps.length) return "";
+  return `<section class="card warm"><h3>🔥 Warm-up</h3>${steps.map(s => `<div class="row-between"><span>${esc(s.name)}</span><small>${esc(s.time)}</small></div>`).join("")}<p class="caption">Before ${esc(w.workoutType)}.</p></section>`;
+}
+function liveDuelCard() {
+  const me = cur()?.id; if (!me) return "";
+  const t = now(), live = store.household.challenges.filter(c => !c.pending && c.members.includes(me) && t <= c.endsAt);
+  const c = live.find(x => x.members.length === 2) || live[0]; if (!c) return "";
+  const st = R.standings(c.members.map(id => {
+    const ses = (store.training[id]?.sessions || []).filter(s => { const x = new Date(s.date) / 1000; return x >= c.startsAt && x <= c.endsAt; });
+    const score = c.metric === "Volume" ? ses.reduce((v, s) => v + volumeOf(s), 0) : c.metric === "Workouts" ? ses.length : L.calculateStreak(ses);
+    return { id, name: store.players.find(p => p.id === id)?.name || "Player", score };
+  }));
+  const left = c.endsAt - t, remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
+  const mine = st.find(r => r.id === me), other = st.find(r => r.id !== me);
+  const total = (mine?.score || 0) + (other?.score || 0), pct = total ? Math.round((mine.score / total) * 100) : 50;
+  return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">⚔️ ${c.members.length === 2 ? "Live duel" : "Challenge"} · ${esc(c.metric)}</small><small class="muted">${remain}</small></div>
+  ${other && c.members.length === 2 ? `<div class="row-between"><b>You ${fmt(mine.score)}</b><b>${fmt(other.score)} ${esc(other.name)}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div>` : `<div class="row-between"><b>You're #${mine.rank} of ${st.length}</b><b>${fmt(mine.score)}</b></div>`}</button>`;
 }
 export const volumeOf = s => s.exercises.reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
 export const setsOf = s => s.exercises.reduce((n, e) => n + e.sets.filter(x => x.completed).length, 0);
@@ -228,6 +288,7 @@ function accountSheet() {
   <button class="btn" data-act="switchPlayer">Switch player</button>
   ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/")}">Sign in to BatesAI (optional)</a>`}</section>
   <section class="form"><h3>Backup</h3><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
+  <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
   <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
   <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
@@ -243,6 +304,14 @@ function talentsSheet() {
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Talents</h2><button class="btn sm" data-act="respec">Reset</button><button class="btn primary sm" data-act="openAccount">Done</button></header>
   <p>${plural(g.talentPoints, "unspent point")}</p><div class="seg">${R.TALENT_TREE.branches.map(b => `<label><input type="radio" name="branch" data-act="talentBranch" value="${b.id}" ${b.id === branch ? "checked" : ""}><span>${esc(b.name)} ${R.pointsSpentInBranch(g.talentRanks, b.id)}</span></label>`).join("")}</div>
   ${nodes.map(n => `<div class="talent"><div><small>Tier ${n.tier}</small><b>${esc(n.name)}</b><small>${esc(n.description || "")}</small></div><div class="right"><b>${g.talentRanks[n.id] || 0}/${n.max_rank}</b><button class="btn sm" data-act="spendTalent" data-id="${n.id}" ${R.validateSpend(g.talentRanks, g.talentPoints, n.id) ? "disabled" : ""}>+</button></div></div>`).join("")}</div></div>`;
+}
+function avatarSheet(s) {
+  const d = s.draft, step = AV.STEPS[s.step];
+  if (!step) return `<div class="sheet-wrap"><div class="sheet small center"><h2>Meet Your Avatar!</h2><p class="muted">This is your starting point. Watch it transform as you get stronger!</p>${AV.blobSvg(AV.evolved(d, G().level, G().totalVolume), 160)}<p class="caption">As you work out, your avatar gains muscle from the volume you lift and gets a face at level 3. New colours unlock with levels.</p><footer class="row-end"><button class="btn" data-act="avatarBack">Back</button><button class="btn primary" data-act="avatarSave">Save avatar</button></footer></div></div>`;
+  const [key, q, sub, opts] = step;
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet">✕</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
+  <div class="cards2">${opts.map(o => `<button class="goal ${d[key] === o ? "on" : ""}" data-act="avatarPick" data-k="${key}" data-v="${o}"><b>${o}</b></button>`).join("")}</div>
+  <footer class="row-end">${s.step ? `<button class="btn" data-act="avatarBack">Back</button>` : ""}<button class="btn primary" data-act="avatarNext">${s.step === AV.STEPS.length - 1 ? "See My Avatar!" : "Next"}</button></footer></div></div>`;
 }
 function playerEditor(s) {
   const p = store.players.find(x => x.id === s.id);
@@ -333,6 +402,12 @@ Object.assign(actions, {
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obNext() { const o = ob(); if (!canContinue(o)) return; if (o.step === 8) return finishOnboarding(); o.step++; render(); },
+  avatarStart() { openSheet("avatar", { step: 0, draft: AV.decodeAvatar(G().avatar), back: "account" }); },
+  avatarPick(el) { ui.sheet.draft[el.dataset.k] = el.dataset.v; render(); },
+  avatarNext() { ui.sheet.step++; render(); },
+  avatarBack() { ui.sheet.step = Math.max(0, ui.sheet.step - 1); render(); },
+  avatarSave() { G().avatar = AV.evolved(ui.sheet.draft, G().level, G().totalVolume); persist(); openSheet("account"); note("Avatar saved."); },
+  nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
   dismissProgramNotice() { T().programUpdateNotice = null; persist(); render(); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
@@ -349,7 +424,7 @@ Object.assign(actions, {
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
   resetProgramming() { if (confirm("Reset all programming?\n\nClears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.")) { Object.assign(T(), { schedule: [], programName: null, programConfig: null }); persist(); render(); } },
-  async signOut() { try { await api("logout", "POST", {}); } catch {} ui.user = null; render(); },
+  async signOut() { try { await api("logout", "POST", {}); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
     const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
     const v = Math.min(Number(box.dataset.max), Math.max(Number(box.dataset.min), Number(input.value) + Number(el.dataset.dir) * Number(box.dataset.step)));
@@ -365,6 +440,7 @@ export function download(name, text) {
 const changes = {
   setting(el) { const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist(); },
   isPublic(el) { G().isPublic = el.checked; persist(); },
+  avColor(el) { if (G().avatar) { G().avatar.skinColor = el.value; G().avatar = AV.evolved(G().avatar, G().level, G().totalVolume); persist(); render(); } },
   async importWorkouts(el) {
     const text = await el.files[0]?.text(); if (!text) return;
     const r = L.importWorkouts(T().sessions, text);
@@ -440,6 +516,7 @@ function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
   checkAuth().then(() => { if (ui.stage === "signin") route(); });
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  handleDeepLinks(); // captures ?party= before any sign-in screen so it survives the OAuth round-trip
   render();
   setTimeout(() => { if (ui.stage === "splash") actions.dismissSplash(); }, reduce ? 300 : 1500);
 }

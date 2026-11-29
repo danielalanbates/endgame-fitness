@@ -38,4 +38,19 @@ export function leaderboard(hits) {
   for (const h of hits) m.set(h.player, (m.get(h.player) || 0) + h.damage);
   return [...m.entries()].map(([player, damage]) => ({ player, damage })).sort((a, b) => b.damage - a.damage || (a.player < b.player ? -1 : 1));
 }
-export const partyLink = code => `https://batesai.org/endgamefitness/#party=${code}`;
+/** Where a joiner lands after sign-in: the app with ?party=CODE (it auto-joins, then strips the param). */
+export const partyReturnPath = code => `/endgamefitness/?party=${code}`;
+/** QR / share link: BatesAI Google sign-in that redirects back to partyReturnPath with signed_in=1. */
+export const partyLink = code => `https://batesai.org/api/auth/oauth/google?return_to=${encodeURIComponent(partyReturnPath(code))}`;
+export function readPartyParam(search, hash) {
+  const q = new URLSearchParams(search), h = new URLSearchParams(String(hash || "").replace(/^#/, ""));
+  const raw = q.get("party") || h.get("party");
+  const code = raw ? normalizeCode(raw) : null;
+  return validCode(code) ? code : null;
+}
+export function stripPartyParams(search, hash) {
+  const q = new URLSearchParams(search); q.delete("party"); q.delete("signed_in");
+  const h = new URLSearchParams(String(hash || "").replace(/^#/, "")); h.delete("party");
+  const qs = q.toString(), hs = h.toString();
+  return (qs ? "?" + qs : "") + (hs ? "#" + hs : "");
+}

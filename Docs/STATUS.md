@@ -25,10 +25,23 @@ seasons, raids and Gym Party matched. Fixed: PR detection, hero-class window,
 season XP from rewards, zero-damage raid hits, session-check caps, Tools
 rounding, last-performance merge (see CHANGELOG 7.1.0).
 
+Added later on 2026-11-28: Gym Party QR now encodes BatesAI Google sign-in
+with `return_to=/endgamefitness/?party=CODE`; the app auto-joins after sign-in
+(or after onboarding), strips the param, and offers Share, Copy link and code
+entry. QR is drawn by vendored qrcode-generator 1.4.4 (MIT, `qrcode.mjs`), so
+it works offline; the Worker CSP no longer allows cdnjs. Also added: Your
+Training card, warm-up card, live duel card, workout ⋯ menu with Discard
+Workout, editing past workouts, avatar creator (AvatarSystem/BlobFigure
+essentials), Feed report (opens a mail to help@batesai.org; there is no report
+endpoint) and block (this device). Signed in, Leaderboard (friends/guild),
+Guild and the raid card read the existing server endpoints; signed out they
+use this device. Verified: web unit 59/59, server 34/34, build OK, Playwright
+e2e 9/9 (mocked API, not wrangler).
+
 Not done: real-device Gym Party, real sign-in, production migration/deploy,
-SmartPlanner/SmartCoach port, avatar creator, training-message/warm-up/duel
-cards, editing past workouts, Feed report/block, online training sync,
-server-backed leaderboard/guild/raids, offline QR drawing. Next paths are
+online training sync (so server leaderboards/raids show zero for workouts
+logged only in the web app; the UI says so), editing a past workout does not
+recalculate XP already earned. Next paths are
 listed in README "Known limits and next paths".
 
 ## Current login and deployment

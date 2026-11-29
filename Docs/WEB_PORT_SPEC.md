@@ -429,8 +429,8 @@ Replace Multipeer with a server-held party at `/api/endgame/party/*` on the exis
 
 Join flow:
 - **Start Gym Party** → `POST party/create` → `{code, partyId, state}`. Code: 6 chars from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (same alphabet as guild invites), unique among open parties.
-- Show the code large plus a QR of `https://batesai.org/endgamefitness/#party=<CODE>`. Generate the QR client-side with a pinned CDN library (for example `qrcode-generator@1.4.4` from cdnjs) or a small inline encoder; no server images.
-- Joiners scan the QR (camera app opens the link) or type the code → `POST party/join {code}`. Opening `#party=CODE` while signed in joins directly; signed out → sign-in, then join.
+- Show the code large plus a QR of `https://batesai.org/api/auth/oauth/google?return_to=<urlencoded /endgamefitness/?party=CODE>` (sign-in, then back with `signed_in=1`). Generate the QR client-side with the vendored `qrcode.mjs` (qrcode-generator 1.4.4, MIT); no CDN, no server images.
+- Joiners scan the QR (camera app opens the link) or type the code → `POST party/join {code}`. Opening `?party=CODE` (or legacy `#party=CODE`) while signed in joins directly, then strips the param; signed out → sign-in, then join.
 - Each member sends their EGF1 player card on join (`card` field); cards land on the Rivals board with source "party" (replaces "nearby").
 - "Nearby" on web means "people you invite with the code"; there is no automatic discovery. Say so in the UI copy (above).
 
