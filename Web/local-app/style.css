@@ -212,3 +212,12 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; } .stepper output { min-width: 56px; }
 .sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 28px 1fr 1fr 44px 28px; }
+/* Priority ranking (views-programming.mjs) */
+.rank-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.rank-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgb(148 102 237 / .1); cursor: grab; min-height: 48px; }
+.rank-item.dragging { opacity: .5; }
+.rank-item b { flex: 1; min-width: 0; }
+.rank-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--purple); color: #fff; font-weight: 700; font-size: .85rem; flex: none; }
+.rank-btns { display: flex; gap: 4px; flex: none; } .rank-btns .btn { min-width: 40px; min-height: 40px; }
+.row-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.code.long { font-size: 1.1rem; overflow-wrap: anywhere; display: block; }
