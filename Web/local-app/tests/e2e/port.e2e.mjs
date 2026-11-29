@@ -151,9 +151,30 @@ test("start and finish a workout with set logging and a progression suggestion",
   await page.waitForSelector(".chip.hint", { timeout: 3000 });
   const hint = await page.locator(".chip.hint").first().innerText();
   assert.match(hint, /Next:|Aim for|Top of range/);
+  await click(page, '.wk-head .menu summary');
   await click(page, '[data-act="discardWorkout"]');
   const discard = page.locator(".sheet, .alert").getByRole("button", { name: "Discard Workout" });
   if (await discard.isVisible().catch(() => false)) await discard.click();
+  assert.deepEqual(errors, []);
+});
+
+test("dashboard Your Training card, edit a past workout, avatar creator", async () => {
+  await gotoTab(page, "dashboard");
+  await page.locator(".insight").getByText("Your Training").waitFor();
+  await click(page, ".session-row");
+  await click(page, '[data-act="editSession"]');
+  await page.getByRole("heading", { name: "Edit Workout" }).waitFor();
+  await page.fill('input[name="edName"]', "Edited session");
+  await click(page, '[data-act="edSave"]');
+  await page.locator(".content").getByText("Edited session").first().waitFor();
+  await page.evaluate(async () => (await import("./core.mjs")).actions.openAccount());
+  await click(page, '[data-act="avatarStart"]');
+  for (const v of ["Tall", "Athletic", "Flat"]) { await click(page, `[data-act="avatarPick"][data-v="${v}"]`); await click(page, '[data-act="avatarNext"]'); }
+  await page.getByText("Meet Your Avatar!").waitFor();
+  await click(page, '[data-act="avatarSave"]');
+  await page.waitForSelector(".sheet svg.blob");
+  await page.screenshot({ path: SHOTS + "07-avatar-1280.png" });
+  await click(page, '[data-act="closeSheet"]');
   assert.deepEqual(errors, []);
 });
 
@@ -223,6 +244,11 @@ async function mockAPI(ctx, db, user) {
       try { return json(await partyAction(db, user, action, body, Math.floor(Date.now() / 1000))); }
       catch (e) { return e instanceof PartyError ? json({ error: e.message }, e.status) : json({ error: String(e) }, 500); }
     }
+    // Shapes match Server/functions/_lib/social-api.mjs, guilds.mjs and weekly-raids.mjs.
+    if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5 }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25 }] });
+    if (path === "guild/status") return json({ guild: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
+    if (path === "raid/status") return json({ boss: "Not a real boss", group: "Guild", hp: 10000, damage: 2500, rewards: [] });
+    if (path === "raid/contributors") return json({ week: 0, raid: null, contributors: [{ id: user.id, name: user.display_name, damage: 2500, hits: 3, me: true, share: 100 }] });
     return json({ error: "Not mocked" }, 404);
   });
 }
@@ -259,4 +285,44 @@ test("Gym Party: create in one context, join by code in another, shared progress
   assert.equal(status, "Signed in as Avery");
   assert.deepEqual([...A.errors, ...B.errors], []);
   await ctxA.close(); await ctxB.close();
+});
+
+test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that return URL auto-joins", async () => {
+  const db = partyDB();
+  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
+  await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
+  const A = await newPage(ctxA), B = await newPage(ctxB);
+  await A.page.goto(BASE); await onboard(A.page, "Avery"); await A.page.waitForSelector(".shell");
+  await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
+  await click(A.page, '[data-act="partyStart"]');
+  await A.page.waitForSelector(".joincode .qr svg");
+  const code = (await A.page.locator(".joincode .code").innerText()).trim();
+  const qr = await A.page.locator(".joincode .qr").getAttribute("data-qr");
+  assert.equal(qr, `https://batesai.org/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/?party=" + code)}`);
+  await B.page.goto(BASE + `?party=${code}&signed_in=1`); await onboard(B.page, "Blake");
+  await B.page.waitForSelector(".joincode .code");
+  assert.equal((await B.page.locator(".joincode .code").innerText()).trim(), code);
+  assert.ok(!B.page.url().includes("party="), "party param stripped: " + B.page.url());
+  await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 });
+  assert.deepEqual([...A.errors, ...B.errors], []);
+  await ctxA.close(); await ctxB.close();
+});
+
+test("signed in: Leaderboard and Guild read the server (mocked shapes), with a truthful sync note", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await mockAPI(ctx, partyDB(), { id: "uA", display_name: "Avery" });
+  const P = await newPage(ctx);
+  await P.page.goto(BASE); await onboard(P.page, "Avery"); await P.page.waitForSelector(".shell");
+  await gotoTab(P.page, "community");
+  await P.page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
+  await P.page.locator(".content").getByText("Rowan").waitFor();
+  assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*doesn't upload them yet/);
+  await P.page.locator(".content").getByRole("button", { name: "Guild" }).first().click();
+  await P.page.locator(".content").getByText("Iron Owls").waitFor();
+  await P.page.locator(".content").getByText("2,500").first().waitFor();
+  await noOverflow(P.page, "online community");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
 });

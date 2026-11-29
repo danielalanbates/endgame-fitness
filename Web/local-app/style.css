@@ -212,6 +212,22 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; } .stepper output { min-width: 56px; }
 .sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 28px 1fr 1fr 44px 28px; }
+
+/* Dashboard cards: Your Training, Warm-up, Live duel; session editor; avatar */
+.insight-head { display: flex; gap: 12px; align-items: center; }
+.insight-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 24px; background: color-mix(in srgb, var(--purple) 14%, transparent); }
+.insight h3 { margin: 2px 0 0; }
+.card.warm { background: color-mix(in srgb, var(--orange) 9%, transparent); }
+.card.warm h3 { color: var(--orange); }
+button.card.duel { display: block; width: 100%; text-align: left; cursor: pointer; margin: 10px 0; }
+.orange { color: var(--orange); }
+.bar.h2h { background: color-mix(in srgb, var(--red) 35%, transparent); }
+.bar.h2h span { background: var(--orange); }
+.edset { align-items: end; gap: 8px; }
+.edset label { display: flex; flex-direction: column; font-size: 12px; }
+.edset input:not([type=checkbox]) { width: 5.5em; }
+svg.blob { display: block; margin: 8px auto; max-width: 100%; height: auto; }
+.joincode .row-wrap { margin-top: 6px; }
 /* Priority ranking (views-programming.mjs) */
 .rank-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
 .rank-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgb(148 102 237 / .1); cursor: grab; min-height: 48px; }

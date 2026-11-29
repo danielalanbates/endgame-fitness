@@ -52,7 +52,7 @@ function activeWorkout(a) {
   const planned = a.exercises.reduce((n, e) => n + e.sets.length, 0);
   const u = unit();
   return `<div class="page workout"><header class="wk-head"><div><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
-  <div class="row-end"><button class="btn" data-act="discardWorkout">⋯ Discard</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
+  <div class="row-end"><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
@@ -166,6 +166,20 @@ Object.assign(actions, {
   },
   summaryDone() { const lv = ui.sheet?.res?.levelUp; closeSheet(); if (lv) openSheet("levelup", { level: lv }); },
   sessionDetail(el) { openSheet("session", { id: el.dataset.id }); },
+  editSession(el) { const ses = T().sessions.find(x => x.id === el.dataset.id); if (ses) openSheet("editSession", { draft: structuredClone(ses), original: JSON.stringify(ses) }); },
+  edAddSet(el) { const d = syncDraft(), e = d.exercises[el.dataset.ei], last = e.sets[e.sets.length - 1]; e.sets.push({ ...(last || { weight: 0, reps: 0, durationSecs: 0 }), id: crypto.randomUUID(), completed: true }); render(); },
+  edRemoveSet(el) { const d = syncDraft(); d.exercises[el.dataset.ei].sets.splice(Number(el.dataset.si), 1); render(); },
+  edRemoveEx(el) { const d = syncDraft(); d.exercises.splice(Number(el.dataset.ei), 1); render(); },
+  edAddEx() { const d = syncDraft(), name = val("edNewEx").trim(); if (!name) return note("Type an exercise name first."); const ex = makeExercise(name); ex.sets = [{ id: crypto.randomUUID(), weight: 0, reps: 0, durationSecs: 0, completed: true }]; d.exercises.push(ex); render(); },
+  edSave() {
+    const d = syncDraft();
+    if (!d.exercises.some(e => e.sets.some(x => x.completed))) {
+      if (confirm("No completed sets\n\nA workout needs at least one ticked set. Delete it instead?")) { const t = T(); t.sessions = t.sessions.filter(x => x.id !== d.id); persist(); closeSheet(); }
+      return;
+    }
+    const t = T(), i = t.sessions.findIndex(x => x.id === d.id); if (i < 0) return closeSheet();
+    t.sessions[i] = applySessionEdit(t.sessions[i], d); persist(); closeSheet(); note("Workout updated.");
+  },
   deleteSession(el) {
     if (!confirm("Delete this workout?")) return;
     const t = T(); t.sessions = t.sessions.filter(s => s.id !== el.dataset.id); persist(); closeSheet();
@@ -445,8 +459,9 @@ export function trainSheets(s) {
   }
   if (s.name === "session") {
     const ses = T().sessions.find(x => x.id === s.id); if (!ses) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}<button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">✎ Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
   }
+  if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {
     const list = [...T().sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
     return `<div class="sheet-wrap"><div class="sheet"><header><h2>History</h2><button class="x" data-act="closeSheet">✕</button></header>${list.length ? list.map(x => `<button class="session-row" data-act="sessionDetail" data-id="${x.id}"><div><b>${esc(x.programName || "Workout")}</b><small>${new Date(x.date).toLocaleDateString()} · ${relTime(x.date)}</small></div><div class="right"><small>${plural(setsOf(x), "set")}</small></div></button>`).join("") : `<h3>No workouts yet</h3><p class="muted">Finished workouts show up here. Tap one to see every set, edit it or delete it.</p>`}</div></div>`;
@@ -456,6 +471,43 @@ export function trainSheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Edit Phase</h2></header><label class="field">Phase name<input name="phName" value="${esc(p.name)}"></label><label class="field">Length: ${plural(p.weeks, "week")}${stepper("phWeeks", p.weeks, 1, 16)}</label><label class="field">Rep range (e.g. 8-12)<input name="phReps" value="${esc(p.repRange)}"></label><label class="field">Emoji<input name="phEmoji" value="${esc(p.emoji)}"></label><label class="field">Focus<textarea name="phFocus">${esc(p.focus)}</textarea></label><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePhase">Save</button></footer></div></div>`;
   }
   return null;
+}
+/** SessionEditorView: name, date (not in the future), notes, sets; only ticked sets count. XP already earned is not recalculated. */
+function sessionEditor(d) {
+  const u = unit(), pad = n => String(n).padStart(2, "0"), dt = new Date(d.date);
+  const local = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  const nowD = new Date(), max = `${nowD.getFullYear()}-${pad(nowD.getMonth() + 1)}-${pad(nowD.getDate())}T${pad(nowD.getHours())}:${pad(nowD.getMinutes())}`;
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Edit Workout</h2><button class="btn sm" data-act="closeSheet">Cancel</button></header>
+  <label class="field">Workout name<input name="edName" value="${esc(d.programName || "")}" maxlength="80"></label>
+  <label class="field">Date<input type="datetime-local" name="edDate" value="${local}" max="${max}"></label>
+  <label class="field">Notes<textarea name="edNotes" rows="2" maxlength="1000">${esc(d.notes || "")}</textarea></label>
+  ${d.exercises.map((e, ei) => `<section class="card soft"><div class="row-between"><b>${esc(e.name)}</b><button class="btn sm danger" data-act="edRemoveEx" data-ei="${ei}">Remove</button></div>
+    ${e.sets.map((x, si) => `<div class="row-wrap edset"><span>${si + 1}</span>${e.tracking === "timed" ? `<label>Seconds<input name="ed-s-${ei}-${si}" inputmode="numeric" value="${x.durationSecs || 0}"></label>` : `<label>${u}<input name="ed-w-${ei}-${si}" inputmode="decimal" value="${disp(x.weight || 0)}"></label><label>Reps<input name="ed-r-${ei}-${si}" inputmode="numeric" value="${x.reps || 0}"></label>`}<label class="check"><input type="checkbox" name="ed-c-${ei}-${si}" ${x.completed ? "checked" : ""}> Done</label><button class="btn sm" data-act="edRemoveSet" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button></div>`).join("")}
+    <button class="btn sm" data-act="edAddSet" data-ei="${ei}">+ Add set</button></section>`).join("")}
+  <div class="row2"><input name="edNewEx" placeholder="Add exercise by name" list="edLib"><button class="btn" data-act="edAddEx">Add Exercise</button></div><datalist id="edLib">${ui.library.slice(0, 900).map(e => `<option value="${esc(e.name)}">`).join("")}</datalist>
+  <p class="caption">Only ticked sets are saved. XP already earned for this workout isn't recalculated.</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="edSave">Save</button></footer></div></div>`;
+}
+/** Reads the editor's inputs back into the draft (so add/remove don't lose typing). */
+function syncDraft() {
+  const d = ui.sheet.draft, q = n => document.querySelector(`[name="${n}"]`);
+  if (q("edName")) d.programName = q("edName").value.trim() || null;
+  if (q("edNotes")) d.notes = q("edNotes").value.trim() || null;
+  const when = q("edDate")?.value ? new Date(q("edDate").value) : null;
+  if (when && !isNaN(when)) d.date = new Date(Math.min(when.getTime(), Date.now())).toISOString();
+  d.exercises.forEach((e, ei) => e.sets.forEach((x, si) => {
+    if (q(`ed-w-${ei}-${si}`)) x.weight = Math.max(0, X.fromDisplay(Number(q(`ed-w-${ei}-${si}`).value) || 0, unit()));
+    if (q(`ed-r-${ei}-${si}`)) x.reps = Math.max(0, Math.round(Number(q(`ed-r-${ei}-${si}`).value) || 0));
+    if (q(`ed-s-${ei}-${si}`)) x.durationSecs = Math.max(0, Math.round(Number(q(`ed-s-${ei}-${si}`).value) || 0));
+    if (q(`ed-c-${ei}-${si}`)) x.completed = q(`ed-c-${ei}-${si}`).checked;
+  }));
+  return d;
+}
+/** Pure: the saved session after an edit. Drops unticked sets and empty exercises; keeps id; never dates into the future. */
+export function applySessionEdit(original, draft, nowMs = Date.now()) {
+  const exercises = draft.exercises.map(e => ({ ...e, sets: e.sets.filter(x => x.completed) })).filter(e => e.sets.length);
+  const date = new Date(Math.min(new Date(draft.date).getTime() || new Date(original.date).getTime(), nowMs)).toISOString();
+  return { ...original, programName: draft.programName ?? null, notes: draft.notes ?? null, date, exercises, updatedAt: new Date(nowMs).toISOString(), clientRev: (original.clientRev || 0) + 1 };
 }
 globalThis.__changes.pickMuscle = el => { ui.sheet.muscle = el.value; render(); };
 globalThis.__changes.pickEquip = el => { ui.sheet.equipment = el.value; render(); };
