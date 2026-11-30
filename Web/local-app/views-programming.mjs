@@ -56,7 +56,7 @@ function dayCard(t, program, di, week, today) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
-    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}</small></span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
+    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small></span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
   }).join("");
   const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
   return `<section class="card day ${today ? "today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><small>about ${Math.round(PG.minutesOf(d))} min${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
@@ -80,7 +80,7 @@ function mesoCard(t, program, pos) {
   <p class="caption phases">${phaseRuns(rows).map(([a, b, name, dl]) => `<span class="${dl ? "dl" : ""}">${a === b ? `Week ${a}` : `Weeks ${a}–${b}`}: ${esc(name)}</span>`).join(" · ")}</p>
   <div class="table-wrap"><table class="meso-table"><thead><tr><th scope="col">Week</th>${rows.map(r => cell(r, `${r.week}${r.deload ? "<small>DL</small>" : ""}`, true)).join("")}</tr></thead>
   <tbody><tr><th scope="row">RIR</th>${rows.map(r => cell(r, r.rir)).join("")}</tr>
-  <tr><th scope="row">Sets</th>${rows.map(r => cell(r, `${Math.round(r.volumeFactor * 100)}%`)).join("")}</tr>
+  <tr><th scope="row">Volume</th>${rows.map(r => cell(r, `${Math.round(r.volumeFactor * 100)}%`)).join("")}</tr>
   ${groups.map(g => `<tr><th scope="row">${g}</th>${rows.map(r => cell(r, Math.round(r.sets[g] * 10) / 10)).join("")}</tr>`).join("")}
   <tr class="sum"><th scope="row">Total</th>${rows.map(r => cell(r, total(r))).join("")}</tr></tbody></table></div>
   <p class="caption">Weekly sets per muscle (a set that trains two muscles counts for both; DL = deload). Sets ramp up and reps in reserve fall each loading week; the deload halves the sets so fatigue clears, then a new mesocycle starts.</p>

@@ -256,3 +256,4 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .changes ul { margin: 6px 0 0; padding-left: 18px; }
 .caption.coach { margin: 6px 0 0; }
 .build-card .big-icon { font-size: 48px; }
+.banner.changes { flex-direction: column; align-items: stretch; } .banner.changes > .btn { align-self: flex-end; }

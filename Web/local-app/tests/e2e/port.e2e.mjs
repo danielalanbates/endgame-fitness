@@ -29,10 +29,15 @@ const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: p
 test.after(() => browser.close());
 
 const SIZES = [[1280, 860], [390, 844], [360, 740]];
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Programs"], ["progress", "Progress"],
-  ["mesocycle", "Mesocycle"], ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Choose Your Program$/, progress: /^Progress$/,
-  mesocycle: /^Mesocycle Training$/, tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
+// The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["progress", "Progress"],
+  ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, progress: /^Progress$/,
+  tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
+// Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
+const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
+  "Circuit Training", "Fat Loss Shred", "Athlete Performance", "Olympic Lifting", "Calisthenics Foundations", "Longevity & Mobility", "Time-Crunched 2x", "Home Dumbbell Only",
+  "Pre-Built Programs", "Combine Programs", "Quick Program Builder", "Create Your Own Workout", "Choose Your Program"];
 const COMMUNITY = ["Feed", "Leaderboard", "Friends", "Rivals", "Gym Party", "Guild", "Season", "Challenges", "Quests", "Share"];
 
 /** Collects console errors and page errors; 401 from /api/endgame/me while signed out is expected. */
@@ -65,9 +70,9 @@ async function onboard(page, name = "Dana") {
   await click(page, '[data-act="obGoal"][data-v="Build Muscle"]');
   await page.getByText("⚕️ Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
   await click(page, '[data-act="obNext"]');
-  await click(page, '[data-act="obPick"][data-v="Intermediate"]'); await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="obExperience"][data-v="Intermediate"]'); await click(page, '[data-act="obNext"]');
   await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
-  await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225"); await page.fill('[data-ob="deadlift"]', "275");
+  await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225"); // deadlift left empty: the 5RMs are optional
   await click(page, '[data-act="obNext"]');
   await page.getByText("What matters most?").waitFor();
   await click(page, '[data-act="pfRank"][data-i="1"][data-d="-1"]'); // Get stronger above Build muscle
@@ -103,14 +108,14 @@ test("first launch → sign-in → new player → onboarding → program generat
   await page.getByText("Your Program").first().waitFor();
   await page.screenshot({ path: SHOTS + "03-get-set-up-1280.png" });
   await gotoTab(page, "settings");
-  assert.match(await page.locator(".content").innerText(), /1\. Get stronger · 2\. Build muscle[\s\S]*Knee[\s\S]*program audit \d+\/100/);
+  assert.match(await page.locator(".content").innerText(), /1\. Get stronger · 2\. Build muscle[\s\S]*Knee/);
   await gotoTab(page, "programs");
-  await click(page, '[data-act="openWizard"]');
-  await page.getByText("Build Your Program").first().waitFor();
-  for (let i = 0; i < 4; i++) await click(page, '[data-act="wizNext"]');
-  await page.screenshot({ path: SHOTS + "04-wizard-review-1280.png" });
-  await page.getByRole("button", { name: "Generate Program" }).click();
-  await click(page, '[data-act="quitReplace"]'); // a program already exists from onboarding
+  await page.waitForSelector("#meso");
+  const prog = await page.locator(".content").innerText();
+  assert.match(prog, /My Program[\s\S]*Build Your Program[\s\S]*Week 1 of \d+[\s\S]*Deload/);
+  for (const f of FORBIDDEN) assert.ok(!prog.includes(f), `Program tab shows "${f}"`);
+  assert.equal(await page.locator(".content .meso-table td.deload").count() > 0, true, "deload week highlighted");
+  await page.screenshot({ path: SHOTS + "04-program-1280.png", fullPage: true });
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).waitFor();
   assert.deepEqual(errors, []);
@@ -149,8 +154,11 @@ test("start and finish a workout with set logging and a progression suggestion",
   for (let i = 0; i < 8 && !(await page.locator(".content").innerText()).includes("1 of"); i++) await click(page, '[data-act="browse"][data-d="-1"]');
   await start.click();
   await page.waitForSelector(".chip.hint", { timeout: 3000 });
-  const hint = await page.locator(".chip.hint").first().innerText();
-  assert.match(hint, /Next:|Aim for|Top of range/);
+  // The logged lift is now prescribed from history (SmartCoach), with this mesocycle week's RIR target.
+  const card = page.locator('section.ex:has(input[aria-label="Weight"])').first();
+  assert.match(await card.locator(".chip.hint").first().innerText(), /Target: \d in reserve/);
+  const note = await card.locator(".caption.coach").innerText();
+  assert.ok(note && !/First time|5-rep max/.test(note), `coach note from history: ${note}`);
   await click(page, '.wk-head .menu summary');
   await click(page, '[data-act="discardWorkout"]');
   const discard = page.locator(".sheet, .alert").getByRole("button", { name: "Discard Workout" });
@@ -183,22 +191,23 @@ const progPrint = page => page.evaluate(async () => { const t = (await import(".
   return { name: t.programName, loading: p.meso.loadingWeeks, minRir: p.meso.endRir, phases: (t.mesoPhases || []).map(x => x.name + x.weeks),
     lifts: p.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => `${d.label}|${i.name}|${i.sets}|${i.reps}`)) }; });
 async function rebuildFromProfile(page, tweak) {
-  await gotoTab(page, "settings");
-  await click(page, '[data-act="pfEdit"]');
-  await page.locator(".sheet").getByRole("heading", { name: "Programming Profile" }).waitFor();
+  await gotoTab(page, "programs");
+  await click(page, '.content [data-act="pfEdit"]');
+  await page.locator(".sheet").getByRole("heading", { name: "Build Your Program" }).waitFor();
   await tweak();
-  await noOverflow(page, "profile sheet");
-  await click(page, '[data-act="pfSave"][data-rebuild="1"]');
+  await noOverflow(page, "Build Your Program sheet");
+  await click(page, '[data-act="pfRebuild"]');
   await page.waitForSelector(".sheet", { state: "detached" });
 }
 
-test("program differs for priority order, age and injuries (Settings → Programming Profile)", async () => {
+test("program differs for priority order, age and injuries (Program → Build Your Program → Rebuild)", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   const base = await progPrint(page); // onboarding: 1. Get stronger, 2. Build muscle, age 34, Knee
   assert.ok(base.lifts.length > 0);
   await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfRank"][data-i="1"][data-d="-1"]')); // Build muscle back on top
   const reordered = await progPrint(page);
   assert.notDeepEqual(reordered.lifts, base.lifts, "priority order changes the program");
+  assert.match(await page.locator(".content .changes").innerText(), /Priorities: Get stronger > Build muscle/);
   await rebuildFromProfile(page, () => page.selectOption('.sheet select[name="age"]', "65"));
   const older = await progPrint(page);
   assert.ok(older.loading <= 3, `55+ caps loading weeks at 3 (got ${older.loading})`);
@@ -209,46 +218,85 @@ test("program differs for priority order, age and injuries (Settings → Program
   assert.notDeepEqual(shoulder.lifts, reordered.lifts, "injuries change the program");
   assert.ok(!shoulder.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + shoulder.lifts.join("; "));
   assert.match(await page.locator(".content").innerText(), /Shoulder/);
-  await page.screenshot({ path: SHOTS + "08-programming-profile-390.png" });
+  await page.screenshot({ path: SHOTS + "08-program-rebuilt-390.png", fullPage: true });
   assert.deepEqual(errors, []);
 });
 
-test("program combiner: merge two programs, edit, save; mesocycle view follows; survives reload", async () => {
-  for (const [w, h] of [[360, 740], [1280, 860]]) {
+test("Program page: week-by-week mesocycle, engine-approved swap, repeat a week; survives reload", async () => {
+  for (const [w, h] of [[390, 844], [1280, 860]]) {
     await page.setViewportSize({ width: w, height: h });
     await gotoTab(page, "programs");
-    await click(page, '[data-act="openCombiner"]');
-    await page.getByRole("heading", { name: "Combine Programs" }).waitFor();
-    await click(page, '[data-act="cbPick"][data-v="@gen"]');
-    await page.locator('[data-act="cbPick"]').nth(1).click();
-    await click(page, '[data-act="cbBuild"]');
-    await page.locator(".sheet").getByText(/Audit \d+\/100/).waitFor();
-    await noOverflow(page, `combiner@${w}`);
-    const setsOf = () => page.locator('.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]').first().getAttribute("data-sets");
-    const minus = Number(await setsOf()); // the "−" button carries sets-1
-    await click(page, '.sheet [data-act="cbEdit"][data-op="setSets"][data-sets]:nth-of-type(2)'); // "+"
-    const after = await page.evaluate(async () => (await import("./core.mjs")).ui.sheet.program.days[0].items.find(i => i.kind === "lift").sets);
-    assert.ok(after === minus + 2 || /warn/.test(await page.locator(".sheet").innerHTML()), `+ adds a set or warns (sets ${after}, before ${minus + 1})`);
-    const n0 = await page.locator('.sheet [data-op="remove"]').count();
-    await click(page, '.sheet [data-op="remove"]');
-    assert.equal(await page.locator('.sheet [data-op="remove"]').count(), n0 - 1);
-    const firstDay = await page.locator(".sheet .row-head b").first().innerText();
-    await click(page, '.sheet [data-op="moveDay"][data-to="1"]');
-    assert.notEqual(await page.locator(".sheet .row-head b").first().innerText(), firstDay);
-    if (w === 360) { await page.screenshot({ path: SHOTS + "09-combiner-360.png" }); await click(page, '[data-act="closeSheet"]'); continue; }
-    await page.screenshot({ path: SHOTS + "09-combiner-1280.png" });
-    await click(page, '[data-act="cbSave"]');
+    await page.waitForSelector("#meso");
+    await noOverflow(page, `program@${w}`); await noOffline(page, `program@${w}`);
+    const weeks = await page.locator(".meso-table thead th").count() - 1;
+    const total = await page.evaluate(async () => (await import("./core.mjs")).T().customProgram.meso.weeks.length);
+    assert.equal(weeks, total, "one column per mesocycle week");
+    await page.screenshot({ path: `${SHOTS}10-program-meso-${w}.png`, fullPage: true });
   }
-  const saved = await progPrint(page);
-  assert.match(saved.name, /^Combined: My priorities \+ /);
-  await gotoTab(page, "mesocycle");
-  const meso = await page.locator(".content").innerText();
-  assert.match(meso, new RegExp(`${saved.loading + 1}-week cycle`), "mesocycle view uses the program's cycle");
-  assert.match(meso, /Deload/i);
-  await page.screenshot({ path: SHOTS + "10-mesocycle-1280.png" });
+  const before = await progPrint(page);
+  await click(page, '.content [data-act="swapOpen"]');
+  await page.locator(".sheet").getByText("Same movement, equipment you have").waitFor();
+  const pick = await page.locator('.sheet [data-act="swapPick"]').first().getAttribute("data-name");
+  await click(page, '.sheet [data-act="swapPick"]');
+  const swapped = await progPrint(page);
+  assert.ok(swapped.lifts.some(l => l.includes(`|${pick}|`)), `swapped in ${pick}`);
+  assert.notDeepEqual(swapped.lifts, before.lifts);
+  const startDay = await page.evaluate(async () => (await import("./core.mjs")).T().cycleStartDay);
+  await click(page, '[data-act="pushBackWeek"]');
+  assert.equal(await page.evaluate(async () => (await import("./core.mjs")).T().cycleStartDay), startDay + 7 * 864e5);
   await page.reload(); await page.waitForSelector(".shell", { timeout: 15000 });
-  assert.deepEqual(await progPrint(page), saved, "combined program survives reload");
+  assert.deepEqual(await progPrint(page), swapped, "program survives reload");
   assert.deepEqual(errors, []);
+});
+
+/** Touch drag through CDP (real touch events → pointer events), from one element's centre to another's. */
+async function touchDrag(page, from, to) {
+  const cdp = await page.context().newCDPSession(page);
+  const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
+  const x = a.x + a.width / 2, y0 = a.y + a.height / 2, y1 = b.y + b.height * 0.75;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0 }] });
+  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 + (y1 - y0) * i / 8 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+test("onboarding → Program → touch-drag the priorities → Rebuild → the program changes (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE);
+  await pg.getByRole("button", { name: "Continue on this device without signing in" }).click({ timeout: 15000 });
+  await click(pg, '[data-act="editPlayer"]');
+  await pg.fill('.sheet input[name="pname"]', "Tess");
+  await click(pg, '.sheet [data-act="savePlayer"]');
+  await onboard(pg, "Tess");
+  await gotoTab(pg, "programs");
+  await pg.waitForSelector("#meso");
+  const before = await progPrint(pg);
+  await click(pg, '.content [data-act="pfEdit"]');
+  await pg.locator(".sheet").getByRole("heading", { name: "Build Your Program" }).waitFor();
+  const order = () => pg.locator(".sheet .rank-item b").allInnerTexts();
+  assert.deepEqual((await order()).slice(0, 2), ["Get stronger", "Build muscle"]);
+  // Touch: drag #1 (Get stronger) down onto #4.
+  await touchDrag(pg, '.sheet [data-rank-handle="0"]', '.sheet [data-rank="3"]');
+  const dragged = await order();
+  assert.notEqual(dragged[0], "Get stronger", `touch drag reordered: ${dragged.join(", ")}`);
+  assert.ok(dragged.indexOf("Get stronger") >= 2, `Get stronger moved down: ${dragged.join(", ")}`);
+  // Keyboard: focus a handle and press ArrowUp.
+  await pg.locator('.sheet [data-rank-handle="2"]').focus();
+  const third = (await order())[2];
+  await pg.keyboard.press("ArrowUp");
+  assert.equal((await order())[1], third, "ArrowUp on the handle moves the item up");
+  await pg.screenshot({ path: SHOTS + "11-build-your-program-390.png" });
+  await noOverflow(pg, "builder@390");
+  await click(pg, '[data-act="pfRebuild"]');
+  await pg.waitForSelector(".sheet", { state: "detached" });
+  const after = await progPrint(pg);
+  assert.notDeepEqual(after.lifts, before.lifts, "new priority order → new program");
+  assert.match(await pg.locator(".content .changes").innerText(), /Priorities: Get stronger > Build muscle/);
+  const txt = await pg.locator(".content").innerText();
+  for (const f of FORBIDDEN) assert.ok(!txt.includes(f), `Program tab shows "${f}"`);
+  await pg.screenshot({ path: SHOTS + "12-program-after-rebuild-390.png", fullPage: true });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
 });
 
 test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {

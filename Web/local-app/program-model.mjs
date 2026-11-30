@@ -116,7 +116,7 @@ export function pushBackWeek(t) { t.cycleStartDay = weekStart(t.cycleStartDay ??
 /** Weekly sets per muscle group for every week of the mesocycle (what the Program page table shows). */
 export function mesoTable(program) {
   return program.meso.weeks.map(wk => {
-    const days = program.days.map((_, i) => PG.dayForWeek(program, i, wk.week));
+    const days = PG.weekForMeso(program, wk.week);
     const sets = PG.weeklySets({ days });
     return { ...wk, phase: phaseFor(program.meso, wk.week)?.name || "", sets };
   });
@@ -138,7 +138,7 @@ export function dayPlan(program, dayIndex, week) {
   const d = PG.dayForWeek(program, dayIndex, week), base = program.days[dayIndex];
   return d.items.map((it, i) => {
     const plan = planFor(PG.itemLine(it), "3x8-12");
-    if (it.kind === "lift") Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
+    if (it.kind === "lift") Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets, superset: !!it.superset });
     if (it.kind === "stability" && it.sets) plan.restSec = 30;
     return { ...plan, kind: it.kind };
   });

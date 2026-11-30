@@ -464,7 +464,7 @@ const changes = {
   },
   async importPlayer(el) {
     const text = await el.files[0]?.text(); if (!text) return;
-    try { const id = L.importPlayer(store, text); persist(); note("Player imported."); if (ui.stage === "picker") selectPlayer(id); else render(); } catch (e) { note(e.message); }
+    try { const id = L.importPlayer(store, text); PM.ensureProgram(L.training(store, id), L.game(store, id)); persist(); note("Player imported."); if (ui.stage === "picker") selectPlayer(id); else render(); } catch (e) { note(e.message); }
   },
 };
 function onChange(ev) {
