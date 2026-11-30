@@ -203,6 +203,13 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   await pick.click();
   await page.locator(".card.ex b", { hasText: name }).first().waitFor();
   assert.notEqual(name, before);
+  // Safety gear: open the quick pick bar, add a belt, it shows as a chip on the exercise.
+  const sCard = page.locator(".card.ex:has(.safety)").first();
+  await sCard.locator(".schip.add").click();
+  await sCard.locator('.safety-pick [data-id="belt"]').click();
+  await sCard.locator('.safety-bar .schip.on[data-id="belt"]').waitFor();
+  await page.screenshot({ path: SHOTS + "44-safety-gear-1280.png" });
+  assert.deepEqual(await page.evaluate(async () => (await import("./core.mjs")).T().active.exercises.find(e => e.safety?.length).safety), ["belt"]);
   // Quick implement swap: tap another implement chip, the name follows ("Dumbbell X" → "Kettlebell X").
   const chipCard = page.locator(".card.ex:has(.impl-chips)").first();
   if (await chipCard.count()) {
