@@ -263,3 +263,12 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .gear-row input { flex: none; width: 22px; height: 22px; accent-color: var(--purple); }
 .gear-ic { font-size: 1.3rem; }
 .sub-btn { display: block; margin-top: 4px; background: none; border: 0; padding: 0; color: var(--purple); font-weight: 600; font-size: .85rem; cursor: pointer; }
+
+.lq { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .lq:first-of-type { border-top: 0; }
+.lq-ic { font-size: 1.6rem; flex: none; width: 36px; text-align: center; } .lq-body { flex: 1; min-width: 0; } .lq-body small { display: block; color: var(--muted); }
+.lq-rank { font-weight: 700; color: var(--purple); font-size: .85rem; }
+.lq-pips { display: flex; gap: 3px; margin-top: 6px; } .lq-pips i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); } .lq-pips i.on { background: var(--amber); }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ach { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; opacity: .55; }
+.ach.on { opacity: 1; border-color: var(--c); box-shadow: inset 4px 0 0 var(--c); } .ach-ic { font-size: 1.8rem; flex: none; }
+.ach small { display: block; color: var(--muted); } .ach-meta { text-transform: capitalize; font-size: .75rem; }
