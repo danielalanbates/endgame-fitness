@@ -33,7 +33,7 @@ const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
 export { badge };
-export const dragon = (size = 30) => `<picture class="logo" style="width:${size}px;height:${size}px"><source media="(prefers-color-scheme: light)" srcset="./dragon-light.webp"><img src="./dragon-dark.webp" alt="" width="${size}" height="${size}"></picture>`;
+export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;
 export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${icon}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">➜</span></button>`;
 export const stepper = (name, value, min, max, step = 1, label = v => v) => `<div class="stepper" data-name="${name}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" data-act="step" data-dir="-1" aria-label="Decrease">−</button><output>${esc(label(value))}</output><input type="hidden" name="${name}" value="${value}"><button type="button" data-act="step" data-dir="1" aria-label="Increase">+</button></div>`;
@@ -47,7 +47,7 @@ function splash() {
 function signIn() {
   const back = encodeURIComponent("/endgamefitness/" + (ui.pendingParty ? "?party=" + ui.pendingParty : "") + location.hash);
   const err = new URLSearchParams(location.search).get("auth_error");
-  return `<main class="center-card"><section class="card signin">${dragon(72)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
+  return `<main class="center-card"><section class="card signin">${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
   ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
   <a class="btn primary wide" href="/api/auth/oauth/google?return_to=${back}">Continue with Google</a>
@@ -81,7 +81,7 @@ function onboarding() {
   const bar = `<div class="segbar">${Array.from({ length: 9 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
   if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
-  if (o.step === 1) body = `<div class="big-icon">${dragon(80)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built from your answers: what matters most, age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (o.step === 1) body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built from your answers: what matters most, age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
   if (o.step === 2) body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
     <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
     <label class="field">Name<input data-ob="name" placeholder="Your name" value="${esc(o.name)}" autocomplete="given-name"></label>
@@ -119,7 +119,7 @@ function finishOnboarding() {
 // ---------- Shell ----------
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand">${dragon(30)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand">${dragon(56)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div>🔥 ${streak} day streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
@@ -161,7 +161,7 @@ function dashboardView() {
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(72)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}
+    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}
     ${hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
   }
@@ -360,7 +360,7 @@ function doRender() {
   const root = document.getElementById("app");
   let html;
   if (ui.stage === "splash") html = splash();
-  else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(72)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
+  else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(140)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
   else if (ui.stage === "signin") html = signIn();
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "onboarding") html = onboarding();
@@ -546,7 +546,7 @@ function boot() {
   addEventListener("offline", () => { ui.online = false; });
   addEventListener("hashchange", handleDeepLinks);
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } }); }
   checkAuth().then(() => { if (ui.stage === "signin") route(); });
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   handleDeepLinks(); // captures ?party= before any sign-in screen so it survives the OAuth round-trip
