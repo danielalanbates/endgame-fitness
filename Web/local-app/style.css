@@ -291,3 +291,10 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 
 .learned { border-left: 4px solid var(--purple); padding: 6px 10px; margin: 8px 0; background: color-mix(in srgb, var(--purple) 8%, var(--panel)); border-radius: 8px; }
 .weights.skills { padding-left: 0; }
+
+.badge-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.av-btn { background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; color: inherit; font: inherit; }
+.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; }
+.ach-reward { color: var(--purple) !important; font-weight: 600; }
+.file-btn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses summary { cursor: pointer; }
