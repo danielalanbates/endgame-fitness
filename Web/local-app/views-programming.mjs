@@ -1,120 +1,236 @@
-// views-programming.mjs — priority ranking + training profile questions (onboarding and Settings),
-// and the Program Combiner sheet. Generation itself lives in program-generator.mjs.
+// views-programming.mjs — the Program section: the player's ONE generated program and its mesocycle (week by week,
+// deload included), the Build Your Program questions (onboarding steps and the rebuild sheet), plain-words reasons and
+// engine-approved swaps. There is no program library, combiner or from-scratch editor (archived 2026-11-29).
+// Generation lives in program-generator.mjs; installing, migrating and prescribing in program-model.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { saveAnswersToAccount } from "./core.mjs";
-import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet } from "./core.mjs";
+import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PG from "./program-generator.mjs";
-import { CATALOG } from "./programs.mjs";
+import * as PM from "./program-model.mjs";
+import * as SP from "./smart-planner.mjs";
+import { schemeText } from "./plan-text.mjs";
+import { toDisplay, fromDisplay } from "./tools.mjs";
 
 export const programmingDefaults = () => PG.defaultAnswers();
-const form = () => (ui.sheet?.name === "progAnswers" ? ui.sheet.a : ui.onboarding);
+const form = () => (ui.sheet?.name === "builder" ? ui.sheet.a : ui.onboarding);
 const label = id => PG.PRIORITIES.find(p => p.id === id);
+const SHORT = d => (d || "").slice(0, 3);
 
+// ---------- Build Your Program questions ----------
 export function prioritiesStep(a) {
-  return `<h2>🎯 What matters most?</h2><p class="muted">Drag to rank, or use the arrows. Your top choices shape exercise selection, reps, weekly sets and your training cycle.</p>
-  <ol class="rank-list" aria-label="Priorities, most important first">${a.priorities.map((id, i) => { const p = label(id); return `<li class="rank-item" draggable="true" data-rank="${i}">
+  return `<h2>🎯 What matters most?</h2><p class="muted">Drag the ⠿ handle or use the arrows to rank. <b>Your top 3 shape your program most</b>: exercise choice, reps, weekly sets and the mesocycle.</p>
+  <ol class="rank-list" data-rank-list aria-label="Priorities, most important first">${a.priorities.map((id, i) => { const p = label(id); return `<li class="rank-item ${i < 3 ? "top" : ""}" data-rank="${i}" data-id="${id}">
+    <button type="button" class="rank-handle" data-rank-handle="${i}" aria-label="Reorder ${esc(p.label)}, position ${i + 1} of ${a.priorities.length}. Drag, or press the up and down arrow keys.">⠿</button>
     <span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${p.icon}</span><b>${esc(p.label)}</b>
     <span class="rank-btns"><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(p.label)} up">▲</button><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="1" ${i === a.priorities.length - 1 ? "disabled" : ""} aria-label="Move ${esc(p.label)} down">▼</button></span></li>`; }).join("")}</ol>`;
 }
 const sel = (key, value, opts) => `<select name="${key}" data-change="pf">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-export function profileStep(a, { withAge = false } = {}) {
-  return `<h2>🧬 Your training profile</h2><p class="muted">Used to set recovery, volume and safe exercise choices.</p>
-  ${withAge ? `<label class="field">Age${sel("age", a.age, Array.from({ length: 88 }, (_, i) => [i + 13, i + 13]))}</label>` : ""}
+/** Profile questions. Onboarding asks age, experience and equipment on their own steps; the rebuild sheet asks everything. */
+export function profileStep(a, { all = false } = {}) {
+  const days = a.daysPerWeek, picked = a.weekdays || [];
+  return `<h2>🧬 Your training profile</h2><p class="muted">Sets recovery, weekly volume, your training days and safe exercise choices.</p>
+  ${all ? `<label class="field">Age${sel("age", a.age, Array.from({ length: 88 }, (_, i) => [i + 13, i + 13]))}</label>` : ""}
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
-  <label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, [[0, "Under 1 year"], [1, "1–2 years"], [3, "3–5 years"], [6, "6+ years"]])}</label>
-  <div class="row2"><label class="field">Days per week${sel("daysPerWeek", a.daysPerWeek, [2, 3, 4, 5, 6, 7].map(n => [n, n]))}</label>
+  ${all ? `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], `${o[2]} (${o[0]})`]))}</label>` : ""}
+  <div class="row2"><label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, n]))}</label>
   <label class="field">Session length${sel("sessionLength", a.sessionLength, [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75 min"], [90, "90 min"], [120, "2 h"]])}</label></div>
-  ${withAge ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
+  <p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
+  <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>
+  ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x}</button>`).join("")}</div>
-  <p class="caption">Lifts that load a marked area are swapped for safer versions.</p>`;
+  <p class="caption">Nothing in your program will load a marked area.</p>`;
+}
+function strengthFields(a) {
+  const u = unit();
+  return `<h3>Starting weights (optional)</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: your first session sets the baseline.</p>
+  <div class="row3">${[["bench5", "Bench press"], ["squat5", "Squat"], ["dead5", "Deadlift"]].map(([k, l]) => `<label class="field">${l} (${u})<input name="${k}" data-change="pf5" inputmode="decimal" placeholder="Not sure" value="${a[k] ? esc(a[k]) : ""}"></label>`).join("")}</div>`;
 }
 
-/** Saves answers and (optionally) builds the program from them. */
-export function applyAnswers(t, answers, { replace = true } = {}) {
-  const a = PG.normalizeAnswers(answers);
-  t.programming = a;
-  if (!replace) return null;
-  const program = PG.generateProgram(a);
-  installProgram(t, program, "My Custom Program");
-  return program;
-}
-function installProgram(t, program, name) {
-  Object.assign(t, { schedule: PG.toSchedule(program), programName: name, customProgram: program, mesoPhases: PG.mesoPhasesFor(program),
-    scheduleMode: "weekly", trainingWeekdays: program.days.map(d => d.weekday).filter(Boolean), rotationIndexed: true, cycleStartDay: new Date().setHours(0, 0, 0, 0), programEditedByUser: false });
-}
+/** Onboarding finish: save the answers and build the program from them. */
+export function applyAnswers(t, answers) { return PM.buildFromAnswers(t, answers); }
 
-export function programmingCard() {
-  const a = T().programming, p = T().customProgram;
-  return `<section class="card form"><h3>Programming Profile</h3>
-  ${a ? `<p>${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${a.daysPerWeek} days × ${a.sessionLength} min · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}${p ? ` · program audit ${p.audit.score}/100` : ""}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
-  <button class="btn" data-act="pfEdit">${a ? "Edit Answers" : "Set Up"}</button></section>`;
+// ---------- Program page ----------
+const kindIcon = { strength: "🏋️", mixed: "🏋️", zone2: "🫀", intervals: "🏃", gentleIntervals: "🚶", mobility: "🤸", recovery: "🚶" };
+function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
+function dayCard(t, program, di, week, today) {
+  const d = program.days[di], plan = PM.dayPlan(program, di, week);
+  const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
+    const swaps = PM.swapOptions(program, di, ii).length;
+    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}</small></span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
+  }).join("");
+  const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
+  return `<section class="card day ${today ? "today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><small>about ${Math.round(PG.minutesOf(d))} min${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  ${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}
+  ${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}
+  ${extra.length ? `<ul class="list">${extra.map(p => `<li><span>${esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}</section>`;
 }
-
-// ---------- Combiner ----------
-function combinerSheet(s) {
-  const head = `<header><h2>Combine Programs</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>`;
-  if (!s.program) {
-    return `<div class="sheet-wrap"><div class="sheet">${head}<p class="muted">Pick the programs and styles to merge. They become one program with one training cycle, kept under what each muscle can recover from.</p>
-    <div class="chips"><button class="chip ${s.picks.includes("@gen") ? "on" : ""}" data-act="cbPick" data-v="@gen">🎯 My priorities</button>${CATALOG.map(p => `<button class="chip ${s.picks.includes(p.name) ? "on" : ""}" data-act="cbPick" data-v="${esc(p.name)}">${p.icon} ${esc(p.name)}</button>`).join("")}</div>
-    <p class="caption">${s.picks.length ? `Order of preference: ${s.picks.map(x => (x === "@gen" ? "My priorities" : esc(x))).join(" → ")}` : "Tap programs in the order you prefer them."}</p>
-    <button class="btn primary wide" data-act="cbBuild" ${s.picks.length ? "" : "disabled"}>Build Combined Program</button></div></div>`;
+/** Consecutive weeks of the same phase: [firstWeek, lastWeek, name, deload]. */
+function phaseRuns(rows) {
+  const out = [];
+  for (const r of rows) { const last = out.at(-1); if (last && last[2] === r.phase) last[1] = r.week; else out.push([r.week, r.week, r.phase, r.deload]); }
+  return out;
+}
+function mesoCard(t, program, pos) {
+  const rows = PM.mesoTable(program), groups = SP.MUSCLE_GROUPS.filter(g => rows.some(r => r.sets[g] > 0));
+  const cell = (r, inner, head = false) => `<${head ? "th" : "td"} class="${r.deload ? "deload" : ""} ${pos && r.week === pos.week ? "now" : ""}">${inner}</${head ? "th" : "td"}>`;
+  const total = r => Math.round(Object.values(r.sets).reduce((a, b) => a + b, 0));
+  return `<section class="card" id="meso"><div class="row-between"><h3>🗓️ Mesocycle</h3>${pos ? `<small class="muted">Cycle ${pos.cycle}</small>` : ""}</div>
+  ${pos ? `<p><b>Week ${pos.week} of ${pos.total}: ${esc(pos.phase?.name || "")}${pos.deload ? " (deload)" : ""}</b><br><small class="muted">${esc(pos.phase?.focus || "")} Target: ${pos.rir} reps in reserve on every working set.</small></p>
+  <div class="segbar meso-bar">${rows.map(r => `<span class="${r.week < pos.week ? "on" : ""} ${r.week === pos.week ? "now" : ""} ${r.deload ? "dl" : ""}" title="Week ${r.week}"></span>`).join("")}</div>` : ""}
+  <p class="caption phases">${phaseRuns(rows).map(([a, b, name, dl]) => `<span class="${dl ? "dl" : ""}">${a === b ? `Week ${a}` : `Weeks ${a}–${b}`}: ${esc(name)}</span>`).join(" · ")}</p>
+  <div class="table-wrap"><table class="meso-table"><thead><tr><th scope="col">Week</th>${rows.map(r => cell(r, `${r.week}${r.deload ? "<small>DL</small>" : ""}`, true)).join("")}</tr></thead>
+  <tbody><tr><th scope="row">RIR</th>${rows.map(r => cell(r, r.rir)).join("")}</tr>
+  <tr><th scope="row">Sets</th>${rows.map(r => cell(r, `${Math.round(r.volumeFactor * 100)}%`)).join("")}</tr>
+  ${groups.map(g => `<tr><th scope="row">${g}</th>${rows.map(r => cell(r, Math.round(r.sets[g] * 10) / 10)).join("")}</tr>`).join("")}
+  <tr class="sum"><th scope="row">Total</th>${rows.map(r => cell(r, total(r))).join("")}</tr></tbody></table></div>
+  <p class="caption">Weekly sets per muscle (a set that trains two muscles counts for both; DL = deload). Sets ramp up and reps in reserve fall each loading week; the deload halves the sets so fatigue clears, then a new mesocycle starts.</p>
+  <div class="row-end"><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
+}
+export function programView(title) {
+  const t = T(), program = t.customProgram;
+  if (!program) {
+    return `<div class="page">${title("Program")}<section class="card center build-card"><div class="big-icon">🧭</div><h2>Build Your Program</h2>
+    <p class="muted">Answer a few questions: what matters most to you, your age, experience, schedule, equipment and any injuries. The engine builds one program and a mesocycle around them.</p>
+    <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
-  const p = s.program;
-  return `<div class="sheet-wrap"><div class="sheet">${head}<p><b>Audit ${p.audit.score}/100</b> · ${p.meso.loadingWeeks} loading weeks + 1 deload · RIR ${p.meso.startRir}→${p.meso.endRir}</p>
-  ${s.warning ? `<p class="warn">${esc(s.warning)}</p>` : ""}
-  ${p.days.map((d, di) => `<section class="card"><div class="row-head"><b>${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><span><button class="btn sm" data-act="cbEdit" data-op="moveDay" data-day="${di}" data-to="${di - 1}" ${di === 0 ? "disabled" : ""} aria-label="Move day up">▲</button><button class="btn sm" data-act="cbEdit" data-op="moveDay" data-day="${di}" data-to="${di + 1}" ${di === p.days.length - 1 ? "disabled" : ""} aria-label="Move day down">▼</button></span></div>
-    <ul class="list">${d.items.map((it, ii) => it.kind !== "lift" ? "" : `<li><span>${esc(it.name)} <small>${esc(it.reps)}</small></span><span class="cb-ctl"><button class="btn sm" data-act="cbEdit" data-op="setSets" data-day="${di}" data-i="${ii}" data-sets="${it.sets - 1}" aria-label="One set fewer">−</button> ${it.sets} sets <button class="btn sm" data-act="cbEdit" data-op="setSets" data-day="${di}" data-i="${ii}" data-sets="${it.sets + 1}" aria-label="One more set">+</button> <button class="btn sm danger" data-act="cbEdit" data-op="remove" data-day="${di}" data-i="${ii}" aria-label="Remove ${esc(it.name)}">✕</button></span></li>`).join("")}</ul></section>`).join("")}
-  <div class="row2"><button class="btn" data-act="cbBack">Change Picks</button><button class="btn primary" data-act="cbSave">Use This Program</button></div></div></div>`;
+  const pos = PM.mesoPosition(t), week = pos?.week || 1, a = program.answers;
+  const todayName = PG.SPREAD[7][(new Date().getDay() + 6) % 7];
+  const prev = t.previousProgram, changes = t.lastRebuild?.changes;
+  return `<div class="page">${title("Program")}
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">Built from your answers · ${a.daysPerWeek} days × ${a.sessionLength} min · ${esc(a.equipment)}</small></div></div>
+  <p class="prio">${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${label(id).icon} ${esc(label(id).label)}</span>`).join("")}</p>
+  <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
+  ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>We filled some answers in from your earlier setup. Review them and rebuild if anything is off.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
+  ${prev ? `<section class="card banner"><div><b>${prev.name ? `Your program is now built from your answers (was: ${esc(prev.name)}).` : "Your program was rebuilt with the latest programming rules."}</b><small>Prebuilt and hand-made programs are gone: the engine builds one program from your answers. Your history, XP, records and streaks are kept.</small></div><button class="btn" data-act="dismissPrev">Got it</button></section>` : ""}
+  ${changes?.length ? `<section class="card banner changes"><div><b>What changed</b><ul>${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div><button class="btn" data-act="dismissChanges">Dismiss</button></section>` : ""}
+  ${mesoCard(t, program, pos)}
+  <h2>Week ${week}${pos?.deload ? " (deload)" : ""}: your sessions</h2>
+  ${program.days.map((_, di) => dayCard(t, program, di, week, program.days[di].weekday === todayName)).join("")}
+  <section class="card"><h3>Why this program</h3><dl class="why">${PM.explainProgram(program, t.profile).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+  ${program.audit?.deficiencies?.length ? `<details><summary class="caption">Trade-offs the engine could not avoid (${program.audit.deficiencies.length})</summary><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}</section></div>`;
 }
 
+/** Settings card: a summary of the answers with a way into Build Your Program. */
+export function programmingCard() {
+  const t = T(), a = t.programming, p = t.customProgram;
+  return `<section class="card form"><h3>Program</h3>
+  ${a && p ? `<p>${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${a.daysPerWeek} days × ${a.sessionLength} min · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
+  <button class="btn" data-act="pfEdit">Build Your Program</button><p class="caption">Your program is always built from these answers; there is nothing to reset.</p></section>`;
+}
+
+// ---------- Sheets ----------
+function builderSheet(s) {
+  const has = !!T().customProgram;
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">${has ? "Rebuild my program" : "Build my program"}</button></footer></div></div>`;
+}
+function swapSheet(s) {
+  const p = T().customProgram, it = p?.days[s.di]?.items[s.ii];
+  if (!it) return "";
+  const opts = PM.swapOptions(p, s.di, s.ii);
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(it.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  <p class="caption">Same movement, equipment you have, safe for your marked injuries, and no muscle over its weekly limit. Sets and reps stay the same. Rebuilding the program resets swaps.</p>
+  ${opts.length ? opts.map(n => `<button class="row-btn" data-act="swapPick" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No approved alternative for this one.</p>`}</div></div>`;
+}
 export function progSheets(s) {
-  if (s.name === "progAnswers") return `<div class="sheet-wrap"><div class="sheet">${`<header><h2>Programming Profile</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>`}${prioritiesStep(s.a)}${profileStep(s.a, { withAge: true })}
-    <div class="row2"><button class="btn" data-act="pfSave" data-rebuild="0">Save Answers</button><button class="btn primary" data-act="pfSave" data-rebuild="1">Save and Rebuild Program</button></div></div></div>`;
-  if (s.name === "combiner") return combinerSheet(s);
+  if (s.name === "builder") return builderSheet(s);
+  if (s.name === "swap") return swapSheet(s);
   return "";
 }
 
 function move(arr, from, to) { if (to < 0 || to >= arr.length || from === to) return; const [x] = arr.splice(from, 1); arr.splice(to, 0, x); }
+const FIVE = [["bench5", "benchPress5RM"], ["squat5", "squat5RM"], ["dead5", "deadlift5RM"]];
 Object.assign(actions, {
-  pfRank(el) { const a = form(); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); render(); },
+  pfRank(el) { const a = form(); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); a.ranked = true; render(); },
   pfInjury(el) { const a = form(), v = el.dataset.v; a.injuries = a.injuries.includes(v) ? a.injuries.filter(x => x !== v) : [...a.injuries, v]; render(); },
-  pfEdit() { const t = T(); openSheet("progAnswers", { a: structuredClone(t.programming || { ...programmingDefaults(), age: t.profile?.age || 35, equipment: t.profile?.availableEquipment || "Full Gym" }) }); },
-  pfSave(el) {
-    const rebuild = el.dataset.rebuild === "1";
-    if (rebuild && T().schedule.length && !confirm("Replace your current program?\n\nYour workout history is not affected.")) return;
-    applyAnswers(T(), ui.sheet.a, { replace: rebuild }); T().programmingReview = null; persist(); closeSheet(); saveAnswersToAccount(); note(rebuild ? "Program rebuilt from your answers." : "Answers saved.");
+  pfWeekday(el) {
+    const a = form(), v = el.dataset.v, w = a.weekdays || [];
+    if (w.includes(v)) a.weekdays = w.filter(x => x !== v);
+    else if (w.length < a.daysPerWeek) a.weekdays = [...w, v];
+    else return note(`You train ${a.daysPerWeek} days a week: untick a day first, or change days per week.`);
+    render();
   },
-  openCombiner() { openSheet("combiner", { picks: [], program: null }); },
-  cbPick(el) { const s = ui.sheet, v = el.dataset.v; s.picks = s.picks.includes(v) ? s.picks.filter(x => x !== v) : [...s.picks, v]; render(); },
-  cbBuild() {
-    const s = ui.sheet, t = T();
-    const answers = t.programming || { ...programmingDefaults(), age: t.profile?.age || 35, equipment: t.profile?.availableEquipment || "Full Gym" };
-    s.program = PG.combinePrograms(s.picks.map(x => (x === "@gen" ? { type: "generated" } : { type: "catalog", name: x })), answers); s.warning = null; render();
+  pfEdit() {
+    const t = T(), u = unit();
+    const a = structuredClone(t.programming || PM.answersFor(t, {}).answers);
+    for (const [k, f] of FIVE) a[k] = Number(t.profile?.[f]) > 0 ? String(Math.round(toDisplay(t.profile[f], u))) : "";
+    openSheet("builder", { a });
   },
-  cbEdit(el) {
-    const s = ui.sheet, d = el.dataset, op = { type: d.op, day: Number(d.day) };
-    if (d.op === "setSets") { op.index = Number(d.i); op.sets = Number(d.sets); if (op.sets < 1) { op.type = "remove"; } }
-    if (d.op === "remove") op.index = Number(d.i);
-    if (d.op === "moveDay") op.to = Number(d.to);
-    const r = PG.editProgram(s.program, op); s.program = r.program; s.warning = r.warning; render();
+  pfRebuild() {
+    const t = T(), a = ui.sheet.a, before = t.customProgram;
+    const days = a.weekdays || [];
+    if (days.length && days.length !== Number(a.daysPerWeek)) return note(`Pick ${a.daysPerWeek} days, or untick them all to spread them out.`);
+    if (before && !confirm("Rebuild your program from these answers?\n\nYour workout history, XP, records and streaks are kept. The mesocycle starts again at week 1.")) return;
+    t.profile = t.profile || {};
+    for (const [k, f] of FIVE) { const v = Number(a[k]); t.profile[f] = v > 0 ? Math.round(fromDisplay(v, unit())) : 0; }
+    const program = PM.buildFromAnswers(t, a);
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    t.programmingReview = null; t.previousProgram = null;
+    persist(); closeSheet(); saveAnswersToAccount(); ui.tab = "programs"; render();
+    note(before ? "Program rebuilt from your answers." : "Your program is ready.");
   },
-  cbBack() { ui.sheet.program = null; render(); },
-  cbSave() {
-    const s = ui.sheet, t = T();
-    if (t.schedule.length && !confirm("Replace your current program?\n\nYour workout history is not affected.")) return;
-    installProgram(t, s.program, `Combined: ${s.program.sources.join(" + ")}`); t.programEditedByUser = true; persist(); closeSheet(); note("Combined program saved.");
+  pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
+  dismissPrev() { T().previousProgram = null; persist(); render(); },
+  dismissChanges() { T().lastRebuild = null; persist(); render(); },
+  swapOpen(el) { openSheet("swap", { di: Number(el.dataset.di), ii: Number(el.dataset.ii) }); },
+  swapPick(el) {
+    const t = T(), s = ui.sheet;
+    try { t.customProgram = PM.applySwap(t.customProgram, s.di, s.ii, el.dataset.name); } catch (e) { return note(e.message); }
+    const keep = t.schedule.map(w => w.id);
+    t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
+    persist(); closeSheet(); note(`Swapped in ${el.dataset.name}.`);
   },
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-  pf(el) { const a = form(); a[el.name] = ["sex", "equipment"].includes(el.name) ? el.value : Number(el.value); render(); },
+  pf(el) {
+    const a = form(); a[el.name] = ["sex", "equipment"].includes(el.name) ? el.value : Number(el.value);
+    if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
+    render();
+  },
+  pf5(el) { const a = form(); a[el.name] = el.value.trim(); },
 });
 
-// Drag-to-rank (mouse / pen); the arrow buttons cover touch and keyboard.
-if (globalThis.document && !globalThis.__rankDnD) {
-  globalThis.__rankDnD = true;
-  let from = null;
-  document.addEventListener("dragstart", e => { const li = e.target.closest?.("[data-rank]"); if (!li) return; from = Number(li.dataset.rank); e.dataTransfer?.setData("text/plain", String(from)); li.classList.add("dragging"); });
-  document.addEventListener("dragover", e => { if (from != null && e.target.closest?.("[data-rank]")) e.preventDefault(); });
-  document.addEventListener("drop", e => { const li = e.target.closest?.("[data-rank]"); if (!li || from == null) return; e.preventDefault(); const a = form(); if (a) move(a.priorities, from, Number(li.dataset.rank)); from = null; render(); });
-  document.addEventListener("dragend", () => { from = null; });
+// ---------- Drag-to-rank: pointer events (mouse, pen and touch) on the ⠿ handle, plus arrow keys ----------
+if (globalThis.document && !globalThis.__rankDrag) {
+  globalThis.__rankDrag = true;
+  let drag = null;
+  const commit = () => {
+    const order = [...drag.list.querySelectorAll("[data-rank]")].map(x => x.dataset.id), moved = drag.moved;
+    drag.li.classList.remove("dragging"); drag = null;
+    const a = form();
+    if (moved && a) { a.priorities = order; a.ranked = true; }
+    render();
+  };
+  document.addEventListener("pointerdown", e => {
+    const h = e.target.closest?.("[data-rank-handle]");
+    if (!h || e.button > 0) return;
+    const li = h.closest("[data-rank]");
+    e.preventDefault();
+    drag = { li, list: li.parentElement, id: e.pointerId, moved: false };
+    li.classList.add("dragging");
+    try { h.setPointerCapture(e.pointerId); } catch {}
+  });
+  document.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    const over = [...drag.list.querySelectorAll("[data-rank]")].find(x => { if (x === drag.li) return false; const r = x.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
+    if (!over) return;
+    const r = over.getBoundingClientRect(), ref = e.clientY > r.top + r.height / 2 ? over.nextElementSibling : over;
+    if (ref !== drag.li && ref !== drag.li.nextElementSibling) { drag.list.insertBefore(drag.li, ref); drag.moved = true; }
+    else if (ref === null && drag.list.lastElementChild !== drag.li) { drag.list.appendChild(drag.li); drag.moved = true; }
+  }, { passive: false });
+  const end = e => { if (drag && e.pointerId === drag.id) commit(); };
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("keydown", e => {
+    const h = e.target.closest?.("[data-rank-handle]");
+    if (!h || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const a = form(), i = Number(h.dataset.rankHandle), j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (!a || j < 0 || j >= a.priorities.length) return;
+    move(a.priorities, i, j); a.ranked = true; render();
+    document.querySelector(`[data-rank-handle="${j}"]`)?.focus();
+  });
 }
+

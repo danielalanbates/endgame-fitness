@@ -1,0 +1,310 @@
+// program-model.mjs — the single-program model: every player trains ONE program built by program-generator.mjs from
+// their Build Your Program answers. Pure (no DOM): installing a program, migrating old saves (library / combined /
+// wizard / quick / custom programs) to a generated one, the calendar mesocycle position, per-week workout
+// prescriptions (sets, target RIR, rest, starting loads), plain-words explanations and engine-approved swaps.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as PG from "./program-generator.mjs";
+import * as SP from "./smart-planner.mjs";
+import { coachContext, prescribe, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
+import { planFor, WEEKDAYS } from "./plan-text.mjs";
+
+export const PROGRAM_NAME = "My Program";
+/** Bump when the program model changes in a way every saved program must be rebuilt for. */
+export const MODEL_VERSION = 3;
+const DAY = 864e5;
+
+// ---------- Answers ----------
+const GOAL_PRIORITY = { "Build Muscle": "muscle", "Get Stronger": "strength", "Lose Weight": "fatloss", "Improve Endurance": "conditioning",
+  "Increase Flexibility": "mobility", Longevity: "longevity" };
+/** Onboarding goals (in the order picked) pre-order the priority ranking; the rest keep the default order. */
+export function prioritiesFromGoals(goals = []) {
+  const out = [];
+  for (const g of goals) { if (g === "General Fitness") out.push("longevity", "strength", "muscle"); else if (GOAL_PRIORITY[g]) out.push(GOAL_PRIORITY[g]); }
+  return PG.normalizeAnswers({ priorities: [...new Set(out)] }).priorities;
+}
+/** One experience question: the option sets both the Mac experience level and the generator's training years. */
+export const EXPERIENCE_OPTIONS = [["Beginner", 0, "Under 1 year", "🌱"], ["Intermediate", 1, "1–2 years", "💪"], ["Advanced", 3, "3–5 years", "⚡"], ["Expert", 6, "6+ years", "🏆"]];
+export const yearsFor = level => (EXPERIENCE_OPTIONS.find(o => o[0] === level) || EXPERIENCE_OPTIONS[0])[1];
+export const levelFor = years => PG.experienceFor(years);
+
+/** Answers for a player: saved Build Your Program answers, or ones derived from the profile (flagged for review). */
+export function answersFor(t, g = {}) {
+  if (t.programming && typeof t.programming === "object" && Array.isArray(t.programming.priorities)) return { answers: PG.normalizeAnswers(t.programming), derived: false };
+  const prof = t.profile || {};
+  const goals = prof.primaryGoals?.length ? prof.primaryGoals : g.trainingGoal ? [g.trainingGoal] : [];
+  const days = new Set((t.schedule || []).map(w => String(w.dayOfWeek || "").split(" · ")[0]).filter(d => WEEKDAYS.includes(d)));
+  const daysPerWeek = days.size >= 2 ? days.size : (t.trainingWeekdays?.length >= 2 ? t.trainingWeekdays.length : 4);
+  const answers = PG.normalizeAnswers({ priorities: prioritiesFromGoals(goals), age: prof.age || 35, sex: "unspecified",
+    trainingYears: yearsFor(prof.experienceLevel || g.experienceLevel), equipment: prof.availableEquipment || g.equipmentLevel || "Full Gym",
+    daysPerWeek, sessionLength: 60, injuries: [] });
+  return { answers, derived: true };
+}
+
+// ---------- Installing ----------
+/** Monday 00:00 (local) of the week holding `ms`. */
+export function weekStart(ms) {
+  const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+/** Puts a generated program in place: one weekly schedule, the generator's mesocycle starting this calendar week. */
+export function installProgram(t, program, now = Date.now()) {
+  Object.assign(t, { programming: program.answers, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
+    mesoPhases: PG.mesoPhasesFor(program), scheduleMode: "weekly", trainingWeekdays: program.days.map(d => d.weekday).filter(Boolean),
+    rotationIndexed: false, cycleStartDay: weekStart(now), programEditedByUser: false, programModel: MODEL_VERSION });
+  delete t.programConfig;
+  delete t.programUpdateNotice;
+  return program;
+}
+/** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
+export function buildFromAnswers(t, answers, now = Date.now()) {
+  return installProgram(t, PG.generateProgram(answers), now);
+}
+
+// ---------- Migration (single-program model) ----------
+/** True when the saved program is not the current generated one (library, combined, wizard, quick, custom, stale, empty). */
+export function needsRebuild(t) {
+  const p = t.customProgram;
+  return !p || p.source !== "generated" || !!t.programConfig || t.programName !== PROGRAM_NAME || !!t.programEditedByUser
+    || !(t.schedule || []).length || (t.programModel || 0) < MODEL_VERSION;
+}
+/**
+ * Idempotent: gives an onboarded player a generated program built from their answers. Never touches workout history,
+ * XP, records, streaks, quests, achievements, talents, seasons, custom rep ranges or the household. Deferred while a
+ * workout is in progress. Returns true when it changed the player's program.
+ */
+export function ensureProgram(t, g, now = Date.now()) {
+  if (!g?.onboarded || t.active || !needsRebuild(t)) return false;
+  const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
+  const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
+  const { answers, derived } = answersFor(t, g);
+  buildFromAnswers(t, answers, now);
+  if (derived) t.programmingReview = "pending";
+  if (had) t.previousProgram = { name: wasGenerated ? null : had, archivedAt: now, kind: wasGenerated ? "rebuilt" : "replaced" };
+  return true;
+}
+/** Runs ensureProgram for every onboarded player in a store; returns how many changed. */
+export function migrateStore(store, now = Date.now()) {
+  let n = 0;
+  for (const p of store.players || []) {
+    const t = store.training?.[p.id], g = store.games?.[p.id];
+    if (t && ensureProgram(t, g, now)) n++;
+  }
+  store.programModelV3 = true;
+  return n;
+}
+
+// ---------- Mesocycle position (calendar) ----------
+/** Which phase a 1-based mesocycle week belongs to. */
+export function phaseFor(meso, week) {
+  let left = week;
+  for (const p of meso.phases || []) { if (left <= p.weeks) return p; left -= p.weeks; }
+  return meso.phases?.at(-1) || null;
+}
+/** Current mesocycle week from cycleStartDay (Monday of week 1). After the deload the next mesocycle starts automatically. */
+export function mesoPosition(t, now = Date.now()) {
+  const p = t.customProgram;
+  if (!p?.meso?.weeks?.length) return null;
+  const total = p.meso.weeks.length;
+  const start = weekStart(t.cycleStartDay ?? now);
+  const elapsed = Math.max(0, Math.round((weekStart(now) - start) / (7 * DAY)));
+  const index = elapsed % total, wk = p.meso.weeks[index];
+  return { week: index + 1, total, cycle: Math.floor(elapsed / total) + 1, deload: !!wk.deload, rir: wk.rir, volumeFactor: wk.volumeFactor,
+    phase: phaseFor(p.meso, index + 1), weekStartMs: start + elapsed * 7 * DAY, loadingWeeks: p.meso.loadingWeeks };
+}
+/** "Repeat this week": the mesocycle slides one week later (a missed or rough week does not count). */
+export function pushBackWeek(t) { t.cycleStartDay = weekStart(t.cycleStartDay ?? Date.now()) + 7 * DAY; }
+/** Weekly sets per muscle group for every week of the mesocycle (what the Program page table shows). */
+export function mesoTable(program) {
+  return program.meso.weeks.map(wk => {
+    const days = program.days.map((_, i) => PG.dayForWeek(program, i, wk.week));
+    const sets = PG.weeklySets({ days });
+    return { ...wk, phase: phaseFor(program.meso, wk.week)?.name || "", sets };
+  });
+}
+
+// ---------- Workout prescriptions ----------
+/** Rest between sets, in seconds, from the item's job (heavy compound, compound, accessory, core, circuit). */
+export function restFor(it, intensity) {
+  if (it.kind !== "lift") return it.kind === "stability" ? 30 : 0;
+  const compound = SP.isCompound(it.pattern), lo = parseInt(String(it.reps).split("-")[0], 10);
+  if (intensity === "circuit") return compound ? 60 : 45;
+  if (it.superset) return 60;
+  if (it.pattern === "core" || it.pattern === "carry") return 45;
+  if (compound && (it.heavyLoad || lo <= 5)) return 180;
+  return compound ? 120 : 75;
+}
+/** A day of the program as planned exercises for mesocycle week `week` (sets scaled, RIR and rest attached). */
+export function dayPlan(program, dayIndex, week) {
+  const d = PG.dayForWeek(program, dayIndex, week), base = program.days[dayIndex];
+  return d.items.map((it, i) => {
+    const plan = planFor(PG.itemLine(it), "3x8-12");
+    if (it.kind === "lift") Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
+    if (it.kind === "stability" && it.sets) plan.restSec = 30;
+    return { ...plan, kind: it.kind };
+  });
+}
+/** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
+export function workoutPlan(t, dayIndex, now = Date.now()) {
+  const pos = mesoPosition(t, now);
+  return dayPlan(t.customProgram, dayIndex, pos?.week || 1);
+}
+
+/** Starting-load seeds from the onboarding 5-rep maxes: [which 5RM, fraction of that lift's e1RM, equipment for rounding]. */
+export const LOAD_SEEDS = {
+  "Barbell Bench Press": ["bench", 1, "barbell"], "Dumbbell Bench Press": ["bench", 0.37, "dumbbell"], "Incline Dumbbell Press": ["bench", 0.32, "dumbbell"],
+  "Neutral-Grip Dumbbell Press": ["bench", 0.35, "dumbbell"], "Dumbbell Floor Press": ["bench", 0.35, "dumbbell"], "Overhead Press": ["bench", 0.62, "barbell"],
+  "Dumbbell Shoulder Press": ["bench", 0.25, "dumbbell"], "Barbell Rows": ["bench", 0.7, "barbell"], "One-Arm Dumbbell Rows": ["bench", 0.33, "dumbbell"],
+  "Chest-Supported Rows": ["bench", 0.28, "dumbbell"],
+  "Back Squats": ["squat", 1, "barbell"], "Front Squats": ["squat", 0.8, "barbell"], "Barbell Box Squats": ["squat", 0.9, "barbell"],
+  "Safety Bar Squats": ["squat", 0.88, "barbell"], "Goblet Squats": ["squat", 0.28, "dumbbell"],
+  "Deadlifts": ["deadlift", 1, "barbell"], "Trap Bar Deadlifts": ["deadlift", 1, "barbell"], "High-Handle Trap Bar Deadlifts": ["deadlift", 1, "barbell"],
+  "Romanian Deadlifts": ["deadlift", 0.6, "barbell"], "Dumbbell Romanian Deadlifts": ["deadlift", 0.25, "dumbbell"], "Barbell Hip Thrusts": ["deadlift", 0.8, "barbell"],
+};
+const FIVE_RM = { bench: "benchPress5RM", squat: "squat5RM", deadlift: "deadlift5RM" };
+/** Starting weight (lb) for a lift at `reps` with `rir` in reserve from the 5-rep maxes, or null when there is no seed. */
+export function seedLoad(name, profile, reps, rir, unit = "lb") {
+  const seed = LOAD_SEEDS[name], five = seed && Number(profile?.[FIVE_RM[seed[0]]]);
+  if (!seed || !(five > 0)) return null;
+  const lb = loadAt(e1RM(five, 5) * seed[1], reps, 10 - Math.max(0, rir ?? 2));
+  return roundToLoadable(lb, unit, seed[2]);
+}
+/** Per-day map of exercise key → exposures (web sessions use ISO dates; SmartCoach expects Unix seconds). */
+export const coachHistory = sessions => (sessions || []).map(s => ({ ...s, date: typeof s.date === "number" ? s.date : Date.parse(s.date) / 1000 }));
+/**
+ * Sets for one planned exercise: SmartCoach.prescribe with the mesocycle week when there is history, else a load from
+ * the 5-rep maxes, else a calibration set. Returns { sets:[{reps, weight}], note }.
+ */
+export function prescribeSets(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now() } = {}) {
+  const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
+  const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, completed: false })), note });
+  if (ex.tracking === "timed") return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, completed: false })), note: null };
+  const history = coachHistory(sessions);
+  const known = history.some(s => s.exercises?.some(e => (e.key || e.exerciseID || e.name) === ex.key && e.sets?.some(x => x.completed !== false && x.reps > 0)));
+  if (known && program) {
+    const ctx = coachContext({ experience: program.experience, goal: program.primaryGoal, unit, weekInCycle: (pos?.week || 1) - 1,
+      cycleWeeks: program.meso.loadingWeeks, deloadEnabled: true });
+    const exIn = { ...ex, targetSets: pos?.deload ? ex.baseSets ?? n : n };
+    const rx = prescribe(exIn, history, ctx, { now: now / 1000 });
+    if (rx?.sets?.length) {
+      let rows = rx.sets;
+      // RPE model: aim at this week's RIR, not the goal's default effort.
+      if (rx.kind === "autoregulated" && pos && !pos.deload) {
+        const st = rows[0]; const e1 = st.weightLb > 0 && rx.targetRPE ? st.weightLb / Math.max(0.3, loadAt(1, st.reps, rx.targetRPE)) : 0;
+        if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit) }));
+      }
+      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, completed: false })), note: rx.reason };
+    }
+  }
+  const seeded = seedLoad(ex.name, profile, reps, rir, unit);
+  if (seeded) return blank(seeded, `Starting weight from your 5-rep max, aiming for ${reps} reps with ${rir} in reserve.`);
+  return blank(0, `First time: pick a weight you could lift for about ${rir} more reps. Today sets your baseline.`);
+}
+
+// ---------- Plain-words explanations ----------
+const LABEL = id => PG.PRIORITIES.find(p => p.id === id)?.label || id;
+const PRIORITY_EFFECT = {
+  muscle: "weekly sets per muscle are aimed at growth, with moderate reps (6 to 15)",
+  strength: "heavy compound days with 3 to 6 reps and longer rests",
+  longevity: "joint-friendly exercise choices, balance and mobility work and some Zone 2",
+  mobility: "mobility blocks added to lifting days",
+  fatloss: "conditioning finishers and circuit-style work",
+  conditioning: "Zone 2 and interval sessions",
+  sport: "a short power block (jumps or throws) before lifting",
+};
+const EQUIPMENT_TEXT = { "Full Gym": "any gym equipment", "Home Gym": "a barbell, dumbbells, kettlebells, a pull-up bar and bands", Minimal: "dumbbells, kettlebells, bands and a pull-up bar", Bodyweight: "your bodyweight only" };
+const short = d => (d || "").slice(0, 3);
+const lifts = p => p.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
+/** Why the program looks the way it does, one plain line per answer. */
+export function explainProgram(program, profile = null) {
+  const a = program.answers, out = [];
+  const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
+  const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.length - liftDays;
+  const top = a.priorities.slice(0, 3);
+  out.push(["Priorities", `Your top three (${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
+  const tier = PG.ageTier(a.age);
+  out.push(["Age", tier.id === "55+" ? `Age ${a.age}: about 20% less weekly volume, at most 3 loading weeks before a deload, never closer than 2 reps to failure, joint-friendly variations and balance work.`
+    : tier.id === "40+" ? `Age ${a.age}: about 10% less weekly volume, a lower cap per muscle and at most 4 loading weeks before a deload.`
+    : `Age ${a.age}: full volume and up to 6 loading weeks before a deload.`]);
+  out.push(["Sex", a.sex === "female" ? "Female: up to 10% more weekly volume and 2 more reps on isolation lifts." : a.sex === "male" ? "Male: standard volume and rep ranges."
+    : "Not specified: volume and isolation reps halfway between the male and female settings."]);
+  const exp = PG.experienceFor(a.trainingYears);
+  out.push(["Experience", exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
+    : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
+    : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`]);
+  out.push(["Schedule", `${a.daysPerWeek} days (${program.days.map(d => short(d.weekday)).join(", ")}) of about ${a.sessionLength} minutes, warm-up included. Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
+  out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
+  if (a.injuries.length) {
+    const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));
+    const avoided = [...new Set(lifts(healthy).map(it => it.name).filter(n => !now.has(n) && PG.injuryFlags(n).some(f => a.injuries.includes(f))))];
+    out.push(["Injuries", `${a.injuries.join(", ")}: nothing in the program loads ${a.injuries.length === 1 ? "that area" : "those areas"}${avoided.length ? ` (left out: ${avoided.slice(0, 4).join(", ")})` : ""}.`]);
+  } else out.push(["Injuries", "None marked: the full exercise list is available."]);
+  if (profile) {
+    const has = ["benchPress5RM", "squat5RM", "deadlift5RM"].filter(k => Number(profile[k]) > 0).length;
+    out.push(["Starting weights", has ? "Your 5-rep maxes set the first weights for the matching lifts; after that every weight comes from what you log." : "No 5-rep maxes given: the first session of each lift sets your baseline."]);
+  }
+  const m = program.meso;
+  out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
+  return out;
+}
+const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", weekdays: "Training days" };
+const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
+  : k === "sessionLength" ? `${v} min` : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
+  : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : String(v);
+/** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */
+export function explainChanges(before, after) {
+  const out = [];
+  if (!before) return ["Your program was built from your answers."];
+  const a = before.answers, b = after.answers;
+  for (const k of Object.keys(ANSWER_LABEL)) {
+    const x = k === "priorities" ? a[k].slice(0, 3) : a[k], y = k === "priorities" ? b[k].slice(0, 3) : b[k];
+    if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)) out.push(`${ANSWER_LABEL[k]}: ${showAnswer(k, a[k])} → ${showAnswer(k, b[k])}.`);
+  }
+  const labels = p => p.days.map(d => `${short(d.weekday)} ${d.label}`).join(" · ");
+  if (labels(before) !== labels(after)) out.push(`Week: ${labels(after)}.`);
+  const was = new Set(lifts(before).map(it => it.name)), is = new Set(lifts(after).map(it => it.name));
+  const added = [...is].filter(n => !was.has(n)), removed = [...was].filter(n => !is.has(n));
+  if (added.length) out.push(`New exercises: ${added.slice(0, 6).join(", ")}${added.length > 6 ? ` and ${added.length - 6} more` : ""}.`);
+  if (removed.length) out.push(`Dropped: ${removed.slice(0, 6).join(", ")}${removed.length > 6 ? ` and ${removed.length - 6} more` : ""}.`);
+  const v0 = PG.weeklySets(before), v1 = PG.weeklySets(after);
+  const moved = SP.MUSCLE_GROUPS.map(g => [g, Math.round((v1[g] - v0[g]) * 10) / 10]).filter(([, d]) => Math.abs(d) >= 1).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+  if (moved.length) out.push(`Weekly sets: ${moved.slice(0, 5).map(([g, d]) => `${g} ${d > 0 ? "+" : ""}${d}`).join(", ")}.`);
+  if (before.meso.loadingWeeks !== after.meso.loadingWeeks || before.meso.endRir !== after.meso.endRir)
+    out.push(`Mesocycle: ${before.meso.loadingWeeks} → ${after.meso.loadingWeeks} loading weeks, reps in reserve ending at ${after.meso.endRir}.`);
+  if (out.length === 0) out.push("Same answers, same program: nothing changed.");
+  return out;
+}
+
+// ---------- Engine-approved swaps ----------
+/**
+ * Alternatives for one lift: same movement pattern, gear you have, nothing that loads a marked injury, joint-safe when
+ * the program is, not already in that day, and never pushing a muscle past its weekly cap.
+ */
+export function swapOptions(program, dayIndex, itemIndex) {
+  const d = program?.days?.[dayIndex], it = d?.items?.[itemIndex];
+  if (!it || it.kind !== "lift" || !it.pattern) return [];
+  const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries;
+  const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
+  const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
+  return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g)) && SP.gearRank(m, ctx) <= rank
+    && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner)
+    && Object.keys({ ...m.muscles, ...it.muscles }).every(g => v[g] - (it.muscles[g] || 0) * it.sets + (m.muscles[g] || 0) * it.sets <= program.targets[g].mrv + 1e-9))
+    .map(m => m.name);
+}
+/** Finds a lift in the program by name: [dayIndex, itemIndex] or null. */
+export function findLift(program, name, dayIndex = null) {
+  const days = program?.days || [];
+  for (let di = 0; di < days.length; di++) {
+    if (dayIndex != null && di !== dayIndex) continue;
+    const ii = days[di].items.findIndex(x => x.kind === "lift" && x.name === name);
+    if (ii >= 0) return [di, ii];
+  }
+  return null;
+}
+/** Applies an approved swap (sets and reps kept; the rest follows the new exercise). Throws if the swap is not allowed. */
+export function applySwap(program, dayIndex, itemIndex, name) {
+  if (!swapOptions(program, dayIndex, itemIndex).includes(name)) throw Error(`${name} isn't an approved swap for this exercise.`);
+  const p = structuredClone(program), it = p.days[dayIndex].items[itemIndex], m = SP.CATALOG.find(x => x.name === name);
+  p.days[dayIndex].items[itemIndex] = { ...it, name: m.name, muscles: { ...m.muscles }, gear: [...m.gear], heavyLoad: it.heavyLoad && m.heavy, swappedFrom: it.swappedFrom || it.name };
+  p.audit = PG.auditProgram(p);
+  return p;
+}
