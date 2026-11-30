@@ -1,12 +1,13 @@
 // program-generator.mjs — priority-weighted custom programs and mesocycles on top of the SmartPlanner port.
 // Takes the onboarding answers (ranked priorities, age, sex, training age, injuries, equipment, days, session
-// length) and builds one week of sessions plus a single mesocycle. Also merges several catalog programs and/or
-// the generated one into one editable program, never letting a muscle go over its (age-adjusted) MRV.
+// length, preferred weekdays) and builds one week of sessions plus a single mesocycle, never letting a muscle go over
+// its (age-adjusted) MRV. This is the ONLY program source in the app: there is no library, combiner or from-scratch
+// editor (archived 2026-11-29 in _archive/prebuilt-programs-2026-11-29/).
 // See Docs/PROGRAMMING_MODEL.md for every rule and constant.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as SP from "./smart-planner.mjs";
 import { LANDMARKS, coachContext, prescribe } from "./smart-coach.mjs";
-import { CATALOG as PROGRAM_CATALOG, planFor, parseTarget, newId } from "./programs.mjs";
+import { planFor, parseTarget, newId } from "./plan-text.mjs";
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -37,19 +38,24 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", daysPerWeek: 4, sessionLength: 60 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", daysPerWeek: 4, sessionLength: 60, weekdays: [] };
 }
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
 export function normalizeAnswers(a = {}) {
-  const d = defaultAnswers(), o = { ...d, ...a };
-  const pr = (o.priorities || []).filter(id => PRIORITY_IDS.includes(id));
+  const d = defaultAnswers(), o = { ...d };
+  for (const k of Object.keys(d)) if (a[k] !== undefined && a[k] !== null) o[k] = a[k];
+  const pr = (Array.isArray(o.priorities) ? o.priorities : []).filter(id => PRIORITY_IDS.includes(id));
   o.priorities = [...new Set([...pr, ...PRIORITY_IDS])];
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
-  o.injuries = (o.injuries || []).filter(x => INJURY_AREAS.includes(x));
+  o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
+  const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
+  o.weekdays = wd.length === o.daysPerWeek ? wd : [];
   return o;
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -72,7 +78,9 @@ export function ageTier(age) {
 }
 /** Modest sex adjustments: women tolerate a little more volume and recover faster between sets at the same relative load. */
 export function sexFactors(sex) {
-  return sex === "female" ? { volumeHi: 1.1, mrv: 1.1, isoRepBonus: 2 } : { volumeHi: 1, mrv: 1, isoRepBonus: 0 };
+  if (sex === "female") return { volumeHi: 1.1, mrv: 1.1, isoRepBonus: 2 };
+  if (sex === "male") return { volumeHi: 1, mrv: 1, isoRepBonus: 0 };
+  return { volumeHi: 1.05, mrv: 1.05, isoRepBonus: 1 }; // not given: halfway
 }
 
 // ---------- Weekly targets ----------
@@ -445,152 +453,15 @@ const KEYWORD_FLAGS = [
   [/^(?!neutral-wrist).*(push.?up|handstand|burpee|plank)/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
 ];
 
-// ---------- Catalog programs → planner sessions ----------
-const NAME_RULES = [
-  [/curl(?!.*leg)/i, "biceps", { Biceps: 1 }], [/leg curl|nordic/i, "hamIso", { Hamstrings: 1 }], [/tricep|skull|pushdown|close.grip|diamond|dip/i, "triceps", { Triceps: 1, Chest: 0.5 }],
-  [/lateral raise|upright row/i, "lateral", { Shoulders: 1 }], [/face pull|rear delt|reverse fly/i, "rearDelt", { Shoulders: 0.5, Back: 0.5 }],
-  [/fly|flye|pec deck|crossover/i, "chestIso", { Chest: 1 }], [/overhead|shoulder press|military|push press|pike|handstand|arnold/i, "vPush", { Shoulders: 1, Triceps: 0.5 }],
-  [/bench|chest press|push.?up|press$|floor press/i, "hPush", { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }],
-  [/pull.?up|chin.?up|pulldown|muscle.up/i, "vPull", { Back: 1, Biceps: 0.5 }], [/row|shrug/i, "hPull", { Back: 1, Biceps: 0.5 }],
-  [/romanian|rdl|deadlift|good morning|swing|clean|snatch|hyperextension|back extension/i, "hinge", { Hamstrings: 1, Glutes: 1, Back: 0.5 }],
-  [/hip thrust|glute|bridge/i, "glute", { Glutes: 1, Hamstrings: 0.5 }], [/lunge|split squat|step.up/i, "lunge", { Quads: 1, Glutes: 1 }],
-  [/leg extension|wall sit/i, "quadIso", { Quads: 1 }], [/squat|leg press|thruster/i, "squat", { Quads: 1, Glutes: 0.5 }],
-  [/calf/i, "calf", { Calves: 1 }], [/plank|crunch|ab |abs|core|leg raise|russian|pallof|dead bug|bird dog|sit.?up|hollow|rollout/i, "core", { Core: 1 }],
-  [/carry|farmer/i, "carry", { Core: 0.5, Back: 0.5 }],
-];
-export function classifyLift(name) {
-  const m = SP.CATALOG.find(x => x.name.toLowerCase() === name.toLowerCase());
-  if (m) return { pattern: m.pattern, muscles: { ...m.muscles }, gear: [...m.gear] };
-  for (const [rx, pattern, muscles] of NAME_RULES) if (rx.test(name)) return { pattern, muscles: { ...muscles }, gear: [] };
-  return null;
-}
-const goalToPriority = { "Muscle Building": "muscle", "Strength & Size": "muscle", Strength: "strength", Power: "strength", "Fat Loss": "fatloss", Athleticism: "sport", "General Fitness": "longevity", Longevity: "longevity" };
-export function catalogSessions(program) {
-  return program.days.map(d => {
-    const items = d.plan.map(p => {
-      const cls = classifyLift(p.name);
-      const reps = p.repMin != null ? (p.repMax != null && p.repMax !== p.repMin ? `${p.repMin}-${p.repMax}` : `${p.repMin}`) : p.seconds ? `${p.seconds}s` : "10";
-      if (!cls || p.seconds >= 300) return SP.item({ kind: p.seconds >= 300 ? "cardio" : "other", name: p.name, sets: p.sets || 1, reps, minutes: p.seconds ? Math.round(p.seconds / 60) || 3 : 4, aerobic: p.seconds >= 300 ? p.seconds / 60 : 0 });
-      const compound = SP.isCompound(cls.pattern);
-      return SP.item({ kind: "lift", name: p.name, sets: p.sets || 3, reps, pattern: cls.pattern, muscles: cls.muscles, perSet: compound ? 2.75 : 2, gear: cls.gear });
-    });
-    return { id: newId(), label: d.workoutType, kind: "strength", items, source: program.name, fatigue: fatigueFromItems(items) };
-  });
-}
-function fatigueFromItems(items) {
-  const f = [0, 0, 0];
-  for (const it of items) if (it.kind === "lift") { const r = SP.region(it.pattern); if (r === 0 || r === 1) f[0] = Math.min(3, f[0] + 1); if (r === 2) { f[1] = Math.min(3, f[1] + 1.5); } f[2] = Math.min(3, f[2] + (SP.isCompound(it.pattern) ? 0.5 : 0.2)); }
-  return f.map(x => Math.round(x));
-}
-
-// ---------- Combiner ----------
-/**
- * Merges several sources into ONE program with a single mesocycle.
- * sources: [{ type: "catalog", name }, { type: "generated" }] in the user's order of preference.
- */
-export function combinePrograms(sources, answers) {
-  const a = normalizeAnswers(answers);
-  const n = a.daysPerWeek;
-  const pools = sources.map(s => {
-    if (s.type === "generated") return { name: "My priorities", sessions: generateProgram(a).days.filter(d => d.items.some(it => it.kind === "lift" || it.kind === "cardio" || it.kind === "mobility")), priority: a.priorities[0] };
-    const p = PROGRAM_CATALOG.find(x => x.name === s.name);
-    if (!p) throw Error(`Unknown program: ${s.name}`);
-    return { name: p.name, sessions: catalogSessions(p), priority: goalToPriority[p.goal] || "muscle" };
-  }).filter(p => p.sessions.length);
-  if (!pools.length) throw Error("Pick at least one program.");
-  // Blend priorities: the user's ranking plus each chosen program's goal pulled toward the front.
-  const sourceIds = [...new Set(pools.map(p => p.priority))];
-  const mergedOrder = [...new Set([a.priorities[0], ...sourceIds, ...a.priorities])];
-  const w = priorityWeights(mergedOrder);
-  const merged = { ...a, priorities: mergedOrder };
-  // Round-robin days from each source in the user's order; extra sources' sessions fold into existing days.
-  const picked = [], cursor = pools.map(() => 0);
-  for (let k = 0; picked.length < n && k < n * pools.length * 4; k++) {
-    const pi = k % pools.length, pool = pools[pi];
-    const s = pool.sessions[cursor[pi]++ % pool.sessions.length];
-    picked.push(clone({ ...s, id: newId(), label: pools.length > 1 ? `${s.label} (${pool.name})` : s.label }));
-  }
-  if (pools.length > n) pools.slice(n).forEach((pool, j) => {
-    const target = picked[j % picked.length];
-    for (const it of pool.sessions[0].items.filter(x => x.kind === "lift")) if (!target.items.some(y => y.name === it.name)) target.items.push(clone(it));
-    target.label += ` + ${pool.name}`;
-  });
-  const cfg = plannerConfig(merged, w);
-  const ctx = SP.makeCtx(cfg);
-  // Injuries and equipment: swap flagged lifts for the planner's best safe pick of the same pattern.
-  for (const d of picked) {
-    const used = new Set(d.items.map(it => it.name));
-    d.items = d.items.flatMap(it => {
-      if (it.kind !== "lift") return [it];
-      const blocked = injuryFlags(it.name).some(f => a.injuries.includes(f));
-      const known = SP.CATALOG.find(x => x.name === it.name);
-      const noGear = known && !known.gear.some(g => ctx.gear.includes(g));
-      if (!blocked && !noGear) return [it];
-      const m = SP.pick(it.pattern, 0, ctx, "general", used);
-      if (!m) return [];
-      used.add(m.name);
-      return [{ ...SP.makeItem(m, it.sets, "general", ctx), reps: it.reps, swappedFrom: it.name }];
-    });
-    d.fatigue = fatigueFromItems(d.items);
-    // Session length: drop the lowest-value accessories first.
-    while (minutesOf(d) > a.sessionLength + 5) {
-      const idx = d.items.map((it, i) => [it, i]).filter(([it]) => it.kind === "lift" && !SP.isCompound(it.pattern)).map(([, i]) => i).pop();
-      if (idx == null) { const li = d.items.map((it, i) => [it, i]).filter(([it]) => it.kind === "lift" && it.sets > 2).map(([, i]) => i).pop(); if (li == null) break; d.items[li].sets--; } else d.items.splice(idx, 1);
-    }
-  }
-  const { slots: all } = SP.slots({ scheduleMode: "weekly", daysPerWeek: n, weekdays: trainingDays(a) });
-  const week = all.filter(s => s.cycle === 0);
-  picked.forEach((d, i) => { d.weekday = week[i]?.label.split(" · ")[0]; d.day = week[i]?.day; });
-  const program = { version: 1, source: "combined", sources: pools.map(p => p.name), answers: merged, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: ageTier(a.age).id,
-    targets: volumeTargets(merged, w), days: picked, config: cfg };
-  fitVolume(program);
-  program.meso = buildMesocycle(merged, w);
-  program.audit = auditProgram(program);
-  return program;
-}
-const clone = o => JSON.parse(JSON.stringify(o));
-
-// ---------- Editing (every edit keeps each muscle at or under its cap) ----------
-export function editProgram(program, op) {
-  const p = clone(program), d = p.days[op.day];
-  let warning = null;
-  switch (op.type) {
-    case "setSets": {
-      const it = d.items[op.index];
-      let sets = clamp(Math.round(op.sets), 1, 10);
-      const v = weeklySets(p);
-      while (sets > it.sets && Object.entries(it.muscles || {}).some(([g, k]) => v[g] + (sets - it.sets) * k > p.targets[g].mrv + 1e-9)) sets--;
-      if (sets < op.sets) warning = `Capped at ${sets} sets: more would take a muscle past what it can recover from in a week.`;
-      it.sets = sets;
-      break;
-    }
-    case "setReps": d.items[op.index].reps = String(op.reps); break;
-    case "remove": d.items.splice(op.index, 1); break;
-    case "add": {
-      const cls = classifyLift(op.name) || { pattern: null, muscles: {}, gear: [] };
-      const it = SP.item({ kind: "lift", name: op.name, sets: 0, reps: op.reps || "8-12", pattern: cls.pattern, muscles: cls.muscles, perSet: SP.isCompound(cls.pattern) ? 2.75 : 2, gear: cls.gear });
-      if (injuryFlags(op.name).some(f => p.answers.injuries.includes(f))) warning = `${op.name} loads an area you marked as injured.`;
-      d.items.push(it);
-      const r = editProgram(p, { type: "setSets", day: op.day, index: d.items.length - 1, sets: op.sets || 3 });
-      if (r.program.days[op.day].items.at(-1).sets < 1 || r.warning) warning = r.warning || warning;
-      return { program: { ...r.program, audit: auditProgram(r.program) }, warning };
-    }
-    case "moveDay": { const [x] = p.days.splice(op.day, 1); p.days.splice(clamp(op.to, 0, p.days.length), 0, x); break; }
-    case "rename": d.label = String(op.label).slice(0, 60); break;
-    case "removeDay": p.days.splice(op.day, 1); break;
-    default: throw Error(`Unknown edit: ${op.type}`);
-  }
-  p.audit = auditProgram(p);
-  return { program: p, warning };
-}
-
 // ---------- Schedule for the app ----------
+/** One item as program text ("Bench Press 3x8-12", "Zone 2 Cardio 20 min"). */
+export const itemLine = it => (it.kind === "power" || it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it));
+/** Week-1 schedule entries for the dashboard and Workouts list; the logger re-prescribes each day for the current week. */
 export function toSchedule(program) {
-  const weeks = program.days.length;
   return program.days.map((d, i) => {
-    const exercises = d.items.map(it => (it.kind === "power" ? `${it.name} ${it.sets}x${it.reps}` : it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it)));
-    return { id: newId(), dayOfWeek: d.weekday || `Day ${i + 1}`, workoutType: d.label, exercises, estimatedDuration: Math.round(minutesOf(d)) || program.answers.sessionLength,
-      completed: false, plan: exercises.map(e => planFor(e, "3x8-12")), rir: program.meso.weeks[0].rir, rotation: weeks };
+    const exercises = d.items.map(itemLine);
+    return { id: newId(), dayIndex: i, dayOfWeek: d.weekday || `Day ${i + 1}`, workoutType: d.label, exercises, estimatedDuration: Math.round(minutesOf(d)) || program.answers.sessionLength,
+      completed: false, plan: exercises.map(e => planFor(e, "3x8-12")), rir: program.meso.weeks[0].rir };
   });
 }
 export function mesoPhasesFor(program) { return program.meso.phases.map(p => ({ ...p })); }

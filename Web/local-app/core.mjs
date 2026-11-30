@@ -2,12 +2,16 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as L from "./local-game.mjs";
 import * as AS from "./account-sync.mjs";
-import { inferTracking, normalizeName, parseTarget } from "./programs.mjs";
+import { inferTracking, normalizeName, parseTarget } from "./plan-text.mjs";
+import * as PM from "./program-model.mjs";
 
 const storage = (() => { try { const s = globalThis.localStorage; s.getItem("x"); return s; } catch { return null; } })();
 export const store = L.load(storage);
 // One-time import of the previous web app's saves (legacy keys are left untouched).
 try { if (storage && !(store.legacyMigrated && store.legacySessionsImported)) { AS.migrateLegacy(store, storage); L.save(storage, store); } } catch {}
+// Single-program model: anyone on a library, combined, wizard, quick or hand-made program (or none, after a v7 import)
+// gets a program generated from their answers. History, XP, records and streaks are untouched.
+try { if (PM.migrateStore(store)) L.save(storage, store); } catch {}
 export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
   user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
 

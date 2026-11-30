@@ -5,28 +5,31 @@ import { loadCloud, saveAnswersToAccount } from "./core.mjs";
 import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
-import { GOALS, EXPERIENCE, todaysWorkout, parseTarget } from "./programs.mjs";
+import { todaysWorkout, parseTarget } from "./plan-text.mjs";
+import * as PM from "./program-model.mjs";
 import { WAIVER } from "./waiver.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
-import { workoutsView, programsView, progressView, mesocycleView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
+import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
-import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets } from "./views-programming.mjs";
+import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView } from "./views-programming.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
   "Don't limit your challenges. Challenge your limits.", "Great things never come from comfort zones.", "Don't stop when you're tired. Stop when you're done.",
   "Wake up with determination. Go to bed with satisfaction.", "Strong roots, strong future."];
 
-// Desktop order; tags only matter for deep links.
+// Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
+// the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Programs", "Programs", "📄", "var(--amber)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
-  ["mesocycle", "Mesocycle", "Mesocycle", "🗓️", "var(--cyan)"], ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
+  ["programs", "Program", "Program", "📄", "var(--amber)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
 ];
 const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
-const MORE_TABS = ["programs", "mesocycle", "tools", "settings"];
+const MORE_TABS = ["programs", "tools", "settings"];
+const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
 export { badge };
@@ -63,13 +66,13 @@ function picker() {
 
 // ---------- Onboarding (9 steps: Mac app's 7 + priorities + training profile) ----------
 const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🛡️", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
-const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults() });
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
 function canContinue(o) {
   switch (o.step) {
     case 0: return o.waiver;
     case 2: return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
     case 3: return o.goals.length > 0;
-    case 6: return [o.bench, o.squat, o.deadlift].every(v => Number(v) > 0);
+    case 6: return [o.bench, o.squat, o.deadlift].every(v => v === "" || Number(v) > 0);
     default: return true;
   }
 }
@@ -78,7 +81,7 @@ function onboarding() {
   const bar = `<div class="segbar">${Array.from({ length: 9 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
   if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
-  if (o.step === 1) body = `<div class="big-icon">${dragon(80)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["📄", "Programs and Phases", "16 ready-made programs, a program builder and mesocycle phases"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (o.step === 1) body = `<div class="big-icon">${dragon(80)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built from your answers: what matters most, age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
   if (o.step === 2) body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
     <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
     <label class="field">Name<input data-ob="name" placeholder="Your name" value="${esc(o.name)}" autocomplete="given-name"></label>
@@ -86,12 +89,12 @@ function onboarding() {
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
     ${metric ? `<label class="field">Height (cm)<select data-ob="cm">${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
       : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft">${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch">${Array.from({ length: 12 }, (_, i) => i).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
-  if (o.step === 3) body = `<h2>What Are Your Goals?</h2><p class="muted">Select all that apply</p><div class="cards2">${GOAL_CARDS.map(([g, i, d, c]) => `<button class="goal ${o.goals.includes(g) ? "on" : ""}" style="--c:${c}" data-act="obGoal" data-v="${g}"><span>${i}</span><b>${g}</b><small>${d}</small></button>`).join("")}</div>`;
-  if (o.step === 4) body = `<h2>💡 Experience Level</h2><p class="muted">This helps us suggest appropriate weights and programs</p><div class="cards2">${[["Beginner", "🌱", "var(--green)"], ["Intermediate", "💪", "var(--blue)"], ["Advanced", "⚡", "var(--purple)"], ["Expert", "🏆", "var(--orange)"]].map(([v, i, c]) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${c}" data-act="obPick" data-k="experience" data-v="${v}"><span>${i}</span><b>${v}</b></button>`).join("")}</div>`;
+  if (o.step === 3) body = `<h2>What Are Your Goals?</h2><p class="muted">Select all that apply. Your picks start at the top of your priority ranking, which you can fine-tune in a moment.</p><div class="cards2">${GOAL_CARDS.map(([g, i, d, c]) => `<button class="goal ${o.goals.includes(g) ? "on" : ""}" style="--c:${c}" data-act="obGoal" data-v="${g}"><span>${i}</span><b>${g}</b><small>${d}</small></button>`).join("")}</div>`;
+  if (o.step === 4) body = `<h2>💡 Experience Level</h2><p class="muted">How long have you trained consistently? This sets exercise count, sets per exercise and how hard the program pushes.</p><div class="cards2">${PM.EXPERIENCE_OPTIONS.map(([v, , years, i], k) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)"][k]}" data-act="obExperience" data-v="${v}"><span>${i}</span><b>${v}</b><small>${years}</small></button>`).join("")}</div>`;
   if (o.step === 5) body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
-  if (o.step === 6) body = `<h2>💪 Strength Assessment</h2><p class="muted">Help us calibrate your program</p><p><b>What weight can you lift for 5 reps?</b></p>
+  if (o.step === 6) body = `<h2>💪 Strength Assessment</h2><p class="muted">Optional: sets your first working weights</p><p><b>What weight can you lift for 5 reps?</b></p>
     ${[["bench", "Bench Press (5RM)", 185, 84], ["squat", "Squat (5RM)", 225, 102], ["deadlift", "Deadlift (5RM)", 275, 125]].map(([k, l, lb, kg]) => `<label class="field">${l}<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${kg})` : `Weight in lbs (e.g., ${lb})`}" value="${esc(o[k])}"></label>`).join("")}
-    <p class="hint">💡 Don't know? Just estimate - we'll adjust as you progress</p>`;
+    <p class="hint">💡 Not sure? Leave any of them empty: your first session of that lift sets the baseline, and every weight after that comes from what you log.</p>`;
   if (o.step === 7) body = prioritiesStep(o);
   if (o.step === 8) body = profileStep(o);
   const last = o.step === 8;
@@ -104,10 +107,11 @@ function finishOnboarding() {
   const height = metric ? o.cm / 2.54 : o.ft * 12 + o.inch;
   if (!(weight > 0) || !(height > 0) || !(Number(o.age) > 0)) { alert("Error\n\nPlease enter valid numbers for all fields"); return; }
   const t = T(), g = G(), p = cur();
+  const five = v => (Number(v) > 0 ? toLb(v) : 0); // optional: 0 = not given
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: o.experience, primaryGoals: [...o.goals], availableEquipment: o.equipment,
-    healthConditions: [], benchPress5RM: toLb(o.bench), squat5RM: toLb(o.squat), deadlift5RM: toLb(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
+    healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
   Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment });
+  applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(o.experience) });
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   ui.onboarding = null; persist(); saveAnswersToAccount(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }
@@ -128,9 +132,8 @@ function moreSheet() {
 function content() {
   switch (ui.tab) {
     case "workouts": return workoutsView();
-    case "programs": return programsView();
+    case "programs": return programView(title);
     case "progress": return progressView();
-    case "mesocycle": return mesocycleView();
     case "tools": return toolsView();
     case "community": return communityView();
     case "settings": return settingsView();
@@ -159,7 +162,7 @@ function dashboardView() {
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
     return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(72)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}
-    ${hero("🧭", "Build your program", "A short setup: days, split, cycle length and goals", "openWizard")}
+    ${hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
   }
   const today = todaysWorkout(t);
@@ -167,13 +170,14 @@ function dashboardView() {
   const quests = p ? L.activeQuests(store, p.id, now()).filter(q => q.kind === "daily") : [];
   const last7 = t.sessions.filter(s => !L.isRecovery(s) && Date.now() - new Date(s.date) < 7 * 864e5).length;
   const todayCount = t.sessions.filter(s => new Date(s.date).toDateString() === new Date().toDateString()).length;
-  const logged = t.sessions.filter(s => !L.isRecovery(s)).length, micro = logged % 12;
+  const pos = PM.mesoPosition(t);
+  const weekDone = pos ? t.sessions.filter(s => !L.isRecovery(s) && new Date(s.date).getTime() >= pos.weekStartMs).length : 0;
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
-  const goal = t.profile?.primaryGoals?.[0];
-  const focus = { "Build Muscle": "Hypertrophy", "Get Stronger": "Strength", "Lose Weight": "Fat Loss", "Improve Endurance": "Endurance", "Increase Flexibility": "Mobility", Longevity: "Longevity", "General Fitness": "General Fitness" }[goal] || "General Fitness";
-  const lvl = { Beginner: "beginner-friendly", Intermediate: "intermediate" }[t.profile?.experienceLevel] || "advanced";
-  let desc = `${/^[aeiou]/.test(lvl) ? "An" : "A"} ${lvl} ${goal ? goal.toLowerCase() : "general fitness"} program.`;
-  if ((focus === "Strength" || focus === "Hypertrophy") && t.profile?.benchPress5RM > 0) desc += ` Your starting 5-rep maxes: bench ${fmtWeight(t.profile.benchPress5RM, unit())}, squat ${fmtWeight(t.profile.squat5RM, unit())}, deadlift ${fmtWeight(t.profile.deadlift5RM, unit())}.`;
+  const ans = t.customProgram?.answers, prio = id => PRIORITY_LABEL[id] || id;
+  const focus = ans ? prio(ans.priorities[0]) : "General Fitness";
+  let desc = ans ? `Built from your answers: ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : "A program built from your answers.";
+  const fives = [["bench", "benchPress5RM"], ["squat", "squat5RM"], ["deadlift", "deadlift5RM"]].filter(([, k]) => t.profile?.[k] > 0);
+  if (fives.length) desc += ` Starting 5-rep maxes: ${fives.map(([n, k]) => `${n} ${fmtWeight(t.profile[k], unit())}`).join(", ")}.`;
   const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));
   const perWeekText = Math.abs(perWeek - Math.round(perWeek)) < 0.05 ? String(Math.round(perWeek)) : perWeek.toFixed(1);
   const avgMin = t.schedule.length ? t.schedule.reduce((s, w) => s + w.estimatedDuration, 0) / t.schedule.length : 0;
@@ -182,29 +186,30 @@ function dashboardView() {
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
   return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><button class="btn primary" data-act="tab" data-tab="workouts">Resume</button></div>` : ""}
-  ${!t.schedule.length ? hero("🧭", "Build Your Program", "A short setup: days, split, cycle length and goals", "openWizard") : ""}
+  ${!t.schedule.length ? hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <section class="card soft"><h3>Today</h3><div class="today">
     <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
     <button class="tstat tile" data-act="startToday"><b>${today ? esc(today.workoutType) : "Today"}</b><small>${today ? `${today.exercises.length} exercises · ${today.estimatedDuration} min` : "Tap to log anything"}</small></button>
   </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}<button class="btn link" data-act="tab" data-tab="community">See all</button></div></section>
-  ${t.programUpdateNotice ? `<div class="banner"><div>${esc(t.programUpdateNotice)}</div><button class="btn" data-act="openWizard">Rebuild</button><button class="btn" data-act="dismissProgramNotice">Dismiss</button></div>` : ""}
   ${today ? warmupCard(today) : ""}${trainingCard(t)}
   ${t.schedule.length ? `<section class="card"><h3>Your Program</h3><p>${esc(desc)}</p><div class="kv"><span>Frequency</span><b>${perWeekText} days/week</b><span>Duration</span><b>${Math.round(avgMin * perWeek)} min/week</b><span>Focus</span><b>${focus}</b></div></section>` : ""}
   <section class="card"><h3>This Week</h3>${t.schedule.length ? `${today ? "" : `<p class="muted">🛏️ Rest day. Nothing scheduled.</p>`}${upcoming[0] ? `<p><b>Up Next</b><br>Your next workout is ${esc(upcoming[0].dayOfWeek)}: ${esc(upcoming[0].workoutType)}</p>` : ""}<ul class="list">${upcoming.map(w => `<li><span>${esc(w.dayOfWeek)}</span><b>${esc(w.workoutType)}</b></li>`).join("")}</ul>`
-    : `<p><b>Don't know where to start?</b><br><span class="muted">Pick a ready-made program or build your own in the Programs tab.</span></p>`}
+    : `<p><b>Don't know where to start?</b><br><span class="muted">Build your program: answer a few questions and the engine builds it.</span></p>`}
     ${recent[0] ? `<p class="caption">Last Workout · ${relTime(recent[0].date)}</p>` : ""}</section>
   <section class="card"><div class="row-between"><h3>Today's Quests</h3><button class="btn link" data-act="communityTo" data-s="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
-  <section class="card"><h3>Current Microcycle</h3><p>Week ${Math.floor(micro / 3) + 1} of 4</p><div class="segbar s12">${Array.from({ length: 12 }, (_, i) => `<span class="${i < micro ? "on" : ""}"></span>`).join("")}</div><p class="caption">${micro}/12 workouts</p><button class="btn" data-act="tab" data-tab="mesocycle">View Full Mesocycle</button></section>
-  <h3>Quick Actions</h3><div class="quick"><button style="--c:var(--green)" data-act="startToday">▶︎ Start Workout</button><button style="--c:var(--blue)" data-act="tab" data-tab="workouts">✚ Log Exercise</button><button style="--c:var(--purple)" data-act="tab" data-tab="programs">📄 View Programs</button><button style="--c:var(--orange)" data-act="tab" data-tab="progress">📈 Progress Report</button></div>
+  ${pos ? `<section class="card"><h3>Current Microcycle</h3><p>Week ${pos.week} of ${pos.total}: ${esc(pos.phase?.name || "")}${pos.deload ? " (deload)" : ""}</p><div class="segbar meso-bar">${Array.from({ length: pos.total }, (_, i) => `<span class="${i + 1 < pos.week ? "on" : ""} ${i + 1 === pos.week ? "now" : ""} ${i + 1 === pos.total ? "dl" : ""}"></span>`).join("")}</div><p class="caption">${weekDone}/${t.schedule.length} workouts this week · ${pos.rir} reps in reserve${pos.cycle > 1 ? ` · mesocycle ${pos.cycle}` : ""}</p><button class="btn" data-act="tab" data-tab="programs">View Full Mesocycle</button></section>` : ""}
+  <h3>Quick Actions</h3><div class="quick"><button style="--c:var(--green)" data-act="startToday">▶︎ Start Workout</button><button style="--c:var(--blue)" data-act="tab" data-tab="workouts">✚ Log Exercise</button><button style="--c:var(--purple)" data-act="tab" data-tab="programs">📄 View Program</button><button style="--c:var(--orange)" data-act="tab" data-tab="progress">📈 Progress Report</button></div>
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${fmtWeight(volumeOf(s), unit())}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
   </div>`;
 }
 // ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard), Live duel (LiveDuelCard) ----------
-/** TrainingInsightCard.insights: streak, week, mesocycle phase (Swift: 3 workouts/week, 12-week cycle), total. */
-export function trainingInsights(streak, weekly, total) {
+const PRIORITY_LABEL = { muscle: "Build muscle", strength: "Get stronger", longevity: "Longevity", mobility: "Mobility", fatloss: "Lose fat", conditioning: "Conditioning", sport: "Sport performance" };
+/** TrainingInsightCard.insights: streak, week, mesocycle phase, total. The phase comes from the real generated mesocycle
+ *  (`pos` from program-model.mesoPosition); without a program it falls back to the Swift 12-week rotation. */
+export function trainingInsights(streak, weekly, total, pos = null) {
   const m = [], s = n => (n === 1 ? "" : "s");
   if (streak === 0) m.push(["🎯", "Time to Build Momentum!", "Every champion started with their first workout. Today is your day to begin something incredible."]);
   else if (streak < 3) m.push(["🔥", "Great Start!", `You're building consistency! ${streak} day${s(streak)} down. Each workout is a step toward your best self.`]);
@@ -216,7 +221,8 @@ export function trainingInsights(streak, weekly, total) {
   else if (weekly < 3) m.push(["📈", "Building the Week", `${weekly} workout${s(weekly)} completed. You're making progress, one rep at a time.`]);
   else m.push(["✨", "Crushing It This Week!", `${weekly} workouts! You're exceeding expectations and building real strength.`]);
   const wk = Math.floor(total / 3) % 12, phase = wk < 4 ? "Hypertrophy" : wk < 8 ? "Strength" : "Endurance";
-  m.push({ Hypertrophy: ["💎", "Hypertrophy Phase Active", "Right now, your muscles are primed for growth. Every rep is building your physique."],
+  if (pos?.phase) m.push([pos.deload ? "🌙" : pos.phase.emoji || "📈", `${pos.deload ? "Deload Week" : pos.phase.name + " Phase"} Active`, `Week ${pos.week} of ${pos.total}: ${pos.phase.focus} Aim for ${pos.rir} reps in reserve on working sets.`]);
+  else m.push({ Hypertrophy: ["💎", "Hypertrophy Phase Active", "Right now, your muscles are primed for growth. Every rep is building your physique."],
     Strength: ["⚔️", "Strength Phase Active", "This is where you build real power. Heavy weights, low reps, maximum intensity."],
     Endurance: ["🏃", "Endurance Phase Active", "Building your cardiovascular base and muscular endurance. This phase improves everything."] }[phase]);
   if (total === 0) m.push(["🌟", "Your Journey Begins", "Welcome to your transformation! Every expert was once a beginner. You've got this."]);
@@ -227,7 +233,7 @@ export function trainingInsights(streak, weekly, total) {
   return m;
 }
 function trainingCard(t) {
-  const list = trainingInsights(L.calculateStreak(t.sessions), L.workoutsThisWeek(t.sessions), t.sessions.filter(s => !L.isRecovery(s)).length);
+  const list = trainingInsights(L.calculateStreak(t.sessions), L.workoutsThisWeek(t.sessions), t.sessions.filter(s => !L.isRecovery(s)).length, PM.mesoPosition(t));
   const [icon, head, msg] = list[(ui.insightIdx || 0) % list.length];
   return `<section class="card soft insight"><div class="row-between"><div class="insight-head"><span class="insight-icon">${icon}</span><div><small class="muted">Your Training</small><h3>${esc(head)}</h3></div></div><button class="btn sm" data-act="nextInsight" aria-label="Next insight">›</button></div><p>${esc(msg)}</p></section>`;
 }
@@ -281,7 +287,6 @@ function settingsView() {
   <p class="caption">Rest length uses Default Rest Time above. Set a per-exercise override from the exercise card during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
   ${programmingCard()}
-  <section class="card form"><h3>Programming</h3><button class="btn danger" data-act="resetProgramming">Reset All Programming</button><p class="caption">Clears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.</p></section>
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
 function accountSheet() {
@@ -370,7 +375,7 @@ setRender(doRender);
 Object.assign(actions, {
   dismissSplash() { ui.stage = "start"; afterSplash(); },
   deviceOnly() { store.deviceOnly = true; persist(); route(); },
-  tab(el) { ui.tab = el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); },
+  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); },
   more() { openSheet("more"); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
@@ -404,8 +409,14 @@ Object.assign(actions, {
   switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
   obGoal(el) { const o = ob(), g = el.dataset.v; const first = !o.goals.length; o.goals = o.goals.includes(g) ? o.goals.filter(x => x !== g) : [...o.goals, g]; if (first && !o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; } render(); },
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
+  obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
-  obNext() { const o = ob(); if (!canContinue(o)) return; if (o.step === 8) return finishOnboarding(); o.step++; render(); },
+  obNext() {
+    const o = ob(); if (!canContinue(o)) return; if (o.step === 8) return finishOnboarding();
+    if (o.step === 3 && !o.ranked) o.priorities = PM.prioritiesFromGoals(o.goals); // goals pre-order the ranking until the user re-ranks
+    if (o.step === 5) o.equipment = o.equipment || "Full Gym";
+    o.step++; render();
+  },
   avatarStart() { openSheet("avatar", { step: 0, draft: AV.decodeAvatar(G().avatar), back: "account" }); },
   avatarPick(el) { ui.sheet.draft[el.dataset.k] = el.dataset.v; render(); },
   avatarNext() { ui.sheet.step++; render(); },
@@ -413,7 +424,6 @@ Object.assign(actions, {
   avatarSave() { G().avatar = AV.evolved(ui.sheet.draft, G().level, G().totalVolume); persist(); openSheet("account"); note("Avatar saved."); },
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
-  dismissProgramNotice() { T().programUpdateNotice = null; persist(); render(); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   openAccount() { openSheet("account"); },
   openTalents() { openSheet("talents"); },
@@ -429,7 +439,6 @@ Object.assign(actions, {
   },
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
-  resetProgramming() { if (confirm("Reset all programming?\n\nClears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected.")) { Object.assign(T(), { schedule: [], programName: null, programConfig: null }); persist(); render(); } },
   async signOut() { try { await api("logout", "POST", {}); } catch {} try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
     const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
@@ -518,6 +527,8 @@ async function doCheckAuth() {
       if (mapped && AS.importSessions(store, id, mapped.sessions)) persist(); // workout history saved by the previous web app
       if (L.game(store, id).onboarded && !cloud?.state?.players?.[0]?.port) saveAnswersToAccount();
     }
+    // A restored account has answers but no program on this device yet: build it from them (never re-onboard).
+    if (PM.ensureProgram(L.training(store, id), L.game(store, id))) persist();
   }
   ui.authChecked = true;
 }

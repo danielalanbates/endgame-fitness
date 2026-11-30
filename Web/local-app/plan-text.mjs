@@ -1,0 +1,108 @@
+// plan-text.mjs — exercise-target text helpers shared by the generator, the logger and the dashboard:
+// "Bench Press 3x8-12" parsing (ProgramTargetParser in ProgressionEngine.swift), scheme text, name normalising,
+// tracking inference (ExerciseLibrary.inferTracking) and today's scheduled workout.
+// Engine-owned: no program definitions live here. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** ProgramTargetParser.parse */
+const PATTERNS = [
+  [/\s+(\d{1,2})\s*[x×]\s*(\d{1,3})\s*[-–]\s*(\d{1,3})$/i, n => ({ sets: n[0], repMin: n[1], repMax: n[2] })],
+  [/\s+(\d{1,2})\s*[x×]\s*(\d{1,4})\s*s(?:ec)?$/i, n => ({ sets: n[0], seconds: n[1] })],
+  [/\s+(\d{1,2})\s*[x×]\s*(\d{1,4})\s*m$/i, n => ({ sets: n[0] })],
+  [/\s+(\d{1,2})\s*[x×]\s*(\d{1,3})\+?$/i, n => ({ sets: n[0], repMin: n[1], repMax: n[1] })],
+  [/\s+(\d{1,3})\s*min(?:utes?)?$/i, n => ({ sets: 1, seconds: n[0] * 60 })],
+  [/\s+(\d{1,3})\s*[-–]\s*(\d{1,3})$/i, n => ({ repMin: n[0], repMax: n[1] })],
+];
+export function parseTarget(raw) {
+  const text = String(raw).trim();
+  for (const [rx, build] of PATTERNS) {
+    const m = rx.exec(text);
+    if (!m) continue;
+    const plan = { name: text.slice(0, m.index).trim(), ...build(m.slice(1).map(Number)) };
+    if (plan.repMin != null && plan.repMax != null && plan.repMin > plan.repMax) [plan.repMin, plan.repMax] = [plan.repMax, plan.repMin];
+    if (!plan.name) return { name: text };
+    return plan;
+  }
+  return { name: text };
+}
+export const hasTarget = p => p.sets != null || p.repMin != null || p.seconds != null;
+
+/** PlannedExercise.schemeText: "4 × 8–12", "3 × 30s", "10 min". */
+export function schemeText(p) {
+  if (p.seconds != null) {
+    if ((p.sets ?? 1) <= 1 && p.seconds >= 60 && p.seconds % 60 === 0) return `${p.seconds / 60} min`;
+    return `${p.sets ?? 1} × ${p.seconds}s`;
+  }
+  if (p.repMin != null) {
+    const reps = p.repMax != null && p.repMax !== p.repMin ? `${p.repMin}–${p.repMax}` : `${p.repMin}`;
+    return p.sets != null ? `${p.sets} × ${reps}` : `${reps} reps`;
+  }
+  return p.sets != null ? `${p.sets} sets` : "";
+}
+
+/** Word-level normaliser from ExerciseLibrary.normalize (plural stripping simplified). */
+export function normalizeName(text) {
+  let s = String(text).toLowerCase().replace(/&/g, " and ").replace(/[’']/g, "");
+  s = s.replace(/[^\p{L}\p{N}]+/gu, " ");
+  return s.split(" ").filter(Boolean).map(w => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)).join(" ");
+}
+
+const TIMED_PHRASES = ["plank", "hold", "wall sit", "side bridge", "dead hang", "cardio", "mobility", "stretch", "flow", "yoga",
+  "incline walk", "jog", "jogging", "run", "running", "treadmill", "bike", "cycling", "elliptical", "min", "minute",
+  "battle rope", "battling rope", "sled push", "sled drag", "carry", "warm up", "cool down", "brisk walk", "easy walk",
+  "foam rolling", "breathing"];
+/** ExerciseLibrary.inferTracking (name-only path plus library entry when known). */
+export function inferTracking(name, entry) {
+  if (entry && (entry.category === "cardio" || entry.category === "stretching")) return "timed";
+  const words = " " + normalizeName(parseTarget(name).name) + " ";
+  const has = p => words.includes(" " + normalizeName(p) + " ");
+  if (TIMED_PHRASES.some(has)) return "timed";
+  if (entry) {
+    if (entry.force === "static" && (!entry.equipment || entry.equipment === "body only")) return "timed";
+    if (entry.equipment === "body only") return "bodyweight";
+    return "weighted";
+  }
+  if (["push up", "pull up", "chin up", "dip", "burpee", "lunge", "jumping jack", "mountain climber", "inverted row", "bodyweight", "air squat", "glute bridge", "step up", "jump squat", "box jump", "jump rope", "pike push up", "handstand push up", "sit up", "crunch"].some(has)) return "bodyweight";
+  return "weighted";
+}
+
+/** CatalogProgram.plan(for:scheme:) */
+export function planFor(name, scheme) {
+  const parsed = parseTarget(name);
+  if (hasTarget(parsed)) return parsed;
+  const lower = name.toLowerCase();
+  if (inferTracking(name) === "timed") {
+    const long = ["walk", "cardio", "flow", "zone", "run", "bike", "mobility"].some(k => lower.includes(k));
+    return { name, sets: long ? 1 : 3, seconds: long ? 600 : 30 };
+  }
+  if (["carry", "farmer", "sled"].some(k => lower.includes(k))) return { name, sets: 3 };
+  return { ...parseTarget(`${name} ${scheme}`), name };
+}
+
+let uid = 0;
+export const newId = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${++uid}`);
+
+
+/** Training-day index → today's workout (generateProgram step 5). null = rest day. */
+export function todaysWorkout(state, now = new Date()) {
+  const s = state.schedule || [];
+  if (!s.length) return null;
+  const start = new Date(state.cycleStartDay || now); start.setHours(0, 0, 0, 0);
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - start) / 86400000);
+  if (state.scheduleMode === "rolling") {
+    const cycle = state.cycleDaysOn + state.cycleDaysOff;
+    const slot = ((diff % cycle) + cycle) % cycle;
+    if (slot >= state.cycleDaysOn) return null;
+    return s[(Math.floor(diff / cycle) * state.cycleDaysOn + slot) % s.length];
+  }
+  const name = WEEKDAYS[(today.getDay() + 6) % 7];
+  const weekdays = state.trainingWeekdays?.length ? state.trainingWeekdays : [...new Set(s.map(w => w.dayOfWeek.split(" · ")[0]))];
+  if (!weekdays.includes(name)) return null;
+  if (!state.rotationIndexed) return s.find(w => w.dayOfWeek.split(" · ")[0] === name) || null;
+  let count = 0;
+  for (let d = new Date(start); d < today; d.setDate(d.getDate() + 1)) if (weekdays.includes(WEEKDAYS[(d.getDay() + 6) % 7])) count++;
+  return s[count % s.length];
+}
+
