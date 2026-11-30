@@ -257,3 +257,9 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .caption.coach { margin: 6px 0 0; }
 .build-card .big-icon { font-size: 48px; }
 .banner.changes { flex-direction: column; align-items: stretch; } .banner.changes > .btn { align-self: flex-end; }
+
+.gear-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.gear-row { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.gear-row input { flex: none; width: 22px; height: 22px; accent-color: var(--purple); }
+.gear-ic { font-size: 1.3rem; }
+.sub-btn { display: block; margin-top: 4px; background: none; border: 0; padding: 0; color: var(--purple); font-weight: 600; font-size: .85rem; cursor: pointer; }

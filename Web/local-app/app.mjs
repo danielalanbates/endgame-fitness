@@ -12,7 +12,7 @@ import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
-import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView } from "./views-programming.mjs";
+import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -23,12 +23,12 @@ const QUOTES = ["The only bad workout is the one that didn't happen.", "Success 
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Program", "Program", "📄", "var(--amber)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
 ];
 const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
-const MORE_TABS = ["programs", "tools", "settings"];
+const MORE_TABS = ["programs", "equipment", "tools", "settings"];
 const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
@@ -133,6 +133,7 @@ function content() {
   switch (ui.tab) {
     case "workouts": return workoutsView();
     case "programs": return programView(title);
+    case "equipment": return equipmentView(title);
     case "progress": return progressView();
     case "tools": return toolsView();
     case "community": return communityView();
