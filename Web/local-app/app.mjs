@@ -10,7 +10,7 @@ import * as PM from "./program-model.mjs";
 import { WAIVER } from "./waiver.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
-import { questsView, achievementsView, latestAchievement, achievementCard } from "./views-game.mjs";
+import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
@@ -32,7 +32,8 @@ const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
 const MORE_TABS = ["programs", "equipment", "quests", "achievements", "tools", "settings"];
 const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
-const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
+export const AVATAR_MAX_KB = 50;
+const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : esc(p.avatarEmoji || L.SYMBOLS[p.symbol % 16])}</span>` : "";
 export { badge };
 export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;
 export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
@@ -152,6 +153,7 @@ function sheets() {
   if (s.name === "talents") return talentsSheet();
   if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>LEVEL</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
+  if (s.name === "playerProfile") return playerProfile(s.id, badge, unit(), fmtWeight);
   if (s.name === "avatar") return avatarSheet(s);
   if (s.name === "pin") return pinSheet(s);
   if (s.name === "managePlayers") return managePlayers();
@@ -194,7 +196,7 @@ function dashboardView() {
   <section class="card soft"><h3>Community</h3><div class="today">
     <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
-  </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}</div></section>
+  </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
   ${(la => la ? `<section class="card"><div class="row-between"><h3>🏅 Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>🏅 Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <section class="card"><div class="row-between"><h3>☀️ Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
@@ -321,8 +323,14 @@ function avatarSheet(s) {
 function playerEditor(s) {
   const p = store.players.find(x => x.id === s.id);
   const sym = s.symbol ?? p?.symbol ?? 0, col = s.color ?? p?.colorIndex ?? 0;
+  const emoji = s.emoji !== undefined ? s.emoji : p?.avatarEmoji || "", img = s.img !== undefined ? s.img : p?.avatarImg || "";
+  const badges = p ? unlockedBadges(L.game(store, p.id)) : [];
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${p ? "Edit player" : "New player"}</h2></header>
-  <div class="center">${badge({ symbol: sym, colorIndex: col }, 84)}</div>
+  <div class="center">${badge({ symbol: sym, colorIndex: col, avatarEmoji: emoji, avatarImg: img }, 84)}</div>
+  <h3>Profile picture</h3><div class="row2"><label class="field">Any emoji<input name="pemoji" value="${esc(emoji)}" maxlength="16" placeholder="Type or paste an emoji" data-input="pedEmoji"></label>
+  <label class="btn file-btn">📷 Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" data-change="pedPhoto" hidden></label></div>
+  ${img ? `<button class="btn sm" data-act="pedClearPhoto">Remove photo</button>` : ""}<p class="caption">Photos are shrunk to 128 × 128 and must end up under ${AVATAR_MAX_KB} KB. They stay on this device (and your account backup).</p>
+  ${badges.length ? `<p class="caption">Achievement badges you've unlocked:</p><div class="symgrid">${badges.map(b => `<button data-act="pedBadge" data-e="${b}">${b}</button>`).join("")}</div>` : ""}
   <label class="field">Name<input name="pname" value="${esc(s.draftName ?? p?.name ?? "")}" maxlength="40"></label>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}
   <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}">${e}</button>`).join("")}</div>
   <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
@@ -378,9 +386,12 @@ Object.assign(actions, {
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
   async unlock(el) { const id = el.dataset.id; const p = store.players.find(x => x.id === id); if ((await L.pinHash(id, val("pinEntry"))) === p.pinHash) selectPlayer(id); else openSheet("pin", { id, error: true }); },
+  viewPlayer(el) { openSheet("playerProfile", { id: el.dataset.id }); },
+  pedBadge(el) { Object.assign(ui.sheet, { emoji: el.dataset.e, img: "", draftName: val("pname") }); render(); },
+  pedClearPhoto() { Object.assign(ui.sheet, { img: "", draftName: val("pname") }); render(); },
   editPlayer(el) { openSheet("playerEditor", { id: el.dataset.id || null }); },
   managePlayers() { openSheet("managePlayers"); },
-  pedSym(el) { Object.assign(ui.sheet, { symbol: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
+  pedSym(el) { Object.assign(ui.sheet, { emoji: "", img: "", symbol: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
   pedCol(el) { Object.assign(ui.sheet, { color: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
   async savePlayer(el) {
     const id = el.dataset.id || null, name = val("pname").trim(), pin = val("pin"), usePin = checked("usePin"), s = ui.sheet;
@@ -388,11 +399,12 @@ Object.assign(actions, {
     if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
     const existing = store.players.find(x => x.id === id);
     const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? 0;
+    const avatarEmoji = (s.emoji !== undefined ? s.emoji : existing?.avatarEmoji || "").trim() || null, avatarImg = (s.img !== undefined ? s.img : existing?.avatarImg) || null;
     if (existing) {
-      Object.assign(existing, { name, symbol, colorIndex });
+      Object.assign(existing, { name, symbol, colorIndex, avatarEmoji, avatarImg });
       if (!usePin) existing.pinHash = null; else if (pin) existing.pinHash = await L.pinHash(existing.id, pin);
     } else {
-      const p = L.addPlayer(store, { name, symbol, colorIndex });
+      const p = L.addPlayer(store, { name, symbol, colorIndex }); Object.assign(p, { avatarEmoji, avatarImg });
       if (usePin) p.pinHash = await L.pinHash(p.id, pin);
       if (ui.stage === "picker") { persist(); return selectPlayer(p.id); }
     }
@@ -551,3 +563,18 @@ function boot() {
   setTimeout(() => { if (ui.stage === "splash") actions.dismissSplash(); }, reduce ? 300 : 1500);
 }
 if (typeof document !== "undefined") boot();
+
+/** Shrinks a chosen photo to a 128 × 128 JPEG data URL; rejects it if it is still over AVATAR_MAX_KB. */
+export async function shrinkAvatar(file) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw Error("Pick a PNG, JPEG or WebP photo.");
+  if (file.size > 15 * 1024 * 1024) throw Error("That photo is too big to open (over 15 MB).");
+  const bmp = await createImageBitmap(file), c = document.createElement("canvas"); c.width = c.height = 128;
+  const sq = Math.min(bmp.width, bmp.height), ctx = c.getContext("2d");
+  ctx.drawImage(bmp, (bmp.width - sq) / 2, (bmp.height - sq) / 2, sq, sq, 0, 0, 128, 128);
+  for (const q of [0.85, 0.7, 0.55, 0.4]) { const url = c.toDataURL("image/jpeg", q); if (url.length * 0.75 <= AVATAR_MAX_KB * 1024) return url; }
+  throw Error(`Couldn't get that photo under ${AVATAR_MAX_KB} KB.`);
+}
+globalThis.__changes = Object.assign(globalThis.__changes || {}, {
+  async pedPhoto(el) { const f = el.files?.[0]; if (!f) return; try { const img = await shrinkAvatar(f); Object.assign(ui.sheet, { img, emoji: "", draftName: val("pname") }); render(); } catch (e) { note(e.message); } },
+});
+globalThis.__inputs = Object.assign(globalThis.__inputs || {}, { pedEmoji: el => { ui.sheet.emoji = el.value; } });
