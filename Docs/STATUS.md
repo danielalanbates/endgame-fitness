@@ -5,6 +5,21 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated November 30, 2026.
 
+## 2026-11-30 (later): web 7.4 features, all LIVE (PRs #19–#26)
+
+| Feature | Where | Notes |
+|---|---|---|
+| Transparent larger logo; SW force-refresh | app.mjs, sw.js | skipWaiting + reload on controllerchange |
+| Equipment tab | views-programming.mjs `equipmentView`, program-generator `GEAR_ITEMS`/`WEIGHT_SETS` | 27 items in 4 groups; weights pre-ticked to the likely max, untick missing; loads snap to owned weights (`PM.snapToOwned`) |
+| Find substitute | views-train `activeSwaps`, `PM.substituteOptions` | same pattern, owned gear, injury-safe, other equipment first; this workout only |
+| Quests + Achievements tabs | views-game.mjs, lifetime-quests.mjs | 8 lifetime quests × 10 ranks (rank 10 ≈ 10 years); 50×rank XP; existing players seeded without back-pay |
+| Dashboard | app.mjs `dashboardView` | no workout/warm-up/program; latest achievement + daily quests |
+| Implement-first names + implement chips | `PM.displayName`, `implementsFor`, `setImplement` | program items keep catalog `name`; `implement` optional; dayPlan gives `name` (display), `baseName`, `implement` |
+| Safety gear bar | safety-gear.mjs | per exercise, remembered per lift, coach notes; never relaxes injury filters |
+| Preference learning | learning.mjs | added+skipped basically-same (pattern + main muscle) → swap; same substitute ×2 → swap; extra sets ×2 → +1 set (≤ +2, ≤ MRV); learned swaps re-applied on rebuild (`PM.applyLearned`) |
+
+Checks: unit 127/127, Playwright 22/22 (`node tests/e2e/serve.mjs .`). Not done: Mac app parity for any of this; safety gear does not yet change exercise selection (only notes + memory); library-only added exercises (no catalog match) are not learned into the program.
+
 ## 2026-11-30: 7.3.0 merged (PR #17) and LIVE
 
 Deployed to batesai.org/endgamefitness (Pages 984b17c9). Live `views-programming.mjs` has no prebuilt-program strings.

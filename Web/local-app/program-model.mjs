@@ -57,7 +57,16 @@ export function installProgram(t, program, now = Date.now()) {
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now()) {
-  return installProgram(t, PG.generateProgram(answers), now);
+  return installProgram(t, applyLearned(PG.generateProgram(answers), t.prefs), now);
+}
+/** Re-applies learned swaps (learning.mjs) to a freshly built program, only those the engine still approves. */
+export function applyLearned(program, prefs) {
+  let p = program;
+  for (const s of prefs?.learnedSwaps || []) {
+    const at = findLift(p, s.from); if (!at) continue;
+    if (swapOptions(p, at[0], at[1]).includes(s.to)) p = applySwap(p, at[0], at[1], s.to);
+  }
+  return p;
 }
 
 // ---------- Migration (single-program model) ----------

@@ -6,6 +6,7 @@ import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
 import * as PM from "./program-model.mjs";
 import * as SG from "./safety-gear.mjs";
+import * as LN from "./learning.mjs";
 import * as PG from "./program-generator.mjs";
 import * as X from "./tools.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
@@ -47,6 +48,7 @@ export function startScheduled(w) {
     const exercises = plansFor(t, w).map(p => {
       const ex = makeExercise(p);
       if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
+      ex.planned = true;
       if (program && p.kind === "lift") {
         Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null });
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit() });
@@ -55,7 +57,7 @@ export function startScheduled(w) {
       return ex;
     });
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null };
+      mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null };
     persist(); ui.tab = "workouts"; render();
   };
   if (t.active) {
@@ -161,6 +163,11 @@ function finishSession(a) {
   t.sessions.push(session); // before applySession so lifetime-quest set/week counts include it
   const res = L.applySession(store, cur().id, session);
   session.xpEarned = res.xpGained || 0;
+  if (t.customProgram) { // the program learns from what was added, skipped and substituted (engine-approved only)
+    const lr = LN.learnFromWorkout(t.customProgram, a, t.prefs);
+    t.prefs = lr.prefs; res.learned = lr.notes;
+    if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
+  }
   t.active = null; ui.rest = null;
   persist();
   openSheet("summary", { session, res });
@@ -371,6 +378,7 @@ export function trainSheets(s) {
     const r = s.res, ses = s.session;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><div class="stats3"><div class="stat"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat"><small>XP</small><b>+${r.xpGained || 0}</b></div></div>
     ${r.prs ? `<p>🏆 New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
+    ${r.learned?.length ? `<div class="learned"><b>🧠 Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
     <button class="btn" data-act="shareSession">Share Card</button><button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
   }
