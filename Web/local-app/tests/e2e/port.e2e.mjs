@@ -175,10 +175,18 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   assert.equal(await page.locator('.weights [data-g="dumbbell"][data-w="105"]').getAttribute("aria-pressed"), "false");
   await page.locator('.weights [data-g="dumbbell"][data-w="50"]').click();
   await page.check('input[data-change="gearToggle"][value="rower"]');
+  await page.check('input[data-change="gearToggle"][value="plyoBox"]');
+  await page.locator('.weights [data-g="plyoBox"][data-w="24"]').waitFor();
+  await page.check('input[data-change="gearToggle"][value="jumpRope"]');
+  await page.locator('.weights [data-g="jumpRope"][data-w="Speed"]').click();
+  await page.locator('[data-act="skillToggle"][data-id="pushUp"]').click();
+  await page.screenshot({ path: SHOTS + "46-equipment-options-1280.png", fullPage: true });
   await click(page, '[data-act="gearSave"]');
   await page.getByText("Equipment saved").waitFor();
   const saved = await page.evaluate(async () => (await import("./core.mjs")).T().programming);
   assert.ok(saved.gear.includes("rower") && !saved.weights.dumbbell.includes(50) && saved.weights.dumbbell.includes(45));
+  assert.ok(saved.skillsAnswered && saved.skills.includes("pushUp") && saved.weights.plyoBox.includes(24));
+  assert.ok(await page.evaluate(async () => (await import("./core.mjs")).T().customProgram.days.some(d => d.items.some(i => i.skill))), "skill block in the program");
   await page.screenshot({ path: SHOTS + "40-equipment-1280.png" });
   const used = await page.evaluate(async () => { const { T } = await import("./core.mjs"); const SP = await import("./smart-planner.mjs");
     return T().customProgram.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => SP.CATALOG.find(m => m.name === i.name).gear)); });
