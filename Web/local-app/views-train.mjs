@@ -73,8 +73,8 @@ function activeWorkout(a) {
     const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
     const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
     const timed = e.tracking === "timed";
-    return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small></div>
-      <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${activeSwaps(e).length ? `<button data-act="swapActive" data-ei="${ei}">Swap Exercise…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
+    return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^warm-?up/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
+      <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^warm-?up/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
       ${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span></div>
@@ -120,8 +120,16 @@ function startRest(e) {
 }
 /** Engine-approved swaps for an exercise of the generated program (same rules as the Program page). */
 function activeSwaps(e) {
-  const p = T().customProgram, at = p ? PM.findLift(p, e.swappedFrom || e.name) || PM.findLift(p, e.name) : null;
-  return at ? PM.swapOptions(p, at[0], at[1]) : [];
+  const p = T().customProgram, inWorkout = (T().active?.exercises || []).map(x => x.name);
+  const fromProgram = p ? PM.substituteOptions(p, e.name, inWorkout) : [];
+  if (fromProgram.length) return fromProgram;
+  // Not one of the engine's lifts (added from the library): same primary muscle, equipment the player has, other equipment first.
+  const lib = ui.library || [], me = e.exerciseID ? ui.libraryById.get(e.exerciseID) : lib.find(x => x.name === e.name);
+  const muscle = me?.primary?.[0] || e.primaryMuscles?.[0]; if (!muscle) return [];
+  const owned = new Set(p?.config ? PM.ownedGear(p) : ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"]);
+  const LIB_GEAR = { barbell: "barbell", "e-z curl bar": "barbell", dumbbell: "dumbbell", kettlebells: "kettlebell", cable: "cable", machine: "machine", bands: "band", "body only": "bodyweight" };
+  return lib.filter(x => x.primary?.[0] === muscle && x.name !== e.name && !inWorkout.includes(x.name) && owned.has(LIB_GEAR[x.equipment]) && ["strength", "powerlifting"].includes(x.category))
+    .sort((a, b) => (a.equipment === me?.equipment) - (b.equipment === me?.equipment)).slice(0, 12).map(x => x.name);
 }
 function exSet(el) { const a = T().active; const e = a.exercises[Number(el.dataset.ei)]; return [a, e, e.sets[Number(el.dataset.si)]]; }
 
@@ -170,7 +178,7 @@ Object.assign(actions, {
   swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei) }); },
   swapActivePick(el) {
     const a = T().active, old = a.exercises[ui.sheet.ei];
-    if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't an approved swap.");
+    if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't a substitute for this exercise.");
     const ex = makeExercise({ name: el.dataset.name, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.name });
     const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit() });
@@ -313,7 +321,7 @@ export function trainSheets(s) {
   }
   if (s.name === "swapActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">For this workout only. Same movement, equipment you have and safe for your marked injuries. To change your program, swap it on the Program page.</p>${activeSwaps(e).map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(n)}</button>`).join("")}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
   }
   if (s.name === "howTo") {
     const e = T().active.exercises[s.ei], entry = e.exerciseID && ui.libraryById.get(e.exerciseID);

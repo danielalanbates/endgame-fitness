@@ -23,6 +23,9 @@ export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
 export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
 export const DECAY = 0.6;
+/** Equipment tab checklist. Bodyweight is always available. An empty list means "use the equipment level preset". */
+export const GEAR_ITEMS = [["barbell", "Barbell & plates", "🏋️"], ["dumbbell", "Dumbbells", "💪"], ["kettlebell", "Kettlebells", "🔔"], ["cable", "Cable machine", "🔗"], ["machine", "Machines (leg press, chest press, belt squat, trap bar…)", "⚙️"], ["pullupBar", "Pull-up bar / dip station", "🧗"], ["band", "Resistance bands", "➰"]];
+export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 
 /** Lifts the Swift catalog does not tag for these areas (Swift tags only Shoulder, Knee and Low back). */
 export const EXTRA_FLAGS = (() => {
@@ -39,7 +42,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", daysPerWeek: 4, sessionLength: 60, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], daysPerWeek: 4, sessionLength: 60, weekdays: [] };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -54,6 +57,7 @@ export function normalizeAnswers(a = {}) {
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
+  o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
@@ -199,7 +203,7 @@ export const trainingDays = a => (a.weekdays?.length === a.daysPerWeek ? a.weekd
 function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
-  return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
+  return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS, ...extra }; // 0.14: longevity ranked #3 counts
