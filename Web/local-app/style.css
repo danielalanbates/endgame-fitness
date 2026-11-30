@@ -288,3 +288,5 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .schip { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .schip.on { background: color-mix(in srgb, var(--green) 18%, var(--panel)); border-color: var(--green); }
 .schip.add { border-style: dashed; color: var(--muted); }
+
+.learned { border-left: 4px solid var(--purple); padding: 6px 10px; margin: 8px 0; background: color-mix(in srgb, var(--purple) 8%, var(--panel)); border-radius: 8px; }
