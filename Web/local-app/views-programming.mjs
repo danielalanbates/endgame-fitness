@@ -234,3 +234,36 @@ if (globalThis.document && !globalThis.__rankDrag) {
   });
 }
 
+
+// ---------- Equipment tab: tick what you have; the program only uses those ----------
+const presetGear = a => (SP.GEAR[a.equipment] || SP.GEAR["Full Gym"]).filter(g => g !== "bodyweight");
+export function equipmentView(title) {
+  const t = T(), a = t.programming || PM.answersFor(t, {}).answers;
+  const saved = a.gear?.length ? a.gear : presetGear(a);
+  const draft = ui.gearDraft || saved, dirty = draft.slice().sort().join() !== saved.slice().sort().join();
+  return `<div class="page">${title("Equipment")}
+  <section class="card"><p class="muted">Tick everything you can train with. Your program only uses these, and "Find substitute" in a workout picks from them too. Bodyweight exercises are always included.</p>
+  <ul class="gear-list">${PG.GEAR_ITEMS.map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${draft.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${icon}</span><span>${esc(name)}</span></label></li>`).join("")}
+  <li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">🤸</span><span>Bodyweight (always)</span></label></li></ul>
+  <div class="row2"><button class="btn primary" data-act="gearSave" ${dirty && t.customProgram ? "" : "disabled"}>Save and rebuild my program</button>${dirty ? `<button class="btn" data-act="gearReset">Undo changes</button>` : ""}</div>
+  ${t.customProgram ? `<p class="caption">Rebuilding keeps your workout history, XP, records and streaks. The mesocycle starts again at week 1.</p>` : `<p class="caption">Build your program first (Program tab); it will use this list.</p>`}</section></div>`;
+}
+Object.assign(actions, {
+  gearReset() { ui.gearDraft = null; render(); },
+  gearSave() {
+    const t = T(), a = structuredClone(t.programming || PM.answersFor(t, {}).answers), before = t.customProgram;
+    a.gear = PG.GEAR_IDS.filter(g => (ui.gearDraft || []).includes(g));
+    const program = PM.buildFromAnswers(t, a);
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    ui.gearDraft = null; persist(); saveAnswersToAccount(); render();
+    note("Equipment saved. Your program now uses only what you ticked.");
+  },
+});
+globalThis.__changes = Object.assign(globalThis.__changes || {}, {
+  gearToggle(el) {
+    const t = T(), a = t.programming || PM.answersFor(t, {}).answers;
+    const d = new Set(ui.gearDraft || (a.gear?.length ? a.gear : presetGear(a)));
+    el.checked ? d.add(el.value) : d.delete(el.value);
+    ui.gearDraft = PG.GEAR_IDS.filter(g => d.has(g)); render();
+  },
+});
