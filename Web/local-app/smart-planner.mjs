@@ -23,7 +23,7 @@ export const CATALOG = [
   M({ name: "Leg Press", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
   M({ name: "Goblet Squats", pattern: "squat", gear: ["dumbbell", "kettlebell"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
   M({ name: "Safety Bar Squats", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Low back"], longevity: 1, longevityOnly: true }),
-  M({ name: "Pistol Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee"], reps: "3-6", heavyOnly: true, longevity: -1 }),
+  M({ name: "Pistol Squats", skill: "pistol", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee"], reps: "3-6", heavyOnly: true, longevity: -1 }),
   M({ name: "Bodyweight Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "15-20" }),
   M({ name: "Box Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "12-15" }),
   // Hinge
@@ -48,12 +48,14 @@ export const CATALOG = [
   M({ name: "Machine Chest Press", pattern: "hPush", gear: ["machine"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5} }),
   M({ name: "Neutral-Grip Dumbbell Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Dumbbell Floor Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5}, safeFor: ["Shoulder"] }),
-  M({ name: "Weighted Dips", pattern: "hPush", gear: ["machine"], muscles: {"Chest": 1, "Triceps": 1, "Shoulders": 0.5}, heavy: true, beginner: false, flags: ["Shoulder"], heavyOnly: true, longevity: -1 }),
+  M({ name: "Ring Dips", skillOnly: true, skill: "dip", pattern: "hPush", gear: ["suspension"], muscles: {"Chest": 1, "Triceps": 1, "Shoulders": 0.5}, beginner: false, flags: ["Shoulder"], reps: "6-10" }),
+  M({ name: "Weighted Dips", skill: "dip", pattern: "hPush", gear: ["machine"], muscles: {"Chest": 1, "Triceps": 1, "Shoulders": 0.5}, heavy: true, beginner: false, flags: ["Shoulder"], heavyOnly: true, longevity: -1 }),
   M({ name: "Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "8-15", longevity: 1 }),
   M({ name: "Incline Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "10-15" }),
   M({ name: "Archer Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, beginner: false, reps: "4-8", heavyOnly: true, longevity: -1 }),
   // Vertical push
   M({ name: "Overhead Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
+  M({ name: "Handstand Push-ups", skillOnly: true, skill: "hspu", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, beginner: false, flags: ["Shoulder", "Wrist", "Neck"], reps: "3-8" }),
   M({ name: "Dumbbell Shoulder Press", pattern: "vPush", gear: ["dumbbell", "kettlebell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"] }),
   M({ name: "Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Half-Kneeling Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
@@ -71,15 +73,18 @@ export const CATALOG = [
   M({ name: "Towel Rows", pattern: "hPull", gear: ["bodyweight"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15" }),
   // Vertical pull
   M({ name: "Weighted Pull-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, heavy: true, beginner: false, flags: ["Shoulder"], heavyOnly: true, longevity: -1 }),
-  M({ name: "Pull-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
+  M({ name: "Pull-ups", skill: "pullUp", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
   M({ name: "Lat Pulldowns", pattern: "vPull", gear: ["cable"], muscles: {"Back": 1, "Biceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
-  M({ name: "Chin-ups", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 1}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
+  M({ name: "Strict Muscle-ups", skillOnly: true, skill: "muscleUp", pattern: "vPull", gear: ["pullupBar", "suspension"], muscles: {"Back": 1, "Triceps": 0.5, "Chest": 0.25}, heavy: true, beginner: false, flags: ["Shoulder", "Elbow"], reps: "2-5", longevity: -1 }),
+  M({ name: "Chin-ups", skill: "pullUp", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 1}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
   M({ name: "Assisted Pull-ups", pattern: "vPull", gear: ["machine"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], longevity: 1, longevityOnly: true }),
   // Needs a bar and a band; ranks with the band moves, so a gym's lat pulldown or assisted machine comes first.
   M({ name: "Band-Assisted Pull-ups", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], reps: "5-8" }),
   M({ name: "Band Lat Pulldowns", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5} }),
   M({ name: "Prone Lat Pulls", pattern: "vPull", gear: ["bodyweight"], muscles: {"Back": 1}, reps: "12-15" }),
   // Core / carry
+  M({ name: "Toes-to-Bar", skillOnly: true, skill: "t2b", pattern: "core", gear: ["pullupBar"], muscles: {"Core": 1}, beginner: false, reps: "6-10" }),
+  M({ name: "L-Sit Hold", skillOnly: true, skill: "lsit", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, beginner: false, flags: ["Wrist"], reps: "20s" }),
   M({ name: "Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "40s" }),
   M({ name: "Dead Bug", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
   M({ name: "Pallof Press", pattern: "core", gear: ["band", "cable"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
@@ -127,7 +132,7 @@ export const CATALOG = [
   M({ name: "Single-Leg Glute Bridges", pattern: "glute", gear: ["bodyweight"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, reps: "10-12" }),
   M({ name: "Leg Curls", pattern: "hamIso", gear: ["machine"], muscles: {"Hamstrings": 1} }),
   M({ name: "Sliding Leg Curls", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, reps: "6-10" }),
-  M({ name: "Nordic Curls", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, beginner: false, reps: "4-6", longevity: -1 }),
+  M({ name: "Nordic Curls", skill: "nordic", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, beginner: false, reps: "4-6", longevity: -1 }),
   M({ name: "Leg Extensions", pattern: "quadIso", gear: ["machine"], muscles: {"Quads": 1}, flags: ["Knee"] }),
   M({ name: "Wall Sits", pattern: "quadIso", gear: ["bodyweight"], muscles: {"Quads": 1}, reps: "45s" }),
 ];
@@ -168,6 +173,7 @@ export function makeCtx(config) {
   return {
     config: c, goal, beginner, injuries: [...c.injuries],
     length: Math.min(120, Math.max(15, c.sessionLength)),
+    skills: Array.isArray(c.skills) ? c.skills : null, // null = not answered: no skill gating
     gear: Array.isArray(c.gear) && c.gear.length ? [...new Set([...c.gear, "bodyweight"])] : GEAR[c.equipment] || GEAR["Full Gym"], // gear = the Equipment tab checklist
     healthGoal: !["Build Muscle", "Get Stronger"].includes(goal),
     jointSafe: c.jointSafe ?? goal === "Longevity",
@@ -247,6 +253,7 @@ export function ranked(q, ctx, intensity, used) {
   let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries));
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
+  c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
   if (intensity === "heavy") { const h = c.filter(m => m.heavy); if (h.length) c = h; }
   else { const l = c.filter(m => !m.heavyOnly); if (l.length) c = l; }
   if (intensity === "endurance" || intensity === "circuit") { const l = c.filter(m => !m.heavy); if (l.length) c = l; }

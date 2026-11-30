@@ -8,6 +8,7 @@ import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as SP from "./smart-planner.mjs";
+import * as GY from "./gymnastics.mjs";
 import { schemeText } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
 
@@ -248,19 +249,22 @@ const presetGear = a => (SP.GEAR[a.equipment] || SP.GEAR["Full Gym"]).filter(g =
 const savedEquip = a => {
   const gear = a.gear?.length ? a.gear : presetGear(a), u = a.gear?.length ? a.weightsUnit : unit();
   const weights = {}; for (const g of gear) if (PG.WEIGHT_SETS[g]) weights[g] = a.weights?.[g]?.length ? a.weights[g] : PG.defaultWeights(g, u, a.equipment);
-  return { gear, weights, unit: u };
+  return { gear, weights, unit: u, skills: [...(a.skills || [])], skillsAnswered: !!a.skillsAnswered };
 };
-const sameEquip = (x, y) => JSON.stringify([[...x.gear].sort(), Object.keys(x.weights).sort().map(k => [k, x.weights[k]])]) === JSON.stringify([[...y.gear].sort(), Object.keys(y.weights).sort().map(k => [k, y.weights[k]])]);
+const sameEquip = (x, y) => JSON.stringify([[...x.gear].sort(), Object.keys(x.weights).sort().map(k => [k, x.weights[k]]), [...(x.skills || [])].sort(), !!x.skillsAnswered]) === JSON.stringify([[...y.gear].sort(), Object.keys(y.weights).sort().map(k => [k, y.weights[k]]), [...(y.skills || [])].sort(), !!y.skillsAnswered]);
 const answersNow = t => t.programming || PM.answersFor(t, {}).answers;
 export function equipmentView(title) {
   const t = T(), a = answersNow(t), saved = savedEquip(a);
   if (ui.gearDraft && !ui.gearDraft.gear) ui.gearDraft = null; // drafts from the first Equipment build were plain arrays
-  const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved), u = d.unit;
+  const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved) || !saved.skillsAnswered, u = d.unit;
   const groups = [...new Set(PG.GEAR_ITEMS.map(g => g[3]))];
   return `<div class="page">${title("Equipment")}
   <section class="card"><p class="muted">Tick everything you can train with. Your program only uses these, and "Find substitute" in a workout picks from them too. Bodyweight exercises are always included. For weights, we tick what most ${a.equipment === "Full Gym" ? "gyms" : "homes"} have: untick any you don't.</p>
   ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${icon}</span><span>${esc(name)}</span></label>
-    ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${w}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${w}</button>`).join("")}<small class="muted">${u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
+    ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
+  <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
+  <div class="weights skills" role="group" aria-label="Bodyweight skills">${GY.SKILLS.map(([id, name]) => `<button type="button" class="wchip ${d.skills.includes(id) ? "on" : ""}" data-act="skillToggle" data-id="${id}" aria-pressed="${d.skills.includes(id)}">${esc(name)}</button>`).join("")}</div>
+  <p class="caption">Your program uses the skills you have (pull-ups, dips, pistols, handstand push-ups, muscle-ups…) and adds a short skill block to lifting days that works toward the next one. ${d.skillsAnswered ? "" : "<b>Save once to turn on skill practice</b>, even if you tick none."}</p>
   <ul class="gear-list"><li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">🤸</span><span>Bodyweight (always)</span></label></li></ul>
   <div class="row2 sticky-save"><button class="btn primary" data-act="gearSave" ${dirty && t.customProgram ? "" : "disabled"}>Save and rebuild my program</button>${dirty ? `<button class="btn" data-act="gearReset">Undo changes</button>` : ""}</div>
   ${t.customProgram ? `<p class="caption">Rebuilding keeps your workout history, XP, records and streaks. The mesocycle starts again at week 1. Prescribed dumbbell, kettlebell and medicine-ball loads snap to the weights you ticked.</p>` : `<p class="caption">Build your program first (Program tab); it will use this list.</p>`}</section></div>`;
@@ -269,15 +273,19 @@ const draft = () => (ui.gearDraft ||= structuredClone(savedEquip(answersNow(T())
 Object.assign(actions, {
   gearReset() { ui.gearDraft = null; render(); },
   gearWeight(el) {
-    const d = draft(), g = el.dataset.g, w = Number(el.dataset.w), list = new Set(d.weights[g] || []);
+    const d = draft(), g = el.dataset.g, w = typeof PG.WEIGHT_SETS[g][d.unit][0] === "number" ? Number(el.dataset.w) : el.dataset.w, list = new Set(d.weights[g] || []);
     list.has(w) ? list.delete(w) : list.add(w);
-    d.weights[g] = [...list].sort((x, y) => x - y); render();
+    d.weights[g] = PG.WEIGHT_SETS[g][d.unit].filter(x => list.has(x)); render();
+  },
+  skillToggle(el) {
+    const d = draft(), s = new Set(d.skills); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id);
+    d.skills = GY.SKILL_IDS.filter(x => s.has(x)); d.skillsAnswered = true; render();
   },
   gearSave() {
     const t = T(), a = structuredClone(answersNow(t)), before = t.customProgram, d = draft();
     a.gear = PG.GEAR_IDS.filter(g => d.gear.includes(g));
     a.weights = Object.fromEntries(Object.entries(d.weights).filter(([g, v]) => a.gear.includes(g) && v.length));
-    a.weightsUnit = d.unit;
+    a.weightsUnit = d.unit; a.skills = d.skills; a.skillsAnswered = true;
     const program = PM.buildFromAnswers(t, a);
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.gearDraft = null; persist(); saveAnswersToAccount(); render();
