@@ -343,7 +343,7 @@ export function swapOptions(program, dayIndex, itemIndex) {
   const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
   const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
   return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g)) && SP.gearRank(m, ctx) <= rank
-    && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner)
+    && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner) && skillOk(m, ctx)
     && Object.keys({ ...m.muscles, ...it.muscles }).every(g => v[g] - (it.muscles[g] || 0) * it.sets + (m.muscles[g] || 0) * it.sets <= program.targets[g].mrv + 1e-9))
     .map(m => m.name);
 }
@@ -352,13 +352,14 @@ export function swapOptions(program, dayIndex, itemIndex) {
  * player has and is safe for their marked injuries. Lifts that need DIFFERENT equipment come first, since the usual
  * reason is that the bench/rack/machine is busy. No weekly-volume check: it is for this workout only.
  */
+const skillOk = (m, ctx) => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly);
 export function substituteOptions(program, name, exclude = []) {
   const m = SP.CATALOG.find(x => x.name === name);
   if (!program?.config || !m?.pattern) return [];
   const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [];
   const sameGear = x => x.gear.some(g => m.gear.includes(g)) ? 1 : 0;
   return SP.CATALOG.filter(x => x.pattern === m.pattern && x.name !== name && !exclude.includes(x.name) && x.gear.some(g => ctx.gear.includes(g))
-    && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && (!ctx.beginner || x.beginner))
+    && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && (!ctx.beginner || x.beginner) && skillOk(x, ctx))
     .sort((a, b) => sameGear(a) - sameGear(b)).map(x => x.name);
 }
 /** The gear the player has, as the generator sees it (Equipment tab list, or the equipment-level preset). */
