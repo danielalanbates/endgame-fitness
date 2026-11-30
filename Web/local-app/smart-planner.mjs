@@ -153,7 +153,7 @@ export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0
 export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
 
 // ---------- Context (SmartPlanner.Ctx) ----------
-const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"],
+export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"],
   "Home Gym": ["barbell", "dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
@@ -164,7 +164,7 @@ export function makeCtx(config) {
   return {
     config: c, goal, beginner, injuries: [...c.injuries],
     length: Math.min(120, Math.max(15, c.sessionLength)),
-    gear: GEAR[c.equipment] || GEAR["Full Gym"],
+    gear: Array.isArray(c.gear) && c.gear.length ? [...new Set([...c.gear, "bodyweight"])] : GEAR[c.equipment] || GEAR["Full Gym"], // gear = the Equipment tab checklist
     healthGoal: !["Build Muscle", "Get Stronger"].includes(goal),
     jointSafe: c.jointSafe ?? goal === "Longevity",
     preferLongevity: !!c.preferLongevity,

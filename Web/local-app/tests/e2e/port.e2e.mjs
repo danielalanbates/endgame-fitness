@@ -30,9 +30,9 @@ test.after(() => browser.close());
 
 const SIZES = [[1280, 860], [390, 844], [360, 740]];
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["progress", "Progress"],
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["progress", "Progress"],
   ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, progress: /^Progress$/,
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, progress: /^Progress$/,
   tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
@@ -163,6 +163,31 @@ test("start and finish a workout with set logging and a progression suggestion",
   await click(page, '[data-act="discardWorkout"]');
   const discard = page.locator(".sheet, .alert").getByRole("button", { name: "Discard Workout" });
   if (await discard.isVisible().catch(() => false)) await discard.click();
+  assert.deepEqual(errors, []);
+});
+
+test("Equipment tab: untick gear → program rebuilt without it; Find substitute swaps a lift in a workout", async () => {
+  await gotoTab(page, "equipment");
+  for (const g of ["barbell", "machine", "cable"]) await page.uncheck(`input[data-change="gearToggle"][value="${g}"]`);
+  await click(page, '[data-act="gearSave"]');
+  await page.getByText("Equipment saved").waitFor();
+  await page.screenshot({ path: SHOTS + "40-equipment-1280.png" });
+  const used = await page.evaluate(async () => { const { T } = await import("./core.mjs"); const SP = await import("./smart-planner.mjs");
+    return T().customProgram.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => SP.CATALOG.find(m => m.name === i.name).gear)); });
+  for (const g of used) assert.ok(g.some(x => ["dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"].includes(x)), JSON.stringify(g));
+  await gotoTab(page, "workouts");
+  await page.getByRole("button", { name: "Start This Workout" }).click();
+  const card = page.locator(".card.ex:has(.sub-btn)").filter({ has: page.locator('input[aria-label="Weight"]') }).first();
+  const before = (await card.locator("b").first().innerText()).trim();
+  await card.locator(".sub-btn").click();
+  await page.locator(".sheet").getByText("Equipment taken?").waitFor();
+  await page.screenshot({ path: SHOTS + "41-find-substitute-1280.png" });
+  const pick = page.locator('.sheet [data-act="swapActivePick"]').first();
+  const name = (await pick.innerText()).trim();
+  await pick.click();
+  await page.locator(".card.ex b", { hasText: name }).first().waitFor();
+  assert.notEqual(name, before);
+  await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.render(); });
   assert.deepEqual(errors, []);
 });
 
