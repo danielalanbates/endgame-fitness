@@ -6,6 +6,10 @@ import * as R from "./game-rules.mjs";
 import * as LQ from "./lifetime-quests.mjs";
 import { title, questRow } from "./app.mjs";
 
+/** Every achievement pays XP, adds a title you can wear, and unlocks a badge you can use as your profile picture. */
+export const ACH_BADGE = { first_workout: "🩸", workouts_10: "🎟️", workouts_50: "🎖️", workouts_100: "💯", streak_7: "📆", streak_30: "⛓️", volume_100k: "👑",
+  level_10: "🥉", level_25: "🥈", level_50: "🥇", first_friend: "🤝", guild_join: "🚩", raid_slayer: "🐉" };
+export const unlockedBadges = g => Object.keys(g.achievements || {}).map(id => ACH_BADGE[id]).filter(Boolean);
 const RARITY = { common: "#8E8E93", rare: "#54ABED", epic: "#9466ED", legendary: "#FF9966" };
 const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(n % 1e3 ? 1 : 0)}k` : fmt(n);
 
@@ -29,10 +33,28 @@ export function latestAchievement(g) {
   return id ? { a: R.ACHIEVEMENTS.find(x => x.id === id), at } : null;
 }
 export function achievementCard(a, at) {
-  return `<div class="ach ${at ? "on" : ""}" style="--c:${RARITY[a.rarity]}"><span class="ach-ic" aria-hidden="true">${at ? "🏅" : "🔒"}</span><div><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><small class="ach-meta">${a.rarity} · +${a.xp} XP${at ? ` · ${new Date(at * 1000).toLocaleDateString()}` : ""}</small></div></div>`;
+  return `<div class="ach ${at ? "on" : ""}" style="--c:${RARITY[a.rarity]}"><span class="ach-ic" aria-hidden="true">${at ? ACH_BADGE[a.id] || "🏅" : "🔒"}</span><div><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><small class="ach-meta">${a.rarity}${at ? ` · ${new Date(at * 1000).toLocaleDateString()}` : ""}</small><small class="ach-reward">🎁 +${a.xp} XP · title “${esc(a.title)}” · badge ${ACH_BADGE[a.id] || "🏅"} for your profile picture</small></div></div>`;
 }
 export function achievementsView() {
   const g = G(), got = R.ACHIEVEMENTS.filter(a => g.achievements?.[a.id]).length;
   return `<div class="page">${title("Achievements")}<section class="card"><p class="muted">${got} of ${R.ACHIEVEMENTS.length} unlocked</p>
   <div class="ach-grid">${[...R.ACHIEVEMENTS].sort((a, b) => (!!g.achievements?.[b.id]) - (!!g.achievements?.[a.id])).map(a => achievementCard(a, g.achievements?.[a.id])).join("")}</div></section></div>`;
+}
+
+// ---------- Player profile: tap anyone to see everything (full transparency) ----------
+export function playerProfile(id, badge, unit, fmtWeight) {
+  const p = store.players.find(x => x.id === id); if (!p) return "";
+  const g = L.game(store, id), t = L.training(store, id), stats = LQ.lifetimeStats(g, t.sessions);
+  const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10);
+  const got = R.ACHIEVEMENTS.filter(a => g.achievements?.[a.id]);
+  const prio = t.customProgram?.answers?.priorities?.slice(0, 3) || [];
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(p.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  <div class="pcard-head">${badge(p, 64)}<div><b>Level ${g.level}</b><small>${fmt(g.xp)} XP · ${esc(g.title || R.rankBand(g.level))}</small><small>🔥 ${g.streak.current}-day streak · best ${g.streak.longest}</small></div></div>
+  <div class="stats3"><div class="stat"><small>Workouts</small><b>${fmt(g.totalWorkouts)}</b></div><div class="stat"><small>Total lifted</small><b>${fmtWeight(g.totalVolume, unit)}</b></div><div class="stat"><small>Reps</small><b>${fmt(g.totalReps)}</b></div></div>
+  ${t.customProgram ? `<p class="caption">Program: ${t.customProgram.days.length} days/week${prio.length ? ` · priorities ${prio.join(" > ")}` : ""}</p>` : ""}
+  <h3>Lifetime quests</h3>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}
+  <h3>Achievements (${got.length}/${R.ACHIEVEMENTS.length})</h3><div class="ach-grid">${got.map(a => achievementCard(a, g.achievements[a.id])).join("") || `<p class="muted">None yet.</p>`}</div>
+  <h3>Recent workouts</h3>${recent.map(s => `<details class="ses"><summary><b>${esc(s.programName || "Workout")}</b> <small>${new Date(s.date).toLocaleDateString()} · ${(s.exercises || []).length} exercises</small></summary>
+    ${(s.exercises || []).map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${(e.sets || []).filter(x => x.completed !== false).map(x => x.durationSecs ? `${x.durationSecs}s` : `${x.reps}×${fmtWeight(x.weight || 0, unit)}`).join(", ")}${e.safety?.length ? ` · 🛡️ ${e.safety.length}` : ""}</p>`).join("")}</details>`).join("") || `<p class="muted">No workouts yet.</p>`}
+  <p class="caption">Everyone in your household can see everyone's training: full transparency.</p></div></div>`;
 }
