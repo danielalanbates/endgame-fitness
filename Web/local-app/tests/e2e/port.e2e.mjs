@@ -183,6 +183,14 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   const used = await page.evaluate(async () => { const { T } = await import("./core.mjs"); const SP = await import("./smart-planner.mjs");
     return T().customProgram.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => SP.CATALOG.find(m => m.name === i.name).gear)); });
   for (const g of used) assert.ok(g.some(x => ["dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"].includes(x)), JSON.stringify(g));
+  await gotoTab(page, "programs");
+  const chip = page.locator(".day .ichip:not(.on)").first();
+  await chip.waitFor();
+  const impl = (await chip.innerText()).trim();
+  await chip.click();
+  await page.locator(".day li b", { hasText: new RegExp("^" + impl + " ") }).first().waitFor();
+  await page.locator(".day .impl-chips").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: SHOTS + "43-program-implements-1280.png" });
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).click();
   const card = page.locator(".card.ex:has(.sub-btn)").filter({ has: page.locator('input[aria-label="Weight"]') }).first();
@@ -195,6 +203,14 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   await pick.click();
   await page.locator(".card.ex b", { hasText: name }).first().waitFor();
   assert.notEqual(name, before);
+  // Quick implement swap: tap another implement chip, the name follows ("Dumbbell X" → "Kettlebell X").
+  const chipCard = page.locator(".card.ex:has(.impl-chips)").first();
+  if (await chipCard.count()) {
+    const off = chipCard.locator(".ichip:not(.on)").first(), label = (await off.innerText()).trim();
+    await off.click();
+    await page.locator(".card.ex b", { hasText: new RegExp("^" + label + " ") }).first().waitFor();
+    await page.screenshot({ path: SHOTS + "42-implement-chips-1280.png" });
+  }
   await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.render(); });
   assert.deepEqual(errors, []);
 });

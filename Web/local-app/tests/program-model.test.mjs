@@ -272,7 +272,7 @@ test("generator audit >= 90 across a broad matrix with 60+ minute sessions (docu
 const SCI_MUSCLE = { Chest: "chest", Back: "back", Shoulders: "shoulders", Quads: "legs", Hamstrings: "posterior", Glutes: "posterior", Calves: "calves", Core: "core", Biceps: "arms", Triceps: "arms" };
 function toScience(p) {
   const sessions = p.days.map((d, di) => ({ name: d.label, exercises: PM.dayPlan(p, di, 1).filter(x => x.kind === "lift").map(x => {
-    const it = d.items.find(i => i.name === x.name), top = Object.entries(it.muscles).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const it = d.items.find(i => i.name === (x.baseName || x.name)), top = Object.entries(it.muscles).sort((a, b) => b[1] - a[1])[0]?.[0];
     return { name: x.name, sets: x.sets, low: x.repMin, high: x.repMax ?? x.repMin, rir: x.rir, rest: x.restSec, muscle: SCI_MUSCLE[top] };
   }) }));
   // What the app really does: SmartCoach double progression recalibrated by logged RIR/e1RM, the generated mesocycle
