@@ -5,6 +5,14 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated November 30, 2026.
 
+## 2026-11-30 (evening): PRs #27–#29 LIVE
+
+- Workout Close (stays open, Resume banner); Finish never pops up. In-workout ⋯: Find Substitute, Swap in My Program; implement chips.
+- Dashboard: no Quick Actions; "Community" card. Selected segments have a purple border.
+- Equipment options: box heights, rope types, slam ball, bands (`WEIGHT_SETS`, string or number lists). Bodyweight skills (`gymnastics.mjs`): once saved, skill lifts are gated (`skill`, `skillOnly` in the catalog) and lifting days get a 4-min skill block (next progression).
+- Achievements: reward = XP + title + badge emoji (`ACH_BADGE`, usable as profile picture). Tap any player (feed, leaderboard, friends, dashboard strip) for the full profile sheet (`playerProfile`). Profile picture: any emoji or a photo shrunk to 128 px JPEG under 50 KB (`shrinkAvatar`).
+- Online (server) leaderboard rows are not clickable yet: the server only returns name + score. Unit 130/130, Playwright 23/23.
+
 ## 2026-11-30 (later): web 7.4 features, all LIVE (PRs #19–#26)
 
 | Feature | Where | Notes |

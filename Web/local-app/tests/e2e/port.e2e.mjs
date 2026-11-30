@@ -267,6 +267,31 @@ test("learning: skip a planned lift, do a basically-same one instead → the pro
   assert.deepEqual(errors, []);
 });
 
+test("tap a player to see their full progress; profile picture from any emoji or an uploaded photo; achievement rewards", async () => {
+  await gotoTab(page, "community");
+  await page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
+  await page.locator('.content [data-act="viewPlayer"]').first().click();
+  await page.locator(".sheet").getByText("Lifetime quests").waitFor();
+  await page.locator(".sheet").getByText("Recent workouts").waitFor();
+  await page.screenshot({ path: SHOTS + "47-player-profile-1280.png" });
+  await click(page, '.sheet [data-act="closeSheet"]');
+  const id = await page.evaluate(async () => (await import("./core.mjs")).cur().id);
+  await page.evaluate(async id => (await import("./core.mjs")).actions.editPlayer({ dataset: { id } }), id);
+  await page.fill('input[name="pemoji"]', "🦖");
+  await page.locator('input[name="pemoji"]').dispatchEvent("input");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAf0lEQVR4nNXOQREAIAzAsFJJ8y8AWYjgsWsU5NwZyiRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4twO/HrNegGsoDR7IgAAAABJRU5ErkJggg==", "base64");
+  await page.setInputFiles('input[data-change="pedPhoto"]', { name: "me.png", mimeType: "image/png", buffer: png });
+  await page.waitForTimeout(500); const toast = await page.locator(".toast, .note").allInnerTexts().catch(() => []);
+  await page.locator(".sheet .badge-img").first().waitFor({ timeout: 5000 }).catch(e => { throw Error("no photo; toast: " + toast.join("|")); });
+  await click(page, '.sheet [data-act="savePlayer"]');
+  const av = await page.evaluate(async () => { const p = (await import("./core.mjs")).cur(); return { img: (p.avatarImg || "").slice(0, 23), kb: (p.avatarImg || "").length * 0.75 / 1024 }; });
+  assert.equal(av.img, "data:image/jpeg;base64,"); assert.ok(av.kb < 50, `photo ${av.kb.toFixed(1)} KB`);
+  await gotoTab(page, "achievements");
+  await page.locator(".ach-reward").first().waitFor();
+  assert.match(await page.locator(".ach-reward").first().innerText(), /XP · title .* · badge/);
+  assert.deepEqual(errors, []);
+});
+
 test("dashboard Your Training card, edit a past workout, avatar creator", async () => {
   await gotoTab(page, "dashboard");
   await page.locator(".content").getByText("Latest Achievement").waitFor();
