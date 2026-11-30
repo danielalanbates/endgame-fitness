@@ -2,6 +2,7 @@
 // per-player game state and training log, applied on every finished workout.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as G from "./game-rules.mjs";
+import * as LQ from "./lifetime-quests.mjs";
 import { seasonAt, tierForXp, rewardFor } from "./seasons.mjs";
 
 export const STORE_KEY = "endgamefitness.mac-port.v1";
@@ -12,7 +13,7 @@ const newId = () => crypto.randomUUID();
 export function freshGame() {
   return { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0,
     totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"],
-    cosmetics: [], raidsWon: 0, title: null, cosmetic: null, bio: "", isPublic: true, units: "lb", onboarded: false, affinity: {} };
+    cosmetics: [], raidsWon: 0, lifetimeRanks: {}, dailiesDone: 0, title: null, cosmetic: null, bio: "", isPublic: true, units: "lb", onboarded: false, affinity: {} };
 }
 export function freshTraining() {
   return { profile: null, sessions: [], schedule: [], programName: null, programConfig: null, scheduleMode: "weekly", trainingWeekdays: [],
@@ -82,7 +83,9 @@ export function claimQuest(store, id, questId, t) {
   const g = game(store, id), q = g.quests[questId];
   if (!q || !q.completedAt || q.claimed) return { xp: 0 };
   q.claimed = true;
+  if (q.kind === "daily") g.dailiesDone = (g.dailiesDone || 0) + 1;
   const r = grantXP(store, id, q.xpReward, { t });
+  checkLifetime(store, id, t);
   post(store, id, "quest", `completed the ${q.kind} quest "${q.title}"`, t);
   return { xp: q.xpReward, ...r };
 }
@@ -99,6 +102,12 @@ function grantXP(store, id, xp, { season = true, t = Math.floor(Date.now() / 100
     for (const l of G.RANK_TITLE_LEVELS) if (g.level >= l) { const t = G.rankBand(l); if (!g.titles.includes(t)) g.titles.push(t); }
   }
   return { levelUp: g.level > before ? g.level : null };
+}
+/** Ranked lifetime quests: pays XP and posts to the feed for every new rank. Returns the new ranks. */
+export function checkLifetime(store, id, t = Math.floor(Date.now() / 1000)) {
+  const g = game(store, id), ranks = LQ.newRanks(g, LQ.lifetimeStats(g, training(store, id).sessions));
+  for (const r of ranks) { grantXP(store, id, r.xp, { t }); post(store, id, "quest", `reached rank ${r.rank} of ${r.quest.title}`, t); }
+  return ranks;
 }
 function checkAchievements(store, id, t) {
   const g = game(store, id);
@@ -172,7 +181,8 @@ export function applySession(store, id, session, { now = Math.floor(Date.now() /
   const damage = G.raidDamage(clean.volume, prs);
   if (damage > 0) raidHit(store, id, damage, now);
   const achievements = checkAchievements(store, id, now);
-  return { xpGained: xp, prs, levelUp, achievements, streak: g.streak.current };
+  const lifetimeRanks = checkLifetime(store, id, now);
+  return { xpGained: xp, prs, levelUp, achievements, lifetimeRanks, streak: g.streak.current };
 }
 /** LocalGame.affinity + heroClass: votes from counted sessions in the last 28 days, shares rounded to 0.001. */
 export const HERO_WINDOW_SECS = 28 * 86400;

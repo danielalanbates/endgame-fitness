@@ -139,9 +139,10 @@ function finishSession(a) {
   const lastAt = Math.max(...exercises.flatMap(e => e.sets.map(s => s.completedAt || a.startedAt)));
   const duration = Math.min(6 * 3600, Math.max(60, Math.round((lastAt - a.startedAt) / 1000) + 60));
   const session = { id: a.id, date: new Date(a.startedAt).toISOString(), programName: a.programName || a.name, exercises, duration, completed: true, clientRev: 1, updatedAt: new Date().toISOString() };
+  t.sessions.push(session); // before applySession so lifetime-quest set/week counts include it
   const res = L.applySession(store, cur().id, session);
   session.xpEarned = res.xpGained || 0;
-  t.sessions.push(session); t.active = null; ui.rest = null;
+  t.active = null; ui.rest = null;
   persist();
   openSheet("summary", { session, res });
 }
