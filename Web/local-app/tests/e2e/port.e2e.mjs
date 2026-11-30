@@ -222,6 +222,34 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   assert.deepEqual(errors, []);
 });
 
+test("learning: skip a planned lift, do a basically-same one instead → the program swaps it (engine-approved)", async () => {
+  await gotoTab(page, "workouts");
+  await page.getByRole("button", { name: "Start This Workout" }).click();
+  await page.waitForSelector(".card.ex");
+  const r = await page.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), t = c.T(), a = t.active;
+    const ei = a.exercises.findIndex(e => e.planned && e.baseName && t.customProgram && PM.findLift(t.customProgram, e.baseName, a.dayIndex) && PM.swapOptions(t.customProgram, ...PM.findLift(t.customProgram, e.baseName, a.dayIndex)).length);
+    if (ei < 0) return null;
+    const e = a.exercises[ei], to = PM.swapOptions(t.customProgram, ...PM.findLift(t.customProgram, e.baseName, a.dayIndex))[0];
+    for (const x of a.exercises) x.sets.forEach(s => { s.completed = false; });
+    const add = c.makeExercise({ name: to, sets: 3, repMin: 8, repMax: 10 });
+    add.sets = [1, 2, 3].map(() => ({ reps: 8, weight: 50, completed: true, completedAt: Date.now() }));
+    a.exercises.push(add); c.persist(); c.render();
+    return { from: e.baseName, to };
+  });
+  assert.ok(r, "a swappable planned lift exists");
+  await click(page, '[data-act="finishWorkout"]');
+  await page.getByText("Session Complete").waitFor();
+  await page.locator(".learned").getByText(`now replaces ${r.from}`).waitFor();
+  await page.screenshot({ path: SHOTS + "45-learned-1280.png" });
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.evaluate(async () => (await import("./core.mjs")).closeSheet()); // a level-up popup may follow
+  await gotoTab(page, "programs");
+  await page.getByText("What your program learned").waitFor();
+  assert.ok(await page.evaluate(async n => (await import("./core.mjs")).T().customProgram.days.some(d => d.items.some(i => i.name === n)), r.to));
+  assert.deepEqual(errors, []);
+});
+
 test("dashboard Your Training card, edit a past workout, avatar creator", async () => {
   await gotoTab(page, "dashboard");
   await page.locator(".content").getByText("Latest Achievement").waitFor();
