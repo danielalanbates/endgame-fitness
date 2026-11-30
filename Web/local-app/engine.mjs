@@ -3,7 +3,7 @@ import {applySessionDay, effectiveStreak} from "./streaks.mjs";
 import {streakShieldDays,nodeById, validateSpend, pointsSpent, applyTalentEffects, bonusTalentPoints} from "./talents.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // batesai.org · help@batesai.org · See ../../LICENSE.
-import { catalog } from "./native-programs.mjs";
+import { LEGACY_CATALOG_MOVEMENTS } from "./legacy-movement-ids.mjs";
 export const VERSION = 1;
 export const key = "endgamefitness.local.v1";
 export const exercises = [
@@ -152,13 +152,10 @@ export const exercises = [
   guide,
 }));
 const movements = new Map(exercises.map(e => [e.id, e]));
-for (const program of catalog) {
-  for (const session of program.sessions) {
-    for (const name of session.exercises) {
-      const id = "catalog:" + name;
-      movements.set(id, { id, name, pattern: "", muscle: "", equipment: "", guide: "" });
-    }
-  }
+// v7 sessions trained from the (now archived) program catalog used "catalog:<name>" ids; keep them valid.
+for (const name of LEGACY_CATALOG_MOVEMENTS) {
+  const id = "catalog:" + name;
+  movements.set(id, { id, name, pattern: "", muscle: "", equipment: "", guide: "" });
 }
 export const byId = id => movements.get(id);
 export const availableMovements = [...movements.values()];

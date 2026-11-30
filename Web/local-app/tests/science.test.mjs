@@ -3,7 +3,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as S from "../science.mjs";
 import * as E from "../engine.mjs";
-import { catalog, catalogAsProgram } from "../native-programs.mjs";
 
 const lib = E.exercises;
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -115,15 +114,6 @@ test("audit flags equipment, injury, short rest and over-MRV volume", () => {
   const a = S.auditProgram(p, { library: lib, equipment: "bodyweight", injuries: ["shoulder"] });
   const t = a.deficiencies.map(d => d.text).join("\n");
   assert.match(t, /equipment/); assert.match(t, /injured/); assert.match(t, /too short/); assert.match(t, /MRV/);
-});
-
-test("every native catalog program is auditable and below the generated plan", () => {
-  const g = S.auditProgram(S.generateProgram(lib, { goal: "balanced", equipment: "gym", days: 4, minutes: 60 }), { library: lib }).score;
-  for (const entry of catalog) {
-    const a = S.auditProgram(catalogAsProgram(entry), { library: E.availableMovements });
-    assert.ok(a.score >= 0 && a.score <= 100);
-    assert.ok(a.score < g, entry.name + " " + a.score);
-  }
 });
 
 test("engine wrappers stay compatible", () => {

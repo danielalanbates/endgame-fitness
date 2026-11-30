@@ -1,10 +1,9 @@
-// Program generation: SmartPlanner port spot checks, priority weighting, age, sex, injuries, combiner, audit.
+// Program generation: SmartPlanner port spot checks, priority weighting, age, sex, injuries, mesocycle, audit.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as SP from "../smart-planner.mjs";
 import * as G from "../program-generator.mjs";
-import * as P from "../programs.mjs";
 
 const lifts = g => g.days.flatMap(d => d.items.filter(i => i.kind === "lift"));
 const liftSets = g => lifts(g).reduce((a, i) => a + i.sets, 0);
@@ -104,41 +103,6 @@ test("MRV is never exceeded and audits score >= 90 with enough time", () => {
   assert.deepEqual(low, [], `${low.length}/${n} below 90`);
 });
 
-test("combiner merges programs into one with a single mesocycle", () => {
-  const a = { ...base, priorities: ["muscle", "strength"], daysPerWeek: 4, injuries: ["Shoulder"] };
-  const c = G.combinePrograms([{ type: "catalog", name: "5x5 Strength" }, { type: "catalog", name: "Bodybuilding Bro Split" }, { type: "generated" }], a);
-  assert.equal(c.days.length, 4);
-  assert.deepEqual(c.sources, ["5x5 Strength", "Bodybuilding Bro Split", "My priorities"]);
-  assert.ok(c.days.some(d => d.label.includes("5x5")) && c.days.some(d => d.label.includes("Bro Split")) && c.days.some(d => d.label.includes("My priorities")));
-  assert.ok(c.meso && c.meso.weeks.at(-1).deload && c.meso.totalWeeks === c.meso.weeks.length);
-  const v = G.weeklySets(c);
-  for (const k of SP.MUSCLE_GROUPS) assert.ok(v[k] <= c.targets[k].mrv + 1e-9, k);
-  assert.ok(!lifts(c).some(i => G.injuryFlags(i.name).includes("Shoulder")), "shoulder-flagged catalog lifts swapped");
-  assert.ok(c.audit.score >= 90, `audit ${c.audit.score}`);
-  // Five programs on three days: extra sources fold into existing days.
-  const many = G.combinePrograms(["Push-Pull-Legs", "Starting Strength", "Circuit Training", "Longevity & Mobility"].map(name => ({ type: "catalog", name })), { ...base, daysPerWeek: 3 });
-  assert.equal(many.days.length, 3);
-  assert.ok(many.days[0].label.includes("+ Longevity & Mobility"));
-  assert.throws(() => G.combinePrograms([{ type: "catalog", name: "Nope" }], base));
-});
-
-test("edits keep every muscle at or under its cap", () => {
-  const c = G.generateProgram({ ...base, priorities: ["muscle"] });
-  const di = c.days.findIndex(d => d.items.some(i => i.kind === "lift" && i.muscles.Chest === 1));
-  const ii = c.days[di].items.findIndex(i => i.kind === "lift" && i.muscles.Chest === 1);
-  const tight = structuredClone(c); tight.targets.Chest.mrv = Math.ceil(G.weeklySets(c).Chest) + 1;
-  const r = G.editProgram(tight, { type: "setSets", day: di, index: ii, sets: 10 });
-  assert.ok(G.weeklySets(r.program).Chest <= tight.targets.Chest.mrv);
-  assert.match(r.warning, /Capped/);
-  const add = G.editProgram(c, { type: "add", day: di, name: "Cable Flyes", sets: 3 });
-  assert.equal(add.program.days[di].items.at(-1).name, "Cable Flyes");
-  const rm = G.editProgram(c, { type: "remove", day: di, index: ii });
-  assert.equal(rm.program.days[di].items.length, c.days[di].items.length - 1);
-  const mv = G.editProgram(c, { type: "moveDay", day: 0, to: 2 });
-  assert.equal(mv.program.days[2].id, c.days[0].id);
-  assert.equal(c.days[0].items.length, G.generateProgram({ ...base, priorities: ["muscle"] }).days[0].items.length, "original untouched");
-});
-
 test("mesocycle weeks, schedule export and next-session targets", () => {
   const g = G.generateProgram({ ...base, priorities: ["muscle"] });
   const w1 = G.dayForWeek(g, 0, 1), wl = G.dayForWeek(g, 0, g.meso.loadingWeeks), dl = G.dayForWeek(g, 0, g.meso.totalWeeks);
@@ -146,7 +110,7 @@ test("mesocycle weeks, schedule export and next-session targets", () => {
   assert.ok(sum(wl) >= sum(w1) && sum(dl) < sum(w1));
   assert.ok(w1.week.rir > wl.week.rir && dl.week.rir === 4);
   assert.equal(g.meso.phases.reduce((a, p) => a + p.weeks, 0), g.meso.totalWeeks);
-  assert.deepEqual(G.phaseSplit("Muscle", 6).map(p => p.weeks), P.mesoTemplate("Muscle", 6).map(p => p.weeks));
+  assert.deepEqual(G.phaseSplit("Muscle", 6).map(p => p.weeks), [3, 2, 1]);
   const sched = G.toSchedule(g);
   assert.equal(sched.length, g.days.length);
   assert.ok(sched.every(s => s.exercises.length && s.plan.length === s.exercises.length && s.dayOfWeek));

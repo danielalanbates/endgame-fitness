@@ -1,12 +1,13 @@
 // program-generator.mjs — priority-weighted custom programs and mesocycles on top of the SmartPlanner port.
 // Takes the onboarding answers (ranked priorities, age, sex, training age, injuries, equipment, days, session
-// length) and builds one week of sessions plus a single mesocycle. Also merges several catalog programs and/or
-// the generated one into one editable program, never letting a muscle go over its (age-adjusted) MRV.
+// length, preferred weekdays) and builds one week of sessions plus a single mesocycle, never letting a muscle go over
+// its (age-adjusted) MRV. This is the ONLY program source in the app: there is no library, combiner or from-scratch
+// editor (archived 2026-11-29 in _archive/prebuilt-programs-2026-11-29/).
 // See Docs/PROGRAMMING_MODEL.md for every rule and constant.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as SP from "./smart-planner.mjs";
 import { LANDMARKS, coachContext, prescribe } from "./smart-coach.mjs";
-import { CATALOG as PROGRAM_CATALOG, planFor, parseTarget, newId } from "./programs.mjs";
+import { planFor, parseTarget, newId } from "./plan-text.mjs";
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -26,8 +27,9 @@ export const DECAY = 0.6;
 /** Lifts the Swift catalog does not tag for these areas (Swift tags only Shoulder, Knee and Low back). */
 export const EXTRA_FLAGS = (() => {
   const t = {
-    Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank"],
-    Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups"],
+    Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank",
+      "Scapular Push-ups (10)", "Inchworm Walkouts (5)"],
+    Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups", "Weighted Pull-ups"],
     Neck: ["Back Squats", "Barbell Box Squats", "Overhead Press", "Pike Push-ups", "Incline Pike Push-ups"],
     Hip: ["Pistol Squats", "Bulgarian Split Squats", "Deadlifts", "Kettlebell Swings", "Front Squats", "Walking Lunges"],
   };
@@ -37,19 +39,24 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", daysPerWeek: 4, sessionLength: 60 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", daysPerWeek: 4, sessionLength: 60, weekdays: [] };
 }
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
 export function normalizeAnswers(a = {}) {
-  const d = defaultAnswers(), o = { ...d, ...a };
-  const pr = (o.priorities || []).filter(id => PRIORITY_IDS.includes(id));
+  const d = defaultAnswers(), o = { ...d };
+  for (const k of Object.keys(d)) if (a[k] !== undefined && a[k] !== null) o[k] = a[k];
+  const pr = (Array.isArray(o.priorities) ? o.priorities : []).filter(id => PRIORITY_IDS.includes(id));
   o.priorities = [...new Set([...pr, ...PRIORITY_IDS])];
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
-  o.injuries = (o.injuries || []).filter(x => INJURY_AREAS.includes(x));
+  o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
+  const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
+  o.weekdays = wd.length === o.daysPerWeek ? wd : [];
   return o;
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -72,23 +79,35 @@ export function ageTier(age) {
 }
 /** Modest sex adjustments: women tolerate a little more volume and recover faster between sets at the same relative load. */
 export function sexFactors(sex) {
-  return sex === "female" ? { volumeHi: 1.1, mrv: 1.1, isoRepBonus: 2 } : { volumeHi: 1, mrv: 1, isoRepBonus: 0 };
+  if (sex === "female") return { volumeHi: 1.1, mrv: 1.1, isoRepBonus: 2 };
+  if (sex === "male") return { volumeHi: 1, mrv: 1, isoRepBonus: 0 };
+  return { volumeHi: 1.05, mrv: 1.05, isoRepBonus: 0 }; // not given: halfway on volume
 }
 
 // ---------- Weekly targets ----------
 /** Blended weekly set range per group: Σ weight × SmartPlanner.targetRange(goal), then age/sex, capped at the adjusted MRV. */
 export function volumeTargets(answers, weights = priorityWeights(answers.priorities)) {
   const a = normalizeAnswers(answers), exp = experienceFor(a.trainingYears), tier = ageTier(a.age), sx = sexFactors(a.sex);
+  const covered = coveredGroups(a.priorities[0]);
   const out = {};
   for (const lm of LANDMARKS) {
     let lo = 0, hi = 0;
     for (const p of PRIORITIES) { const [l, h] = SP.targetRange(lm.group, { goal: p.goal, experience: exp }); lo += weights[p.id] * l; hi += weights[p.id] * h; }
     const cap = Math.floor(lm.mrv * tier.mrv * sx.mrv);
-    hi = Math.min(cap, hi * tier.volume * sx.volumeHi);
-    lo = Math.min(hi, lo * tier.volume);
-    out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap };
+    // The #1 priority's groups get at least the literature MEV (age-scaled): a blended floor alone left muscle-first
+    // programs under MEV for calves, biceps and shoulders (audit 2026-11-29, E1).
+    const mev = covered.includes(lm.group) ? lm.mev * tier.volume : 0;
+    hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi, mev + 2));
+    lo = Math.min(hi, Math.max(lo * tier.volume, mev));
+    out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) };
   }
   return out;
+}
+/** Muscle groups the #1 priority is about: every group for muscle, the main-lift movers for strength. */
+export function coveredGroups(top) {
+  if (top === "muscle") return [...SP.MUSCLE_GROUPS];
+  if (top === "strength") return ["Chest", "Back", "Quads", "Hamstrings", "Glutes"];
+  return [];
 }
 
 // ---------- Session mix ----------
@@ -121,25 +140,56 @@ export function intensityMix(w, k, ordered) {
   return out.slice(0, k);
 }
 
-// ---------- Placement (greedy recovery cost; replaces SmartPlanner.place) ----------
-function placeWeek(specs, sl) {
-  const left = [...specs].sort((a, b) => SP.specFatigue(b).reduce((x, y) => x + y, 0) - SP.specFatigue(a).reduce((x, y) => x + y, 0));
-  const out = new Array(sl.length).fill(null);
-  const order = sl.map((s, i) => i).sort((a, b) => sl[b].restBefore - sl[a].restBefore || a - b);
-  for (const i of order) {
-    let best = 0, bestCost = Infinity;
-    left.forEach((s, j) => {
-      const prev = out[(i - 1 + sl.length) % sl.length], next = out[(i + 1) % sl.length];
-      let cost = 0;
-      if (prev && SP.overlap(SP.specFatigue(prev), SP.specFatigue(s))) cost += SP.decay(sl[i].restBefore) * 10;
-      if (next && SP.overlap(SP.specFatigue(s), SP.specFatigue(next))) cost += SP.decay(sl[(i + 1) % sl.length].restBefore) * 10;
-      if (prev && SP.isHard(prev) && SP.isHard(s)) cost += SP.decay(sl[i].restBefore) * 4;
-      cost += j * 0.01;
-      if (cost < bestCost) { bestCost = cost; best = j; }
-    });
-    out[i] = left.splice(best, 1)[0];
+// ---------- Placement (exhaustive recovery-cost search; replaces SmartPlanner.place) ----------
+/** Recovery cost of sessions laid on the week's slots in this order (the week wraps: Sunday → Monday). */
+function arrangementCost(arr, sl) {
+  if (arr.length < 2) return { cost: 0, clashes: 0 };
+  let cost = 0, clashes = 0;
+  for (let i = 0; i < arr.length; i++) {
+    const a = arr[i], b = arr[(i + 1) % arr.length], rest = sl[(i + 1) % sl.length].restBefore;
+    const fa = SP.specFatigue(a), fb = SP.specFatigue(b);
+    if (SP.overlap(fa, fb)) { cost += SP.decay(rest) * 10; if (rest === 0) clashes++; }
+    if (SP.isHard(a) && SP.isHard(b)) cost += SP.decay(rest) * 4;
   }
-  return out;
+  return { cost, clashes };
+}
+const specKey = s => `${s.kind}|${s.template || ""}|${s.intensity || ""}`;
+/** Best order of `specs` on the slots: every distinct arrangement is scored (at most 7! = 5040). */
+function bestArrangement(specs, sl) {
+  const sorted = [...specs].sort((a, b) => SP.specFatigue(b).reduce((x, y) => x + y, 0) - SP.specFatigue(a).reduce((x, y) => x + y, 0) || specKey(a).localeCompare(specKey(b)));
+  const groups = [];
+  for (const s of sorted) { const g = groups.find(x => x.key === specKey(s)); if (g) g.items.push(s); else groups.push({ key: specKey(s), items: [s] }); }
+  let best = null;
+  const cur = [], left = groups.map(g => g.items.length);
+  const walk = () => {
+    if (cur.length === sorted.length) {
+      const arr = cur.map((g, i) => groups[g].items[cur.slice(0, i).filter(x => x === g).length]), c = arrangementCost(arr, sl);
+      if (!best || c.clashes < best.clashes || (c.clashes === best.clashes && c.cost < best.cost - 1e-9)) best = { ...c, arr };
+      return;
+    }
+    for (let g = 0; g < groups.length; g++) if (left[g] > 0) { left[g]--; cur.push(g); walk(); cur.pop(); left[g]++; }
+  };
+  walk();
+  return best;
+}
+/**
+ * Places the week, then — only if hard days for the same region still land back to back — tries turning full-body
+ * lifting sessions into upper/lower pairs (fewest conversions first). Swift SmartPlanner's placement search plus the
+ * audit fix E2 (2026-11-29): no avoidable back-to-back same-region days.
+ */
+export function placeWeek(specs, sl) {
+  let best = bestArrangement(specs, sl), conversions = 0;
+  const convertible = specs.map((s, i) => ((s.kind === "strength" || s.kind === "mixed") && (s.template || "fullBody") === "fullBody" && !s.groups?.length ? i : -1)).filter(i => i >= 0);
+  for (let c = 1; best.clashes > 0 && c <= convertible.length; c++) {
+    const splits = c % 2 ? [[(c + 1) / 2, (c - 1) / 2], [(c - 1) / 2, (c + 1) / 2]] : [[c / 2, c / 2]];
+    for (const [u, l] of splits) {
+      const next = specs.map(s => ({ ...s }));
+      convertible.slice(-c).forEach((i, k) => { next[i].template = k < u ? "upper" : "lower"; });
+      const r = bestArrangement(next, sl);
+      if (r.clashes < best.clashes || (r.clashes === best.clashes && r.cost < best.cost - 1e-9 && conversions === c)) { best = r; conversions = c; }
+    }
+  }
+  return best.arr;
 }
 
 // ---------- Generation ----------
@@ -152,7 +202,7 @@ function plannerConfig(a, w, extra = {}) {
   return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
-    preferLongevity: tier.preferLongevity || w.longevity >= 0.15, extraFlags: EXTRA_FLAGS, ...extra };
+    preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS, ...extra }; // 0.14: longevity ranked #3 counts
 }
 function powerBlock(ctx) {
   if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
@@ -168,18 +218,21 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  */
 export function generateProgram(answers) {
   const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), tier = ageTier(a.age), sx = sexFactors(a.sex);
-  const cfg = plannerConfig(a, w);
-  const ctx = SP.makeCtx(cfg);
+  const cfg = plannerConfig(a, w), stored = { ...cfg };
+  cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
   const { slots: all } = SP.slots({ scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
   const week = all.filter(s => s.cycle === 0);
   // Candidates from the Swift goal templates of the top three priorities; the one that best fits the priority mix wins.
   const target = mixTargets(w);
   let best = null, bestFit = Infinity;
+  // Muscle or strength first on a 4-day week: all four days lift (an upper/lower split) unless the Swift beginner caps say fewer.
+  const allLift = a.daysPerWeek === 4 && ["muscle", "strength"].includes(a.priorities[0]);
   for (const id of a.priorities.slice(0, 3)) {
     const goal = PRIORITIES.find(p => p.id === id).goal;
     const c = SP.makeCtx({ ...cfg, goal });
     for (const cand of SP.candidates(c, week, 7)) {
-      const fit = candidateFit(cand, target) + 0.1 * a.priorities.indexOf(id);
+      const lifting = cand.filter(s => s.kind === "strength").length;
+      const fit = candidateFit(cand, target) + 0.1 * a.priorities.indexOf(id) - (allLift && lifting === cand.length ? 1 : 0);
       if (fit < bestFit - 1e-9) { bestFit = fit; best = cand; }
     }
   }
@@ -190,7 +243,8 @@ export function generateProgram(answers) {
   const specs = SP.assignVariants(placeWeek(best, week));
   // Priority blocks bolted onto lifting days; their minutes come off the lifts.
   const mobMin = w.mobility >= 0.12 ? Math.round(clamp(w.mobility * 25, 5, 12)) : 0;
-  const condMin = w.conditioning + w.fatloss >= 0.25 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
+  // Conditioning or fat loss ranked in the top three (weight >= 0.14) earns a finisher on lifting days.
+  const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
   let prevNames = new Set();
   const days = specs.map((spec, i) => {
@@ -213,13 +267,17 @@ export function generateProgram(answers) {
       if (mob) items = items.concat(SP.drills(mob, tier.balance || w.longevity >= 0.2, false, spec.variant * 3 + 1, c, used));
     }
     if (sx.isoRepBonus) for (const it of items) if (it.kind === "lift" && !SP.isCompound(it.pattern)) it.reps = bumpReps(it.reps, sx.isoRepBonus);
+    // Elbow: arm isolation stays light (12-20 reps), the tendon-friendly end of the hypertrophy range.
+    if (a.injuries.includes("Elbow")) for (const it of items) if (it.kind === "lift" && (it.pattern === "biceps" || it.pattern === "triceps")) it.reps = "12-20";
     prevNames = new Set(items.filter(it => it.kind === "lift").map(it => it.name));
     return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), items };
   });
   addNeutralWristPush(days, a);
+  ensureFrequency(days, a, cfg);
   const targets = timeScaled(volumeTargets(a, w), days, a.sessionLength);
-  const program = { version: 1, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: cfg };
+  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored };
   fitVolume(program);
+  tidy(program);
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
   return program;
@@ -244,19 +302,63 @@ function addNeutralWristPush(days, a) {
     d.items.splice(at + 1, 0, SP.item({ kind: "lift", name: NEUTRAL_WRIST_PUSH, sets: 3, reps: "6-15", pattern: "hPush", muscles: { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }, perSet: 2.75, gear: ["bodyweight"] }));
   }
 }
+/** Major groups get at least two lifting days a week whenever there are 3+ lifting days (audit E4). The movement is
+ *  picked by the planner (priority-, age- and injury-aware); room is made by trimming the day's biggest accessory. */
+const FREQ_PATTERNS = { Quads: ["squat", "lunge", "quadIso"], Hamstrings: ["hinge", "hamIso", "glute"], Glutes: ["glute", "hinge", "lunge"],
+  Back: ["hPull", "vPull"], Chest: ["hPush", "chestIso"], Shoulders: ["vPush", "lateral"] };
+const LOWER_GROUPS = new Set(["Quads", "Hamstrings", "Glutes"]);
+function ensureFrequency(days, a, cfg) {
+  const ctx = SP.makeCtx(cfg), len = a.sessionLength;
+  const lifting = days.filter(d => d.kind === "strength" || d.kind === "mixed");
+  if (lifting.length < 3) return;
+  for (const g of SP.MAJOR_GROUPS) {
+    const hits = () => lifting.filter(d => d.items.some(it => it.kind === "lift" && (it.muscles[g] || 0) >= 0.5));
+    for (let guard = 0; guard < 3 && hits().length < 2; guard++) {
+      // A day without the group whose template already trains that half of the body.
+      const ok = d => !hits().includes(d) && (LOWER_GROUPS.has(g) ? d.fatigue[1] >= 2 : d.fatigue[0] >= 2);
+      const day = lifting.filter(ok).sort((x, y) => minutesOf(x) - minutesOf(y))[0];
+      if (!day) break;
+      const used = new Set(day.items.map(it => it.name));
+      let m = null;
+      for (const p of FREQ_PATTERNS[g]) { m = SP.pick(p, 1, ctx, day.intensity || "general", used); if (m && (m.muscles[g] || 0) >= 0.5) break; m = null; }
+      if (!m) break;
+      const it = SP.makeItem(m, 2, day.intensity || "general", ctx);
+      for (let k = 0; k < 6 && minutesOf(day) + SP.duration(it) > len + SLACK; k++) {
+        const big = day.items.filter(x => x.kind === "lift" && !x.essential && x.sets > 2).sort((x, y) => y.sets - x.sets)[0]
+          || day.items.filter(x => x.kind === "lift" && x.sets > 3).sort((x, y) => y.sets - x.sets)[0];
+        if (!big) break;
+        big.sets--;
+      }
+      if (minutesOf(day) + SP.duration(it) > len + SLACK) {
+        // Still full: an isolation accessory gives way, as long as no major group drops under two days a week.
+        const freq = (gg, without) => lifting.filter(d => d.items.some(x => x !== without && x.kind === "lift" && (x.muscles[gg] || 0) >= 0.5)).length;
+        const drop = day.items.filter(x => x.kind === "lift" && !x.essential && !SP.isCompound(x.pattern) && x.name !== NEUTRAL_WRIST_PUSH
+          && SP.MAJOR_GROUPS.every(gg => (x.muscles[gg] || 0) < 0.5 || freq(gg, x) >= Math.min(2, freq(gg, null)))).at(-1);
+        if (!drop) break;
+        day.items.splice(day.items.indexOf(drop), 1);
+        if (minutesOf(day) + SP.duration(it) > len + SLACK) break;
+      }
+      const at = day.items.map(x => x.kind === "lift").lastIndexOf(true);
+      day.items.splice(at + 1, 0, it);
+    }
+  }
+}
 function bumpReps(r, n) {
   const m = /^(\d+)-(\d+)$/.exec(r);
   return m ? `${m[1]}-${Number(m[2]) + n}` : r;
 }
 
 // ---------- Volume fitter (MRV is a hard cap) ----------
+/** Minutes a session may run past the asked length when adding work (warm-up included). */
+export const SLACK = 6;
+const SUPERSETTABLE = new Set(["biceps", "triceps", "calf", "core", "lateral", "rearDelt"]);
 export function weeklySets(program) {
   const out = Object.fromEntries(SP.MUSCLE_GROUPS.map(g => [g, 0]));
   for (const d of program.days) for (const it of d.items) if (it.kind === "lift") for (const [g, k] of Object.entries(it.muscles || {})) out[g] = (out[g] || 0) + it.sets * k;
   return out;
 }
 export function fitVolume(program) {
-  const t = program.targets, ctx = SP.makeCtx(program.config), len = program.answers.sessionLength;
+  const t = program.targets, ctx = SP.makeCtx({ ...program.config, flagsFor: injuryFlags }), len = program.answers.sessionLength;
   const lifts = () => program.days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
   // 1. Cut every group to its cap: take sets off the item that loads it most, accessories first.
   for (let guard = 0; guard < 400; guard++) {
@@ -269,21 +371,36 @@ export function fitVolume(program) {
     x.it.sets--;
     if (x.it.sets <= 0) program.days[x.di].items.splice(x.ii, 1);
   }
-  // 1b. Push:pull balance (>= 0.67): add sets to the short side, else take them off the long side.
-  for (let guard = 0; guard < 40; guard++) {
-    let push = 0, pull = 0;
-    for (const x of lifts()) { if (PUSH.has(x.it.pattern)) push += x.it.sets; if (PULL.has(x.it.pattern)) pull += x.it.sets; }
-    if (!push || !pull || Math.min(push, pull) / Math.max(push, pull) >= 0.67) break;
-    const short = push < pull ? PUSH : PULL, long = push < pull ? PULL : PUSH;
-    const grow = lifts().filter(x => short.has(x.it.pattern) && x.it.sets < ctx.maxSets && minutesOf(program.days[x.di]) + x.it.perSet <= len + 6
-      && Object.entries(x.it.muscles).every(([g, k]) => weeklySets(program)[g] + k <= t[g].mrv)).sort((a, b) => a.it.sets - b.it.sets)[0];
-    if (grow) { grow.it.sets++; continue; }
-    const cut = lifts().filter(x => long.has(x.it.pattern) && x.it.sets > 1).sort((a, b) => b.it.sets - a.it.sets)[0];
-    if (!cut) break;
-    cut.it.sets--;
-  }
+  // 1b. Push:pull balance (>= 0.67): add sets to the short side, else take them off the long side. Re-run after step 2,
+  // which may move sets between lifts to make time.
+  const balance = () => {
+    for (let guard = 0; guard < 40; guard++) {
+      let push = 0, pull = 0;
+      for (const x of lifts()) { if (PUSH.has(x.it.pattern)) push += x.it.sets; if (PULL.has(x.it.pattern)) pull += x.it.sets; }
+      if (!push || !pull || Math.min(push, pull) / Math.max(push, pull) >= 0.67) break;
+      const short = push < pull ? PUSH : PULL, long = push < pull ? PULL : PUSH;
+      const grow = lifts().filter(x => short.has(x.it.pattern) && x.it.sets < ctx.maxSets && minutesOf(program.days[x.di]) + x.it.perSet <= len + SLACK
+        && Object.entries(x.it.muscles).every(([g, k]) => weeklySets(program)[g] + k <= t[g].mrv)).sort((a, b) => a.it.sets - b.it.sets)[0];
+      if (grow) { grow.it.sets++; continue; }
+      const cut = lifts().filter(x => long.has(x.it.pattern) && x.it.sets > 1).sort((a, b) => b.it.sets - a.it.sets)[0];
+      if (!cut) break;
+      cut.it.sets--;
+    }
+  };
+  balance();
   // 2. Fill groups under their floor while the session has time and no group goes over its cap.
   const fits = (it, delta) => { const v = weeklySets(program); return Object.entries(it.muscles).every(([g, k]) => v[g] + k * delta <= Math.min(t[g].mrv, t[g].hi + 0.75) + 1e-9); };
+  // Out of time: move one set from a lift whose every muscle stays above its floor (over-served groups pay for under-served ones).
+  const freeTime = (d, need) => {
+    for (let k = 0; k < 4 && minutesOf(d) + need > len + SLACK; k++) {
+      const v = weeklySets(program);
+      const spare = d.items.filter(x => x.kind === "lift" && (x.essential ? x.sets > 3 : x.sets > 2) && Object.entries(x.muscles).every(([g, m]) => v[g] - m >= t[g].lo + 0.99))
+        .sort((x, y) => y.sets - x.sets)[0];
+      if (!spare) return false;
+      spare.sets--;
+    }
+    return minutesOf(d) + need <= len + SLACK;
+  };
   const failed = new Set();
   for (let guard = 0; guard < 300; guard++) {
     const v = weeklySets(program);
@@ -292,24 +409,54 @@ export function fitVolume(program) {
     let done = false;
     const cands = lifts().filter(x => (x.it.muscles[under] || 0) >= 0.5).sort((a, b) => b.it.muscles[under] - a.it.muscles[under] || a.it.sets - b.it.sets);
     for (const x of cands) {
-      const cap = ctx.maxSets;
-      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= len + 6 && fits(x.it, 1)) { x.it.sets++; done = true; break; }
+      const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
+      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= len + SLACK && fits(x.it, 1)) { x.it.sets++; done = true; break; }
+    }
+    if (!done) for (const x of cands.filter(c => (c.it.muscles[under] || 0) >= 1)) {
+      const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
+      if (x.it.sets < cap && fits(x.it, 1) && freeTime(program.days[x.di], x.it.perSet - 2)) { x.it.sets++; done = true; break; }
     }
     if (!done) {
-      // Add an accessory for that group to the lifting day with the most time left.
-      const dayIdx = program.days.map((d, i) => i).filter(i => ["strength", "mixed"].includes(program.days[i].kind)).sort((a, b) => minutesOf(program.days[a]) - minutesOf(program.days[b]))[0];
-      if (dayIdx == null) { failed.add(under); continue; }
-      const d = program.days[dayIdx], used = new Set(d.items.map(it => it.name));
-      let m = null;
-      for (const p of SP.isoPattern(under)) { m = SP.pick(p, 0, ctx, d.intensity || "general", used); if (m) break; }
-      if (!m) { failed.add(under); continue; }
-      const it = SP.makeItem(m, 2, d.intensity || "general", ctx);
-      if (minutesOf(d) + SP.duration(it) > len + 8 || !fits({ muscles: it.muscles }, 2)) { failed.add(under); continue; }
-      const before = d.items.findIndex(x => x.kind !== "lift" && x.kind !== "warmup" && x.kind !== "power" && d.items.indexOf(x) > d.items.findIndex(y => y.kind === "lift"));
-      d.items.splice(before < 0 ? d.items.length : before, 0, it);
+      // Add an accessory for that group: lifting days with the most time left first; a day without that muscle yet is
+      // preferred (spreads the work), and time comes from over-served lifts when the session is full.
+      const days = program.days.map((d, i) => i).filter(i => ["strength", "mixed"].includes(program.days[i].kind))
+        .sort((x, y) => (program.days[x].items.some(it => it.kind === "lift" && (it.muscles[under] || 0) >= 1) - program.days[y].items.some(it => it.kind === "lift" && (it.muscles[under] || 0) >= 1))
+          || minutesOf(program.days[x]) - minutesOf(program.days[y]));
+      let added = false;
+      for (const di of days) {
+        const d = program.days[di], used = new Set(d.items.map(it => it.name));
+        let m = null;
+        for (const p of SP.isoPattern(under)) { m = SP.pick(p, 0, ctx, d.intensity || "general", used); if (m) break; }
+        if (!m) continue;
+        const it = SP.makeItem(m, 2, d.intensity || "general", ctx);
+        if (!fits({ muscles: it.muscles }, 2)) break;
+        // Small-muscle accessories can be supersetted with the day's other accessory work when time is short.
+        if (minutesOf(d) + SP.duration(it) > len + SLACK && SUPERSETTABLE.has(it.pattern)) it.superset = true;
+        if (minutesOf(d) + SP.duration(it) > len + SLACK && !freeTime(d, SP.duration(it))) continue;
+        const before = d.items.findIndex(x => x.kind !== "lift" && x.kind !== "warmup" && x.kind !== "power" && d.items.indexOf(x) > d.items.findIndex(y => y.kind === "lift"));
+        d.items.splice(before < 0 ? d.items.length : before, 0, it);
+        added = true; break;
+      }
+      if (!added) failed.add(under);
     }
   }
+  balance();
   return program;
+}
+
+/** Two lifts of the same pattern and muscles on one day (e.g. 1 set of Hip Thrusts + 1 set of Barbell Hip Thrusts) become one. */
+function tidy(program) {
+  const cap = SP.makeCtx(program.config).maxSets;
+  for (const d of program.days) {
+    for (let i = d.items.length - 1; i >= 0; i--) {
+      const it = d.items[i];
+      if (it.kind !== "lift" || it.essential || it.name === NEUTRAL_WRIST_PUSH) continue;
+      const keep = d.items.find((x, j) => j !== i && x.kind === "lift" && x.pattern === it.pattern && JSON.stringify(Object.keys(x.muscles).sort()) === JSON.stringify(Object.keys(it.muscles).sort())
+        && Object.entries(x.muscles).every(([g, m]) => it.muscles[g] === m) && x.sets + it.sets <= cap);
+      if (!keep) continue;
+      keep.sets += it.sets; d.items.splice(i, 1);
+    }
+  }
 }
 
 // ---------- Mesocycle ----------
@@ -353,18 +500,35 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   phases.push({ id: newId(), name: "Deload", weeks: 1, repRange: "same reps, half the sets", focus: "Half the sets, 4 reps in reserve: let fatigue clear before the next cycle.", emoji: "🌙" });
   return { loadingWeeks: loading, deloadWeeks: 1, totalWeeks: loading + 1, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
 }
+/**
+ * The whole week as prescribed in mesocycle week `week` (1-based). Each lift's sets are scaled by the week's volume factor
+ * and the rounding is shared out across the week (largest remainder), so a 10% ramp really adds ~10% of the sets even when
+ * every lift has only 2-3 of them. No muscle ever goes past its weekly cap; every lift keeps at least one set.
+ */
+export function weekForMeso(program, week) {
+  const wk = program.meso.weeks[(week - 1) % program.meso.weeks.length], t = program.targets;
+  const days = program.days.map(d => ({ ...d, items: d.items.map(it => (it.kind === "lift" ? { ...it, rir: wk.rir } : { ...it })), week: wk }));
+  const lifts = days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
+  const exact = lifts.map(x => x.it.sets * wk.volumeFactor);
+  lifts.forEach((x, k) => { x.it.sets = Math.max(1, Math.floor(exact[k])); });
+  const goal = Math.max(lifts.length, Math.round(exact.reduce((a, b) => a + b, 0)));
+  const v = weeklySets({ days });
+  const order = lifts.map((x, k) => k).sort((a, b) => (exact[b] - Math.floor(exact[b])) - (exact[a] - Math.floor(exact[a]))
+    || SP.isCompound(lifts[b].it.pattern) - SP.isCompound(lifts[a].it.pattern) || a - b);
+  let total = lifts.reduce((a, x) => a + x.it.sets, 0);
+  for (let pass = 0; pass < 3 && total < goal; pass++) for (const k of order) {
+    if (total >= goal) break;
+    const it = lifts[k].it;
+    if (it.sets >= Math.ceil(exact[k]) + pass) continue;
+    if (Object.entries(it.muscles).some(([g, m]) => v[g] + m > t[g].mrv + 1e-9)) continue;
+    it.sets++; total++;
+    for (const [g, m] of Object.entries(it.muscles)) v[g] += m;
+  }
+  return days;
+}
 /** A day as prescribed in mesocycle week `week` (1-based): sets scaled by the volume factor, RIR target attached. */
 export function dayForWeek(program, dayIndex, week) {
-  const wk = program.meso.weeks[(week - 1) % program.meso.weeks.length], d = program.days[dayIndex];
-  const v = weeklySets(program), t = program.targets;
-  const items = d.items.map(it => {
-    if (it.kind !== "lift") return { ...it };
-    let sets = Math.max(1, Math.round(it.sets * wk.volumeFactor));
-    // Ramp never pushes a group past its cap.
-    while (sets > it.sets && Object.entries(it.muscles).some(([g, k]) => v[g] + (sets - it.sets) * k > t[g].mrv)) sets--;
-    return { ...it, sets, rir: wk.rir };
-  });
-  return { ...d, items, week: wk };
+  return weekForMeso(program, week)[dayIndex];
 }
 /** Next-session targets via SmartCoach.prescribe with the mesocycle week as the coach context. */
 export function nextTargets(program, exercise, history, { week = 1, unit = "lb", now } = {}) {
@@ -378,11 +542,14 @@ export function auditProgram(program) {
   const t = program.targets, v = weeklySets(program), w = program.weights || priorityWeights(program.answers.priorities), deficiencies = [];
   const scores = {};
   const groups = SP.MUSCLE_GROUPS.filter(g => t[g].lo > 0);
-  scores.volume = avg(groups.map(g => {
-    if (v[g] > t[g].mrv + 1e-9) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is over the recoverable maximum (${t[g].mrv}).`); return 0; }
-    if (v[g] < t[g].lo - 0.01) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is under the target floor (${t[g].lo}).`); return clamp(v[g] / t[g].lo, 0, 1); }
-    return 1;
-  }));
+  // Groups the #1 priority is about (t[g].priority) weigh double, so missing their floor costs more.
+  const gw = g => (t[g].priority ? 2 : 1), gsum = groups.reduce((s, g) => s + gw(g), 0);
+  scores.volume = gsum ? groups.reduce((s, g) => {
+    let x = 1;
+    if (v[g] > t[g].mrv + 1e-9) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is over the recoverable maximum (${t[g].mrv}).`); x = 0; }
+    else if (v[g] < t[g].lo - 0.01) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is under the target floor (${t[g].lo}).`); x = clamp(v[g] / t[g].lo, 0, 1) ** (t[g].priority ? 2 : 1); }
+    return s + gw(g) * x;
+  }, 0) / gsum : 1;
   const liftDays = program.days.filter(d => d.items.some(it => it.kind === "lift"));
   const need = Math.min(2, liftDays.length);
   scores.frequency = avg(SP.MAJOR_GROUPS.filter(g => t[g].lo > 0).map(g => {
@@ -415,7 +582,8 @@ export function auditProgram(program) {
   const hasPower = program.days.some(d => d.items.some(it => it.kind === "power"));
   const has = id => ({
     muscle: Math.min(1, (v.Chest + v.Back + v.Quads) / Math.max(1, t.Chest.lo + t.Back.lo + t.Quads.lo)),
-    strength: lifts.some(it => /^[3-6](-[4-8])?$/.test(it.reps)) ? 1 : 0.6,
+    // 55+ programs are joint-safe by rule (no sets under 8 reps), so heavy-intensity days count as strength work there.
+    strength: lifts.some(it => /^[3-6](-[4-8])?$/.test(it.reps)) || (program.tier === "55+" && program.days.some(d => d.intensity === "heavy" && d.items.some(it => it.kind === "lift"))) ? 1 : 0.6,
     longevity: Math.min(1, (mobility >= 10 ? 0.4 : mobility / 25) + (aerobic >= 45 ? 0.3 : aerobic / 150) + 0.3),
     mobility: Math.min(1, mobility / 20),
     fatloss: Math.min(1, aerobic / 40 * 0.5 + (lifts.length ? 0.5 : 0)),
@@ -445,152 +613,15 @@ const KEYWORD_FLAGS = [
   [/^(?!neutral-wrist).*(push.?up|handstand|burpee|plank)/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
 ];
 
-// ---------- Catalog programs → planner sessions ----------
-const NAME_RULES = [
-  [/curl(?!.*leg)/i, "biceps", { Biceps: 1 }], [/leg curl|nordic/i, "hamIso", { Hamstrings: 1 }], [/tricep|skull|pushdown|close.grip|diamond|dip/i, "triceps", { Triceps: 1, Chest: 0.5 }],
-  [/lateral raise|upright row/i, "lateral", { Shoulders: 1 }], [/face pull|rear delt|reverse fly/i, "rearDelt", { Shoulders: 0.5, Back: 0.5 }],
-  [/fly|flye|pec deck|crossover/i, "chestIso", { Chest: 1 }], [/overhead|shoulder press|military|push press|pike|handstand|arnold/i, "vPush", { Shoulders: 1, Triceps: 0.5 }],
-  [/bench|chest press|push.?up|press$|floor press/i, "hPush", { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }],
-  [/pull.?up|chin.?up|pulldown|muscle.up/i, "vPull", { Back: 1, Biceps: 0.5 }], [/row|shrug/i, "hPull", { Back: 1, Biceps: 0.5 }],
-  [/romanian|rdl|deadlift|good morning|swing|clean|snatch|hyperextension|back extension/i, "hinge", { Hamstrings: 1, Glutes: 1, Back: 0.5 }],
-  [/hip thrust|glute|bridge/i, "glute", { Glutes: 1, Hamstrings: 0.5 }], [/lunge|split squat|step.up/i, "lunge", { Quads: 1, Glutes: 1 }],
-  [/leg extension|wall sit/i, "quadIso", { Quads: 1 }], [/squat|leg press|thruster/i, "squat", { Quads: 1, Glutes: 0.5 }],
-  [/calf/i, "calf", { Calves: 1 }], [/plank|crunch|ab |abs|core|leg raise|russian|pallof|dead bug|bird dog|sit.?up|hollow|rollout/i, "core", { Core: 1 }],
-  [/carry|farmer/i, "carry", { Core: 0.5, Back: 0.5 }],
-];
-export function classifyLift(name) {
-  const m = SP.CATALOG.find(x => x.name.toLowerCase() === name.toLowerCase());
-  if (m) return { pattern: m.pattern, muscles: { ...m.muscles }, gear: [...m.gear] };
-  for (const [rx, pattern, muscles] of NAME_RULES) if (rx.test(name)) return { pattern, muscles: { ...muscles }, gear: [] };
-  return null;
-}
-const goalToPriority = { "Muscle Building": "muscle", "Strength & Size": "muscle", Strength: "strength", Power: "strength", "Fat Loss": "fatloss", Athleticism: "sport", "General Fitness": "longevity", Longevity: "longevity" };
-export function catalogSessions(program) {
-  return program.days.map(d => {
-    const items = d.plan.map(p => {
-      const cls = classifyLift(p.name);
-      const reps = p.repMin != null ? (p.repMax != null && p.repMax !== p.repMin ? `${p.repMin}-${p.repMax}` : `${p.repMin}`) : p.seconds ? `${p.seconds}s` : "10";
-      if (!cls || p.seconds >= 300) return SP.item({ kind: p.seconds >= 300 ? "cardio" : "other", name: p.name, sets: p.sets || 1, reps, minutes: p.seconds ? Math.round(p.seconds / 60) || 3 : 4, aerobic: p.seconds >= 300 ? p.seconds / 60 : 0 });
-      const compound = SP.isCompound(cls.pattern);
-      return SP.item({ kind: "lift", name: p.name, sets: p.sets || 3, reps, pattern: cls.pattern, muscles: cls.muscles, perSet: compound ? 2.75 : 2, gear: cls.gear });
-    });
-    return { id: newId(), label: d.workoutType, kind: "strength", items, source: program.name, fatigue: fatigueFromItems(items) };
-  });
-}
-function fatigueFromItems(items) {
-  const f = [0, 0, 0];
-  for (const it of items) if (it.kind === "lift") { const r = SP.region(it.pattern); if (r === 0 || r === 1) f[0] = Math.min(3, f[0] + 1); if (r === 2) { f[1] = Math.min(3, f[1] + 1.5); } f[2] = Math.min(3, f[2] + (SP.isCompound(it.pattern) ? 0.5 : 0.2)); }
-  return f.map(x => Math.round(x));
-}
-
-// ---------- Combiner ----------
-/**
- * Merges several sources into ONE program with a single mesocycle.
- * sources: [{ type: "catalog", name }, { type: "generated" }] in the user's order of preference.
- */
-export function combinePrograms(sources, answers) {
-  const a = normalizeAnswers(answers);
-  const n = a.daysPerWeek;
-  const pools = sources.map(s => {
-    if (s.type === "generated") return { name: "My priorities", sessions: generateProgram(a).days.filter(d => d.items.some(it => it.kind === "lift" || it.kind === "cardio" || it.kind === "mobility")), priority: a.priorities[0] };
-    const p = PROGRAM_CATALOG.find(x => x.name === s.name);
-    if (!p) throw Error(`Unknown program: ${s.name}`);
-    return { name: p.name, sessions: catalogSessions(p), priority: goalToPriority[p.goal] || "muscle" };
-  }).filter(p => p.sessions.length);
-  if (!pools.length) throw Error("Pick at least one program.");
-  // Blend priorities: the user's ranking plus each chosen program's goal pulled toward the front.
-  const sourceIds = [...new Set(pools.map(p => p.priority))];
-  const mergedOrder = [...new Set([a.priorities[0], ...sourceIds, ...a.priorities])];
-  const w = priorityWeights(mergedOrder);
-  const merged = { ...a, priorities: mergedOrder };
-  // Round-robin days from each source in the user's order; extra sources' sessions fold into existing days.
-  const picked = [], cursor = pools.map(() => 0);
-  for (let k = 0; picked.length < n && k < n * pools.length * 4; k++) {
-    const pi = k % pools.length, pool = pools[pi];
-    const s = pool.sessions[cursor[pi]++ % pool.sessions.length];
-    picked.push(clone({ ...s, id: newId(), label: pools.length > 1 ? `${s.label} (${pool.name})` : s.label }));
-  }
-  if (pools.length > n) pools.slice(n).forEach((pool, j) => {
-    const target = picked[j % picked.length];
-    for (const it of pool.sessions[0].items.filter(x => x.kind === "lift")) if (!target.items.some(y => y.name === it.name)) target.items.push(clone(it));
-    target.label += ` + ${pool.name}`;
-  });
-  const cfg = plannerConfig(merged, w);
-  const ctx = SP.makeCtx(cfg);
-  // Injuries and equipment: swap flagged lifts for the planner's best safe pick of the same pattern.
-  for (const d of picked) {
-    const used = new Set(d.items.map(it => it.name));
-    d.items = d.items.flatMap(it => {
-      if (it.kind !== "lift") return [it];
-      const blocked = injuryFlags(it.name).some(f => a.injuries.includes(f));
-      const known = SP.CATALOG.find(x => x.name === it.name);
-      const noGear = known && !known.gear.some(g => ctx.gear.includes(g));
-      if (!blocked && !noGear) return [it];
-      const m = SP.pick(it.pattern, 0, ctx, "general", used);
-      if (!m) return [];
-      used.add(m.name);
-      return [{ ...SP.makeItem(m, it.sets, "general", ctx), reps: it.reps, swappedFrom: it.name }];
-    });
-    d.fatigue = fatigueFromItems(d.items);
-    // Session length: drop the lowest-value accessories first.
-    while (minutesOf(d) > a.sessionLength + 5) {
-      const idx = d.items.map((it, i) => [it, i]).filter(([it]) => it.kind === "lift" && !SP.isCompound(it.pattern)).map(([, i]) => i).pop();
-      if (idx == null) { const li = d.items.map((it, i) => [it, i]).filter(([it]) => it.kind === "lift" && it.sets > 2).map(([, i]) => i).pop(); if (li == null) break; d.items[li].sets--; } else d.items.splice(idx, 1);
-    }
-  }
-  const { slots: all } = SP.slots({ scheduleMode: "weekly", daysPerWeek: n, weekdays: trainingDays(a) });
-  const week = all.filter(s => s.cycle === 0);
-  picked.forEach((d, i) => { d.weekday = week[i]?.label.split(" · ")[0]; d.day = week[i]?.day; });
-  const program = { version: 1, source: "combined", sources: pools.map(p => p.name), answers: merged, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: ageTier(a.age).id,
-    targets: volumeTargets(merged, w), days: picked, config: cfg };
-  fitVolume(program);
-  program.meso = buildMesocycle(merged, w);
-  program.audit = auditProgram(program);
-  return program;
-}
-const clone = o => JSON.parse(JSON.stringify(o));
-
-// ---------- Editing (every edit keeps each muscle at or under its cap) ----------
-export function editProgram(program, op) {
-  const p = clone(program), d = p.days[op.day];
-  let warning = null;
-  switch (op.type) {
-    case "setSets": {
-      const it = d.items[op.index];
-      let sets = clamp(Math.round(op.sets), 1, 10);
-      const v = weeklySets(p);
-      while (sets > it.sets && Object.entries(it.muscles || {}).some(([g, k]) => v[g] + (sets - it.sets) * k > p.targets[g].mrv + 1e-9)) sets--;
-      if (sets < op.sets) warning = `Capped at ${sets} sets: more would take a muscle past what it can recover from in a week.`;
-      it.sets = sets;
-      break;
-    }
-    case "setReps": d.items[op.index].reps = String(op.reps); break;
-    case "remove": d.items.splice(op.index, 1); break;
-    case "add": {
-      const cls = classifyLift(op.name) || { pattern: null, muscles: {}, gear: [] };
-      const it = SP.item({ kind: "lift", name: op.name, sets: 0, reps: op.reps || "8-12", pattern: cls.pattern, muscles: cls.muscles, perSet: SP.isCompound(cls.pattern) ? 2.75 : 2, gear: cls.gear });
-      if (injuryFlags(op.name).some(f => p.answers.injuries.includes(f))) warning = `${op.name} loads an area you marked as injured.`;
-      d.items.push(it);
-      const r = editProgram(p, { type: "setSets", day: op.day, index: d.items.length - 1, sets: op.sets || 3 });
-      if (r.program.days[op.day].items.at(-1).sets < 1 || r.warning) warning = r.warning || warning;
-      return { program: { ...r.program, audit: auditProgram(r.program) }, warning };
-    }
-    case "moveDay": { const [x] = p.days.splice(op.day, 1); p.days.splice(clamp(op.to, 0, p.days.length), 0, x); break; }
-    case "rename": d.label = String(op.label).slice(0, 60); break;
-    case "removeDay": p.days.splice(op.day, 1); break;
-    default: throw Error(`Unknown edit: ${op.type}`);
-  }
-  p.audit = auditProgram(p);
-  return { program: p, warning };
-}
-
 // ---------- Schedule for the app ----------
+/** One item as program text ("Bench Press 3x8-12", "Zone 2 Cardio 20 min"). */
+export const itemLine = it => (it.kind === "power" || it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it));
+/** Week-1 schedule entries for the dashboard and Workouts list; the logger re-prescribes each day for the current week. */
 export function toSchedule(program) {
-  const weeks = program.days.length;
   return program.days.map((d, i) => {
-    const exercises = d.items.map(it => (it.kind === "power" ? `${it.name} ${it.sets}x${it.reps}` : it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it)));
-    return { id: newId(), dayOfWeek: d.weekday || `Day ${i + 1}`, workoutType: d.label, exercises, estimatedDuration: Math.round(minutesOf(d)) || program.answers.sessionLength,
-      completed: false, plan: exercises.map(e => planFor(e, "3x8-12")), rir: program.meso.weeks[0].rir, rotation: weeks };
+    const exercises = d.items.map(itemLine);
+    return { id: newId(), dayIndex: i, dayOfWeek: d.weekday || `Day ${i + 1}`, workoutType: d.label, exercises, estimatedDuration: Math.round(minutesOf(d)) || program.answers.sessionLength,
+      completed: false, plan: exercises.map(e => planFor(e, "3x8-12")), rir: program.meso.weeks[0].rir };
   });
 }
 export function mesoPhasesFor(program) { return program.meso.phases.map(p => ({ ...p })); }

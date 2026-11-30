@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as R from "../game-rules.mjs";
-import * as P from "../programs.mjs";
+import * as P from "../plan-text.mjs";
+import * as PG from "../program-generator.mjs";
 import * as X from "../tools.mjs";
 import * as GP from "../gym-party.mjs";
 import * as L from "../local-game.mjs";
@@ -52,20 +53,11 @@ test("hero class thresholds", () => {
   assert.equal(R.heroClass({ strength: .7 }, 5), "juggernaut");
   assert.equal(R.heroClass({ strength: .3, endurance: .3, mobility: .2, athletic: .2 }, 5), "paladin");
 });
-test("program catalog: 16 programs, prescriptions", () => {
-  assert.equal(P.CATALOG.length, 16);
-  assert.deepEqual(P.CATALOG[0].days[0].plan[0], { name: "Bench Press", sets: 3, repMin: 8, repMax: 12 });
+test("program target text: prescriptions parse (ProgramTargetParser)", () => {
+  assert.deepEqual(P.parseTarget("Bench Press 3x8-12"), { name: "Bench Press", sets: 3, repMin: 8, repMax: 12 });
   assert.deepEqual(P.parseTarget("Mobility Flow 10 min"), { name: "Mobility Flow", sets: 1, seconds: 600 });
   assert.equal(P.planFor("Plank", "3x8-12").seconds, 30);
   assert.equal(P.planFor("Farmer's Carry", "3x8-12").sets, 3);
-});
-test("quick builder and Smart Advisor split", () => {
-  assert.deepEqual(P.generateCustomWorkout(3, 60, "Strength").map(w => w.workoutType), ["Push Day", "Pull Day", "Leg Day"]);
-  assert.equal(P.generateExercises("push", 60, "Strength")[0], "Barbell Bench Press 5x5");
-  assert.equal(P.resolvedSplit({ ...P.defaultConfig(), experience: "Intermediate", goal: "Build Muscle" }), "Power & Hypertrophy (PHUL)");
-  const { schedule } = P.generateProgram({ ...P.defaultConfig(), split: "Push / Pull / Legs" });
-  assert.equal(schedule.length, 12); // lcm(4 days, 3 sessions)
-  assert.equal(schedule[4].dayOfWeek, "Monday · Wk 2");
 });
 test("rolling 3 on / 1 off today index", () => {
   const sched = ["A", "B", "C"].map(w => ({ workoutType: w, dayOfWeek: "", exercises: [] }));
@@ -73,9 +65,9 @@ test("rolling 3 on / 1 off today index", () => {
   const got = [0, 1, 2, 3, 4].map(d => P.todaysWorkout(state, new Date(2026, 10, 16 + d))?.workoutType ?? null);
   assert.deepEqual(got, ["A", "B", "C", null, "A"]);
 });
-test("mesocycle template week split", () => {
-  assert.deepEqual(P.mesoTemplate("Muscle", 12).map(p => p.weeks), [5, 5, 2]);
-  assert.deepEqual(P.mesoTemplate("General", 12).map(p => p.weeks), [4, 4, 4]);
+test("mesocycle phase week split (MesoPhase.template arithmetic, now owned by the generator)", () => {
+  assert.deepEqual(PG.phaseSplit("Muscle", 12).map(p => p.weeks), [5, 5, 2]);
+  assert.deepEqual(PG.phaseSplit("Longevity", 12).map(p => p.weeks), [4, 4, 4]);
 });
 test("tools and double progression", () => {
   assert.equal(Math.round(X.oneRepMax(200, 5)), 233);
@@ -138,7 +130,7 @@ test("local game: workout applies XP, quests, raid, achievements; export/import"
 test("no Apple Health, Game Center or forbidden phrase in the web UI", async () => {
   const { readFileSync, readdirSync } = await import("node:fs");
   const dir = new URL("../", import.meta.url);
-  for (const f of readdirSync(dir).filter(f => /\.(mjs|html|css)$/.test(f) && !["engine.mjs", "native-programs.mjs"].includes(f))) {
+  for (const f of readdirSync(dir).filter(f => /\.(mjs|html|css)$/.test(f) && !["engine.mjs", "legacy-movement-ids.mjs"].includes(f))) {
     const src = readFileSync(new URL(f, dir), "utf8");
     assert.doesNotMatch(src, /HealthKit|Apple Health|Game Center|GameCenter|Endgame Engine/i, f);
   }

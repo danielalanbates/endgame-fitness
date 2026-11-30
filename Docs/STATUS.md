@@ -3,9 +3,62 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated November 28, 2026.
+Updated November 29, 2026.
 
-## Web port 7.2.0 verification (2026-11-28)
+## Current truth: web 7.3.0, Program side (branch `worldclass-round3-2026-11-29`, pushed, not merged or deployed)
+
+Daniel's decisions (2026-11-29) are implemented: the web app has ONE **Program** tab, the player's single program generated
+from their answers plus its mesocycle, and **Build Your Program** (the questions → "Rebuild my program"). Everything else
+that was on the old Programs page (16 prebuilt programs, Quick Program Builder, Combine Programs, Create Your Own Workout,
+the old Mac wizard, the template/phase editor and "Reset to Classic 12-Week") is archived in
+`_archive/prebuilt-programs-2026-11-29/` with a README. It is not imported, not copied into `build/web`, not in the
+`sw.js` precache, and `tests/program-model.test.mjs` ("guard") fails if a prebuilt program name or the library/combiner
+UI comes back in any shipped file, the precache list or `build/web`; the e2e checks the rendered Program tab too.
+
+What the player gets now:
+- Program tab (desktop sidebar "Program"; phones: More → Program). Mesocycle tab merged into it (old `mesocycle` links
+  open Program). Answers summary, "What changed" after a rebuild, the mesocycle table (weekly sets per muscle for every
+  week, RIR, volume %, deload highlighted, current calendar week marked, "Repeat this week"), this week's sessions with
+  sets × reps, RIR and rest per lift, engine-approved Swap, and "Why this program" (one plain line per answer).
+- Workouts: each day is prescribed for the current mesocycle week (sets ramp, deload halves them), with a target-RIR chip,
+  per-lift rest (the rest timer uses it) and loads from SmartCoach.prescribe (history), else from the optional 5RMs, else a
+  calibration note. Mid-workout swap (this workout only). Plate math only for barbell lifts.
+- Dashboard: "Current Microcycle" and the Your Training phase card come from the real mesocycle; Build Your Program hero;
+  "View Program". Settings: Program card → Build Your Program; "Reset All Programming" removed (nothing to reset).
+- Onboarding: goals pre-order the ranking; one experience question (also sets training years); 5RMs optional; preferred
+  weekdays; "your top 3 matter most"; drag-to-rank on pointer events (touch works, Playwright CDP touch test) + arrow keys
+  on the handle + ▲▼ buttons.
+- Generator quality (audit 2026-11-29): MEV floors for the #1 priority's groups (E1), exhaustive placement + upper/lower
+  repair so hard same-region days are never back to back in the 12,096-program sweep (E2), injury-filtered drills and
+  warm-ups (E3), major groups 2×/week with 3+ lifting days (E4), muscle/strength-first 4-day weeks lift 4 days, the #3
+  priority always changes the week, Elbow handling, week rounding that makes the volume ramp real.
+- Migration: on load (and after a BatesAI account restore or a backup import) any onboarded player on a library,
+  combined, wizard, quick, custom, pre-v3 generated or missing program is rebuilt from their saved answers (or derived
+  answers flagged for review); history, XP, records, streaks and everything else are untouched; the Program tab says
+  "(was: 5x5 Strength)". v7 `catalog:<name>` movement ids stay valid via `legacy-movement-ids.mjs` (web + server copy,
+  build-web checks they match). No D1 migration needed (no table references a chosen program).
+
+Checks on 2026-11-29 (commit at the end of this round): `npm test` 112/112, server tests 34/34, `node scripts/build-web.mjs`
+OK (36 assets, now starts from a clean `build/web`), Playwright `port.e2e.mjs` 20/20 (headless Chromium, static server,
+mocked `/api/*`), screenshots read at 390 and 1280. Local full stack (`wrangler dev --local`, local D1 from
+`Server/migrations` plus a minimal users/sessions table and a test session; production never touched): a v7 cloud state
+with `catalog:Bench Press` sessions PUTs with 200 (frozen movement list works server-side), the port answers (with
+preferred weekdays) PUT on top at revision 2, and a fresh-device restore from that state is onboarded, gets "My Program"
+built from the saved answers and imports the v7 history (Node client against the Worker, not a browser run).
+Not run: `smoke.e2e.mjs` (it drives the pre-port v7 UI and is obsolete).
+
+Known limits (honest):
+- 2-day or 30-45-min weeks can audit 84-89 (time is a hard limit); bodyweight-only cannot reach biceps MEV (no curl
+  without a band); "Prefer not to say" changes only volume caps; weight/height do not change the program.
+- The 5RM load seeds are fixed fractions per exercise (judgement, not Swift data); the first logged session replaces them.
+- science.mjs cross-check: ≥ 90 for 94% of muscle/strength-first 3+ day, 60+ min programs; the rest 79-89 (whole-body
+  MEV and rep-range undulation rubric). Documented in the test.
+- Rebuilding resets swaps and restarts the mesocycle at week 1. Rolling (days on/off) schedules are not generated.
+
+Next paths: merge to main and deploy (orchestrator); a first-session calibration flow for lifts without a 5RM; let the
+next mesocycle bump starting volume from logged RIR; an in-app "skip to deload" when SmartCoach flags fatigue.
+
+## History: web port 7.2.0 verification (2026-11-28; superseded by 7.3.0 above)
 
 Branch `web-port-of-mac-2026-11-28`, nothing pushed or deployed. Adds the
 priority-weighted program generator, program combiner, Gym Party QR via BatesAI
