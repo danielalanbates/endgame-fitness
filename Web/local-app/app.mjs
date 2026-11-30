@@ -10,6 +10,7 @@ import * as PM from "./program-model.mjs";
 import { WAIVER } from "./waiver.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
+import { questsView, achievementsView, latestAchievement, achievementCard } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
@@ -23,12 +24,12 @@ const QUOTES = ["The only bad workout is the one that didn't happen.", "Success 
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
 ];
 const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
-const MORE_TABS = ["programs", "equipment", "tools", "settings"];
+const MORE_TABS = ["programs", "equipment", "quests", "achievements", "tools", "settings"];
 const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${L.SYMBOLS[p.symbol % 16]}</span>` : "";
@@ -134,6 +135,8 @@ function content() {
     case "workouts": return workoutsView();
     case "programs": return programView(title);
     case "equipment": return equipmentView(title);
+    case "quests": return questsView();
+    case "achievements": return achievementsView();
     case "progress": return progressView();
     case "tools": return toolsView();
     case "community": return communityView();
@@ -191,16 +194,10 @@ function dashboardView() {
   <section class="card soft"><h3>Today</h3><div class="today">
     <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
-    <button class="tstat tile" data-act="startToday"><b>${today ? esc(today.workoutType) : "Today"}</b><small>${today ? `${today.exercises.length} exercises · ${today.estimatedDuration} min` : "Tap to log anything"}</small></button>
   </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => badge(x, 32)).join("")}<button class="btn link" data-act="tab" data-tab="community">See all</button></div></section>
-  ${today ? warmupCard(today) : ""}${trainingCard(t)}
-  ${t.schedule.length ? `<section class="card"><h3>Your Program</h3><p>${esc(desc)}</p><div class="kv"><span>Frequency</span><b>${perWeekText} days/week</b><span>Duration</span><b>${Math.round(avgMin * perWeek)} min/week</b><span>Focus</span><b>${focus}</b></div></section>` : ""}
-  <section class="card"><h3>This Week</h3>${t.schedule.length ? `${today ? "" : `<p class="muted">🛏️ Rest day. Nothing scheduled.</p>`}${upcoming[0] ? `<p><b>Up Next</b><br>Your next workout is ${esc(upcoming[0].dayOfWeek)}: ${esc(upcoming[0].workoutType)}</p>` : ""}<ul class="list">${upcoming.map(w => `<li><span>${esc(w.dayOfWeek)}</span><b>${esc(w.workoutType)}</b></li>`).join("")}</ul>`
-    : `<p><b>Don't know where to start?</b><br><span class="muted">Build your program: answer a few questions and the engine builds it.</span></p>`}
-    ${recent[0] ? `<p class="caption">Last Workout · ${relTime(recent[0].date)}</p>` : ""}</section>
-  <section class="card"><div class="row-between"><h3>Today's Quests</h3><button class="btn link" data-act="communityTo" data-s="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  ${(la => la ? `<section class="card"><div class="row-between"><h3>🏅 Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>🏅 Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
+  <section class="card"><div class="row-between"><h3>☀️ Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
-  ${pos ? `<section class="card"><h3>Current Microcycle</h3><p>Week ${pos.week} of ${pos.total}: ${esc(pos.phase?.name || "")}${pos.deload ? " (deload)" : ""}</p><div class="segbar meso-bar">${Array.from({ length: pos.total }, (_, i) => `<span class="${i + 1 < pos.week ? "on" : ""} ${i + 1 === pos.week ? "now" : ""} ${i + 1 === pos.total ? "dl" : ""}"></span>`).join("")}</div><p class="caption">${weekDone}/${t.schedule.length} workouts this week · ${pos.rir} reps in reserve${pos.cycle > 1 ? ` · mesocycle ${pos.cycle}` : ""}</p><button class="btn" data-act="tab" data-tab="programs">View Full Mesocycle</button></section>` : ""}
   <h3>Quick Actions</h3><div class="quick"><button style="--c:var(--green)" data-act="startToday">▶︎ Start Workout</button><button style="--c:var(--blue)" data-act="tab" data-tab="workouts">✚ Log Exercise</button><button style="--c:var(--purple)" data-act="tab" data-tab="programs">📄 View Program</button><button style="--c:var(--orange)" data-act="tab" data-tab="progress">📈 Progress Report</button></div>
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${fmtWeight(volumeOf(s), unit())}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
