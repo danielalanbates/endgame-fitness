@@ -174,7 +174,27 @@ export const coachHistory = sessions => (sessions || []).map(s => ({ ...s, date:
  * Sets for one planned exercise: SmartCoach.prescribe with the mesocycle week when there is history, else a load from
  * the 5-rep maxes, else a calibration set. Returns { sets:[{reps, weight}], note }.
  */
-export function prescribeSets(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now() } = {}) {
+/** Snap a load to the weights the player ticked on the Equipment tab (dumbbells, kettlebells, med balls): the heaviest owned
+ *  weight at or under the target, else the lightest owned. Barbells keep plate rounding. */
+export function snapToOwned(weightLb, implement, answers, unit = "lb") {
+  const list = answers?.weights?.[implement];
+  if (!(weightLb > 0) || !list?.length || implement === "barbell") return weightLb;
+  const toLb = answers.weightsUnit === "kg" ? x => x * 2.20462 : x => x;
+  const owned = list.map(toLb), under = owned.filter(x => x <= weightLb + 0.01);
+  return Math.round((under.length ? Math.max(...under) : Math.min(...owned)) * 100) / 100;
+}
+/** The implement an exercise is done with: the first of its gear the player owns ("Dumbbell Bench Press" → dumbbell). */
+export function implementOf(name, program) {
+  const m = SP.CATALOG.find(x => x.name === name); if (!m) return null;
+  const own = program?.config ? SP.makeCtx(program.config).gear : m.gear;
+  return m.gear.find(g => own.includes(g)) || m.gear[0] || null;
+}
+export function prescribeSets(ex, program, pos, opts = {}) {
+  const rx = prescribeSetsRaw(ex, program, pos, opts), imp = ex.implement || implementOf(ex.baseName || ex.name, program);
+  if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
+  return rx;
+}
+function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now() } = {}) {
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
   const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, completed: false })), note });
   if (ex.tracking === "timed") return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, completed: false })), note: null };

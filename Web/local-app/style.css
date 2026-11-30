@@ -272,3 +272,9 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .ach { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; opacity: .55; }
 .ach.on { opacity: 1; border-color: var(--c); box-shadow: inset 4px 0 0 var(--c); } .ach-ic { font-size: 1.8rem; flex: none; }
 .ach small { display: block; color: var(--muted); } .ach-meta { text-transform: capitalize; font-size: .75rem; }
+
+.gear-group { margin: 16px 0 4px; font-size: .95rem; color: var(--muted); }
+.weights { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 4px 4px 46px; }
+.wchip { min-width: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; }
+.wchip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
+.sticky-save { position: sticky; bottom: 8px; background: var(--panel); padding: 8px 0; z-index: 2; }

@@ -30,3 +30,21 @@ test("Find substitute: same pattern, owned gear, injury-safe, other equipment fi
   const db = PG.generateProgram({ ...PG.defaultAnswers(), gear: ["dumbbell"] });
   for (const n of PM.substituteOptions(db, "Goblet Squats")) assert.ok(gearOf(n).some(g => ["dumbbell", "bodyweight"].includes(g)), n);
 });
+
+test("weights: defaults go up to the likely max; snapping uses the heaviest owned weight at or under the target", () => {
+  assert.equal(Math.max(...PG.defaultWeights("dumbbell", "lb", "Full Gym")), 100);
+  assert.equal(Math.max(...PG.defaultWeights("dumbbell", "lb", "Home Gym")), 50);
+  assert.equal(Math.max(...PG.defaultWeights("kettlebell", "kg", "Full Gym")), 32);
+  const a = PG.normalizeAnswers({ gear: ["dumbbell"], weights: { dumbbell: [10, 20, 35, 999] }, weightsUnit: "lb" });
+  assert.deepEqual(a.weights.dumbbell, [10, 20, 35]);
+  assert.equal(PM.snapToOwned(32, "dumbbell", a), 20);
+  assert.equal(PM.snapToOwned(5, "dumbbell", a), 10);
+  assert.equal(PM.snapToOwned(135, "barbell", a), 135);
+  const kg = { weights: { kettlebell: [16, 24] }, weightsUnit: "kg" };
+  assert.ok(Math.abs(PM.snapToOwned(50, "kettlebell", kg) - 16 * 2.20462) < 0.01);
+});
+test("new gear: cardio machines name Zone 2 work; ball and grip lifts exist; presets unchanged", () => {
+  assert.match(SP.zone2Name(SP.makeCtx({ gear: ["rower", "bike"] })), /bike or rower/);
+  assert.ok(SP.CATALOG.some(m => m.gear.includes("medicineBall")) && SP.CATALOG.some(m => m.gear.includes("gripTrainer")));
+  assert.ok(!SP.GEAR["Full Gym"].includes("rower"));
+});

@@ -54,12 +54,14 @@ export const CATALOG = [
   M({ name: "Archer Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, beginner: false, reps: "4-8", heavyOnly: true, longevity: -1 }),
   // Vertical push
   M({ name: "Overhead Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
+  M({ name: "Landmine Press", pattern: "vPush", gear: ["landmine"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Dumbbell Shoulder Press", pattern: "vPush", gear: ["dumbbell", "kettlebell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"] }),
   M({ name: "Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Half-Kneeling Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Pike Push-ups", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, beginner: false, flags: ["Shoulder"], reps: "6-12", longevity: -1 }),
   M({ name: "Incline Pike Push-ups", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"], reps: "6-10" }),
   // Horizontal pull
+  M({ name: "Suspension Rows", pattern: "hPull", gear: ["suspension"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15", longevity: 1 }),
   M({ name: "Barbell Rows", pattern: "hPull", gear: ["barbell"], muscles: {"Back": 1, "Biceps": 0.5}, heavy: true, beginner: false, flags: ["Low back"], longevity: -1 }),
   M({ name: "Chest-Supported Rows", pattern: "hPull", gear: ["dumbbell", "machine"], muscles: {"Back": 1, "Biceps": 0.5}, longevity: 1 }),
   M({ name: "One-Arm Dumbbell Rows", pattern: "hPull", gear: ["dumbbell", "kettlebell"], muscles: {"Back": 1, "Biceps": 0.5} }),
@@ -85,8 +87,11 @@ export const CATALOG = [
   M({ name: "Hanging Knee Raises", pattern: "core", gear: ["pullupBar"], muscles: {"Core": 1}, reps: "10-12", longevity: -1 }),
   M({ name: "Side Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "30s", longevity: 1 }),
   M({ name: "Bird Dog", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "8", longevity: 1, longevityOnly: true }),
-  M({ name: "Ab Wheel Rollouts", pattern: "core", gear: ["machine"], muscles: {"Core": 1}, beginner: false, flags: ["Low back"], reps: "8-12", longevity: -1 }),
+  M({ name: "Stability Ball Rollouts", pattern: "core", gear: ["stabilityBall"], muscles: {"Core": 1}, reps: "10-12", longevity: 1 }),
+  M({ name: "Medicine Ball Slams", pattern: "core", gear: ["medicineBall", "slamBall"], muscles: {"Core": 1}, beginner: false, flags: ["Low back", "Shoulder"], reps: "10" }),
+  M({ name: "Ab Wheel Rollouts", pattern: "core", gear: ["abWheel", "machine"], muscles: {"Core": 1}, beginner: false, flags: ["Low back"], reps: "8-12", longevity: -1 }),
   M({ name: "Farmer's Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 0.5, "Back": 0.5}, reps: "40m", longevity: 1 }),
+  M({ name: "Grip Trainer Squeezes", pattern: "carry", gear: ["gripTrainer"], muscles: {"Core": 0.25, "Back": 0.25}, reps: "15", longevity: 1, longevityOnly: true }),
   M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
   // Calves
   M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1} }),
@@ -236,8 +241,8 @@ export function fallback(p) {
 export function gearRank(m, ctx) {
   const g = m.gear.filter(x => ctx.gear.includes(x));
   if (g.some(x => x === "barbell" || x === "machine")) return 0;
-  if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar"].includes(x))) return 1;
-  return g.includes("band") ? 2 : 3;
+  if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar", "landmine", "suspension", "medicineBall", "slamBall"].includes(x))) return 1;
+  return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
   let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries));
@@ -394,7 +399,10 @@ export function drills(minutes, balance, stability, offset, ctx, used, coreFirst
   }
   return items;
 }
+const CARDIO_NAMES = { treadmill: "incline walk", bike: "bike", rower: "rower", elliptical: "elliptical", stairClimber: "stair climber", skiErg: "ski erg", airBike: "air bike" };
 export function zone2Name(ctx) {
+  const own = Object.keys(CARDIO_NAMES).filter(g => ctx.gear.includes(g)).map(g => CARDIO_NAMES[g]);
+  if (own.length) return `Zone 2 Cardio (${own.length > 2 ? own.slice(0, -1).join(", ") + " or " + own.at(-1) : own.join(" or ")})`;
   if (ctx.gear.includes("machine")) return "Zone 2 Cardio (bike, rower or incline walk)";
   if (ctx.injuries.includes("Knee")) return "Zone 2 Cardio (cycling, swimming or brisk walk)";
   return "Zone 2 Cardio (brisk walk or easy jog)";

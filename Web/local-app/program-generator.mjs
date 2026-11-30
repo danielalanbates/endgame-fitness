@@ -24,7 +24,30 @@ export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Ne
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
 export const DECAY = 0.6;
 /** Equipment tab checklist. Bodyweight is always available. An empty list means "use the equipment level preset". */
-export const GEAR_ITEMS = [["barbell", "Barbell & plates", "🏋️"], ["dumbbell", "Dumbbells", "💪"], ["kettlebell", "Kettlebells", "🔔"], ["cable", "Cable machine", "🔗"], ["machine", "Machines (leg press, chest press, belt squat, trap bar…)", "⚙️"], ["pullupBar", "Pull-up bar / dip station", "🧗"], ["band", "Resistance bands", "➰"]];
+export const GEAR_ITEMS = [
+  ["barbell", "Barbell & plates", "🏋️", "Free weights"], ["dumbbell", "Dumbbells", "💪", "Free weights"], ["kettlebell", "Kettlebells", "🔔", "Free weights"],
+  ["bench", "Adjustable bench", "🪑", "Free weights"], ["rack", "Squat rack / power cage", "🏗️", "Free weights"], ["landmine", "Landmine", "📐", "Free weights"],
+  ["cable", "Cable machine", "🔗", "Machines & stations"], ["machine", "Machines (leg press, chest press, belt squat, trap bar…)", "⚙️", "Machines & stations"],
+  ["pullupBar", "Pull-up bar / dip station", "🧗", "Machines & stations"], ["suspension", "Suspension trainer (TRX, rings)", "🪢", "Machines & stations"], ["sled", "Sled", "🛷", "Machines & stations"],
+  ["band", "Resistance bands", "➰", "Balls & small gear"], ["medicineBall", "Medicine ball", "🏐", "Balls & small gear"], ["slamBall", "Slam ball", "⚫", "Balls & small gear"],
+  ["stabilityBall", "Stability ball", "🔵", "Balls & small gear"], ["abWheel", "Ab wheel", "🛞", "Balls & small gear"], ["plyoBox", "Plyo box / step", "📦", "Balls & small gear"],
+  ["gripTrainer", "Squeeze grips / grip trainer", "✊", "Balls & small gear"], ["foamRoller", "Foam roller", "🧻", "Balls & small gear"], ["jumpRope", "Jump rope", "🪢", "Balls & small gear"],
+  ["treadmill", "Treadmill", "🏃", "Cardio machines"], ["bike", "Exercise bike", "🚴", "Cardio machines"], ["rower", "Rowing machine", "🚣", "Cardio machines"],
+  ["elliptical", "Elliptical", "🌀", "Cardio machines"], ["stairClimber", "Stair climber", "🪜", "Cardio machines"], ["skiErg", "Ski erg", "⛷️", "Cardio machines"], ["airBike", "Air / assault bike", "💨", "Cardio machines"],
+];
+export const CARDIO_GEAR = ["treadmill", "bike", "rower", "elliptical", "stairClimber", "skiErg", "airBike"];
+/** Weights the user can untick. Lists per unit; defaults: the heaviest most gyms (or homes) are likely to have. */
+export const WEIGHT_SETS = {
+  dumbbell: { lb: Array.from({ length: 24 }, (_, i) => 5 * (i + 1)), kg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50], max: { gym: { lb: 100, kg: 40 }, home: { lb: 50, kg: 24 } } },
+  kettlebell: { lb: [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106], kg: [4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48], max: { gym: { lb: 70, kg: 32 }, home: { lb: 53, kg: 24 } } },
+  barbell: { lb: [2.5, 5, 10, 25, 35, 45], kg: [1.25, 2.5, 5, 10, 15, 20, 25], max: { gym: { lb: 45, kg: 25 }, home: { lb: 45, kg: 20 } }, label: "Plates" },
+  medicineBall: { lb: [4, 6, 8, 10, 12, 14, 16, 20, 25, 30], kg: [2, 3, 4, 5, 6, 8, 10, 12], max: { gym: { lb: 20, kg: 8 }, home: { lb: 12, kg: 5 } } },
+};
+export const defaultWeights = (gear, unit = "lb", equipment = "Full Gym") => {
+  const w = WEIGHT_SETS[gear]; if (!w) return [];
+  const cap = w.max[equipment === "Full Gym" ? "gym" : "home"][unit === "kg" ? "kg" : "lb"];
+  return w[unit === "kg" ? "kg" : "lb"].filter(x => x <= cap);
+};
 export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 
 /** Lifts the Swift catalog does not tag for these areas (Swift tags only Shoulder, Knee and Low back). */
@@ -42,7 +65,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], daysPerWeek: 4, sessionLength: 60, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", daysPerWeek: 4, sessionLength: 60, weekdays: [] };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -58,6 +81,9 @@ export function normalizeAnswers(a = {}) {
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
+  o.weightsUnit = o.weightsUnit === "kg" ? "kg" : "lb";
+  o.weights = Object.fromEntries(Object.entries(o.weights && typeof o.weights === "object" ? o.weights : {}).filter(([k, v]) => WEIGHT_SETS[k] && Array.isArray(v))
+    .map(([k, v]) => [k, [...new Set(v.map(Number).filter(x => WEIGHT_SETS[k][o.weightsUnit].includes(x)))].sort((a, b) => a - b)]));
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
