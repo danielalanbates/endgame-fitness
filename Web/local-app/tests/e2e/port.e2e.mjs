@@ -218,6 +218,15 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
     await page.locator(".card.ex b", { hasText: new RegExp("^" + label + " ") }).first().waitFor();
     await page.screenshot({ path: SHOTS + "42-implement-chips-1280.png" });
   }
+  // Close keeps the workout open; Resume brings it back; Finish with nothing ticked just closes (no popups).
+  await click(page, '[data-act="closeWorkout"]');
+  await page.locator(".banner").getByText("Workout in progress").waitFor();
+  await click(page, '.banner [data-act="resumeWorkout"]');
+  await page.waitForSelector(".wk-head");
+  await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active.exercises.forEach(e => e.sets.forEach(s => { s.completed = false; })); c.render(); });
+  await click(page, '[data-act="finishWorkout"]');
+  await page.locator(".banner").getByText("Workout in progress").waitFor();
+  assert.ok(await page.evaluate(async () => !!(await import("./core.mjs")).T().active), "still resumable");
   await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.render(); });
   assert.deepEqual(errors, []);
 });
