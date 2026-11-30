@@ -5,6 +5,21 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.0] - 2026-11-29 (web, branch `worldclass-round3-2026-11-29`, not deployed)
+
+### Changed
+- One **Program** tab: the player's single program generated from their answers plus its mesocycle, and **Build Your Program** to rebuild from edited answers ("What changed" and "Why this program" in plain words). The Mesocycle tab is merged into it.
+- Workouts are prescribed for the current calendar mesocycle week: sets ramp (rounding shared across the week), deload halves them, target RIR and rest on every lift, loads from SmartCoach.prescribe, the optional 5RMs, or a calibration note.
+- Onboarding: goals pre-order the priority ranking, one experience question, optional 5RMs, preferred weekdays, touch/keyboard drag-to-rank.
+- Generator: MEV floors for the #1 priority, exhaustive placement with upper/lower repair (no back-to-back same-region hard days in the sweep), injury-filtered drills and warm-ups, major groups twice a week, 4 lifting days for muscle/strength-first 4-day weeks, #3 priority always counts, Elbow handling.
+- Existing players on any old program are rebuilt from their answers; history, XP, records and streaks untouched.
+
+### Removed (archived in `_archive/prebuilt-programs-2026-11-29/`)
+- The 16 prebuilt programs, Quick Program Builder, Combine Programs, Create Your Own Workout, the old wizard generator, mesocycle templates/phase editor, Drop and Reset All Programming. The engine keeps only a frozen list of v7 catalog movement names so old cloud saves validate.
+
+### Tests
+- 112 web unit (new: migration per old program shape, per-answer sensitivity, calendar mesocycle, prescriptions, swaps, E1-E4 sweeps, science.mjs cross-check, archive guard), 34 server, 20 Playwright e2e (new: onboarding → Program → touch-drag priorities → Rebuild → program changes).
+
 ## [7.2.0] - 2026-11-28 (web port, branch `web-port-of-mac-2026-11-28`, not deployed)
 
 ### Added

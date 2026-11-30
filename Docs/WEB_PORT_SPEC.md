@@ -7,6 +7,12 @@
 
 # Endgame Fitness: web port spec (Mac app → mobile-friendly web)
 
+> **Deviation (Daniel, 2026-11-29):** the web app does NOT port the Mac Programs and Mesocycle tabs, the 16-program catalog,
+> the program wizard, Quick Program Builder, Create Your Own Workout or the phase editor. It has one **Program** tab (the
+> player's single generated program + its mesocycle) and **Build Your Program**. Rows below that describe those Mac screens
+> (Welcome "Programs and Phases" row, tabs 3 and 5, the dashboard "ready-made program" text, the fixed 12-workout microcycle,
+> "Browse Programs") are the Mac reference only. Current web behaviour: `Docs/PROGRAMMING_MODEL.md`.
+
 Status: spec only, 2026-11-28, branch `web-port-of-mac-2026-11-28`.
 Source of truth: `App/Sources/EndgameFitness/*.swift`. Where this doc and the
 Swift disagree, the Swift wins. File/line references are to that folder.
