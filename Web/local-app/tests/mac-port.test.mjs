@@ -119,7 +119,8 @@ test("local game: workout applies XP, quests, raid, achievements; export/import"
   const before = store.games[p.id].xp;
   assert.equal(L.claimQuest(store, p.id, q.id, t).xp, q.xpReward);
   assert.equal(L.claimQuest(store, p.id, q.id, t).xp, 0);
-  assert.equal(store.games[p.id].xp, before + q.xpReward);
+  assert.equal(store.games[p.id].xp, before + q.xpReward + 50, "quest XP + Daily Grind rank 1 (50 XP)");
+  assert.equal(store.games[p.id].lifetimeRanks.dailies, 1);
   const exp = L.exportWorkouts([session]);
   assert.equal(L.importWorkouts([session], exp).error, "No new workouts in that file.");
   assert.equal(L.importWorkouts([], exp).added, 1);

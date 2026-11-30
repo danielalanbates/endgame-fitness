@@ -30,9 +30,9 @@ test.after(() => browser.close());
 
 const SIZES = [[1280, 860], [390, 844], [360, 740]];
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["progress", "Progress"],
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
   ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, progress: /^Progress$/,
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/,
   tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
@@ -105,7 +105,8 @@ test("first launch → sign-in → new player → onboarding → program generat
   await page.screenshot({ path: SHOTS + "02-onboarding-waiver-1280.png" });
   await onboard(page);
   // Onboarding now builds a program from the ranked priorities and training profile.
-  await page.getByText("Your Program").first().waitFor();
+  await page.getByText("Daily Quests").first().waitFor();
+  assert.equal(await page.locator(".content").getByText("Warm-up").count(), 0, "dashboard has no warm-up");
   await page.screenshot({ path: SHOTS + "03-get-set-up-1280.png" });
   await gotoTab(page, "settings");
   assert.match(await page.locator(".content").innerText(), /1\. Get stronger · 2\. Build muscle[\s\S]*Knee/);
@@ -193,7 +194,14 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
 
 test("dashboard Your Training card, edit a past workout, avatar creator", async () => {
   await gotoTab(page, "dashboard");
-  await page.locator(".insight").getByText("Your Training").waitFor();
+  await page.locator(".content").getByText("Latest Achievement").waitFor();
+  await page.locator(".content").getByText("First Blood").first().waitFor();
+  for (const gone of ["Your Program", "Current Microcycle", "This Week", "Your Training"]) assert.equal(await page.locator(".content h3", { hasText: gone }).count(), 0, gone);
+  await gotoTab(page, "quests"); await page.getByText("Lifetime Quests").waitFor(); await page.getByText("Iron Mover").waitFor();
+  await page.screenshot({ path: SHOTS + "50-quests-1280.png", fullPage: true });
+  await gotoTab(page, "achievements"); await page.locator(".ach.on").first().waitFor();
+  await page.screenshot({ path: SHOTS + "51-achievements-1280.png" });
+  await gotoTab(page, "dashboard");
   await click(page, ".session-row");
   await click(page, '[data-act="editSession"]');
   await page.getByRole("heading", { name: "Edit Workout" }).waitFor();
