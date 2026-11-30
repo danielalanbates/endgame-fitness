@@ -2,7 +2,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 //
 // Run (needs Playwright installed somewhere and the app served on BASE):
-//   python3 -m http.server 4318 --bind 127.0.0.1   (from Web/local-app)
+//   node tests/e2e/serve.mjs .   (from Web/local-app; python http.server drops connections and makes tests flaky)
 //   PLAYWRIGHT_DIR=/path/to/dir/with/node_modules node --test tests/e2e/port.e2e.mjs
 // Optional: CHROMIUM=/path/to/chrome-headless-shell, SHOTS=dir for screenshots.
 //

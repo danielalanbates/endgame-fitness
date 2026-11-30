@@ -3,9 +3,16 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated November 29, 2026.
+Updated November 30, 2026.
 
-## Current truth: web 7.3.0, Program side (branch `worldclass-round3-2026-11-29`, pushed, not merged or deployed)
+## 2026-11-30: 7.3.0 merged (PR #17) and LIVE
+
+Deployed to batesai.org/endgamefitness (Pages 984b17c9). Live `views-programming.mjs` has no prebuilt-program strings.
+Playwright `port.e2e.mjs` 20/20 locally with `tests/e2e/serve.mjs`. With python `http.server` 3-4 tests fail at random
+(ERR_CONNECTION_RESET on module loads), so don't use it. Run against production (`BASE=https://batesai.org/endgamefitness/`):
+16/20, the failures were navigation/network timeouts, not app errors. `smoke.e2e.mjs` archived (obsolete).
+
+## Web 7.3.0, Program side (merged PR #17, deployed 2026-11-30)
 
 Daniel's decisions (2026-11-29) are implemented: the web app has ONE **Program** tab, the player's single program generated
 from their answers plus its mesocycle, and **Build Your Program** (the questions → "Rebuild my program"). Everything else
