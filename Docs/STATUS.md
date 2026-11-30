@@ -40,8 +40,12 @@ What the player gets now:
 
 Checks on 2026-11-29 (commit at the end of this round): `npm test` 112/112, server tests 34/34, `node scripts/build-web.mjs`
 OK (36 assets, now starts from a clean `build/web`), Playwright `port.e2e.mjs` 20/20 (headless Chromium, static server,
-mocked `/api/*`), screenshots read at 390 and 1280. Not run: wrangler/D1 full stack (this change touches no server code
-beyond the engine's movement list and no SQL), `smoke.e2e.mjs` (it drives the pre-port v7 UI and is obsolete).
+mocked `/api/*`), screenshots read at 390 and 1280. Local full stack (`wrangler dev --local`, local D1 from
+`Server/migrations` plus a minimal users/sessions table and a test session; production never touched): a v7 cloud state
+with `catalog:Bench Press` sessions PUTs with 200 (frozen movement list works server-side), the port answers (with
+preferred weekdays) PUT on top at revision 2, and a fresh-device restore from that state is onboarded, gets "My Program"
+built from the saved answers and imports the v7 history (Node client against the Worker, not a browser run).
+Not run: `smoke.e2e.mjs` (it drives the pre-port v7 UI and is obsolete).
 
 Known limits (honest):
 - 2-day or 30-45-min weeks can audit 84-89 (time is a hard limit); bodyweight-only cannot reach biceps MEV (no curl
