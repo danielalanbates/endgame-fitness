@@ -226,7 +226,7 @@ export function explainProgram(program, profile = null) {
     : tier.id === "40+" ? `Age ${a.age}: about 10% less weekly volume, a lower cap per muscle and at most 4 loading weeks before a deload.`
     : `Age ${a.age}: full volume and up to 6 loading weeks before a deload.`]);
   out.push(["Sex", a.sex === "female" ? "Female: up to 10% more weekly volume and 2 more reps on isolation lifts." : a.sex === "male" ? "Male: standard volume and rep ranges."
-    : "Not specified: volume and isolation reps halfway between the male and female settings."]);
+    : "Not specified: standard rep ranges, with weekly volume caps halfway between the male and female settings."]);
   const exp = PG.experienceFor(a.trainingYears);
   out.push(["Experience", exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
     : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."

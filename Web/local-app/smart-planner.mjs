@@ -169,6 +169,7 @@ export function makeCtx(config) {
     jointSafe: c.jointSafe ?? goal === "Longevity",
     preferLongevity: !!c.preferLongevity,
     extraFlags: c.extraFlags || {},
+    flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
     maxExercises: { Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5,
     maxSets: beginner ? 4 : 5,
     compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
@@ -176,6 +177,8 @@ export function makeCtx(config) {
   };
 }
 const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
+/** Drills and warm-up drills: pool flags + the name-based extra flags + keyword rules (web; Swift filtered pool flags only). */
+const drillFlags = (d, ctx) => [...d.flags, ...(ctx.extraFlags[d.name] || []), ...(ctx.flagsFor ? ctx.flagsFor(d.name) : [])];
 
 export function fatigueOf(t) {
   switch (t) {
@@ -366,7 +369,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
 }
 export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false) {
   if (minutes < 2) return [];
-  const ok = d => disjoint(d.flags, ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
+  const ok = d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
   const mob = MOBILITY_POOL.filter(ok), bal = BALANCE_POOL.filter(ok), stab = STABILITY_POOL.filter(ok);
   let order = [["mobility", mob, 2.5]];
   if (balance) order.push(["balance", bal, 3]);
@@ -449,7 +452,7 @@ export function warmDrillItems(areasIn, count, ctx, exclude = new Set()) {
   let k = 0;
   while (out.length < count && k < 40) {
     const a = areas[k % areas.length]; k++;
-    const d = (WARM_DRILLS[a] || []).find(d => disjoint(d.flags, ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true) && !taken.has(d.name));
+    const d = (WARM_DRILLS[a] || []).find(d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true) && !taken.has(d.name));
     if (!d) continue;
     taken.add(d.name);
     out.push(item({ kind: "warmup", name: `Warm-up: ${d.name}`, minutes: 1, warmDrill: true }));
