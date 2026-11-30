@@ -26,13 +26,15 @@ function plansFor(t, w) {
 }
 export function workoutsView() {
   const t = T();
-  if (t.active) return activeWorkout(t.active);
+  if (t.active && !ui.workoutClosed) return activeWorkout(t.active);
   const pages = schedulePages(t);
   const today = P.todaysWorkout(t);
   if (ui.browseIdx == null) ui.browseIdx = Math.max(0, pages.findIndex(p => p.w === today));
   const i = Math.min(ui.browseIdx, Math.max(0, pages.length - 1)), page = pages[i];
   const pos = PM.mesoPosition(t);
+  const live = t.active ? t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0) : 0;
   return `<div class="page">${title("Workouts")}
+  ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
     : `<section class="card"><div class="row-between"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="center"><b>${esc(page.w.workoutType)}</b><br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
       ${pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
@@ -58,7 +60,7 @@ export function startScheduled(w) {
     });
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
       mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null };
-    persist(); ui.tab = "workouts"; render();
+    ui.workoutClosed = false; persist(); ui.tab = "workouts"; render();
   };
   if (t.active) {
     ui.pendingStart = go;
@@ -71,7 +73,7 @@ function activeWorkout(a) {
   const planned = a.exercises.reduce((n, e) => n + e.sets.length, 0);
   const u = unit();
   return `<div class="page workout"><header class="wk-head"><div><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
-  <div class="row-end"><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
+  <div class="row-end"><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
@@ -79,7 +81,7 @@ function activeWorkout(a) {
     const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
     const timed = e.tracking === "timed";
     return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^warm-?up/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
-      <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^warm-?up/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
+      <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^warm-?up/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
       ${implChips(e, ei)}${/^warm-?up/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span></div>
@@ -133,6 +135,11 @@ function safetyBar(e, ei) {
     ${open ? `<div class="safety-pick">${SG.SAFETY_ITEMS.map(([id, label, icon]) => `<button class="schip ${e.safety.includes(id) ? "on" : ""}" data-act="safetyToggle" data-ei="${ei}" data-id="${id}" aria-pressed="${e.safety.includes(id)}">${icon} ${esc(label)}</button>`).join("")}<button class="btn sm" data-act="safetyOpen" data-ei="${ei}">Done</button></div>` : ""}
     ${notes.map(n => `<p class="caption safety-note">🛡️ ${esc(n)}</p>`).join("")}</div>`;
 }
+/** Program-level swap from inside the workout (same rules as the Program page; changes the program and this workout). */
+function progSwaps(e) {
+  const t = T(), p = t.customProgram, at = p && e.baseName && e.planned ? PM.findLift(p, e.baseName, t.active?.dayIndex ?? null) : null;
+  return at ? PM.swapOptions(p, at[0], at[1]) : [];
+}
 /** Quick implement swap on the workout card: "Barbell / Dumbbell / Kettlebell" for the same exercise. */
 function implChips(e, ei) {
   const p = T().customProgram, imps = e.baseName && p ? PM.implementsFor(e.baseName, p) : [];
@@ -178,6 +185,8 @@ Object.assign(actions, {
   startPage(el) { startScheduled(T().schedule[Number(el.dataset.i)]); },
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
+  closeWorkout() { ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume any time."); },
+  resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); },
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
   toggleSet(el) {
@@ -218,6 +227,19 @@ Object.assign(actions, {
     const e = T().active.exercises[Number(el.dataset.ei)], id = el.dataset.id, s = new Set(e.safety || []);
     s.has(id) ? s.delete(id) : s.add(id); e.safety = SG.SAFETY_IDS.filter(x => s.has(x)); persist(); render();
   },
+  swapProgActive(el) { openSheet("swapProgActive", { ei: Number(el.dataset.ei) }); },
+  swapProgActivePick(el) {
+    const t = T(), a = t.active, old = a.exercises[ui.sheet.ei], to = el.dataset.name;
+    if (!progSwaps(old).includes(to)) return note("That isn't an approved swap.");
+    const at = PM.findLift(t.customProgram, old.baseName, a.dayIndex);
+    t.customProgram = PM.applySwap(t.customProgram, at[0], at[1], to);
+    const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
+    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets });
+    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit() });
+    ex.sets = rx.sets; ex.coachNote = rx.note; a.exercises[ui.sheet.ei] = ex;
+    persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.`);
+  },
   activeImpl(el) {
     const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
     if (!old?.baseName || old.implement === g || !PM.implementsFor(old.baseName, t.customProgram).includes(g)) return;
@@ -247,9 +269,9 @@ Object.assign(actions, {
     const a = T().active;
     const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
     const open = a.exercises.reduce((n, e) => n + e.sets.filter(s => !s.completed).length, 0);
-    if (!done) return alert("Nothing to save yet\n\nNo set is ticked off. Tap the check on each set you did to save it, or discard this workout.");
-    if (open && !confirm(`Finish workout?\n\n${open} planned set${open === 1 ? " was" : "s were"} not ticked off and won't be saved.`)) return;
+    if (!done) { ui.workoutClosed = true; render(); return note("Nothing ticked off yet, so the workout stays open. Resume it from Workouts or the dashboard."); }
     finishSession(a);
+    if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
   summaryDone() { const lv = ui.sheet?.res?.levelUp; closeSheet(); if (lv) openSheet("levelup", { level: lv }); },
   sessionDetail(el) { openSheet("session", { id: el.dataset.id }); },
@@ -365,6 +387,10 @@ export function trainSheets(s) {
   if (s.name === "swapActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
+  }
+  if (s.name === "swapProgActive") {
+    const e = T().active?.exercises[s.ei]; if (!e) return "";
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)} in your program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Changes your program from now on, and this workout. Same movement, equipment you have, safe for your injuries, no muscle over its weekly limit.</p>${progSwaps(e).map(n => `<button class="row-btn" data-act="swapProgActivePick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, T().customProgram)))}</button>`).join("")}</div></div>`;
   }
   if (s.name === "howTo") {
     const e = T().active.exercises[s.ei], entry = e.exerciseID && ui.libraryById.get(e.exerciseID);
