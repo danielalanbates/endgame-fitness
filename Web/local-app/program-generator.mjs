@@ -277,6 +277,7 @@ export function generateProgram(answers) {
   const targets = timeScaled(volumeTargets(a, w), days, a.sessionLength);
   const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored };
   fitVolume(program);
+  tidy(program);
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
   return program;
@@ -322,20 +323,20 @@ function ensureFrequency(days, a, cfg) {
       for (const p of FREQ_PATTERNS[g]) { m = SP.pick(p, 1, ctx, day.intensity || "general", used); if (m && (m.muscles[g] || 0) >= 0.5) break; m = null; }
       if (!m) break;
       const it = SP.makeItem(m, 2, day.intensity || "general", ctx);
-      for (let k = 0; k < 6 && minutesOf(day) + SP.duration(it) > len + 8; k++) {
+      for (let k = 0; k < 6 && minutesOf(day) + SP.duration(it) > len + SLACK; k++) {
         const big = day.items.filter(x => x.kind === "lift" && !x.essential && x.sets > 2).sort((x, y) => y.sets - x.sets)[0]
           || day.items.filter(x => x.kind === "lift" && x.sets > 3).sort((x, y) => y.sets - x.sets)[0];
         if (!big) break;
         big.sets--;
       }
-      if (minutesOf(day) + SP.duration(it) > len + 8) {
+      if (minutesOf(day) + SP.duration(it) > len + SLACK) {
         // Still full: an isolation accessory gives way, as long as no major group drops under two days a week.
         const freq = (gg, without) => lifting.filter(d => d.items.some(x => x !== without && x.kind === "lift" && (x.muscles[gg] || 0) >= 0.5)).length;
         const drop = day.items.filter(x => x.kind === "lift" && !x.essential && !SP.isCompound(x.pattern) && x.name !== NEUTRAL_WRIST_PUSH
           && SP.MAJOR_GROUPS.every(gg => (x.muscles[gg] || 0) < 0.5 || freq(gg, x) >= Math.min(2, freq(gg, null)))).at(-1);
         if (!drop) break;
         day.items.splice(day.items.indexOf(drop), 1);
-        if (minutesOf(day) + SP.duration(it) > len + 8) break;
+        if (minutesOf(day) + SP.duration(it) > len + SLACK) break;
       }
       const at = day.items.map(x => x.kind === "lift").lastIndexOf(true);
       day.items.splice(at + 1, 0, it);
@@ -348,6 +349,9 @@ function bumpReps(r, n) {
 }
 
 // ---------- Volume fitter (MRV is a hard cap) ----------
+/** Minutes a session may run past the asked length when adding work (warm-up included). */
+export const SLACK = 6;
+const SUPERSETTABLE = new Set(["biceps", "triceps", "calf", "core", "lateral", "rearDelt"]);
 export function weeklySets(program) {
   const out = Object.fromEntries(SP.MUSCLE_GROUPS.map(g => [g, 0]));
   for (const d of program.days) for (const it of d.items) if (it.kind === "lift") for (const [g, k] of Object.entries(it.muscles || {})) out[g] = (out[g] || 0) + it.sets * k;
@@ -375,7 +379,7 @@ export function fitVolume(program) {
       for (const x of lifts()) { if (PUSH.has(x.it.pattern)) push += x.it.sets; if (PULL.has(x.it.pattern)) pull += x.it.sets; }
       if (!push || !pull || Math.min(push, pull) / Math.max(push, pull) >= 0.67) break;
       const short = push < pull ? PUSH : PULL, long = push < pull ? PULL : PUSH;
-      const grow = lifts().filter(x => short.has(x.it.pattern) && x.it.sets < ctx.maxSets && minutesOf(program.days[x.di]) + x.it.perSet <= len + 6
+      const grow = lifts().filter(x => short.has(x.it.pattern) && x.it.sets < ctx.maxSets && minutesOf(program.days[x.di]) + x.it.perSet <= len + SLACK
         && Object.entries(x.it.muscles).every(([g, k]) => weeklySets(program)[g] + k <= t[g].mrv)).sort((a, b) => a.it.sets - b.it.sets)[0];
       if (grow) { grow.it.sets++; continue; }
       const cut = lifts().filter(x => long.has(x.it.pattern) && x.it.sets > 1).sort((a, b) => b.it.sets - a.it.sets)[0];
@@ -388,14 +392,14 @@ export function fitVolume(program) {
   const fits = (it, delta) => { const v = weeklySets(program); return Object.entries(it.muscles).every(([g, k]) => v[g] + k * delta <= Math.min(t[g].mrv, t[g].hi + 0.75) + 1e-9); };
   // Out of time: move one set from a lift whose every muscle stays above its floor (over-served groups pay for under-served ones).
   const freeTime = (d, need) => {
-    for (let k = 0; k < 4 && minutesOf(d) + need > len + 8; k++) {
+    for (let k = 0; k < 4 && minutesOf(d) + need > len + SLACK; k++) {
       const v = weeklySets(program);
       const spare = d.items.filter(x => x.kind === "lift" && (x.essential ? x.sets > 3 : x.sets > 2) && Object.entries(x.muscles).every(([g, m]) => v[g] - m >= t[g].lo + 0.99))
         .sort((x, y) => y.sets - x.sets)[0];
       if (!spare) return false;
       spare.sets--;
     }
-    return minutesOf(d) + need <= len + 8;
+    return minutesOf(d) + need <= len + SLACK;
   };
   const failed = new Set();
   for (let guard = 0; guard < 300; guard++) {
@@ -406,7 +410,7 @@ export function fitVolume(program) {
     const cands = lifts().filter(x => (x.it.muscles[under] || 0) >= 0.5).sort((a, b) => b.it.muscles[under] - a.it.muscles[under] || a.it.sets - b.it.sets);
     for (const x of cands) {
       const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
-      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= len + 6 && fits(x.it, 1)) { x.it.sets++; done = true; break; }
+      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= len + SLACK && fits(x.it, 1)) { x.it.sets++; done = true; break; }
     }
     if (!done) for (const x of cands.filter(c => (c.it.muscles[under] || 0) >= 1)) {
       const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
@@ -426,7 +430,9 @@ export function fitVolume(program) {
         if (!m) continue;
         const it = SP.makeItem(m, 2, d.intensity || "general", ctx);
         if (!fits({ muscles: it.muscles }, 2)) break;
-        if (minutesOf(d) + SP.duration(it) > len + 8 && !freeTime(d, SP.duration(it))) continue;
+        // Small-muscle accessories can be supersetted with the day's other accessory work when time is short.
+        if (minutesOf(d) + SP.duration(it) > len + SLACK && SUPERSETTABLE.has(it.pattern)) it.superset = true;
+        if (minutesOf(d) + SP.duration(it) > len + SLACK && !freeTime(d, SP.duration(it))) continue;
         const before = d.items.findIndex(x => x.kind !== "lift" && x.kind !== "warmup" && x.kind !== "power" && d.items.indexOf(x) > d.items.findIndex(y => y.kind === "lift"));
         d.items.splice(before < 0 ? d.items.length : before, 0, it);
         added = true; break;
@@ -436,6 +442,21 @@ export function fitVolume(program) {
   }
   balance();
   return program;
+}
+
+/** Two lifts of the same pattern and muscles on one day (e.g. 1 set of Hip Thrusts + 1 set of Barbell Hip Thrusts) become one. */
+function tidy(program) {
+  const cap = SP.makeCtx(program.config).maxSets;
+  for (const d of program.days) {
+    for (let i = d.items.length - 1; i >= 0; i--) {
+      const it = d.items[i];
+      if (it.kind !== "lift" || it.essential || it.name === NEUTRAL_WRIST_PUSH) continue;
+      const keep = d.items.find((x, j) => j !== i && x.kind === "lift" && x.pattern === it.pattern && JSON.stringify(Object.keys(x.muscles).sort()) === JSON.stringify(Object.keys(it.muscles).sort())
+        && Object.entries(x.muscles).every(([g, m]) => it.muscles[g] === m) && x.sets + it.sets <= cap);
+      if (!keep) continue;
+      keep.sets += it.sets; d.items.splice(i, 1);
+    }
+  }
 }
 
 // ---------- Mesocycle ----------
@@ -479,18 +500,35 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   phases.push({ id: newId(), name: "Deload", weeks: 1, repRange: "same reps, half the sets", focus: "Half the sets, 4 reps in reserve: let fatigue clear before the next cycle.", emoji: "🌙" });
   return { loadingWeeks: loading, deloadWeeks: 1, totalWeeks: loading + 1, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
 }
+/**
+ * The whole week as prescribed in mesocycle week `week` (1-based). Each lift's sets are scaled by the week's volume factor
+ * and the rounding is shared out across the week (largest remainder), so a 10% ramp really adds ~10% of the sets even when
+ * every lift has only 2-3 of them. No muscle ever goes past its weekly cap; every lift keeps at least one set.
+ */
+export function weekForMeso(program, week) {
+  const wk = program.meso.weeks[(week - 1) % program.meso.weeks.length], t = program.targets;
+  const days = program.days.map(d => ({ ...d, items: d.items.map(it => (it.kind === "lift" ? { ...it, rir: wk.rir } : { ...it })), week: wk }));
+  const lifts = days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
+  const exact = lifts.map(x => x.it.sets * wk.volumeFactor);
+  lifts.forEach((x, k) => { x.it.sets = Math.max(1, Math.floor(exact[k])); });
+  const goal = Math.max(lifts.length, Math.round(exact.reduce((a, b) => a + b, 0)));
+  const v = weeklySets({ days });
+  const order = lifts.map((x, k) => k).sort((a, b) => (exact[b] - Math.floor(exact[b])) - (exact[a] - Math.floor(exact[a]))
+    || SP.isCompound(lifts[b].it.pattern) - SP.isCompound(lifts[a].it.pattern) || a - b);
+  let total = lifts.reduce((a, x) => a + x.it.sets, 0);
+  for (let pass = 0; pass < 3 && total < goal; pass++) for (const k of order) {
+    if (total >= goal) break;
+    const it = lifts[k].it;
+    if (it.sets >= Math.ceil(exact[k]) + pass) continue;
+    if (Object.entries(it.muscles).some(([g, m]) => v[g] + m > t[g].mrv + 1e-9)) continue;
+    it.sets++; total++;
+    for (const [g, m] of Object.entries(it.muscles)) v[g] += m;
+  }
+  return days;
+}
 /** A day as prescribed in mesocycle week `week` (1-based): sets scaled by the volume factor, RIR target attached. */
 export function dayForWeek(program, dayIndex, week) {
-  const wk = program.meso.weeks[(week - 1) % program.meso.weeks.length], d = program.days[dayIndex];
-  const v = weeklySets(program), t = program.targets;
-  const items = d.items.map(it => {
-    if (it.kind !== "lift") return { ...it };
-    let sets = Math.max(1, Math.round(it.sets * wk.volumeFactor));
-    // Ramp never pushes a group past its cap.
-    while (sets > it.sets && Object.entries(it.muscles).some(([g, k]) => v[g] + (sets - it.sets) * k > t[g].mrv)) sets--;
-    return { ...it, sets, rir: wk.rir };
-  });
-  return { ...d, items, week: wk };
+  return weekForMeso(program, week)[dayIndex];
 }
 /** Next-session targets via SmartCoach.prescribe with the mesocycle week as the coach context. */
 export function nextTargets(program, exercise, history, { week = 1, unit = "lb", now } = {}) {
