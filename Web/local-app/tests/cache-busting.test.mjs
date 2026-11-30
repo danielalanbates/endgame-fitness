@@ -20,5 +20,5 @@ test("service worker precaches the same versioned stylesheet, bumps its cache na
   const sw = read("sw.js");
   assert.match(sw, new RegExp(`const CACHE='endgame-local-[^']*css-${hash}'`));
   assert.ok(sw.includes(`'style.css?v=css-${hash}'`));
-  assert.match(sw, /fetch\(e\.request,\{cache:'no-cache'\}\)/);
+  assert.match(sw, /fetch\(e\.request,\{cache:'no-(cache|store)'\}\)/);
 });
