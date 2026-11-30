@@ -170,8 +170,15 @@ test("start and finish a workout with set logging and a progression suggestion",
 test("Equipment tab: untick gear → program rebuilt without it; Find substitute swaps a lift in a workout", async () => {
   await gotoTab(page, "equipment");
   for (const g of ["barbell", "machine", "cable"]) await page.uncheck(`input[data-change="gearToggle"][value="${g}"]`);
+  await page.locator('.weights [data-g="dumbbell"].on').first().waitFor();
+  assert.equal(await page.locator('.weights [data-g="dumbbell"][data-w="100"]').getAttribute("aria-pressed"), "true", "dumbbells pre-ticked up to 100");
+  assert.equal(await page.locator('.weights [data-g="dumbbell"][data-w="105"]').getAttribute("aria-pressed"), "false");
+  await page.locator('.weights [data-g="dumbbell"][data-w="50"]').click();
+  await page.check('input[data-change="gearToggle"][value="rower"]');
   await click(page, '[data-act="gearSave"]');
   await page.getByText("Equipment saved").waitFor();
+  const saved = await page.evaluate(async () => (await import("./core.mjs")).T().programming);
+  assert.ok(saved.gear.includes("rower") && !saved.weights.dumbbell.includes(50) && saved.weights.dumbbell.includes(45));
   await page.screenshot({ path: SHOTS + "40-equipment-1280.png" });
   const used = await page.evaluate(async () => { const { T } = await import("./core.mjs"); const SP = await import("./smart-planner.mjs");
     return T().customProgram.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => SP.CATALOG.find(m => m.name === i.name).gear)); });
