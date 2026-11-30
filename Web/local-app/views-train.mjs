@@ -5,6 +5,8 @@ import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
 import * as PM from "./program-model.mjs";
+import * as SG from "./safety-gear.mjs";
+import * as PG from "./program-generator.mjs";
 import * as X from "./tools.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 
@@ -76,7 +78,7 @@ function activeWorkout(a) {
     const timed = e.tracking === "timed";
     return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^warm-?up/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^warm-?up/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
-      ${implChips(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      ${implChips(e, ei)}${/^warm-?up/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
@@ -118,6 +120,16 @@ function startRest(e) {
       render();
     }
   }, 1000);
+}
+/** Safety gear bar: chips for what's on, "+ Safety gear" opens a quick pick list. Pre-filled from last time for this lift. */
+function safetyBar(e, ei) {
+  if (!Array.isArray(e.safety)) e.safety = SG.rememberedSafety(T().sessions, e);
+  const p = T().customProgram, notes = SG.safetyNotes(e, e.safety, { implement: e.implement, flags: PG.injuryFlags(e.baseName || e.name), injuries: p?.answers?.injuries || [] });
+  const open = ui.safetyOpen === e.id;
+  return `<div class="safety"><div class="safety-bar" role="group" aria-label="Safety gear">${e.safety.map(id => `<button class="schip on" data-act="safetyToggle" data-ei="${ei}" data-id="${id}" aria-label="Remove ${esc(SG.safetyLabel(id))}">${SG.SAFETY_ITEMS.find(s => s[0] === id)?.[2] || ""} ${esc(SG.safetyLabel(id))} ✕</button>`).join("")}
+    <button class="schip add" data-act="safetyOpen" data-ei="${ei}" aria-expanded="${open}">🛡️ ${e.safety.length ? "+" : "+ Safety gear"}</button></div>
+    ${open ? `<div class="safety-pick">${SG.SAFETY_ITEMS.map(([id, label, icon]) => `<button class="schip ${e.safety.includes(id) ? "on" : ""}" data-act="safetyToggle" data-ei="${ei}" data-id="${id}" aria-pressed="${e.safety.includes(id)}">${icon} ${esc(label)}</button>`).join("")}<button class="btn sm" data-act="safetyOpen" data-ei="${ei}">Done</button></div>` : ""}
+    ${notes.map(n => `<p class="caption safety-note">🛡️ ${esc(n)}</p>`).join("")}</div>`;
 }
 /** Quick implement swap on the workout card: "Barbell / Dumbbell / Kettlebell" for the same exercise. */
 function implChips(e, ei) {
@@ -193,6 +205,11 @@ Object.assign(actions, {
     const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit() });
     ex.sets = rx.sets; ex.coachNote = rx.note;
     a.exercises[ui.sheet.ei] = ex; persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
+  },
+  safetyOpen(el) { const e = T().active.exercises[Number(el.dataset.ei)]; ui.safetyOpen = ui.safetyOpen === e.id ? null : e.id; render(); },
+  safetyToggle(el) {
+    const e = T().active.exercises[Number(el.dataset.ei)], id = el.dataset.id, s = new Set(e.safety || []);
+    s.has(id) ? s.delete(id) : s.add(id); e.safety = SG.SAFETY_IDS.filter(x => s.has(x)); persist(); render();
   },
   activeImpl(el) {
     const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
