@@ -6,6 +6,7 @@
 // See Docs/PROGRAMMING_MODEL.md for every rule and constant.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as SP from "./smart-planner.mjs";
+import * as GY from "./gymnastics.mjs";
 import { LANDMARKS, coachContext, prescribe } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
 
@@ -42,11 +43,16 @@ export const WEIGHT_SETS = {
   kettlebell: { lb: [9, 13, 18, 26, 35, 44, 53, 62, 70, 80, 88, 97, 106], kg: [4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48], max: { gym: { lb: 70, kg: 32 }, home: { lb: 53, kg: 24 } } },
   barbell: { lb: [2.5, 5, 10, 25, 35, 45], kg: [1.25, 2.5, 5, 10, 15, 20, 25], max: { gym: { lb: 45, kg: 25 }, home: { lb: 45, kg: 20 } }, label: "Plates" },
   medicineBall: { lb: [4, 6, 8, 10, 12, 14, 16, 20, 25, 30], kg: [2, 3, 4, 5, 6, 8, 10, 12], max: { gym: { lb: 20, kg: 8 }, home: { lb: 12, kg: 5 } } },
+  slamBall: { lb: [6, 8, 10, 12, 15, 20, 25, 30, 40, 50], kg: [3, 4, 5, 6, 8, 10, 12, 15, 20], max: { gym: { lb: 30, kg: 12 }, home: { lb: 20, kg: 8 } } },
+  band: { lb: [10, 15, 25, 35, 50, 65, 80, 100, 125, 150], kg: [5, 7, 10, 15, 20, 30, 35, 45, 55, 70], max: { gym: { lb: 80, kg: 35 }, home: { lb: 50, kg: 20 } }, label: "Resistance" },
+  plyoBox: { lb: [6, 12, 16, 20, 24, 30, 36], kg: [15, 30, 40, 50, 60, 75, 90], max: { gym: { lb: 36, kg: 90 }, home: { lb: 20, kg: 50 } }, label: "Heights", unitLabel: { lb: "in", kg: "cm" } },
+  jumpRope: { lb: ["Basic", "Speed", "Weighted", "Beaded"], kg: ["Basic", "Speed", "Weighted", "Beaded"], max: { gym: { lb: "Weighted", kg: "Weighted" }, home: { lb: "Basic", kg: "Basic" } }, label: "Types", unitLabel: { lb: "", kg: "" } },
 };
 export const defaultWeights = (gear, unit = "lb", equipment = "Full Gym") => {
   const w = WEIGHT_SETS[gear]; if (!w) return [];
   const cap = w.max[equipment === "Full Gym" ? "gym" : "home"][unit === "kg" ? "kg" : "lb"];
-  return w[unit === "kg" ? "kg" : "lb"].filter(x => x <= cap);
+  const list = w[unit === "kg" ? "kg" : "lb"];
+  return typeof cap === "number" ? list.filter(x => x <= cap) : list.slice(0, list.indexOf(cap) + 1);
 };
 export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 
@@ -65,7 +71,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", daysPerWeek: 4, sessionLength: 60, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, weekdays: [] };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -81,9 +87,11 @@ export function normalizeAnswers(a = {}) {
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
+  o.skills = [...new Set((Array.isArray(o.skills) ? o.skills : []).filter(s => GY.SKILL_IDS.includes(s)))];
+  o.skillsAnswered = !!o.skillsAnswered;
   o.weightsUnit = o.weightsUnit === "kg" ? "kg" : "lb";
   o.weights = Object.fromEntries(Object.entries(o.weights && typeof o.weights === "object" ? o.weights : {}).filter(([k, v]) => WEIGHT_SETS[k] && Array.isArray(v))
-    .map(([k, v]) => [k, [...new Set(v.map(Number).filter(x => WEIGHT_SETS[k][o.weightsUnit].includes(x)))].sort((a, b) => a - b)]));
+    .map(([k, v]) => [k, [...new Set(v.map(x => (typeof WEIGHT_SETS[k][o.weightsUnit][0] === "number" ? Number(x) : x)).filter(x => WEIGHT_SETS[k][o.weightsUnit].includes(x)))].sort((a, b) => (typeof a === "number" ? a - b : WEIGHT_SETS[k][o.weightsUnit].indexOf(a) - WEIGHT_SETS[k][o.weightsUnit].indexOf(b)))]));
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
@@ -229,7 +237,7 @@ export const trainingDays = a => (a.weekdays?.length === a.daysPerWeek ? a.weekd
 function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
-  return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
+  return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS, ...extra }; // 0.14: longevity ranked #3 counts
@@ -276,22 +284,26 @@ export function generateProgram(answers) {
   // Conditioning or fat loss ranked in the top three (weight >= 0.14) earns a finisher on lifting days.
   const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
-  let prevNames = new Set();
+  let prevNames = new Set(), liftDay = 0;
   const days = specs.map((spec, i) => {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
     // Add-on blocks never take more than 30% of a lifting session.
     const room = Math.floor(a.sessionLength * 0.3);
     let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && room >= 8;
+    // Gymnastics: once the player has told us which skills they have, every lifting day practises the next progression.
+    const skill = lifting && a.skillsAnswered && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, a.injuries, liftDay++) : null;
+    if (skill) { mob = Math.max(0, mob - 4); }
     while (mob + cond + (pow ? 4 : 0) > room && (mob > 5 || cond > 6)) { if (cond > 6 && cond >= mob) cond--; else mob--; }
     if (mob + cond + (pow ? 4 : 0) > room) { if (w.mobility >= w.conditioning + w.fatloss) cond = 0; else mob = 0; }
     if (mob + cond + (pow ? 4 : 0) > room) mob = cond = 0;
-    const extra = mob + cond + (pow ? 4 : 0);
+    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0);
     const c = SP.makeCtx({ ...cfg, sessionLength: Math.max(20, a.sessionLength - extra) });
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
     if (lifting) {
       const used = new Set(items.map(it => it.name));
       if (pow) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, powerBlock(c)); }
+      if (skill) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, SP.item({ kind: "power", name: skill.name, sets: skill.sets, reps: skill.reps, minutes: 4, muscles: {}, skill: skill.skill })); }
       if (cond) items.push(w.conditioning >= w.fatloss ? SP.zone2(cond, c)
         : SP.item({ kind: "intervals", name: "Conditioning Finisher: 30 s hard / 30 s easy (bike, rower or brisk incline walk)", sets: cond, reps: `${cond}x30s`, minutes: cond, aerobic: cond * 1.5 }));
       if (mob) items = items.concat(SP.drills(mob, tier.balance || w.longevity >= 0.2, false, spec.variant * 3 + 1, c, used));

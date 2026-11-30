@@ -290,3 +290,4 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .schip.add { border-style: dashed; color: var(--muted); }
 
 .learned { border-left: 4px solid var(--purple); padding: 6px 10px; margin: 8px 0; background: color-mix(in srgb, var(--purple) 8%, var(--panel)); border-radius: 8px; }
+.weights.skills { padding-left: 0; }
