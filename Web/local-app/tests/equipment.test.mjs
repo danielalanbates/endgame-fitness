@@ -48,3 +48,22 @@ test("new gear: cardio machines name Zone 2 work; ball and grip lifts exist; pre
   assert.ok(SP.CATALOG.some(m => m.gear.includes("medicineBall")) && SP.CATALOG.some(m => m.gear.includes("gripTrainer")));
   assert.ok(!SP.GEAR["Full Gym"].includes("rower"));
 });
+
+test("implement-first names, quick implement swap, seeds only for the matching implement", () => {
+  assert.equal(PM.displayName("Split Squats", "barbell"), "Barbell Split Squats");
+  assert.equal(PM.displayName("Split Squats", "dumbbell"), "Dumbbell Split Squats");
+  assert.equal(PM.displayName("One-Arm Dumbbell Rows", "kettlebell"), "Kettlebell One-Arm Rows");
+  assert.equal(PM.displayName("Dumbbell Bench Press", "dumbbell"), "Dumbbell Bench Press");
+  assert.equal(PM.displayName("Leg Press", "machine"), "Leg Press");
+  const p = PG.generateProgram({ ...PG.defaultAnswers(), equipment: "Full Gym" });
+  const plan = p.days.flatMap((d, di) => PM.dayPlan(p, di, 1).map((x, ii) => ({ x, di, ii }))).filter(o => o.x.kind === "lift");
+  for (const { x } of plan) assert.equal(x.name, PM.displayName(x.baseName, x.implement));
+  const multi = plan.find(o => PM.implementsFor(o.x.baseName, p).length > 1);
+  assert.ok(multi, "some lift has more than one implement");
+  const other = PM.implementsFor(multi.x.baseName, p).find(g => g !== multi.x.implement);
+  const p2 = PM.setImplement(p, multi.di, multi.ii, other);
+  assert.equal(PM.dayPlan(p2, multi.di, 1)[multi.ii].implement, other);
+  assert.throws(() => PM.setImplement(p, multi.di, multi.ii, "sled"));
+  const rx = PM.prescribeSets({ name: "Dumbbell Romanian Deadlifts", baseName: "Romanian Deadlifts", implement: "dumbbell", targetRepMin: 8, targetSets: 3 }, p, null, { profile: { deadlift5RM: 300 } });
+  assert.equal(rx.sets[0].weight, 0, "barbell RDL seed is not used for dumbbells");
+});

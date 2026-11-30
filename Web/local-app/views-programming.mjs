@@ -56,10 +56,12 @@ function dayCard(t, program, di, week, today) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
-    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small></span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
+    const imps = PM.implementsFor(p.baseName, program);
+    const chips = imps.length > 1 ? `<span class="impl-chips" role="group" aria-label="Implement for ${esc(p.name)}">${imps.map(g => `<button class="ichip ${g === p.implement ? "on" : ""}" data-act="progImpl" data-di="${di}" data-ii="${ii}" data-g="${g}" aria-pressed="${g === p.implement}">${esc(PM.IMPLEMENT_CHIP[g] || g)}</button>`).join("")}</span>` : "";
+    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small>${chips}</span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
   }).join("");
   const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
-  return `<section class="card day ${today ? "today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><small>about ${Math.round(PG.minutesOf(d))} min${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><small>about ${Math.round(PG.minutesOf(d))} min${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
   ${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}
   ${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}
   ${extra.length ? `<ul class="list">${extra.map(p => `<li><span>${esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}</section>`;
@@ -129,9 +131,9 @@ function swapSheet(s) {
   const p = T().customProgram, it = p?.days[s.di]?.items[s.ii];
   if (!it) return "";
   const opts = PM.swapOptions(p, s.di, s.ii);
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(it.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(PM.displayName(it.name, PM.itemImplement(it, p)))}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
   <p class="caption">Same movement, equipment you have, safe for your marked injuries, and no muscle over its weekly limit. Sets and reps stay the same. Rebuilding the program resets swaps.</p>
-  ${opts.length ? opts.map(n => `<button class="row-btn" data-act="swapPick" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No approved alternative for this one.</p>`}</div></div>`;
+  ${opts.length ? opts.map(n => `<button class="row-btn" data-act="swapPick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, p)))}</button>`).join("") : `<p class="muted">No approved alternative for this one.</p>`}</div></div>`;
 }
 export function progSheets(s) {
   if (s.name === "builder") return builderSheet(s);
@@ -173,6 +175,11 @@ Object.assign(actions, {
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
   dismissPrev() { T().previousProgram = null; persist(); render(); },
   dismissChanges() { T().lastRebuild = null; persist(); render(); },
+  progImpl(el) {
+    const t = T();
+    try { t.customProgram = PM.setImplement(t.customProgram, Number(el.dataset.di), Number(el.dataset.ii), el.dataset.g); } catch (e) { return note(e.message); }
+    persist(); render();
+  },
   swapOpen(el) { openSheet("swap", { di: Number(el.dataset.di), ii: Number(el.dataset.ii) }); },
   swapPick(el) {
     const t = T(), s = ui.sheet;

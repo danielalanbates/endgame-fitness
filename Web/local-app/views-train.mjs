@@ -44,6 +44,7 @@ export function startScheduled(w) {
     const program = w?.dayIndex != null ? t.customProgram : null, pos = program ? PM.mesoPosition(t) : null;
     const exercises = plansFor(t, w).map(p => {
       const ex = makeExercise(p);
+      if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
       if (program && p.kind === "lift") {
         Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null });
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit() });
@@ -75,7 +76,7 @@ function activeWorkout(a) {
     const timed = e.tracking === "timed";
     return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^warm-?up/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^warm-?up/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
-      ${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      ${implChips(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
@@ -118,10 +119,16 @@ function startRest(e) {
     }
   }, 1000);
 }
+/** Quick implement swap on the workout card: "Barbell / Dumbbell / Kettlebell" for the same exercise. */
+function implChips(e, ei) {
+  const p = T().customProgram, imps = e.baseName && p ? PM.implementsFor(e.baseName, p) : [];
+  return imps.length > 1 ? `<div class="impl-chips" role="group" aria-label="Implement">${imps.map(g => `<button class="ichip ${g === e.implement ? "on" : ""}" data-act="activeImpl" data-ei="${ei}" data-g="${g}" aria-pressed="${g === e.implement}">${esc(PM.IMPLEMENT_CHIP[g] || g)}</button>`).join("")}</div>` : "";
+}
 /** Engine-approved swaps for an exercise of the generated program (same rules as the Program page). */
 function activeSwaps(e) {
   const p = T().customProgram, inWorkout = (T().active?.exercises || []).map(x => x.name);
-  const fromProgram = p ? PM.substituteOptions(p, e.name, inWorkout) : [];
+  const inBase = (T().active?.exercises || []).map(x => x.baseName).filter(Boolean);
+  const fromProgram = p ? PM.substituteOptions(p, e.baseName || e.name, [...inWorkout, ...inBase]) : [];
   if (fromProgram.length) return fromProgram;
   // Not one of the engine's lifts (added from the library): same primary muscle, equipment the player has, other equipment first.
   const lib = ui.library || [], me = e.exerciseID ? ui.libraryById.get(e.exerciseID) : lib.find(x => x.name === e.name);
@@ -180,11 +187,22 @@ Object.assign(actions, {
   swapActivePick(el) {
     const a = T().active, old = a.exercises[ui.sheet.ei];
     if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't a substitute for this exercise.");
-    const ex = makeExercise({ name: el.dataset.name, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.name });
+    const base = el.dataset.name, p = T().customProgram, isLift = p && PM.implementsFor(base, p).length, imp = isLift ? PM.implementOf(base, p) : null;
+    const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name }, isLift ? { baseName: base, implement: imp } : {});
     const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit() });
     ex.sets = rx.sets; ex.coachNote = rx.note;
     a.exercises[ui.sheet.ei] = ex; persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
+  },
+  activeImpl(el) {
+    const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
+    if (!old?.baseName || old.implement === g || !PM.implementsFor(old.baseName, t.customProgram).includes(g)) return;
+    const ex = makeExercise({ name: PM.displayName(old.baseName, g), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
+    const done = old.sets.filter(s => s.completed);
+    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit() });
+    ex.sets = [...done, ...rx.sets.slice(done.length)]; ex.coachNote = rx.note;
+    a.exercises[Number(el.dataset.ei)] = ex; persist(); render();
   },
   repRange(el) { openSheet("repRange", { ei: Number(el.dataset.ei) }); },
   saveRepRange() { const e = T().active.exercises[ui.sheet.ei]; const lo = Number(val("lo")), hi = Number(val("hi")); T().customRanges[e.key] = [Math.min(lo, hi), Math.max(lo, hi)]; persist(); closeSheet(); },
@@ -322,7 +340,7 @@ export function trainSheets(s) {
   }
   if (s.name === "swapActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
   }
   if (s.name === "howTo") {
     const e = T().active.exercises[s.ei], entry = e.exerciseID && ui.libraryById.get(e.exerciseID);

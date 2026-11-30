@@ -241,7 +241,7 @@ svg.blob { display: block; margin: 8px auto; max-width: 100%; height: auto; }
 .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .row3 .field { margin: 0; } .row3 input { min-width: 0; }
 .prog-head h2 { margin: 0; } .prio { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .prog-lifts li { align-items: center; gap: 8px; } .prog-lifts li > span { flex: 1; min-width: 0; } .prog-lifts small { display: block; }
-.card.day.today { border-color: var(--amber); }
+.card.day.is-today { border-color: var(--amber); }
 .table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
 .meso-table { border-collapse: collapse; width: 100%; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .meso-table th, .meso-table td { padding: 4px 3px; text-align: center; border-bottom: 1px solid var(--line); }
@@ -278,3 +278,7 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .wchip { min-width: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 600; cursor: pointer; }
 .wchip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
 .sticky-save { position: sticky; bottom: 8px; background: var(--panel); padding: 8px 0; z-index: 2; }
+
+.impl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.ichip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.ichip.on { background: var(--purple); border-color: var(--purple); color: #fff; }

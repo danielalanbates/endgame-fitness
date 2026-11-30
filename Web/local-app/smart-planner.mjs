@@ -54,7 +54,6 @@ export const CATALOG = [
   M({ name: "Archer Push-ups", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, beginner: false, reps: "4-8", heavyOnly: true, longevity: -1 }),
   // Vertical push
   M({ name: "Overhead Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
-  M({ name: "Landmine Press", pattern: "vPush", gear: ["landmine"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Dumbbell Shoulder Press", pattern: "vPush", gear: ["dumbbell", "kettlebell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, flags: ["Shoulder"] }),
   M({ name: "Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Chest": 0.5, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
   M({ name: "Half-Kneeling Landmine Press", pattern: "vPush", gear: ["barbell"], muscles: {"Shoulders": 1, "Triceps": 0.5}, safeFor: ["Shoulder"], longevity: 1 }),
