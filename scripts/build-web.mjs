@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { mkdir, readFile, copyFile } from "node:fs/promises";
+import { mkdir, readFile, copyFile, rm } from "node:fs/promises";
 const root = new URL("../", import.meta.url);
 const engine = await readFile(
   new URL("Web/local-app/engine.mjs", root),
@@ -18,6 +18,8 @@ if (
 for (const [web, server] of [["gym-party.mjs", "gym-party.mjs"], ["player-card.mjs", "player-card.mjs"], ["legacy-movement-ids.mjs", "legacy-movement-ids.mjs"], ["science.mjs", "science.mjs"]])
   if ((await readFile(new URL("Web/local-app/" + web, root), "utf8")) !== (await readFile(new URL("Server/functions/_lib/" + server, root), "utf8")))
     throw Error(`Client/server drift in ${web}: copy it to Server/functions/_lib/ and run tests.`);
+// Start clean so files that left the app (e.g. the archived prebuilt programs) never linger in the artifact.
+await rm(new URL("build/web/", root), { recursive: true, force: true });
 await mkdir(new URL("build/web/", root), { recursive: true });
 await copyFile(new URL("App/Resources/exercise_library.json", root), new URL("build/web/exercise_library.json", root));
 const FILES = ["index.html", "app.mjs", "core.mjs", "views-train.mjs", "views-community.mjs", "local-game.mjs", "account-sync.mjs", "game-rules.mjs", "plan-text.mjs", "tools.mjs", "player-card.mjs", "gym-party.mjs", "qrcode.mjs", "avatar.mjs", "waiver.mjs", "engine.mjs", "legacy-movement-ids.mjs", "science.mjs", "seasons.mjs", "talents.mjs", "streaks.mjs", "smart-coach.mjs", "smart-planner.mjs", "program-generator.mjs", "program-model.mjs", "views-programming.mjs", "style.css", "sw.js", "manifest.webmanifest", "dragon-dark.webp", "dragon-light.webp", "dragon-checkered.webp", "dragon-192.png", "dragon-512.png", "privacy.html"];
