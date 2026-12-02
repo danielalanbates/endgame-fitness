@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02 d: Joint-stress repeat limits (web)
+- joints.mjs: every lift scored 0–3 on shoulder, elbow, wrist, knee, hip, low back (pattern + implement rules).
+- The same exercise appears at most 1–3 days/week by its peak joint stress; selection rotates variations.
+- Joint care (longevity top 3, age 55+, any injury): one fewer day for stressful lifts; isolation patterns (lateral raises, flyes, curls, extensions) max 2 days/week.
+- Enforced in generation, frequency/volume fill, a final regulate pass, program swaps and the audit.
+- MODEL_VERSION 4: saved programs rebuild automatically from their answers, mesocycle week kept.
+- Sweep: longevity-top-3 weeks with the same lateral raise 3+ days went from 44 to 0 (2,520 programs).
+
 ## 2026-12-02 c: Schedule modes + mesocycle choice (web)
 - Schedule: Days of the week OR Days on / days off (1–6 on, 1–3 off, repeating from build day).
 - Rebuild offers: continue the mesocycle (changes start today) or restart at week 1.
