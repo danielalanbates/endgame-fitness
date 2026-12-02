@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02: Two-a-days (web)
+- Build Your Program asks sessions per day (default 2, optimal) and second-session length (15–60 min).
+- PM session = zone 2 or mobility/balance by ranked priorities; adds no lifting volume, capped at its time limit.
+- Saves from before this keep 1 session/day until rebuilt.
+
 ## [7.3.0] - 2026-11-29 (web, branch `worldclass-round3-2026-11-29`, not deployed)
 
 ### Changed
