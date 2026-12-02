@@ -47,17 +47,22 @@ export function weekStart(ms) {
   return d.getTime();
 }
 /** Puts a generated program in place: one weekly schedule, the generator's mesocycle starting this calendar week. */
-export function installProgram(t, program, now = Date.now()) {
-  Object.assign(t, { programming: program.answers, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
-    mesoPhases: PG.mesoPhasesFor(program), scheduleMode: "weekly", trainingWeekdays: [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
-    rotationIndexed: false, cycleStartDay: weekStart(now), programEditedByUser: false, programModel: MODEL_VERSION });
+/** opts.continueMeso: keep the current mesocycle week (the new program applies from today); otherwise restart at week 1. */
+export function installProgram(t, program, now = Date.now(), { continueMeso = false } = {}) {
+  const a = program.answers, rolling = a.scheduleMode === "rolling";
+  const keepCycle = continueMeso && t.cycleStartDay != null;
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  Object.assign(t, { programming: a, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
+    mesoPhases: PG.mesoPhasesFor(program), scheduleMode: rolling ? "rolling" : "weekly", cycleDaysOn: a.daysOn, cycleDaysOff: a.daysOff,
+    trainingWeekdays: rolling ? [] : [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
+    rotationIndexed: false, cycleStartDay: keepCycle ? t.cycleStartDay : weekStart(now), rollingStartDay: today.getTime(), programEditedByUser: false, programModel: MODEL_VERSION });
   delete t.programConfig;
   delete t.programUpdateNotice;
   return program;
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
-export function buildFromAnswers(t, answers, now = Date.now()) {
-  return installProgram(t, applyLearned(PG.generateProgram(answers), t.prefs), now);
+export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
+  return installProgram(t, applyLearned(PG.generateProgram(answers), t.prefs), now, opts);
 }
 /** Re-applies learned swaps (learning.mjs) to a freshly built program, only those the engine still approves. */
 export function applyLearned(program, prefs) {

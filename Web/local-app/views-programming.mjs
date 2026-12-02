@@ -9,7 +9,7 @@ import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
-import { schemeText } from "./plan-text.mjs";
+import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
 
 export const programmingDefaults = () => PG.defaultAnswers();
@@ -33,12 +33,14 @@ export function profileStep(a, { all = false } = {}) {
   ${all ? `<label class="field">Age<input name="age" type="number" inputmode="numeric" min="13" max="100" value="${a.age}" data-change="pf" aria-label="Age"></label>` : ""}
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
   ${all ? `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], `${o[2]} (${o[0]})`]))}</label>` : ""}
-  <div class="row2"><label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, n]))}</label>
+  <p><b>Schedule</b></p><div class="chips" role="group" aria-label="Schedule type"><button class="chip ${a.scheduleMode !== "rolling" ? "on" : ""}" data-act="pfMode" data-v="weekly" aria-pressed="${a.scheduleMode !== "rolling"}">Days of the week</button><button class="chip ${a.scheduleMode === "rolling" ? "on" : ""}" data-act="pfMode" data-v="rolling" aria-pressed="${a.scheduleMode === "rolling"}">Days on / days off</button></div>
+  ${a.scheduleMode === "rolling" ? `<div class="row2"><label class="field">Days on${sel("daysOn", a.daysOn ?? 3, [1, 2, 3, 4, 5, 6].map(n => [n, n]))}</label><label class="field">Days off${sel("daysOff", a.daysOff ?? 1, [1, 2, 3].map(n => [n, n]))}</label></div>
+  <p class="caption">${a.daysOn ?? 3} on, ${a.daysOff ?? 1} off, repeating from the day you build it, whatever the weekday.</p><div class="row2">` : `<div class="row2"><label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, n]))}</label>`}
   <label class="field">Sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label></div>
-  <label class="field">Main session length${sel("sessionLength", a.sessionLengthAuto ? 0 : a.sessionLength, [[0, "Auto: sized to the work (recommended)"], [30, "Max 30 min"], [45, "Max 45 min"], [60, "Max 60 min"], [75, "Max 75 min"], [90, "Max 90 min"]])}</label>
+  <label class="field">Max main session length (min)<input name="sessionLength" type="number" inputmode="numeric" min="20" max="120" value="${a.sessionLengthAuto ? "" : a.sessionLength}" placeholder="Auto (~${PG.autoSessionLength(PG.normalizeAnswers(a))} min)" data-change="pf" aria-label="Max main session length in minutes"></label>
   <p class="caption">Only one strength and one cardio session per day: extra sessions are mobility, a steps walk or recovery, which add no lifting fatigue. Every session's length is worked out from its exercises.</p>
-  <p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
-  <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>
+  ${a.scheduleMode === "rolling" ? "" : `<p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
+  <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>`}
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x}</button>`).join("")}</div>
   <p class="caption">Nothing in your program will load a marked area.</p>`;
@@ -99,7 +101,7 @@ export function programView(title) {
     <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
   const pos = PM.mesoPosition(t), week = pos?.week || 1, a = program.answers;
-  const todayName = PG.SPREAD[7][(new Date().getDay() + 6) % 7];
+  const todayName = todaysWorkout(t)?.dayOfWeek?.split(" · ")[0] ?? null;
   const prev = t.previousProgram, changes = t.lastRebuild?.changes;
   return `<div class="page">${title("Program")}
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">Built from your answers · ${a.daysPerWeek} days${a.sessionsPerDay > 1 ? ` · ${a.sessionsPerDay} sessions/day` : ""} · about ${Math.round(program.days.filter(d => !d.session).reduce((m, d) => m + PG.minutesOf(d), 0) / Math.max(1, program.days.filter(d => !d.session).length))} min main session · ${esc(a.equipment)}</small></div></div>
@@ -129,7 +131,15 @@ function builderSheet(s) {
   const has = !!T().customProgram;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
   ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
-  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">${has ? "Rebuild my program" : "Build my program"}</button></footer></div></div>`;
+  ${has ? rebuildFooter() : `<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">Build my program</button></footer>`}</div></div>`;
+}
+/** Rebuild choice: keep the current mesocycle week (changes apply from today) or start again at week 1. */
+function rebuildFooter() {
+  const pos = PM.mesoPosition(T());
+  return `<footer class="rebuild-choice"><p class="caption">History, XP, records and streaks are always kept.</p>
+  <button class="btn primary wide" data-act="pfRebuild" data-meso="continue">Rebuild and continue the mesocycle${pos ? ` (week ${pos.week} of ${pos.total})` : ""}: changes start today</button>
+  <button class="btn wide" data-act="pfRebuild" data-meso="restart">Rebuild and restart the mesocycle at week 1</button>
+  <button class="btn wide" data-act="closeSheet">Cancel</button></footer>`;
 }
 function swapSheet(s) {
   const p = T().customProgram, it = p?.days[s.di]?.items[s.ii];
@@ -163,18 +173,18 @@ Object.assign(actions, {
     for (const [k, f] of FIVE) a[k] = Number(t.profile?.[f]) > 0 ? String(Math.round(toDisplay(t.profile[f], u))) : "";
     openSheet("builder", { a });
   },
-  pfRebuild() {
-    const t = T(), a = ui.sheet.a, before = t.customProgram;
+  pfMode(el) { const a = form(); a.scheduleMode = el.dataset.v; if (a.scheduleMode === "rolling") a.weekdays = []; render(); },
+  pfRebuild(el) {
+    const t = T(), a = ui.sheet.a, before = t.customProgram, continueMeso = el?.dataset?.meso === "continue";
     const days = a.weekdays || [];
-    if (days.length && days.length !== Number(a.daysPerWeek)) return note(`Pick ${a.daysPerWeek} days, or untick them all to spread them out.`);
-    if (before && !confirm("Rebuild your program from these answers?\n\nYour workout history, XP, records and streaks are kept. The mesocycle starts again at week 1.")) return;
+    if (a.scheduleMode !== "rolling" && days.length && days.length !== Number(a.daysPerWeek)) return note(`Pick ${a.daysPerWeek} days, or untick them all to spread them out.`);
     t.profile = t.profile || {};
     for (const [k, f] of FIVE) { const v = Number(a[k]); t.profile[f] = v > 0 ? Math.round(fromDisplay(v, unit())) : 0; }
-    const program = PM.buildFromAnswers(t, a);
+    const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     t.programmingReview = null; t.previousProgram = null;
     persist(); closeSheet(); saveAnswersToAccount(); ui.tab = "programs"; render();
-    note(before ? "Program rebuilt from your answers." : "Your program is ready.");
+    note(!before ? "Your program is ready." : continueMeso ? `Program rebuilt: mesocycle continues at week ${PM.mesoPosition(t)?.week ?? 1}.` : "Program rebuilt: mesocycle restarted at week 1.");
   },
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
   dismissPrev() { T().previousProgram = null; persist(); render(); },
