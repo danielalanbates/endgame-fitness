@@ -11,7 +11,7 @@ import { planFor, WEEKDAYS } from "./plan-text.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 4; // 4: weekly joint repeat limits (joints.mjs) — saved generated programs rebuild from their answers, mesocycle week kept
+export const MODEL_VERSION = 5; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit — saved generated programs rebuild from their answers, mesocycle week kept
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -349,7 +349,10 @@ export function explainProgram(program, profile = null) {
     : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`]);
   { const care = !!program.config?.jointCare;
     out.push(["Joint load", `Every exercise has a joint-stress score (shoulder, elbow, wrist, knee, hip, low back). The same exercise repeats only as often as its most-stressed joint allows (1–3 days a week), and the week rotates variations so the same angle isn't loaded every session.${care ? " Joint care is on (longevity ranked high, age or an injury): stressful exercises get one fewer day, and single-joint isolation patterns like lateral raises get at most 2 days." : ""}`]); }
-  out.push(["Schedule", `${a.daysPerWeek} days (${program.days.map(d => short(d.weekday)).join(", ")}) of about ${a.sessionLength} minutes${a.sessionLengthAuto ? " (sized automatically to the work)" : ""}, warm-up included.${a.sessionsPerDay > 1 ? ` ${a.sessionsPerDay} sessions a day: one main session, at most one cardio session, and the rest mobility, steps or recovery.` : ""} Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
+  { const main = program.days.filter(d => !d.session), q = PG.extraQuotas(a, program.weights), extras = program.days.filter(d => d.session);
+    const count = k => extras.filter(d => d.label.endsWith(k)).length;
+    out.push(["Schedule", `${scheduleText(a)}${a.scheduleMode === "rolling" ? ` (about ${a.daysPerWeek} training days a week)` : ` (${main.map(d => short(d.weekday)).join(", ")})`}. Main sessions run about ${a.sessionLength} minutes, warm-up included: ${a.sessionLengthAuto ? "the shortest length that delivers your weekly sets" : "your saved session length"}${a.dailyMinutes ? `, inside your ${a.dailyMinutes}-minute daily limit in every week of the mesocycle (sets that would run over come off first)` : ""}. Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
+    if (a.sessionsPerDay > 1) out.push(["Extra sessions", `Up to ${a.sessionsPerDay} sessions a day: one main session, never a second strength or cardio session. Each week: ${[["Mobility & Range of Motion", "mobility"], ["Zone 2 Cardio", "zone 2"], ["Steps Walk", "steps walk"], ["Breathing & Recovery", "recovery"]].map(([k, l]) => `${count(k)} ${l}`).join(", ")}. Mobility sessions follow its rank (#${a.priorities.indexOf("mobility") + 1}: up to ${q.mobility} a week${a.age >= 55 || a.injuries.length ? ", at least 2 for older joints or sore spots" : ""}); zone 2 follows conditioning, fat loss and longevity; steps walks and recovery fill the rest because they add no training fatigue.`]); }
   out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
   if (a.injuries.length) {
     const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));
@@ -364,9 +367,11 @@ export function explainProgram(program, profile = null) {
   out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
   return out;
 }
-const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", sessionsPerDay: "Sessions per day", sessionLengthAuto: "Session length mode", weekdays: "Training days" };
+/** "4 days a week" or "3 on / 1 off". */
+export const scheduleText = a => (a.scheduleMode === "rolling" ? `${a.daysOn} on / ${a.daysOff} off` : `${a.daysPerWeek} days a week`);
+const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days" };
 const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
-  : k === "sessionLength" ? `${v} min` : k === "sessionLengthAuto" ? (v ? "auto" : "manual") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
+  : k === "sessionLength" ? `${v} min` : k === "dailyMinutes" ? (v > 0 ? `${v} min` : "no limit") : k === "scheduleMode" ? (v === "rolling" ? "days on / days off" : "same days each week") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
   : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : String(v);
 /** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */
 export function explainChanges(before, after) {
@@ -377,7 +382,7 @@ export function explainChanges(before, after) {
     const x = k === "priorities" ? a[k].slice(0, 3) : a[k], y = k === "priorities" ? b[k].slice(0, 3) : b[k];
     if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)) out.push(`${ANSWER_LABEL[k]}: ${showAnswer(k, a[k])} → ${showAnswer(k, b[k])}.`);
   }
-  const labels = p => p.days.map(d => `${short(d.weekday)} ${d.label}`).join(" · ");
+  const labels = p => p.days.filter(d => !d.session).map(d => `${short(d.weekday)} ${d.label}`).join(" · ");
   if (labels(before) !== labels(after)) out.push(`Week: ${labels(after)}.`);
   const was = new Set(lifts(before).map(it => it.name)), is = new Set(lifts(after).map(it => it.name));
   const added = [...is].filter(n => !was.has(n)), removed = [...was].filter(n => !is.has(n));
