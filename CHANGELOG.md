@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02 e: Max daily workout time, priority-based extra sessions, clearer schedule question (web)
+- "Max main session length" replaced by "Max daily workout time": main session, warm-up and every extra session fit inside it, in every mesocycle week (ramped sets come back off first). Empty = no limit.
+- Session length is now worked out from the work: the shortest main session that reaches the week's set floors (was a lookup table; muscle-first auto programs missed floors in 233/432 cases, now mostly sub-set rounding).
+- Sessions never run past their limit: fitTime trims spare sets first, then accessories; cardio days shorten instead of losing their main work.
+- Extra sessions follow priorities: mobility ranked last = 0 mobility sessions (was one every training day); first = every day; 55+ or sore spots = at least 2. Zone 2 follows conditioning/fat loss/longevity; steps walk and recovery fill the rest; nothing repeats in a day.
+- Extra sessions show inside their day's card (Midday steps, Afternoon zone 2, Evening mobility, Before bed recovery), with per-week minutes.
+- Schedule asked as two cards: "Same days each week" or "Days on, days off"; fixed the squashed Days per week box on phones.
+- Render re-entrancy guard (a number box committing on blur could throw during a re-render).
+- MODEL_VERSION 5: saved generated programs rebuild, mesocycle week kept. Old saves with a fixed session length keep it until rebuilt from the sheet (then shown as the daily limit).
+
 ## 2026-12-02 d: Joint-stress repeat limits (web)
 - joints.mjs: every lift scored 0–3 on shoulder, elbow, wrist, knee, hip, low back (pattern + implement rules).
 - The same exercise appears at most 1–3 days/week by its peak joint stress; selection rotates variations.
