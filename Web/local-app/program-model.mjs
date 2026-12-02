@@ -5,12 +5,13 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
+import * as J from "./joints.mjs";
 import { coachContext, prescribe, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS } from "./plan-text.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 3;
+export const MODEL_VERSION = 4; // 4: weekly joint repeat limits (joints.mjs) — saved generated programs rebuild from their answers, mesocycle week kept
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -91,7 +92,7 @@ export function ensureProgram(t, g, now = Date.now()) {
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);
-  buildFromAnswers(t, answers, now);
+  buildFromAnswers(t, answers, now, { continueMeso: t.customProgram?.source === "generated" });
   if (derived) t.programmingReview = "pending";
   if (had) t.previousProgram = { name: wasGenerated ? null : had, archivedAt: now, kind: wasGenerated ? "rebuilt" : "replaced" };
   return true;
@@ -346,6 +347,8 @@ export function explainProgram(program, profile = null) {
   out.push(["Experience", exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
     : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
     : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`]);
+  { const care = !!program.config?.jointCare;
+    out.push(["Joint load", `Every exercise has a joint-stress score (shoulder, elbow, wrist, knee, hip, low back). The same exercise repeats only as often as its most-stressed joint allows (1–3 days a week), and the week rotates variations so the same angle isn't loaded every session.${care ? " Joint care is on (longevity ranked high, age or an injury): stressful exercises get one fewer day, and single-joint isolation patterns like lateral raises get at most 2 days." : ""}`]); }
   out.push(["Schedule", `${a.daysPerWeek} days (${program.days.map(d => short(d.weekday)).join(", ")}) of about ${a.sessionLength} minutes${a.sessionLengthAuto ? " (sized automatically to the work)" : ""}, warm-up included.${a.sessionsPerDay > 1 ? ` ${a.sessionsPerDay} sessions a day: one main session, at most one cardio session, and the rest mobility, steps or recovery.` : ""} Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
   out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
   if (a.injuries.length) {
@@ -400,8 +403,10 @@ export function swapOptions(program, dayIndex, itemIndex) {
   const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries;
   const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
   const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
+  const liftDays = program.days.filter(x => x.items.some(y => y.kind === "lift")), use = J.useFrom(liftDays, PG.jointOpts(program.config || {}), { items: d.items.filter(x => x !== it) });
   return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g)) && SP.gearRank(m, ctx) <= rank
     && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner) && skillOk(m, ctx)
+    && J.allowed(m, use) // weekly joint repeat limits (joints.mjs)
     && Object.keys({ ...m.muscles, ...it.muscles }).every(g => v[g] - (it.muscles[g] || 0) * it.sets + (m.muscles[g] || 0) * it.sets <= program.targets[g].mrv + 1e-9))
     .map(m => m.name);
 }

@@ -7,6 +7,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
+import * as J from "./joints.mjs";
 import { LANDMARKS, coachContext, prescribe } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
 
@@ -258,7 +259,10 @@ function plannerConfig(a, w, extra = {}) {
   return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
-    preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS, ...extra }; // 0.14: longevity ranked #3 counts
+    preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
+    // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
+    jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
+    strengthFirst: a.priorities[0] === "strength", ...extra }; // 0.14: longevity ranked #3 counts
 }
 function powerBlock(ctx) {
   if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
@@ -304,6 +308,7 @@ export function generateProgram(answers) {
   const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
   let prevNames = new Set(), liftDay = 0;
+  const weekUse = J.newWeekUse(jointOpts(cfg)); // shared across the week's builds: weekly joint repeat limits
   const days = specs.map((spec, i) => {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
     // Add-on blocks never take more than 30% of a lifting session.
@@ -316,7 +321,8 @@ export function generateProgram(answers) {
     if (mob + cond + (pow ? 4 : 0) > room) { if (w.mobility >= w.conditioning + w.fatloss) cond = 0; else mob = 0; }
     if (mob + cond + (pow ? 4 : 0) > room) mob = cond = 0;
     const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0);
-    const c = SP.makeCtx({ ...cfg, sessionLength: Math.max(20, a.sessionLength - extra) });
+    const c = SP.makeCtx({ ...cfg, sessionLength: Math.max(20, a.sessionLength - extra), weekUse });
+    J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
     if (lifting) {
@@ -339,6 +345,7 @@ export function generateProgram(answers) {
   const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored };
   fitVolume(program);
   tidy(program);
+  regulateRepeats(program);
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
   if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier);
@@ -382,6 +389,7 @@ function ensureFrequency(days, a, cfg) {
       if (!day) break;
       const used = new Set(day.items.map(it => it.name));
       let m = null;
+      ctx.weekUse = J.useFrom(lifting, jointOpts(cfg), day);
       for (const p of FREQ_PATTERNS[g]) { m = SP.pick(p, 1, ctx, day.intensity || "general", used); if (m && (m.muscles[g] || 0) >= 0.5) break; m = null; }
       if (!m) break;
       const it = SP.makeItem(m, 2, day.intensity || "general", ctx);
@@ -488,6 +496,7 @@ export function fitVolume(program) {
       for (const di of days) {
         const d = program.days[di], used = new Set(d.items.map(it => it.name));
         let m = null;
+        ctx.weekUse = J.useFrom(program.days, jointOpts(program.config), d);
         for (const p of SP.isoPattern(under)) { m = SP.pick(p, 0, ctx, d.intensity || "general", used); if (m) break; }
         if (!m) continue;
         const it = SP.makeItem(m, 2, d.intensity || "general", ctx);
@@ -629,7 +638,9 @@ export function auditProgram(program) {
   const inj = program.answers.injuries || [], lifts = program.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
   const unsafe = lifts.filter(it => injuryFlags(it.name).some(f => inj.includes(f)));
   unsafe.forEach(it => deficiencies.push(`${it.name} loads an injured area.`));
-  scores.safety = lifts.length ? 1 - unsafe.length / lifts.length : 1;
+  const breaches = J.repeatBreaches(program.days, jointOpts(program.config || {}));
+  breaches.forEach(b => deficiencies.push(b.name ? `${b.name} is programmed ${b.days} days a week; its joint stress allows ${b.limit}.` : `The ${b.pattern} pattern is programmed ${b.days} days a week; joint care allows ${b.limit}.`));
+  scores.safety = (lifts.length ? 1 - unsafe.length / lifts.length : 1) * Math.max(0, 1 - 0.15 * breaches.length);
   let clash = 0;
   program.days.forEach((d, i) => {
     const n = program.days[(i + 1) % program.days.length];
@@ -730,3 +741,31 @@ function extraSession(kind, d, a, w, cfg, tier, seed, n) {
 }
 /** Mobility sessions grow with how highly the player ranked mobility/longevity (10–20 min). */
 const mobilityMinutes = w => Math.round(clamp(10 + (w.mobility + w.longevity) * 25, 10, 20));
+
+/** Joint-limit options carried in the saved config (old saves: no joint care unless the answers say so). */
+export const jointOpts = cfg => ({ jointCare: !!cfg.jointCare, strengthFirst: !!cfg.strengthFirst });
+/**
+ * Final pass: any exercise over its weekly joint limit (or an isolation pattern over the joint-care limit) is swapped,
+ * on its later days, for the lowest-stress alternative of the same pattern the player can do; with no alternative an
+ * isolation accessory is dropped. Compound lifts with no alternative stay (rare: tiny equipment lists).
+ */
+export function regulateRepeats(program) {
+  const opts = jointOpts(program.config || {}), ctx = SP.makeCtx({ ...program.config, flagsFor: injuryFlags }), inj = program.answers.injuries || [];
+  const liftDays = program.days.filter(d => d.items.some(it => it.kind === "lift"));
+  for (let guard = 0; guard < 60; guard++) {
+    const b = J.repeatBreaches(liftDays, opts)[0];
+    if (!b) return program;
+    const hit = d => d.items.findIndex(it => it.kind === "lift" && (b.name ? it.name === b.name : it.pattern === b.pattern));
+    const day = liftDays.filter(d => hit(d) >= 0).at(-1), ii = hit(day), it = day.items[ii];
+    const use = J.useFrom(liftDays, opts, { items: day.items.filter((_, k) => k !== ii) });
+    const inDay = new Set(day.items.map(x => x.name));
+    const alt = SP.CATALOG.filter(m => m.pattern === it.pattern && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g))
+      && !injuryFlags(m.name).some(f => inj.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner)
+      && (!m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)) && J.allowed(m, use))
+      .sort((x, y) => J.peakStress(x) - J.peakStress(y) || SP.gearRank(x, ctx) - SP.gearRank(y, ctx))[0];
+    if (alt) day.items[ii] = { ...it, name: alt.name, muscles: { ...alt.muscles }, gear: [...alt.gear], heavyLoad: it.heavyLoad && alt.heavy };
+    else if (!SP.isCompound(it.pattern)) day.items.splice(ii, 1);
+    else return program;
+  }
+  return program;
+}

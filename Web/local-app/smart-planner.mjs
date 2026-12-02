@@ -5,6 +5,7 @@
 // priority-aware placement, an MRV-capped volume fitter and a program audit.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { LANDMARKS } from "./smart-coach.mjs";
+import * as J from "./joints.mjs";
 
 export const VERSION = 3;
 export const COMPOUND = new Set(["squat", "hinge", "lunge", "hPush", "vPush", "hPull", "vPull"]);
@@ -184,6 +185,7 @@ export function makeCtx(config) {
     maxSets: beginner ? 4 : 5,
     compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
     isoSets: beginner ? 2 : 3,
+    weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
   };
 }
 const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
@@ -254,6 +256,8 @@ export function ranked(q, ctx, intensity, used) {
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
+  // Before the intensity filters, so a heavy lift at its limit hands over to the next variation. Weekly joint limits: drop exercises (and isolation patterns) already used as often as their joints allow.
+  if (ctx.weekUse) c = c.filter(m => J.allowed(m, ctx.weekUse));
   if (intensity === "heavy") { const h = c.filter(m => m.heavy); if (h.length) c = h; }
   else { const l = c.filter(m => !m.heavyOnly); if (l.length) c = l; }
   if (intensity === "endurance" || intensity === "circuit") { const l = c.filter(m => !m.heavy); if (l.length) c = l; }
@@ -265,10 +269,14 @@ export function ranked(q, ctx, intensity, used) {
     c = c.filter(m => tier(m) === best);
   }
   const lon = ctx.jointSafe || ctx.preferLongevity;
+  const care = !!ctx.weekUse?.opts?.jointCare, seen = m => ctx.weekUse?.names.get(m.name) || 0;
   return c.sort((a, b) => {
     const sa = disjoint(a.safeFor, ctx.injuries) ? 1 : 0, sb = disjoint(b.safeFor, ctx.injuries) ? 1 : 0;
     if (sa !== sb) return sa - sb;
     if (lon && a.longevity !== b.longevity) return b.longevity - a.longevity;
+    // Rotate: an exercise not yet used this week beats a repeat; under joint care the lower joint stress wins next.
+    if (seen(a) !== seen(b)) return seen(a) - seen(b);
+    if (care) { const pa = J.peakStress(a), pb = J.peakStress(b); if (Math.abs(pa - pb) >= 0.25) return pa - pb; }
     const ra = gearRank(a, ctx), rb = gearRank(b, ctx);
     if (ra !== rb) return ra - rb;
     return ORDER.get(a.name) - ORDER.get(b.name);
@@ -341,7 +349,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
     const compound = isCompound(m.pattern);
     let sets = compound ? (intensity === "heavy" ? ctx.compoundSets : Math.min(3, ctx.compoundSets)) : ctx.isoSets;
     if (intensity === "heavy" && compound && !ctx.beginner) sets += 1;
-    used.add(m.name); present.add(m.pattern);
+    used.add(m.name); present.add(m.pattern); J.record(m, ctx.weekUse);
     const it = makeItem(m, sets, intensity, ctx);
     it.essential = k < ess.length && region(m.pattern) != null;
     items.push(it);
