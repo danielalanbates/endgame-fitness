@@ -65,5 +65,5 @@ test("implement-first names, quick implement swap, seeds only for the matching i
   assert.equal(PM.dayPlan(p2, multi.di, 1)[multi.ii].implement, other);
   assert.throws(() => PM.setImplement(p, multi.di, multi.ii, "sled"));
   const rx = PM.prescribeSets({ name: "Dumbbell Romanian Deadlifts", baseName: "Romanian Deadlifts", implement: "dumbbell", targetRepMin: 8, targetSets: 3 }, p, null, { profile: { deadlift5RM: 300 } });
-  assert.equal(rx.sets[0].weight, 0, "barbell RDL seed is not used for dumbbells");
+  assert.ok(rx.sets[0].weight > 0 && rx.sets[0].weight < 120, "barbell RDL seed is not used as-is for dumbbells: per-hand estimate");
 });

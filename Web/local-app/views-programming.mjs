@@ -30,14 +30,13 @@ const sel = (key, value, opts) => `<select name="${key}" data-change="pf">${opts
 export function profileStep(a, { all = false } = {}) {
   const days = a.daysPerWeek, picked = a.weekdays || [];
   return `<h2>🧬 Your training profile</h2><p class="muted">Sets recovery, weekly volume, your training days and safe exercise choices.</p>
-  ${all ? `<label class="field">Age${sel("age", a.age, Array.from({ length: 88 }, (_, i) => [i + 13, i + 13]))}</label>` : ""}
+  ${all ? `<label class="field">Age<input name="age" type="number" inputmode="numeric" min="13" max="100" value="${a.age}" data-change="pf" aria-label="Age"></label>` : ""}
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
   ${all ? `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], `${o[2]} (${o[0]})`]))}</label>` : ""}
   <div class="row2"><label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, n]))}</label>
-  <label class="field">Session length${sel("sessionLength", a.sessionLength, [[30, "30 min"], [45, "45 min"], [60, "60 min"], [75, "75 min"], [90, "90 min"], [120, "2 h"]])}</label></div>
-  <div class="row2"><label class="field">Sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[2, "2 (optimal, recommended)"], [1, "1"]])}</label>
-  <label class="field">Second session length${sel("secondSessionLength", a.secondSessionLength ?? 30, [[15, "15 min"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "60 min"]])}</label></div>
-  <p class="caption">Optimal training is two sessions a day: the main session plus a short easy session (zone 2 or mobility) that adds no lifting fatigue. Choose 1 if your schedule can't fit it.</p>
+  <label class="field">Sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label></div>
+  <label class="field">Main session length${sel("sessionLength", a.sessionLengthAuto ? 0 : a.sessionLength, [[0, "Auto: sized to the work (recommended)"], [30, "Max 30 min"], [45, "Max 45 min"], [60, "Max 60 min"], [75, "Max 75 min"], [90, "Max 90 min"]])}</label>
+  <p class="caption">Only one strength and one cardio session per day: extra sessions are mobility, a steps walk or recovery, which add no lifting fatigue. Every session's length is worked out from its exercises.</p>
   <p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
   <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
@@ -103,7 +102,7 @@ export function programView(title) {
   const todayName = PG.SPREAD[7][(new Date().getDay() + 6) % 7];
   const prev = t.previousProgram, changes = t.lastRebuild?.changes;
   return `<div class="page">${title("Program")}
-  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">Built from your answers · ${a.daysPerWeek} days × ${a.sessionLength} min${a.sessionsPerDay === 2 ? ` + ${a.secondSessionLength} min PM` : ""} · ${esc(a.equipment)}</small></div></div>
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">Built from your answers · ${a.daysPerWeek} days${a.sessionsPerDay > 1 ? ` · ${a.sessionsPerDay} sessions/day` : ""} · about ${Math.round(program.days.filter(d => !d.session).reduce((m, d) => m + PG.minutesOf(d), 0) / Math.max(1, program.days.filter(d => !d.session).length))} min main session · ${esc(a.equipment)}</small></div></div>
   <p class="prio">${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${label(id).icon} ${esc(label(id).label)}</span>`).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
   ${(t.prefs?.log || []).length ? `<section class="card"><h3>🧠 What your program learned</h3>${t.prefs.log.slice(0, 6).map(l => `<p class="caption">${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</p>`).join("")}<p class="caption">The engine only keeps changes that stay inside your equipment, injuries and weekly limits. Rebuilding keeps learned swaps when they still fit.</p></section>` : ""}
@@ -121,7 +120,7 @@ export function programView(title) {
 export function programmingCard() {
   const t = T(), a = t.programming, p = t.customProgram;
   return `<section class="card form"><h3>Program</h3>
-  ${a && p ? `<p>${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${a.daysPerWeek} days × ${a.sessionLength} min · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
+  ${a && p ? `<p>${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${a.daysPerWeek} days${a.sessionsPerDay > 1 ? ` · ${a.sessionsPerDay} sessions/day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
   <button class="btn" data-act="pfEdit">Build Your Program</button><p class="caption">Your program is always built from these answers; there is nothing to reset.</p></section>`;
 }
 
@@ -197,6 +196,7 @@ Object.assign(actions, {
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
     const a = form(); a[el.name] = ["sex", "equipment"].includes(el.name) ? el.value : Number(el.value);
+    if (el.name === "sessionLength") { a.sessionLengthAuto = !Number(el.value); if (a.sessionLengthAuto) delete a.sessionLength; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();
   },

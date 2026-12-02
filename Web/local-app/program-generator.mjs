@@ -14,7 +14,7 @@ import { planFor, parseTarget, newId } from "./plan-text.mjs";
 export const PRIORITIES = [
   { id: "muscle", label: "Build muscle", goal: "Build Muscle", icon: "💪" },
   { id: "strength", label: "Get stronger", goal: "Get Stronger", icon: "🏋️" },
-  { id: "longevity", label: "Longevity & healthspan", goal: "Longevity", icon: "🛡️" },
+  { id: "longevity", label: "Longevity & healthspan", goal: "Longevity", icon: "🌱" },
   { id: "mobility", label: "Mobility & range of motion", goal: "Increase Flexibility", icon: "🤸" },
   { id: "fatloss", label: "Lose fat", goal: "Lose Weight", icon: "🔥" },
   { id: "conditioning", label: "Conditioning & endurance", goal: "Improve Endurance", icon: "🏃" },
@@ -71,7 +71,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionsPerDay: 2, secondSessionLength: 30, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, sessionsPerDay: 2, weekdays: [] };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -86,8 +86,10 @@ export function normalizeAnswers(a = {}) {
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   // Saves from before two-a-days keep one session a day; new answers start from defaultAnswers() (2, optimal).
-  o.sessionsPerDay = a.sessionsPerDay === undefined || Number(o.sessionsPerDay) === 1 ? 1 : 2;
-  o.secondSessionLength = clamp(Math.round(Number(o.secondSessionLength) || d.secondSessionLength), 10, 60);
+  o.sessionsPerDay = a.sessionsPerDay === undefined ? 1 : clamp(Math.round(Number(o.sessionsPerDay)) || 1, 1, 4);
+  // Auto length (default for new answers): the main session is sized from what it needs to hold, not a user time cap.
+  o.sessionLengthAuto = a.sessionLengthAuto === undefined ? a.sessionLength === undefined : !!o.sessionLengthAuto;
+  if (o.sessionLengthAuto) o.sessionLength = autoSessionLength(o);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.skills = [...new Set((Array.isArray(o.skills) ? o.skills : []).filter(s => GY.SKILL_IDS.includes(s)))];
@@ -99,6 +101,14 @@ export function normalizeAnswers(a = {}) {
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
   return o;
+}
+/** Main-session minutes that fit the work: experience sets the volume per session; fewer days pack more into each. */
+export function autoSessionLength(a) {
+  const exp = experienceFor(Number(a.trainingYears) || 0);
+  let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Expert: 75 }[exp];
+  if (a.daysPerWeek <= 3) m += 15; else if (a.daysPerWeek >= 6) m -= 10;
+  if (Number(a.age) >= 55) m -= 5;
+  return clamp(m, 30, 90);
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r1 = v => Math.round(v * 10) / 10;
@@ -325,7 +335,7 @@ export function generateProgram(answers) {
   tidy(program);
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
-  if (a.sessionsPerDay === 2) program.days = withSecondSessions(program.days, a, w, cfg, tier);
+  if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier);
   return program;
 }
 /** Floors scale down when the week has less lifting time than a 3 x 60 min week (time is a hard limit; the cap never moves). */
@@ -511,7 +521,7 @@ const TEMPLATE_GOAL = { muscle: "Muscle", strength: "Strength", longevity: "Long
 const PHASE_RECIPES = {
   Muscle: [["Accumulation", 2, "10-15", "Higher volume, moderate weight, controlled tempo.", "💎"], ["Hypertrophy", 2, "8-12", "Add load each week while keeping reps clean.", "📈"], ["Intensification", 1, "6-8", "Heavier sets to lift the ceiling for the next cycle.", "⚔️"]],
   Strength: [["Base", 1, "6-8", "Build work capacity on the main lifts.", "🧱"], ["Strength", 2, "3-5", "Heavy compound lifts, long rests.", "⚔️"], ["Peak", 1, "1-3", "Low volume, top singles and doubles.", "🏔️"]],
-  "Fat loss": [["Circuit", 1, "12-15", "Short rests, full-body circuits.", "🔥"], ["Strength Retention", 1, "6-8", "Keep the heavy lifts while in a calorie deficit.", "🛡️"], ["Conditioning", 1, "15+", "Higher reps and extra conditioning work.", "🏃"]],
+  "Fat loss": [["Circuit", 1, "12-15", "Short rests, full-body circuits.", "🔥"], ["Strength Retention", 1, "6-8", "Keep the heavy lifts while in a calorie deficit.", "🧱"], ["Conditioning", 1, "15+", "Higher reps and extra conditioning work.", "🏃"]],
   Athletic: [["General Prep", 1, "8-12", "Movement quality and base strength.", "🧱"], ["Strength", 1, "3-5", "Heavy compound lifts.", "⚔️"], ["Power", 1, "3-5", "Fast, explosive reps and jumps.", "⚡"]],
   Longevity: [["Foundation", 1, "10-15", "Joint-friendly volume and mobility.", "🌱"], ["Strength", 1, "6-10", "Moderate-heavy lifts for bone and muscle health.", "💪"], ["Capacity", 1, "12-20", "Endurance, balance and zone 2 work.", "🫀"]],
 };
@@ -674,30 +684,43 @@ export function mesoPhasesFor(program) { return program.meso.phases.map(p => ({ 
 export { parseTarget };
 
 /**
- * Two-a-days (default: optimal). Each training day gets a short second session that never adds lifting volume,
- * so weekly set targets and MRV caps are untouched. Content follows the ranked priorities: aerobic work for
- * conditioning / fat loss, mobility + balance for range of motion / longevity, easy zone 2 otherwise.
- * Capped at secondSessionLength minutes. Appended after the audit so the lifting checks see only the main sessions.
+ * Extra daily sessions (sessionsPerDay 2–4; default 2 = optimal). Best-practice rules:
+ *  - at most ONE strength session a day (the main one) and at most ONE cardio session a day;
+ *    a day whose main session is already cardio never gets a second cardio session;
+ *  - every other extra session is low-fatigue: mobility/ROM, a steps walk, or breathing + recovery,
+ *    which can be repeated safely (they add no lifting volume and no hard aerobic load).
+ * Each session's length comes from its contents, not from a user time cap.
+ * Appended after the audit so the lifting checks see only the main sessions.
  */
+const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
 export function withSecondSessions(days, a, w, cfg, tier) {
-  const len = a.secondSessionLength, c = SP.makeCtx({ ...cfg, sessionLength: len });
   const aerobic = w.conditioning + w.fatloss, mobile = w.mobility + w.longevity;
   const out = [];
   days.forEach((d, i) => {
     out.push(d);
-    const hard = d.kind === "strength" || d.kind === "mixed";
-    // Mobility-heavy users, or after a lifting day when aerobic isn't the bigger priority: mobility session.
-    const mobilityPM = mobile > aerobic || (!hard && d.kind !== "mobility" && mobile >= 0.15 && i % 2 === 1);
-    let items, label, kind;
-    if (mobilityPM && d.kind !== "mobility") {
-      items = SP.drills(len, tier.balance || w.longevity >= 0.2, true, i * 3 + 2, c, new Set());
-      label = "PM · Mobility & Balance"; kind = "mobility";
-    } else {
-      const warm = Math.min(5, Math.round(len / 5));
-      items = [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(len - warm, c)];
-      label = "PM · Zone 2 Cardio"; kind = "zone2";
-    }
-    out.push({ id: newId(), label, weekday: d.weekday, day: d.day, kind, intensity: "easy", fatigue: 0, session: 2, items });
+    const cardioDone = CARDIO_KINDS.has(d.kind) || d.items.some(it => it.kind === "intervals" || (it.kind === "cardio" && it.minutes >= 15));
+    const queue = [];
+    // Session 2: cardio if it's a priority and today has none yet; otherwise mobility.
+    if (!cardioDone && aerobic >= mobile * 0.8) queue.push("zone2"); else queue.push("mobility");
+    // Sessions 3–4: never strength or cardio. Rotate mobility (if not used), steps walk, recovery.
+    for (const k of ["steps", "mobility", "recovery"]) if (!queue.includes(k)) queue.push(k);
+    queue.slice(0, a.sessionsPerDay - 1).forEach((k, j) => out.push(extraSession(k, d, a, w, cfg, tier, i * 4 + j, j + 2)));
   });
   return out;
 }
+const SLOT = ["", "", "Midday", "Afternoon", "Evening"];
+function extraSession(kind, d, a, w, cfg, tier, seed, n) {
+  const c = SP.makeCtx({ ...cfg, sessionLength: 30 });
+  const tag = SLOT[n] || `Session ${n}`;
+  const base = { id: newId(), weekday: d.weekday, day: d.day, intensity: "easy", fatigue: 0, session: n };
+  if (kind === "zone2") {
+    // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20.
+    const len = a.age >= 55 || a.trainingYears < 1 ? 20 : 30, warm = 5;
+    return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(len - warm, c)] };
+  }
+  if (kind === "mobility") return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: SP.drills(mobilityMinutes(w), tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()) };
+  if (kind === "steps") return { ...base, label: `${tag} · Steps Walk`, kind: "recovery", items: [SP.item({ kind: "cardio", name: "Easy Walk (conversational pace, ~2,000 steps): counts toward daily steps, not training load", minutes: 20, aerobic: 0 })] };
+  return { ...base, label: `${tag} · Breathing & Recovery`, kind: "recovery", items: [SP.item({ kind: "warmup", name: "Box Breathing or Nasal Breathing (4 s in, 4 s hold, 4 s out)", minutes: 5 }), ...SP.drills(5, false, false, seed * 5 + 3, c, new Set())] };
+}
+/** Mobility sessions grow with how highly the player ranked mobility/longevity (10–20 min). */
+const mobilityMinutes = w => Math.round(clamp(10 + (w.mobility + w.longevity) * 25, 10, 20));

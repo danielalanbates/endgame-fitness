@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02 b: Workout UX + smarter sessions (web)
+- ✓ Complete Exercise under every exercise: logs its sets, folds it to a one-line summary (Edit reopens).
+- Compact workout cards.
+- Best-estimate weights for every lift (planned or added) from 5RMs, else experience/sex/bodyweight/age.
+- 1–4 sessions/day: max one strength + one cardio a day; extras are mobility, steps walk, recovery.
+- Session length auto-sized to the work (optional max).
+- Age is a typed number; scroll position kept when editing answers; shield emoji removed.
+
 ## 2026-12-02: Two-a-days (web)
 - Build Your Program asks sessions per day (default 2, optimal) and second-session length (15–60 min).
 - PM session = zone 2 or mobility/balance by ranked priorities; adds no lifting volume, capped at its time limit.
