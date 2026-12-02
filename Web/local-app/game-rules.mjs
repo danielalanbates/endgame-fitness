@@ -188,7 +188,7 @@ export function heroClass(affinity, totalSessions) {
   }
   return best ? best.cls : "paladin";
 }
-export const HERO_CLASSES = { recruit: ["⭐", "#8E8E93", "Recruit"], juggernaut: ["🏋️", "#FF9966", "Juggernaut"], ranger: ["🏃", "#66DEAB", "Ranger"], monk: ["🧘", "#54ABED", "Monk"], striker: ["⚡", "#DB990D", "Striker"], paladin: ["🛡️", "#9466ED", "Paladin"] };
+export const HERO_CLASSES = { recruit: ["⭐", "#8E8E93", "Recruit"], juggernaut: ["🏋️", "#FF9966", "Juggernaut"], ranger: ["🏃", "#66DEAB", "Ranger"], monk: ["🧘", "#54ABED", "Monk"], striker: ["⚡", "#DB990D", "Striker"], paladin: ["⚜️", "#9466ED", "Paladin"] };
 
 // ---- Volume landmarks ----
 export const VOLUME_LANDMARKS = { Chest: [8, 12, 20, 22], Back: [10, 14, 22, 25], Shoulders: [8, 16, 22, 26], Biceps: [8, 14, 20, 26], Triceps: [6, 10, 14, 18], Quads: [8, 12, 18, 20], Hamstrings: [6, 10, 16, 20], Glutes: [4, 8, 12, 16], Calves: [8, 12, 16, 20], Core: [4, 10, 16, 25] };

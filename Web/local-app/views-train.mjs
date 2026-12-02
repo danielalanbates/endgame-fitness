@@ -55,7 +55,7 @@ export function startScheduled(w) {
         Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null });
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit() });
         ex.sets = rx.sets; ex.coachNote = rx.note;
-      } else ex.sets = X.plannedSets(ex, t.sessions);
+      } else ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
       return ex;
     });
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
@@ -80,6 +80,8 @@ function activeWorkout(a) {
     const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
     const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
     const timed = e.tracking === "timed";
+    if (e.closed) { const n = e.sets.filter(x => x.completed).length;
+      return `<section class="card ex closed"><div class="row-between"><div><b>✓ ${esc(e.name)}</b><small>${n} set${n === 1 ? "" : "s"} logged${timed ? "" : ` · ${e.sets.filter(x => x.completed).map(x => `${disp(x.weight)}×${x.reps}`).join(", ")}`}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`; }
     return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
       ${implChips(e, ei)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
@@ -91,9 +93,19 @@ function activeWorkout(a) {
         <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
         <button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
       ${!timed && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : ""}
-      <button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button></section>`;
+      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn primary complete-ex" data-act="completeEx" data-ei="${ei}">✓ Complete Exercise</button></div></section>`;
   }).join("")}
   <button class="btn wide" data-act="openPicker">+ Add Exercise</button></div>`;
+}
+/** Fill empty weights with a best estimate from the profile (no history yet). Reps default to 8 with 2 in reserve. */
+function withEstimates(ex, sets) {
+  if (ex.tracking !== "weighted" || sets.some(x => x.weight > 0)) return sets;
+  const t = T(), eq = ex.exerciseID ? ui.libraryById.get(ex.exerciseID)?.equipment : null;
+  const imp = { barbell: "barbell", "e-z curl bar": "barbell", dumbbell: "dumbbell", kettlebells: "kettlebell", cable: "cable", machine: "machine", bands: "band", "body only": "bodyweight" }[eq] || null;
+  const reps = ex.targetRepMin || 8, w = PM.estimateLoad(ex.name, t.profile, t.customProgram?.answers, reps, 2, unit(), imp);
+  if (!w) return sets;
+  ex.coachNote ||= `Estimated weight for ${reps} reps with 2 in reserve. Adjust after the first set if it feels off.`;
+  return sets.map(x => ({ ...x, weight: w, reps: x.reps || reps }));
 }
 /** Plate math only makes sense for barbell lifts (not dumbbells, kettlebells or machines). */
 function onBarbell(e) {
@@ -131,9 +143,9 @@ function safetyBar(e, ei) {
   const p = T().customProgram, notes = SG.safetyNotes(e, e.safety, { implement: e.implement, flags: PG.injuryFlags(e.baseName || e.name), injuries: p?.answers?.injuries || [] });
   const open = ui.safetyOpen === e.id;
   return `<div class="safety"><div class="safety-bar" role="group" aria-label="Safety gear">${e.safety.map(id => `<button class="schip on" data-act="safetyToggle" data-ei="${ei}" data-id="${id}" aria-label="Remove ${esc(SG.safetyLabel(id))}">${SG.SAFETY_ITEMS.find(s => s[0] === id)?.[2] || ""} ${esc(SG.safetyLabel(id))} ✕</button>`).join("")}
-    <button class="schip add" data-act="safetyOpen" data-ei="${ei}" aria-expanded="${open}">🛡️ ${e.safety.length ? "+" : "+ Safety gear"}</button></div>
+    <button class="schip add" data-act="safetyOpen" data-ei="${ei}" aria-expanded="${open}">${e.safety.length ? "+" : "+ Safety gear"}</button></div>
     ${open ? `<div class="safety-pick">${SG.SAFETY_ITEMS.map(([id, label, icon]) => `<button class="schip ${e.safety.includes(id) ? "on" : ""}" data-act="safetyToggle" data-ei="${ei}" data-id="${id}" aria-pressed="${e.safety.includes(id)}">${icon} ${esc(label)}</button>`).join("")}<button class="btn sm" data-act="safetyOpen" data-ei="${ei}">Done</button></div>` : ""}
-    ${notes.map(n => `<p class="caption safety-note">🛡️ ${esc(n)}</p>`).join("")}</div>`;
+    ${notes.map(n => `<p class="caption safety-note">⚠️ ${esc(n)}</p>`).join("")}</div>`;
 }
 /** Program-level swap from inside the workout (same rules as the Program page; changes the program and this workout). */
 function progSwaps(e) {
@@ -189,6 +201,13 @@ Object.assign(actions, {
   resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); },
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
+  /** Log every set that has data, then fold the exercise away. */
+  completeEx(el) {
+    const a = T().active, ei = Number(el.dataset.ei), e = a.exercises[ei];
+    e.sets.forEach((s, si) => { if (!s.completed && (s.reps > 0 || s.durationSecs > 0)) actions.toggleSet({ dataset: { ei, si }, _quiet: true }); });
+    e.closed = true; persist(); render();
+  },
+  reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
     s.completed = !s.completed;
@@ -258,7 +277,7 @@ Object.assign(actions, {
   pickExercise(el) {
     const entry = ui.libraryById.get(el.dataset.id);
     const ex = makeExercise(entry ? { name: entry.name, exerciseID: entry.id } : ui.sheet.q.trim());
-    ex.sets = X.plannedSets(ex, T().sessions);
+    ex.sets = withEstimates(ex, X.plannedSets(ex, T().sessions));
     T().active.exercises.push(ex); persist(); closeSheet();
   },
   discardWorkout() {

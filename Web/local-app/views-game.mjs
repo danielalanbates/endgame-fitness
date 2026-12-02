@@ -55,6 +55,6 @@ export function playerProfile(id, badge, unit, fmtWeight) {
   <h3>Lifetime quests</h3>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}
   <h3>Achievements (${got.length}/${R.ACHIEVEMENTS.length})</h3><div class="ach-grid">${got.map(a => achievementCard(a, g.achievements[a.id])).join("") || `<p class="muted">None yet.</p>`}</div>
   <h3>Recent workouts</h3>${recent.map(s => `<details class="ses"><summary><b>${esc(s.programName || "Workout")}</b> <small>${new Date(s.date).toLocaleDateString()} · ${(s.exercises || []).length} exercises</small></summary>
-    ${(s.exercises || []).map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${(e.sets || []).filter(x => x.completed !== false).map(x => x.durationSecs ? `${x.durationSecs}s` : `${x.reps}×${fmtWeight(x.weight || 0, unit)}`).join(", ")}${e.safety?.length ? ` · 🛡️ ${e.safety.length}` : ""}</p>`).join("")}</details>`).join("") || `<p class="muted">No workouts yet.</p>`}
+    ${(s.exercises || []).map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${(e.sets || []).filter(x => x.completed !== false).map(x => x.durationSecs ? `${x.durationSecs}s` : `${x.reps}×${fmtWeight(x.weight || 0, unit)}`).join(", ")}${e.safety?.length ? ` · 🦺 ${e.safety.length}` : ""}</p>`).join("")}</details>`).join("") || `<p class="muted">No workouts yet.</p>`}
   <p class="caption">Everyone in your household can see everyone's training: full transparency.</p></div></div>`;
 }
