@@ -71,7 +71,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionsPerDay: 2, secondSessionLength: 30, weekdays: [] };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -85,6 +85,9 @@ export function normalizeAnswers(a = {}) {
   o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
+  // Saves from before two-a-days keep one session a day; new answers start from defaultAnswers() (2, optimal).
+  o.sessionsPerDay = a.sessionsPerDay === undefined || Number(o.sessionsPerDay) === 1 ? 1 : 2;
+  o.secondSessionLength = clamp(Math.round(Number(o.secondSessionLength) || d.secondSessionLength), 10, 60);
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.skills = [...new Set((Array.isArray(o.skills) ? o.skills : []).filter(s => GY.SKILL_IDS.includes(s)))];
@@ -322,6 +325,7 @@ export function generateProgram(answers) {
   tidy(program);
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
+  if (a.sessionsPerDay === 2) program.days = withSecondSessions(program.days, a, w, cfg, tier);
   return program;
 }
 /** Floors scale down when the week has less lifting time than a 3 x 60 min week (time is a hard limit; the cap never moves). */
@@ -668,3 +672,32 @@ export function toSchedule(program) {
 }
 export function mesoPhasesFor(program) { return program.meso.phases.map(p => ({ ...p })); }
 export { parseTarget };
+
+/**
+ * Two-a-days (default: optimal). Each training day gets a short second session that never adds lifting volume,
+ * so weekly set targets and MRV caps are untouched. Content follows the ranked priorities: aerobic work for
+ * conditioning / fat loss, mobility + balance for range of motion / longevity, easy zone 2 otherwise.
+ * Capped at secondSessionLength minutes. Appended after the audit so the lifting checks see only the main sessions.
+ */
+export function withSecondSessions(days, a, w, cfg, tier) {
+  const len = a.secondSessionLength, c = SP.makeCtx({ ...cfg, sessionLength: len });
+  const aerobic = w.conditioning + w.fatloss, mobile = w.mobility + w.longevity;
+  const out = [];
+  days.forEach((d, i) => {
+    out.push(d);
+    const hard = d.kind === "strength" || d.kind === "mixed";
+    // Mobility-heavy users, or after a lifting day when aerobic isn't the bigger priority: mobility session.
+    const mobilityPM = mobile > aerobic || (!hard && d.kind !== "mobility" && mobile >= 0.15 && i % 2 === 1);
+    let items, label, kind;
+    if (mobilityPM && d.kind !== "mobility") {
+      items = SP.drills(len, tier.balance || w.longevity >= 0.2, true, i * 3 + 2, c, new Set());
+      label = "PM · Mobility & Balance"; kind = "mobility";
+    } else {
+      const warm = Math.min(5, Math.round(len / 5));
+      items = [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(len - warm, c)];
+      label = "PM · Zone 2 Cardio"; kind = "zone2";
+    }
+    out.push({ id: newId(), label, weekday: d.weekday, day: d.day, kind, intensity: "easy", fatigue: 0, session: 2, items });
+  });
+  return out;
+}
