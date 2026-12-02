@@ -361,7 +361,16 @@ export function selectPlayer(id) {
   if (ui.user) store.membershipLinks[ui.user.membership_user_id || ui.user.id] = id;
   persist(); ui.sheet = null; route(); handleDeepLinks();
 }
+// Replacing the DOM blurs a focused input, and a changed number box fires "change" on blur: that handler's render must
+// wait for this one to finish (a nested innerHTML set throws "The node to be removed is no longer a child").
+let rendering = false, renderAgain = false;
 function doRender() {
+  if (rendering) { renderAgain = true; return; }
+  rendering = true;
+  try { paint(); } finally { rendering = false; }
+  if (renderAgain) { renderAgain = false; doRender(); }
+}
+function paint() {
   const root = document.getElementById("app");
   let html;
   if (ui.stage === "splash") html = splash();

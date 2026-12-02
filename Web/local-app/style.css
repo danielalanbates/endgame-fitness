@@ -313,3 +313,9 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .ex-foot .complete-ex { flex: 1; min-height: 44px; font-weight: 800; background: #2FBF71; border-color: #2FBF71; color: #fff; }
 .card.ex.closed { padding: 8px 12px; background: rgb(102 222 171 / .12); }
 .card.ex.closed b { color: #1f9d5c; }
+/* Program: extra sessions sit inside their day's card */
+.card.day .extra-session { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.card.day .extra-session p { margin: 2px 0 0; }
+/* Build Your Program: schedule type cards */
+.cards2.sched { grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
+.cards2.sched .goal small { font-size: 12px; }

@@ -360,6 +360,28 @@ test("program differs for priority order, age and injuries (Program → Build Yo
   assert.deepEqual(errors, []);
 });
 
+test("Build Your Program: days on / days off and a max daily time, honoured on the Program page", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoTab(page, "programs");
+  await click(page, '.content [data-act="pfEdit"]');
+  await page.locator(".sheet").getByText("How do you want to schedule training?").waitFor();
+  await click(page, '.sheet [data-act="pfMode"][data-v="rolling"]');
+  await page.selectOption('.sheet select[name="daysOn"]', "2"); await page.selectOption('.sheet select[name="daysOff"]', "1");
+  await page.fill('.sheet input[name="dailyMinutes"]', "60"); await page.dispatchEvent('.sheet input[name="dailyMinutes"]', "change");
+  assert.equal(await page.locator('.sheet select[name="daysPerWeek"]').count(), 0, "rolling mode hides days per week");
+  await page.locator('.sheet .sched').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: SHOTS + "14-schedule-days-on-off-390.png" });
+  await click(page, '[data-act="pfRebuild"][data-meso="continue"]');
+  await page.waitForSelector(".sheet", { state: "detached" });
+  assert.match(await page.locator(".prog-head small").first().innerText(), /2 on \/ 1 off.*max 60 min a day/);
+  const totals = await page.locator(".content .card.day small").allInnerTexts();
+  assert.ok(totals.length >= 2, "day cards");
+  for (const t of totals) for (const m of t.matchAll(/(\d+) min/g)) assert.ok(Number(m[1]) <= 60, `day over the limit: ${t}`);
+  assert.deepEqual(await page.evaluate(async () => (await import("./core.mjs")).T().customProgram.days.filter(d => !d.session).map(d => d.weekday)), ["Day 1", "Day 2"]);
+  await page.screenshot({ path: SHOTS + "15-program-days-on-off-390.png", fullPage: true });
+  assert.deepEqual(errors, []);
+});
+
 test("Program page: week-by-week mesocycle, engine-approved swap, repeat a week; survives reload", async () => {
   for (const [w, h] of [[390, 844], [1280, 860]]) {
     await page.setViewportSize({ width: w, height: h });
