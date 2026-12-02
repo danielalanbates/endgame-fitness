@@ -314,3 +314,17 @@ test("guard: no prebuilt program, library, combiner or custom editor in any ship
   for (const [f, src] of texts) assert.doesNotMatch(src, /from "\.\/(native-)?programs\.mjs"/, `${f} imports an archived module`);
   assert.ok(existsSync(new URL("_archive/prebuilt-programs-2026-11-29/web/programs.mjs", root)), "archived copy kept in the repo");
 });
+test("rebuild: continue keeps the mesocycle week, restart goes back to week 1; rolling sets today's Day", async () => {
+  const PMm = await import("../program-model.mjs"), PGm = await import("../program-generator.mjs"), P = await import("../plan-text.mjs");
+  const DAYMS = 86400000, t0 = Date.UTC(2026, 10, 2, 12), t = {};
+  PMm.buildFromAnswers(t, PGm.defaultAnswers(), t0);
+  const later = t0 + 15 * DAYMS;
+  const w = PMm.mesoPosition(t, later).week;
+  assert.ok(w > 1);
+  PMm.buildFromAnswers(t, { ...PGm.defaultAnswers(), age: 50 }, later, { continueMeso: true });
+  assert.equal(PMm.mesoPosition(t, later).week, w);
+  PMm.buildFromAnswers(t, { ...PGm.defaultAnswers(), scheduleMode: "rolling", daysOn: 2, daysOff: 1 }, later, { continueMeso: false });
+  assert.equal(PMm.mesoPosition(t, later).week, 1);
+  assert.equal(P.todaysWorkout(t, new Date(later)).dayOfWeek, "Day 1");
+  assert.equal(P.todaysWorkout(t, new Date(later + 2 * DAYMS)), null, "day 3 is a rest day");
+});

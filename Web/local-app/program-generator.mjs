@@ -71,7 +71,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, sessionsPerDay: 2, weekdays: [] };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -98,6 +98,11 @@ export function normalizeAnswers(a = {}) {
   o.weights = Object.fromEntries(Object.entries(o.weights && typeof o.weights === "object" ? o.weights : {}).filter(([k, v]) => WEIGHT_SETS[k] && Array.isArray(v))
     .map(([k, v]) => [k, [...new Set(v.map(x => (typeof WEIGHT_SETS[k][o.weightsUnit][0] === "number" ? Number(x) : x)).filter(x => WEIGHT_SETS[k][o.weightsUnit].includes(x)))].sort((a, b) => (typeof a === "number" ? a - b : WEIGHT_SETS[k][o.weightsUnit].indexOf(a) - WEIGHT_SETS[k][o.weightsUnit].indexOf(b)))]));
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
+  // Days on / days off (rolling cycle) instead of fixed weekdays: weekly volume follows the average days per week.
+  o.scheduleMode = o.scheduleMode === "rolling" ? "rolling" : "weekly";
+  o.daysOn = clamp(Math.round(Number(o.daysOn)) || 3, 1, 6);
+  o.daysOff = clamp(Math.round(Number(o.daysOff)) || 1, 1, 3);
+  if (o.scheduleMode === "rolling") { o.daysPerWeek = clamp(Math.round(7 * o.daysOn / (o.daysOn + o.daysOff)), 2, 7); o.weekdays = []; if (o.sessionLengthAuto) o.sessionLength = autoSessionLength(o); }
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
   return o;
@@ -271,7 +276,8 @@ export function generateProgram(answers) {
   const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const cfg = plannerConfig(a, w), stored = { ...cfg };
   cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
-  const { slots: all } = SP.slots({ scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
+  const { slots: all } = SP.slots(a.scheduleMode === "rolling" ? { scheduleMode: "rolling", daysOn: a.daysOn, daysOff: a.daysOff }
+    : { scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
   const week = all.filter(s => s.cycle === 0);
   // Candidates from the Swift goal templates of the top three priorities; the one that best fits the priority mix wins.
   const target = mixTargets(w);
