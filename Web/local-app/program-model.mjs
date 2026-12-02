@@ -254,7 +254,60 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   const base = ex.baseName || ex.name, seed = LOAD_SEEDS[base];
   const seeded = !seed || !implement || seed[2] === implement || (seed[2] === "barbell" && implement === "machine") ? seedLoad(base, profile, reps, rir, unit) : null; // a barbell seed doesn't fit a dumbbell choice
   if (seeded) return blank(seeded, `Starting weight from your 5-rep max, aiming for ${reps} reps with ${rir} in reserve.`);
+  const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
+  if (est) return blank(est, `Estimated from your profile for ${reps} reps with ${rir} in reserve. Adjust after the first set if it feels off.`);
   return blank(0, `First time: pick a weight you could lift for about ${rir} more reps. Today sets your baseline.`);
+}
+
+// ---------- Best-estimate loads (no history, no 5RM) ----------
+/** Typical 5-rep maxes (lb) for a 180 lb man by experience; women ×0.55, not given ×0.8; squat/deadlift scale off bench. */
+const BENCH5 = { Beginner: 95, Intermediate: 155, Advanced: 205, Expert: 245 };
+const ANCHOR_SCALE = { bench: 1, squat: 1.3, deadlift: 1.55 };
+/** The player's 5RM for an anchor lift: their own number when given, else a population estimate from their answers. */
+export function fiveRMFor(anchor, profile, answers) {
+  const own = Number(profile?.[FIVE_RM[anchor]]);
+  if (own > 0) return own;
+  const a = answers || {}, exp = PG.experienceFor(Number(a.trainingYears ?? 1));
+  const sex = a.sex || profile?.sex, sx = sex === "female" ? 0.55 : sex === "male" ? 1 : 0.8;
+  const bw = Number(profile?.bodyWeight || profile?.initialWeight) || 0, ref = sex === "female" ? 145 : 180;
+  const bwF = bw > 60 && bw < 500 ? Math.min(1.3, Math.max(0.7, (bw / ref) ** 0.67)) : 1;
+  const age = Number(a.age) || 35, ageF = age >= 55 ? 0.85 : age >= 40 ? 0.95 : 1;
+  return BENCH5[exp] * ANCHOR_SCALE[anchor] * sx * bwF * ageF;
+}
+/** [pattern, anchor, fraction of anchor e1RM, implement]. First match wins; dumbbell fractions are per hand. */
+const LOAD_RULES = [
+  [/kettlebell swing/, "deadlift", 0.18, "kettlebell"], [/goblet/, "squat", 0.25, "dumbbell"], [/leg press/, "squat", 1.6, "machine"],
+  [/leg curl|hamstring curl/, "squat", 0.3, "machine"], [/leg extension/, "squat", 0.35, "machine"], [/calf/, "squat", 0.55, "machine"],
+  [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
+  [/romanian|rdl|stiff|good morning/, "deadlift", 0.55, "barbell"], [/shrug/, "deadlift", 0.35, "dumbbell"], [/farmer|carry/, "deadlift", 0.3, "dumbbell"],
+  [/deadlift/, "deadlift", 0.9, "barbell"], [/squat/, "squat", 0.85, "barbell"],
+  [/lateral raise|rear delt|reverse fly|face pull/, "bench", 0.09, "dumbbell"], [/fly|flye|pec deck/, "bench", 0.14, "dumbbell"],
+  [/barbell curl|ez.?bar curl/, "bench", 0.38, "barbell"], [/curl/, "bench", 0.16, "dumbbell"],
+  [/pushdown|push-down/, "bench", 0.3, "cable"], [/skull|tricep|extension|kickback/, "bench", 0.14, "dumbbell"],
+  [/pulldown|pull-down/, "bench", 0.65, "cable"], [/cable row|seated row|machine row/, "bench", 0.6, "cable"],
+  [/dumbbell.*row|one-arm row/, "bench", 0.3, "dumbbell"], [/row/, "bench", 0.65, "barbell"],
+  [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"], [/incline/, "bench", 0.82, "barbell"],
+  [/dip|pull-?up|chin-?up|push-?up/, null, 0, "bodyweight"], [/press/, "bench", 0.9, "barbell"],
+];
+const PER_HAND = 0.42; // one dumbbell vs the barbell version of the same lift
+/** Best-estimate working weight (lb) for any lift at `reps` × `rir`, or null when it's bodyweight / unknown. */
+export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "lb", implement = null) {
+  const seed = LOAD_SEEDS[name];
+  let anchor, frac, imp;
+  if (seed) [anchor, frac, imp] = seed;
+  else {
+    const n = String(name).toLowerCase(), rule = LOAD_RULES.find(r => r[0].test(n));
+    if (!rule || !rule[1]) return null;
+    [, anchor, frac, imp] = rule;
+    if (/dumbbell/.test(n) && imp === "barbell") { frac *= PER_HAND; imp = "dumbbell"; }
+  }
+  if (implement === "bodyweight" || implement === "band") return null;
+  if (implement === "dumbbell" && imp === "barbell") { frac *= PER_HAND; imp = "dumbbell"; }
+  else if (implement === "kettlebell" && imp === "barbell") { frac *= PER_HAND; imp = "kettlebell"; }
+  else if (implement && implement !== imp && ["machine", "cable"].includes(implement)) imp = implement;
+  const lb = loadAt(e1RM(fiveRMFor(anchor, profile, answers), 5) * frac, Math.max(1, reps), 10 - Math.max(0, rir ?? 2));
+  const r = roundToLoadable(lb, unit, imp === "kettlebell" ? "dumbbell" : imp);
+  return r > 0 ? r : null;
 }
 
 // ---------- Plain-words explanations ----------
@@ -288,7 +341,7 @@ export function explainProgram(program, profile = null) {
   out.push(["Experience", exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
     : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
     : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`]);
-  out.push(["Schedule", `${a.daysPerWeek} days (${program.days.map(d => short(d.weekday)).join(", ")}) of about ${a.sessionLength} minutes, warm-up included. Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
+  out.push(["Schedule", `${a.daysPerWeek} days (${program.days.map(d => short(d.weekday)).join(", ")}) of about ${a.sessionLength} minutes${a.sessionLengthAuto ? " (sized automatically to the work)" : ""}, warm-up included.${a.sessionsPerDay > 1 ? ` ${a.sessionsPerDay} sessions a day: one main session, at most one cardio session, and the rest mobility, steps or recovery.` : ""} Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
   out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
   if (a.injuries.length) {
     const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));
@@ -303,9 +356,9 @@ export function explainProgram(program, profile = null) {
   out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
   return out;
 }
-const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", sessionsPerDay: "Sessions per day", secondSessionLength: "Second session length", weekdays: "Training days" };
+const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", sessionsPerDay: "Sessions per day", sessionLengthAuto: "Session length mode", weekdays: "Training days" };
 const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
-  : k === "sessionLength" ? `${v} min` : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
+  : k === "sessionLength" ? `${v} min` : k === "sessionLengthAuto" ? (v ? "auto" : "manual") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
   : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : String(v);
 /** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */
 export function explainChanges(before, after) {

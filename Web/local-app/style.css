@@ -298,3 +298,18 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .ach-reward { color: var(--purple) !important; font-weight: 600; }
 .file-btn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses summary { cursor: pointer; }
+
+/* Compact workout (2026-12-02) */
+.workout .card.ex { padding: 10px 12px; margin: 6px 0; }
+.workout .card.ex small { display: block; line-height: 1.25; }
+.ex .hint { margin: 3px 4px 3px 0; }
+.workout .sets { gap: 2px; margin: 4px 0; }
+.workout .setrow input, .workout .setrow select { min-height: 38px; padding: 4px; }
+.workout .setrow .prev, .workout .setrow .del { min-height: 38px; }
+.workout .setrow .check { width: 38px; height: 38px; }
+.workout .ex .caption, .workout .ex .coach { margin: 3px 0; }
+.workout .safety { margin: 2px 0; }
+.ex-foot { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.ex-foot .complete-ex { flex: 1; min-height: 44px; font-weight: 800; background: #2FBF71; border-color: #2FBF71; color: #fff; }
+.card.ex.closed { padding: 8px 12px; background: rgb(102 222 171 / .12); }
+.card.ex.closed b { color: #1f9d5c; }

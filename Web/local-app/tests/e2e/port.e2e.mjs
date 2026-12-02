@@ -341,12 +341,12 @@ test("program differs for priority order, age and injuries (Program → Build Yo
   const reordered = await progPrint(page);
   assert.notDeepEqual(reordered.lifts, base.lifts, "priority order changes the program");
   assert.match(await page.locator(".content .changes").innerText(), /Priorities: Get stronger > Build muscle/);
-  await rebuildFromProfile(page, () => page.selectOption('.sheet select[name="age"]', "65"));
+  await rebuildFromProfile(page, () => page.fill('.sheet input[name="age"]', "65").then(() => page.dispatchEvent('.sheet input[name="age"]', "change")));
   const older = await progPrint(page);
   assert.ok(older.loading <= 3, `55+ caps loading weeks at 3 (got ${older.loading})`);
   assert.ok(older.minRir >= 2, `55+ never closer than 2 RIR (got ${older.minRir})`);
   assert.notDeepEqual(older.lifts, reordered.lifts, "age changes the program");
-  await rebuildFromProfile(page, async () => { await page.selectOption('.sheet select[name="age"]', "34"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); await click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]'); });
+  await rebuildFromProfile(page, async () => { await page.fill('.sheet input[name="age"]', "34"); await page.dispatchEvent('.sheet input[name="age"]', "change"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); await click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]'); });
   const shoulder = await progPrint(page);
   assert.notDeepEqual(shoulder.lifts, reordered.lifts, "injuries change the program");
   assert.ok(!shoulder.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + shoulder.lifts.join("; "));

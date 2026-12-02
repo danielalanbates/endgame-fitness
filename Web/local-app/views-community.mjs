@@ -9,7 +9,7 @@ import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs
 import { badge, title, questRow, stepper } from "./app.mjs";
 import qrcode from "./qrcode.mjs";
 
-const SECTIONS = [["feed", "Feed", "⚡"], ["leaderboard", "Leaderboard", "🏆"], ["friends", "Friends", "👥"], ["rivals", "Rivals", "🤝"], ["party", "Gym Party", "📡"], ["guild", "Guild", "🛡️"], ["season", "Season", "🗓️"], ["challenges", "Challenges", "⚔️"], ["quests", "Quests", "✅"], ["share", "Share", "📤"]];
+const SECTIONS = [["feed", "Feed", "⚡"], ["leaderboard", "Leaderboard", "🏆"], ["friends", "Friends", "👥"], ["rivals", "Rivals", "🤝"], ["party", "Gym Party", "📡"], ["guild", "Guild", "🏰"], ["season", "Season", "🗓️"], ["challenges", "Challenges", "⚔️"], ["quests", "Quests", "✅"], ["share", "Share", "📤"]];
 
 /** Builds this player's PlayerCard (SocialCore.swift keys). */
 export async function myCardCode() {
@@ -205,10 +205,10 @@ function onlineGuildPane() {
   if (r.error) return `<section class="card">${srvError(r, "guild")}</section>`;
   const tail = `<p class="caption">Online guild on your BatesAI account. <button class="btn link" data-act="guildDevice">Use the on-device guild instead</button></p>`;
   if (!r.guild) return `<section class="card"><h3>Have an invite code?</h3><div class="row2"><input name="oguildCode" placeholder="Invite code" maxlength="16" autocapitalize="characters"><button class="btn" data-act="oJoinGuild">Join</button></div>
-    ${r.open?.length ? `<h3>Open guilds</h3>${r.open.map(g => `<div class="row-between"><span>${esc(g.emblem || "🛡️")} ${esc(g.name)}<small>${esc(g.motto || "")}</small></span><small>${plural(g.members, "member")}</small><button class="btn sm" data-act="oJoinGuild" data-id="${esc(g.id)}">Join</button></div>`).join("")}` : ""}
-    <h3>Start a guild</h3><label class="field">Name<input name="gname" maxlength="32"></label><label class="field">Motto<input name="gmotto" maxlength="80"></label><label class="field">Emblem<input name="gemblem" value="🛡️" maxlength="4"></label><label class="toggle"><span>Open: anyone can find and join it</span><input type="checkbox" name="gopen" checked></label><button class="btn primary" data-act="oCreateGuild">Start a guild</button>${tail}</section>${onlineRaidCard()}`;
+    ${r.open?.length ? `<h3>Open guilds</h3>${r.open.map(g => `<div class="row-between"><span>${esc(g.emblem || "🏰")} ${esc(g.name)}<small>${esc(g.motto || "")}</small></span><small>${plural(g.members, "member")}</small><button class="btn sm" data-act="oJoinGuild" data-id="${esc(g.id)}">Join</button></div>`).join("")}` : ""}
+    <h3>Start a guild</h3><label class="field">Name<input name="gname" maxlength="32"></label><label class="field">Motto<input name="gmotto" maxlength="80"></label><label class="field">Emblem<input name="gemblem" value="🏰" maxlength="4"></label><label class="toggle"><span>Open: anyone can find and join it</span><input type="checkbox" name="gopen" checked></label><button class="btn primary" data-act="oCreateGuild">Start a guild</button>${tail}</section>${onlineRaidCard()}`;
   const g = r.guild;
-  return `<section class="card"><h2>${esc(g.emblem || "🛡️")} ${esc(g.name)}</h2><p class="muted">${esc(g.motto || "")}</p><h4>Members</h4>${(g.members || []).map(m => `<div class="row-between"><span>${esc(m.name)}</span><small>${esc(m.role)}</small></div>`).join("")}
+  return `<section class="card"><h2>${esc(g.emblem || "🏰")} ${esc(g.name)}</h2><p class="muted">${esc(g.motto || "")}</p><h4>Members</h4>${(g.members || []).map(m => `<div class="row-between"><span>${esc(m.name)}</span><small>${esc(m.role)}</small></div>`).join("")}
     ${g.invite_code ? `<div class="card soft"><small>Invite code</small><b class="code long">${esc(g.invite_code)}</b><p class="caption">Anyone with this code can join, up to 50 members.</p></div>` : ""}<button class="btn danger" data-act="oLeaveGuild">Leave guild</button>${tail}</section>${onlineRaidCard()}`;
 }
 function onlineRaidCard() {
@@ -226,7 +226,7 @@ function guildPane() {
   if (ui.user && !ui.guildDevice) return onlineGuildPane();
   const g = store.household.guild, me = cur().id;
   if (!g) return `<section class="card"><h3>Have an invite code?</h3><div class="row2"><input name="guildCode" placeholder="Invite code" maxlength="6"><button class="btn" data-act="joinGuild">Join</button></div>
-  <h3>Start a guild</h3><label class="field">Name<input name="gname" maxlength="32"></label><label class="field">Motto<input name="gmotto" maxlength="80"></label><label class="field">Emblem<input name="gemblem" value="🛡️" maxlength="4"></label><label class="toggle"><span>Open: anyone can find and join it</span><input type="checkbox" name="gopen" checked></label><button class="btn primary" data-act="createGuild">Start a guild</button>
+  <h3>Start a guild</h3><label class="field">Name<input name="gname" maxlength="32"></label><label class="field">Motto<input name="gmotto" maxlength="80"></label><label class="field">Emblem<input name="gemblem" value="🏰" maxlength="4"></label><label class="toggle"><span>Open: anyone can find and join it</span><input type="checkbox" name="gopen" checked></label><button class="btn primary" data-act="createGuild">Start a guild</button>
   <p class="caption">Guilds here are for the players on this device.${ui.user ? ` <button class="btn link" data-act="guildOnline">Show my online guild</button>` : " Sign in with BatesAI for an online guild with friends on other devices."}</p></section>${raidCard()}`;
   const role = g.members[me];
   return `<section class="card"><h2>${esc(g.emblem)} ${esc(g.name)}</h2><p class="muted">${esc(g.motto)}</p><h4>Members</h4>${Object.entries(g.members).map(([id, r]) => { const p = store.players.find(x => x.id === id); return p ? `<div class="row-between"><span>${esc(p.name)}</span><small>${r} · Lv ${L.game(store, id).level}</small></div>` : ""; }).join("")}
@@ -299,7 +299,7 @@ Object.assign(actions, {
   srvRetry(el) { refresh(el.dataset.k); },
   guildDevice() { ui.guildDevice = true; render(); },
   guildOnline() { ui.guildDevice = false; render(); },
-  async oCreateGuild() { const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A guild name is 3–32 characters."); try { await api("guild/create", "POST", { name, motto: val("gmotto").trim(), emblem: val("gemblem") || "🛡️", open: !!document.querySelector('[name="gopen"]')?.checked }); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
+  async oCreateGuild() { const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A guild name is 3–32 characters."); try { await api("guild/create", "POST", { name, motto: val("gmotto").trim(), emblem: val("gemblem") || "🏰", open: !!document.querySelector('[name="gopen"]')?.checked }); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
   async oJoinGuild(el) { try { await api("guild/join", "POST", el.dataset.id ? { id: el.dataset.id } : { code: val("oguildCode").trim() }); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
   async oLeaveGuild() { if (!confirm("Leave this guild?")) return; try { await api("guild/leave", "POST", {}); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
   async removeFriend(el) { if (!confirm(`Remove ${el.dataset.name} from friends?`)) return; try { await api("friends/remove", "POST", { id: el.dataset.id }); ui.social = null; render(); } catch (e) { note(e.message); } },
@@ -335,7 +335,7 @@ Object.assign(actions, {
   removeRival(el) { store.rivals = store.rivals.filter(r => r.card.id !== el.dataset.id); persist(); render(); },
   createGuild() {
     const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A guild name is 3–32 characters.");
-    store.household.guild = { id: crypto.randomUUID(), name, motto: val("gmotto").trim(), emblem: val("gemblem") || "🛡️", ownerID: cur().id, inviteCode: guildCode(), isOpen: !!document.querySelector('[name="gopen"]')?.checked, members: { [cur().id]: "owner" }, createdAt: now() };
+    store.household.guild = { id: crypto.randomUUID(), name, motto: val("gmotto").trim(), emblem: val("gemblem") || "🏰", ownerID: cur().id, inviteCode: guildCode(), isOpen: !!document.querySelector('[name="gopen"]')?.checked, members: { [cur().id]: "owner" }, createdAt: now() };
     persist(); render();
   },
   joinGuild() { const g = store.household.guild; if (g && GP.normalizeCode(val("guildCode")) === g.inviteCode) { g.members[cur().id] = "member"; persist(); render(); } else note("That invite code doesn't match a guild on this device."); },

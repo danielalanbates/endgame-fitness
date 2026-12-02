@@ -6,7 +6,7 @@ import * as LQ from "./lifetime-quests.mjs";
 import { seasonAt, tierForXp, rewardFor } from "./seasons.mjs";
 
 export const STORE_KEY = "endgamefitness.mac-port.v1";
-export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🛡️", "🐇", "🐢", "🐾", "☀️"];
+export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🐇", "🐢", "🐾", "☀️"];
 export const COLORS = ["#9466ED", "#FF9966", "#66DEAB", "#54ABED", "#FFDE66", "#FF6FB5", "#30B0C7", "#FF453A"];
 const newId = () => crypto.randomUUID();
 

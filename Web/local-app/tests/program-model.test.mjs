@@ -174,7 +174,9 @@ test("prescriptions: 5RM seed, then SmartCoach from history, deload week lighter
   const seeded = PM.prescribeSets(ex, p, pos, { profile: { benchPress5RM: 225 }, now: NOW });
   assert.equal(seeded.sets.length, 4); assert.ok(seeded.sets[0].weight > 150); assert.match(seeded.note, /5-rep max/);
   const blank = PM.prescribeSets(ex, p, pos, { profile: {}, now: NOW });
-  assert.equal(blank.sets[0].weight, 0); assert.match(blank.note, /baseline/);
+  assert.ok(blank.sets[0].weight > 0); assert.match(blank.note, /Estimated/);
+  assert.ok(PM.estimateLoad("Cable Lateral Raise", {}, { trainingYears: 2 }, 12, 2) > 0, "any added lift gets an estimate");
+  assert.equal(PM.estimateLoad("Pull-ups", {}, {}, 8, 2), null);
   const sessions = [{ id: "a", date: new Date(NOW - 3 * DAY).toISOString(), exercises: [{ key: "barbell bench press", name: "Barbell Bench Press", sets: [6, 6, 6, 6].map(r => ({ reps: r, weight: 200, rir: 2, completed: true })) }] }];
   const coached = PM.prescribeSets(ex, p, pos, { sessions, profile: { benchPress5RM: 225 }, now: NOW });
   assert.ok(coached.sets[0].weight > 0 && coached.note && !/5-rep max/.test(coached.note));
