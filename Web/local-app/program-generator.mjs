@@ -72,7 +72,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -88,9 +88,12 @@ export function normalizeAnswers(a = {}) {
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   // Saves from before two-a-days keep one session a day; new answers start from defaultAnswers() (2, optimal).
   o.sessionsPerDay = a.sessionsPerDay === undefined ? 1 : clamp(Math.round(Number(o.sessionsPerDay)) || 1, 1, 4);
-  // Auto length (default for new answers): the main session is sized from what it needs to hold, not a user time cap.
+  // Max daily workout time: everything that day (main session, warm-up, extra sessions) fits inside it; 0 = no limit,
+  // every session sized to its work. Older saves carry a fixed main-session length instead (sessionLengthAuto false):
+  // they keep it, unchanged, until the player rebuilds from the Build Your Program sheet.
+  o.dailyMinutes = Number(a.dailyMinutes) > 0 ? clamp(Math.round(Number(a.dailyMinutes)), 20, 300) : 0;
   o.sessionLengthAuto = a.sessionLengthAuto === undefined ? a.sessionLength === undefined : !!o.sessionLengthAuto;
-  if (o.sessionLengthAuto) o.sessionLength = autoSessionLength(o);
+  if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.skills = [...new Set((Array.isArray(o.skills) ? o.skills : []).filter(s => GY.SKILL_IDS.includes(s)))];
@@ -103,10 +106,41 @@ export function normalizeAnswers(a = {}) {
   o.scheduleMode = o.scheduleMode === "rolling" ? "rolling" : "weekly";
   o.daysOn = clamp(Math.round(Number(o.daysOn)) || 3, 1, 6);
   o.daysOff = clamp(Math.round(Number(o.daysOff)) || 1, 1, 3);
-  if (o.scheduleMode === "rolling") { o.daysPerWeek = clamp(Math.round(7 * o.daysOn / (o.daysOn + o.daysOff)), 2, 7); o.weekdays = []; if (o.sessionLengthAuto) o.sessionLength = autoSessionLength(o); }
+  if (o.scheduleMode === "rolling") { o.daysPerWeek = clamp(Math.round(7 * o.daysOn / (o.daysOn + o.daysOff)), 2, 7); o.weekdays = []; }
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
+  if (o.sessionLengthAuto) o.sessionLength = mainBudget(o); // derived, never asked; generateProgram refines it
   return o;
+}
+/**
+ * Main-session estimate before generating (generateProgram refines it). With a daily limit the main session comes
+ * first: it keeps a share of the day set by the top priority (75% when muscle or strength leads), and the rest is
+ * reserved for the minimum useful length of the day's extra sessions. Extras that don't fit are swapped for a shorter
+ * kind or dropped (fitExtras), never squeezed into the main session's time.
+ */
+export function mainBudget(a) { return Math.min(autoSessionLength(a), mainCeiling(a)); }
+/** The most minutes the main session may take: the daily limit minus the extras' reserve, or an experience maximum. */
+export function mainCeiling(a) {
+  const cap = a.dailyMinutes;
+  // No limit: lifting-first goals may grow to the experience maximum; other goals stay within 10 minutes of the estimate
+  // (a mobility- or conditioning-first week shouldn't stretch into 90-minute lifting sessions to chase set counts).
+  if (!cap) return ["muscle", "strength", "sport"].includes(a.priorities[0]) ? MAX_MAIN[experienceFor(Number(a.trainingYears) || 0)] : autoSessionLength(a) + 10;
+  // The main session never drops under 30 minutes (or the whole limit, if smaller) to make room for extras.
+  const floor = Math.max(Math.min(cap, 30), Math.round(cap * MAIN_SHARE[a.priorities[0]]));
+  return clamp(cap - sum(extrasReserve(a, cap - floor)), Math.min(20, cap), 120);
+}
+const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Expert: 110 };
+const MAIN_SHARE = { muscle: 0.75, strength: 0.75, sport: 0.65, longevity: 0.6, fatloss: 0.6, conditioning: 0.5, mobility: 0.5 };
+const sum = xs => xs.reduce((s, x) => s + x, 0);
+/** Minimum minutes reserved for the busiest day's extra sessions, within `room` minutes. */
+function extrasReserve(a, room) {
+  if (a.sessionsPerDay <= 1) return [];
+  const q = extraQuotas(a, priorityWeights(a.priorities)), out = [];
+  for (const k of ["zone2", "steps", "mobility", "recovery"]) {
+    if ((k === "zone2" || k === "mobility") && !(q[k] > 0)) continue;
+    if (out.length < a.sessionsPerDay - 1 && sum(out) + EXTRA_MIN[k] <= room) out.push(EXTRA_MIN[k]);
+  }
+  return out;
 }
 /** Main-session minutes that fit the work: experience sets the volume per session; fewer days pack more into each. */
 export function autoSessionLength(a) {
@@ -277,7 +311,22 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  * Returns { answers, weights, primaryGoal, experience, tier, targets, days:[{label, kind, items}], meso, audit }.
  */
 export function generateProgram(answers) {
-  const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), tier = ageTier(a.age), sx = sexFactors(a.sex);
+  const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), floors = volumeTargets(a, w);
+  // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
+  // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
+  // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
+  const deficit = p => { const v = weeklySets(p); return SP.MUSCLE_GROUPS.reduce((s, g) => s + Math.max(0, floors[g].lo - v[g]), 0); };
+  if (!a.sessionLengthAuto) return buildProgram(a, w); // old save: its fixed main-session length
+  const top = mainCeiling(a), build = len => buildProgram({ ...a, sessionLength: len }, w);
+  const start = Math.min(a.sessionLength, top);
+  let p = build(start);
+  if (start >= top || deficit(p) <= 0.5) return p;
+  const best = build(top), goal = deficit(best) + 0.5;
+  for (let len = start; len < top && deficit(p) > goal; len += 5) p = build(len);
+  return deficit(p) <= goal ? p : best;
+}
+function buildProgram(a, w) {
+  const tier = ageTier(a.age), sx = sexFactors(a.sex);
   const cfg = plannerConfig(a, w), stored = { ...cfg };
   cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
   const { slots: all } = SP.slots(a.scheduleMode === "rolling" ? { scheduleMode: "rolling", daysOn: a.daysOn, daysOff: a.daysOff }
@@ -346,6 +395,8 @@ export function generateProgram(answers) {
   fitVolume(program);
   tidy(program);
   regulateRepeats(program);
+  // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
+  for (const d of program.days) { fitTime(d, a.sessionLength + slackOf(a), program); if (a.dailyMinutes) d.cap = a.sessionLength; }
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
   if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier);
@@ -377,7 +428,7 @@ const FREQ_PATTERNS = { Quads: ["squat", "lunge", "quadIso"], Hamstrings: ["hing
   Back: ["hPull", "vPull"], Chest: ["hPush", "chestIso"], Shoulders: ["vPush", "lateral"] };
 const LOWER_GROUPS = new Set(["Quads", "Hamstrings", "Glutes"]);
 function ensureFrequency(days, a, cfg) {
-  const ctx = SP.makeCtx(cfg), len = a.sessionLength;
+  const ctx = SP.makeCtx(cfg), len = a.sessionLength, SLACK = slackOf(a);
   const lifting = days.filter(d => d.kind === "strength" || d.kind === "mixed");
   if (lifting.length < 3) return;
   for (const g of SP.MAJOR_GROUPS) {
@@ -419,8 +470,54 @@ function bumpReps(r, n) {
 }
 
 // ---------- Volume fitter (MRV is a hard cap) ----------
-/** Minutes a session may run past the asked length when adding work (warm-up included). */
+/** Minutes a session may run past its auto length when adding work (warm-up included). A daily limit allows none. */
 export const SLACK = 6;
+const slackOf = a => (a.dailyMinutes ? 0 : SLACK);
+/**
+ * Time is a hard limit: trims a session that runs past `lim` minutes. Order: accessory sets above 2, supersets for small
+ * accessories, compound sets above 3, the mobility finisher, whole accessories, any set above 1, then finishers.
+ */
+export function fitTime(day, lim, program = null) {
+  const over = () => minutesOf(day) > lim + 1e-9, lifts = () => day.items.filter(it => it.kind === "lift");
+  const most = xs => xs.sort((x, y) => y.sets - x.sets)[0];
+  const cut = x => { if (!x) return false; x.sets--; return true; };
+  const drop = i => { if (i < 0) return false; day.items.splice(i, 1); return true; };
+  // First, sets nobody needs: a lift whose every muscle stays above its weekly floor without that set, keeping
+  // push:pull at 2:3 or better.
+  const spare = () => {
+    if (!program) return null;
+    const v = weeklySets(program), t = program.targets;
+    let push = 0, pull = 0;
+    for (const d of program.days) for (const it of d.items) if (it.kind === "lift") { if (PUSH.has(it.pattern)) push += it.sets; if (PULL.has(it.pattern)) pull += it.sets; }
+    const okBalance = it => (PUSH.has(it.pattern) ? Math.min(push - 1, pull) / Math.max(push - 1, pull) : PULL.has(it.pattern) ? Math.min(push, pull - 1) / Math.max(push, pull - 1) : 1) >= 0.67 || !push || !pull;
+    return most(lifts().filter(it => it.sets > 2 && Object.entries(it.muscles).every(([g, m]) => !t[g] || v[g] - m >= t[g].lo + 0.99) && okBalance(it)));
+  };
+  // Otherwise the set whose loss leaves its muscles furthest above (or least below) their weekly floors.
+  const leastHarm = xs => {
+    if (!program) return most(xs);
+    const v = weeklySets(program), t = program.targets;
+    const room = it => Math.min(...Object.entries(it.muscles).filter(([g, m]) => t[g] && m >= 0.5).map(([g, m]) => (v[g] - m - t[g].lo) / Math.max(1, t[g].lo)), 9);
+    return xs.sort((x, y) => room(y) - room(x) || y.sets - x.sets)[0];
+  };
+  const steps = [
+    () => cut(spare()),
+    () => cut(leastHarm(lifts().filter(it => !it.essential && it.sets > 2))),
+    () => { const x = lifts().find(it => !it.superset && SUPERSETTABLE.has(it.pattern)); if (x) x.superset = true; return !!x; },
+    () => cut(most(lifts().filter(it => it.sets > 3))),
+    () => drop(day.items.findLastIndex(it => ["mobility", "balance", "stability"].includes(it.kind))),
+    () => lifts().length > 2 && drop(day.items.findLastIndex(it => it.kind === "lift" && !it.essential && it.name !== NEUTRAL_WRIST_PUSH)),
+    () => cut(most(lifts().filter(it => it.sets > 1))),
+    // Cardio content shortens instead of disappearing: one interval fewer, a minute less of steady work or cool-down.
+    () => { const x = day.items.find(it => it.kind === "intervals" && it.sets > 2 && /^\d+x/.test(it.reps || ""));
+      if (!x) return false; x.minutes = Math.round(x.minutes * (x.sets - 1) / x.sets); x.aerobic = Math.round((x.aerobic || 0) * (x.sets - 1) / x.sets); x.sets--; x.reps = x.reps.replace(/^\d+/, x.sets); return true; },
+    () => { const x = day.items.find(it => ["cardio", "walk"].includes(it.kind) && it.minutes > (/cool-down/i.test(it.name) ? 2 : 10)); if (x) x.minutes--; return !!x; },
+    () => { const x = day.items.find(it => it.kind === "warmup" && it.minutes > 2 && /easy cardio|easy build/i.test(it.name)); if (x) x.minutes--; return !!x; },
+    // Last resort: drop a finisher, but never leave a session that is only a warm-up.
+    () => day.items.filter(it => it.kind !== "warmup").length > 1 && drop(day.items.findLastIndex(it => it.kind !== "warmup" && it.kind !== "lift")),
+  ];
+  for (const step of steps) while (over() && step()) { /* keep trimming */ }
+  return day;
+}
 const SUPERSETTABLE = new Set(["biceps", "triceps", "calf", "core", "lateral", "rearDelt"]);
 export function weeklySets(program) {
   const out = Object.fromEntries(SP.MUSCLE_GROUPS.map(g => [g, 0]));
@@ -428,7 +525,7 @@ export function weeklySets(program) {
   return out;
 }
 export function fitVolume(program) {
-  const t = program.targets, ctx = SP.makeCtx({ ...program.config, flagsFor: injuryFlags }), len = program.answers.sessionLength;
+  const t = program.targets, ctx = SP.makeCtx({ ...program.config, flagsFor: injuryFlags }), len = program.answers.sessionLength, SLACK = slackOf(program.answers);
   const lifts = () => program.days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
   // 1. Cut every group to its cap: take sets off the item that loads it most, accessories first.
   for (let guard = 0; guard < 400; guard++) {
@@ -595,6 +692,18 @@ export function weekForMeso(program, week) {
     it.sets++; total++;
     for (const [g, m] of Object.entries(it.muscles)) v[g] += m;
   }
+  // A daily time limit holds in every week: ramped sets come back off (most over the base first) until the day fits.
+  // Only set counts change, so each item still lines up with the base day.
+  const base = lifts.map(x => program.days[x.di].items[x.ii].sets);
+  days.forEach((d, di) => {
+    if (!d.cap) return;
+    while (minutesOf(d) > d.cap + 1e-9) {
+      const k = lifts.map((_, k) => k).filter(k => lifts[k].di === di && lifts[k].it.sets > 1)
+        .sort((p, q) => (lifts[q].it.sets - base[q]) - (lifts[p].it.sets - base[p]) || lifts[q].it.sets - lifts[p].it.sets)[0];
+      if (k === undefined) break;
+      lifts[k].it.sets--;
+    }
+  });
   return days;
 }
 /** A day as prescribed in mesocycle week `week` (1-based): sets scaled by the volume factor, RIR target attached. */
@@ -701,43 +810,98 @@ export function mesoPhasesFor(program) { return program.meso.phases.map(p => ({ 
 export { parseTarget };
 
 /**
- * Extra daily sessions (sessionsPerDay 2–4; default 2 = optimal). Best-practice rules:
+ * Extra daily sessions (sessionsPerDay 2–4). Best-practice rules:
  *  - at most ONE strength session a day (the main one) and at most ONE cardio session a day;
  *    a day whose main session is already cardio never gets a second cardio session;
- *  - every other extra session is low-fatigue: mobility/ROM, a steps walk, or breathing + recovery,
- *    which can be repeated safely (they add no lifting volume and no hard aerobic load).
- * Each session's length comes from its contents, not from a user time cap.
+ *  - how often each kind appears follows the priority ranking (extraQuotas): mobility ranked last gets no mobility
+ *    sessions (warm-ups still mobilise), ranked first gets one every training day; zone 2 follows conditioning,
+ *    fat loss and longevity;
+ *  - remaining slots get the low-fatigue fillers that suit any goal: a steps walk, then breathing & recovery.
+ *    A day never repeats a kind, and a slot with nothing useful left stays empty.
+ *  - with a daily time limit, extras share what the main session leaves (fitExtras).
  * Appended after the audit so the lifting checks see only the main sessions.
  */
 const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
-export function withSecondSessions(days, a, w, cfg, tier) {
-  const aerobic = w.conditioning + w.fatloss, mobile = w.mobility + w.longevity;
+/** Useful minimum and full length (minutes) of each extra session. */
+export const EXTRA_MIN = { zone2: 20, steps: 10, mobility: 8, recovery: 8 };
+const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, steps: 20, mobility: mobilityMinutes(w), recovery: 10 })[k];
+/** Extra sessions a week by priority rank (index = rank, 0 = top). */
+const MOBILITY_BY_RANK = [7, 4, 3, 2, 1, 0, 0];
+const ZONE2_BY_RANK = { conditioning: [5, 4, 3, 2, 1, 0, 0], fatloss: [4, 3, 3, 2, 1, 0, 0], longevity: [3, 3, 2, 1, 1, 0, 0] };
+export function extraQuotas(a, w = priorityWeights(a.priorities)) {
+  const r = id => a.priorities.indexOf(id);
+  let mobility = MOBILITY_BY_RANK[r("mobility")] + (r("longevity") <= 2 && r("mobility") <= 4 ? 1 : 0);
+  if (a.age >= 55 || a.injuries.length) mobility = Math.max(mobility, 2); // sore spots and older joints: two short sessions a week at least
+  const zone2 = Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)]));
+  // Whichever matters more to the player claims the slot first when a day has room for only one.
+  const first = w.conditioning + w.fatloss + 0.5 * w.longevity >= w.mobility + 0.5 * w.longevity ? "zone2" : "mobility";
+  return { mobility, zone2, first };
+}
+/** Kinds of extra session for each main day: [[kind, ...], ...]. */
+export function extrasPlan(days, a, w) {
+  const slots = a.sessionsPerDay - 1, plan = days.map(() => []);
+  if (slots <= 0) return plan;
+  const q = extraQuotas(a, w);
+  const hasCardio = d => CARDIO_KINDS.has(d.kind) || d.items.some(it => it.kind === "intervals" || (it.kind === "cardio" && it.minutes >= 15));
+  // Spread q sessions evenly over the eligible days, preferring days that have no extra yet.
+  const spread = (ok, n) => {
+    let e = days.map((_, i) => i).filter(i => ok(i) && plan[i].length < slots);
+    const free = e.filter(i => !plan[i].length);
+    if (free.length >= n) e = free;
+    n = Math.min(n, e.length);
+    return Array.from({ length: n }, (_, k) => e[Math.floor((k + 0.5) * e.length / n)]);
+  };
+  const place = { zone2: () => spread(i => !hasCardio(days[i]), q.zone2), mobility: () => spread(i => days[i].kind !== "mobility", q.mobility) };
+  for (const k of q.first === "zone2" ? ["zone2", "mobility"] : ["mobility", "zone2"]) for (const i of place[k]()) plan[i].push(k);
+  for (const i of days.keys()) for (const k of ["steps", "recovery"]) if (plan[i].length < slots) plan[i].push(k);
+  return plan;
+}
+/** Minutes for each planned extra inside `room`: full length if it fits, else shortened to its minimum, else swapped
+ *  for a shorter kind the day doesn't have yet, else dropped. room = Infinity when there is no daily limit. */
+export function fitExtras(kinds, room, a, w) {
   const out = [];
+  let used = 0;
+  for (const k of kinds) {
+    const pick = [k, ...["steps", "mobility", "recovery"].filter(x => EXTRA_MIN[x] < EXTRA_MIN[k] && !kinds.includes(x) && !out.some(o => o.kind === x))]
+      .find(x => used + EXTRA_MIN[x] <= room);
+    if (!pick) continue;
+    out.push({ kind: pick, minutes: EXTRA_MIN[pick] }); used += EXTRA_MIN[pick];
+  }
+  // Minimums first so every extra that fits gets in; then top each up to full length, in order, with what's left.
+  let left = room - used;
+  for (const e of out) { const add = Math.min(extraFull(e.kind, a, w) - e.minutes, left); e.minutes += add; left -= add; }
+  return out;
+}
+const TIME_OF_DAY = { steps: "Midday", zone2: "Afternoon", mobility: "Evening", recovery: "Before bed" };
+const DAY_ORDER = ["steps", "zone2", "mobility", "recovery"];
+export function withSecondSessions(days, a, w, cfg, tier) {
+  const plan = extrasPlan(days, a, w), out = [];
   days.forEach((d, i) => {
     out.push(d);
-    const cardioDone = CARDIO_KINDS.has(d.kind) || d.items.some(it => it.kind === "intervals" || (it.kind === "cardio" && it.minutes >= 15));
-    const queue = [];
-    // Session 2: cardio if it's a priority and today has none yet; otherwise mobility.
-    if (!cardioDone && aerobic >= mobile * 0.8) queue.push("zone2"); else queue.push("mobility");
-    // Sessions 3–4: never strength or cardio. Rotate mobility (if not used), steps walk, recovery.
-    for (const k of ["steps", "mobility", "recovery"]) if (!queue.includes(k)) queue.push(k);
-    queue.slice(0, a.sessionsPerDay - 1).forEach((k, j) => out.push(extraSession(k, d, a, w, cfg, tier, i * 4 + j, j + 2)));
+    const room = a.dailyMinutes ? a.dailyMinutes - Math.max(a.sessionLength, Math.ceil(minutesOf(d))) : Infinity;
+    const fitted = fitExtras(plan[i], room, a, w).sort((x, y) => DAY_ORDER.indexOf(x.kind) - DAY_ORDER.indexOf(y.kind));
+    fitted.forEach((e, j) => out.push(extraSession(e.kind, e.minutes, d, a, w, cfg, tier, i * 4 + j, j + 2)));
   });
   return out;
 }
-const SLOT = ["", "", "Midday", "Afternoon", "Evening"];
-function extraSession(kind, d, a, w, cfg, tier, seed, n) {
+function extraSession(kind, minutes, d, a, w, cfg, tier, seed, n) {
   const c = SP.makeCtx({ ...cfg, sessionLength: 30 });
-  const tag = SLOT[n] || `Session ${n}`;
+  const tag = TIME_OF_DAY[kind];
   const base = { id: newId(), weekday: d.weekday, day: d.day, intensity: "easy", fatigue: 0, session: n };
   if (kind === "zone2") {
-    // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20.
-    const len = a.age >= 55 || a.trainingYears < 1 ? 20 : 30, warm = 5;
-    return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(len - warm, c)] };
+    // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20. Afternoon: 6+ hours
+    // after lifting keeps the interference effect on strength gains small.
+    const warm = 5;
+    return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
   }
-  if (kind === "mobility") return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: SP.drills(mobilityMinutes(w), tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()) };
-  if (kind === "steps") return { ...base, label: `${tag} · Steps Walk`, kind: "recovery", items: [SP.item({ kind: "cardio", name: "Easy Walk (conversational pace, ~2,000 steps): counts toward daily steps, not training load", minutes: 20, aerobic: 0 })] };
-  return { ...base, label: `${tag} · Breathing & Recovery`, kind: "recovery", items: [SP.item({ kind: "warmup", name: "Box Breathing or Nasal Breathing (4 s in, 4 s hold, 4 s out)", minutes: 5 }), ...SP.drills(5, false, false, seed * 5 + 3, c, new Set())] };
+  if (kind === "mobility") return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: within(SP.drills(minutes, tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()), minutes) };
+  if (kind === "steps") return { ...base, label: `${tag} · Steps Walk`, kind: "recovery", items: [SP.item({ kind: "cardio", name: `Easy Walk (conversational pace, ~${(minutes * 100).toLocaleString("en-US")} steps): counts toward daily steps, not training load`, minutes, aerobic: 0 })] };
+  return { ...base, label: `${tag} · Breathing & Recovery`, kind: "recovery", items: within([SP.item({ kind: "warmup", name: "Box Breathing or Nasal Breathing (4 s in, 4 s hold, 4 s out)", minutes: 5 }), ...SP.drills(minutes - 5, false, false, seed * 5 + 3, c, new Set())], minutes) };
+}
+/** Drill lists come out up to a minute long: drop from the end until they fit their slot (the first item always stays). */
+function within(items, minutes) {
+  while (items.length > 1 && items.reduce((m, it) => m + durationOf(it), 0) > minutes + 1e-9) items.pop();
+  return items;
 }
 /** Mobility sessions grow with how highly the player ranked mobility/longevity (10–20 min). */
 const mobilityMinutes = w => Math.round(clamp(10 + (w.mobility + w.longevity) * 25, 10, 20));

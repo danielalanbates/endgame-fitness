@@ -234,11 +234,13 @@ test("E1: muscle-first programs reach MEV for every group (age-scaled) when ther
       if (v[g] < mev[g] * k - 0.01) bad.push({ text: `${sec} ${age} ${d}d ${len}m ${sex} ${eq} ${g} ${v[g]} < ${mev[g] * k}`, len, gap: mev[g] * k - v[g] });
     }
   }
-  // Known trade-off: sessions may run at most SLACK (6) minutes over the asked length, so at 60 minutes a #2 priority that
-  // takes session time (a conditioning finisher, mobility block or power block) can leave a small group up to 1 set short.
-  const real = bad.filter(b => b.len > 60 || b.gap > 1.01);
+  // Known trade-off: sessions never run more than SLACK (6) minutes over the asked length (fitTime enforces it), so at
+  // 60 minutes a #2 priority that takes session time (a conditioning finisher, mobility block or power block) can leave a
+  // small group up to 2 sets short.
+  const real = bad.filter(b => b.len > 60 || b.gap > 2.01);
   assert.deepEqual(real.map(b => b.text), []);
-  assert.ok(bad.length <= 24, `${bad.length} near-misses:\n${bad.map(b => b.text).join("\n")}`);
+  // 24 before the time limit was enforced (sessions ran up to ~10 minutes over); all near-misses are at 60 minutes.
+  assert.ok(bad.length <= 60, `${bad.length} near-misses:\n${bad.map(b => b.text).join("\n")}`);
 });
 test("E3: no item of any kind (lift, drill, warm-up, finisher) loads a marked injury", () => {
   for (const area of PG.INJURY_AREAS) for (const top of PG.PRIORITY_IDS) for (const eq of ["Full Gym", "Bodyweight"]) for (const age of [25, 62]) {
