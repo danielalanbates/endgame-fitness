@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02 c: Schedule modes + mesocycle choice (web)
+- Schedule: Days of the week OR Days on / days off (1–6 on, 1–3 off, repeating from build day).
+- Rebuild offers: continue the mesocycle (changes start today) or restart at week 1.
+- Main session length is a typed box; empty = auto.
+
 ## 2026-12-02 b: Workout UX + smarter sessions (web)
 - ✓ Complete Exercise under every exercise: logs its sets, folds it to a one-line summary (Edit reopens).
 - Compact workout cards.
