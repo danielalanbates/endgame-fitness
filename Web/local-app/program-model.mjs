@@ -49,7 +49,7 @@ export function weekStart(ms) {
 /** Puts a generated program in place: one weekly schedule, the generator's mesocycle starting this calendar week. */
 export function installProgram(t, program, now = Date.now()) {
   Object.assign(t, { programming: program.answers, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
-    mesoPhases: PG.mesoPhasesFor(program), scheduleMode: "weekly", trainingWeekdays: program.days.map(d => d.weekday).filter(Boolean),
+    mesoPhases: PG.mesoPhasesFor(program), scheduleMode: "weekly", trainingWeekdays: [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
     rotationIndexed: false, cycleStartDay: weekStart(now), programEditedByUser: false, programModel: MODEL_VERSION });
   delete t.programConfig;
   delete t.programUpdateNotice;
@@ -275,7 +275,7 @@ const lifts = p => p.days.flatMap(d => d.items.filter(it => it.kind === "lift"))
 export function explainProgram(program, profile = null) {
   const a = program.answers, out = [];
   const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
-  const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.length - liftDays;
+  const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
   const top = a.priorities.slice(0, 3);
   out.push(["Priorities", `Your top three (${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
   const tier = PG.ageTier(a.age);
@@ -303,7 +303,7 @@ export function explainProgram(program, profile = null) {
   out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
   return out;
 }
-const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", weekdays: "Training days" };
+const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", daysPerWeek: "Days per week", sessionLength: "Session length", sessionsPerDay: "Sessions per day", secondSessionLength: "Second session length", weekdays: "Training days" };
 const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
   : k === "sessionLength" ? `${v} min` : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
   : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : String(v);
