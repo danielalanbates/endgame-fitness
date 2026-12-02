@@ -329,6 +329,11 @@ async function rebuildFromProfile(page, tweak) {
   await page.locator(".sheet").getByRole("heading", { name: "Build Your Program" }).waitFor();
   await tweak();
   await noOverflow(page, "Build Your Program sheet");
+  if (!rebuildFromProfile.shot) { rebuildFromProfile.shot = 1;
+    await click(page, '.sheet [data-act="pfMode"][data-v="rolling"]');
+    await page.locator('.rebuild-choice').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(SHOTS, "13-rebuild-rolling-choice-390.png") });
+    await click(page, '.sheet [data-act="pfMode"][data-v="weekly"]'); }
   await click(page, '[data-act="pfRebuild"]');
   await page.waitForSelector(".sheet", { state: "detached" });
 }

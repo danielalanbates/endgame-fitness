@@ -34,3 +34,9 @@ test("one session, or old saves without the field, keep one session a day", () =
   const { sessionsPerDay, ...old } = PG.defaultAnswers();
   assert.equal(PG.generateProgram(old).days.length, 4);
 });
+test("days on / days off: one cycle of Day 1..N, weekly volume from the average days per week", () => {
+  const a = PG.normalizeAnswers({ ...PG.defaultAnswers(), scheduleMode: "rolling", daysOn: 3, daysOff: 1, sessionsPerDay: 1 });
+  assert.equal(a.daysPerWeek, 5); assert.deepEqual(a.weekdays, []);
+  const p = PG.generateProgram(a);
+  assert.deepEqual(p.days.map(d => d.weekday), ["Day 1", "Day 2", "Day 3"]);
+});

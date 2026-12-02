@@ -88,13 +88,15 @@ export const newId = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Date.now(
 export function todaysWorkout(state, now = new Date()) {
   const s = state.schedule || [];
   if (!s.length) return null;
-  const start = new Date(state.cycleStartDay || now); start.setHours(0, 0, 0, 0);
+  const start = new Date((state.scheduleMode === "rolling" && state.rollingStartDay) || state.cycleStartDay || now); start.setHours(0, 0, 0, 0);
   const today = new Date(now); today.setHours(0, 0, 0, 0);
   const diff = Math.round((today - start) / 86400000);
   if (state.scheduleMode === "rolling") {
     const cycle = state.cycleDaysOn + state.cycleDaysOff;
     const slot = ((diff % cycle) + cycle) % cycle;
     if (slot >= state.cycleDaysOn) return null;
+    const named = s.find(w => w.dayOfWeek === `Day ${slot + 1}`); // generated programs: one cycle, labelled Day 1..N (main session first)
+    if (named) return named;
     return s[(Math.floor(diff / cycle) * state.cycleDaysOn + slot) % s.length];
   }
   const name = WEEKDAYS[(today.getDay() + 6) % 7];
