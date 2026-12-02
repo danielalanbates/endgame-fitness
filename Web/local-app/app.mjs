@@ -67,7 +67,7 @@ function picker() {
 }
 
 // ---------- Onboarding (9 steps: Mac app's 7 + priorities + training profile) ----------
-const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🛡️", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
+const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🌱", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
 function canContinue(o) {
   switch (o.step) {
@@ -370,9 +370,12 @@ function doRender() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "onboarding") html = onboarding();
   else html = `<div class="shell">${sidebar()}<main class="content" id="content">${content()}</main>${tabbar()}</div>${sheets()}`;
-  const scroll = document.getElementById("content")?.scrollTop;
+  // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
+  const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
+  const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
   root.innerHTML = html;
-  if (scroll && document.getElementById("content")) document.getElementById("content").scrollTop = scroll;
+  SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
+  if (winY) window.scrollTo(0, winY);
 }
 setRender(doRender);
 

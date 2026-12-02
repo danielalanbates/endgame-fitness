@@ -5,7 +5,7 @@
 
 export const SAFETY_ITEMS = [
   ["belt", "Lifting belt", "🥋"], ["kneeSleeves", "Knee sleeves", "🦵"], ["kneeWraps", "Knee wraps", "🩹"], ["wristWraps", "Wrist wraps", "✋"],
-  ["elbowSleeves", "Elbow sleeves", "💪"], ["straps", "Lifting straps", "🪢"], ["neckBrace", "Neck brace", "🧣"], ["backBrace", "Back brace", "🛡️"],
+  ["elbowSleeves", "Elbow sleeves", "💪"], ["straps", "Lifting straps", "🪢"], ["neckBrace", "Neck brace", "🧣"], ["backBrace", "Back brace", "🦺"],
   ["ankleBrace", "Ankle brace", "🦶"], ["safetyBars", "Safety bars / spotter arms", "🚧"], ["spotter", "Spotter", "🙋"], ["chalk", "Chalk", "🧂"],
   ["shoes", "Lifting shoes", "👟"], ["collars", "Barbell collars", "🔒"], ["padding", "Bar pad / squat pad", "🧽"],
 ];
