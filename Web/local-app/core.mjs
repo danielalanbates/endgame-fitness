@@ -18,15 +18,25 @@ export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "
 export function persist() {
   if (!L.save(storage, store)) note("Couldn't save on this device. Export a backup from Settings.");
 }
-/** Loads the account's cloud save (GET /api/endgame/state); null when there is none or it can't be read. */
+/**
+ * Loads the account's cloud save (GET /api/endgame/state). Returns { state, revision } (state null = the account has no
+ * save yet) or null when it couldn't be read; ui.cloudError tells those apart, so a failed read never looks like a new
+ * account (that sent returning players back through onboarding, 2026-12-02).
+ */
 export async function loadCloud() {
-  try { const r = await api("state"); ui.cloud = { state: r.state || null, revision: r.revision || 0 }; } catch { ui.cloud = null; }
+  try { const r = await api("state"); ui.cloud = { state: r.state || null, revision: r.revision || 0 }; ui.cloudError = false; }
+  catch (e) { ui.cloud = null; ui.cloudError = e.status === 401 ? false : true; }
   return ui.cloud;
 }
-/** Saves the current player's onboarding/profile answers to the BatesAI account (revision-checked PUT, one retry on 409). */
-export async function saveAnswersToAccount() {
+/**
+ * Saves the current player's onboarding/profile answers to the BatesAI account (revision-checked PUT, one retry on 409).
+ * edited (default): the player just changed their answers, so they become the newest copy every device adopts.
+ */
+export async function saveAnswersToAccount({ edited = true } = {}) {
   const p = cur();
-  if (!ui.user || !p) return false;
+  if (!p) return false;
+  if (edited) { L.training(store, p.id).answersAt = Date.now(); persist(); }
+  if (!ui.user) return false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);

@@ -109,6 +109,9 @@ export function validMutation(request) {
     request.headers.get("Content-Type")?.startsWith("application/json")
   );
 }
+// Raid rewards are a side feature: a missing/broken raid table must never stop a returning player's save from loading
+// (2026-12-02: migrations 0003/0004 were never applied, every signed-in GET/PUT state 500'd and phones re-onboarded).
+const stateRewards = (db, id) => raidRewards(db, id).catch(e => { console.error("raidRewards failed", e?.message || e); return []; });
 async function boundedJSON(request) {
   const text = await request.text();
   if (text.length > 3000000) throw Error("Payload too large");
@@ -155,7 +158,7 @@ export async function onRequest({ request, env, params }) {
         .bind(user.id)
         .first();
       const state = row ? JSON.parse(row.data) : null;
-      if (state?.players?.[0]) state.players[0].raidRewards = await raidRewards(env.DB,user.id);
+      if (state?.players?.[0]) state.players[0].raidRewards = await stateRewards(env.DB,user.id);
       return reply({
         state,
         revision: row?.revision || 0,
@@ -176,7 +179,7 @@ export async function onRequest({ request, env, params }) {
           { error: "State must belong to your BatesAI account" },
           400,
         );
-      v.players[0].raidRewards = await raidRewards(env.DB,user.id);
+      v.players[0].raidRewards = await stateRewards(env.DB,user.id);
       const writeId = crypto.randomUUID(), epoch = now();
       const save = b.revision === 0
         ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id) VALUES(?,?,1,?,?) ON CONFLICT(user_id) DO NOTHING").bind(user.id,JSON.stringify(v),epoch,writeId)
@@ -190,7 +193,7 @@ export async function onRequest({ request, env, params }) {
           },
           409,
         );
-      return reply({ revision: b.revision + 1, raidRewards: await raidRewards(env.DB,user.id) });
+      return reply({ revision: b.revision + 1, raidRewards: await stateRewards(env.DB,user.id) });
     }
     if (path === "raid/contributors" && request.method === "GET") return reply(await Social.raidContributors(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id));

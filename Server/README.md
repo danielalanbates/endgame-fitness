@@ -47,6 +47,20 @@ wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Ser
 wrangler deploy --config Server/wrangler.toml
 ```
 
+Production has no `d1_migrations` bookkeeping: every Endgame migration is applied
+by hand with `wrangler d1 execute … --file`. **Apply every new file in
+`Server/migrations/` before deploying code that reads it**, then check the tables exist:
+
+```sh
+wrangler d1 execute batesai-db --remote --command "SELECT name FROM sqlite_master WHERE name LIKE 'ef_%'"
+```
+
+2026-12-02: 0003_guilds and 0004_weekly_raids had never been applied. `ef_raid_rewards`
+and `ef_state.write_id` were missing, so every signed-in GET/PUT `/api/endgame/state`
+failed: answers were never saved to accounts (last save 11-19) and a new phone
+signing in got onboarding again. Both applied 2026-12-02; production now has
+0001–0006. The state endpoints also tolerate a broken raid-rewards read now.
+
 The website Pages repo applies `migrations/0003_auth_handoff.sql` and stages
 the built Endgame files in `public/endgamefitness/` as part of
 `scripts/deploy_site.sh`. Its full publishing contract is in the website repo's
