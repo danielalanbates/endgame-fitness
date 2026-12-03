@@ -1,0 +1,25 @@
+// mobile-nav.test.mjs — phones get a five-tab bottom bar (Daniel 2026-12-02: "menu bar at the bottom of the screen
+// instead of the side; combine like categories if needed to make it fit"). Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const src = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
+const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+// app.mjs touches the DOM on import; read the two tables from source instead.
+const table = name => Function(`return ${src.match(new RegExp(`export const ${name} = (\\[[\\s\\S]*?\\n\\]);`))[1]}`)();
+
+test("every desktop section sits in exactly one of five bottom tabs; nothing hides behind a More sheet", () => {
+  const tabs = table("TABS").map(t => t[0]), groups = table("PHONE_GROUPS");
+  assert.equal(groups.length, 5);
+  const grouped = groups.flatMap(g => g[4]);
+  assert.deepEqual([...grouped].sort(), [...tabs].sort());
+  assert.equal(new Set(grouped).size, grouped.length);
+  assert.ok(groups.find(g => g[0] === "train")[4].includes("programs"), "Program is one tap away on phones");
+  assert.ok(!/data-act="more"/.test(src), "no More button");
+});
+
+test("sidebar only when the screen is wide AND tall enough; phones in landscape keep the bottom bar", () => {
+  assert.match(css, /@media \(min-width: 900px\) and \(min-height: 560px\) \{\s*\.subtabs \{ display: none; \}/);
+  assert.match(css, /\.tabbar \{ position: fixed; bottom: 0;/);
+});

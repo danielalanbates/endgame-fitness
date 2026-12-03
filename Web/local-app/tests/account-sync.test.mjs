@@ -130,3 +130,48 @@ test("cloud save history maps too (signed-in returning user)", () => {
   const withPort = AS.mapLegacyPlayer({ ...p, port: { profile: m.profile, programming: m.programming, game: {} } });
   assert.equal(withPort.sessions.length, 3);
 });
+
+// ---------- Answers sync between devices (2026-12-02: phone sign-in re-asked every question) ----------
+function deviceWithAnswers(injury, answersAt) {
+  const store = L.freshStore(), p = L.addPlayer(store, { name: "Daniel" });
+  AS.applyMapped(store, p.id, AS.mapLegacyPlayer(oldPlayer()));
+  const t = L.training(store, p.id);
+  t.programming.injuries = [injury]; t.programmingReview = null; t.answersAt = answersAt;
+  return { store, id: p.id, t };
+}
+const cloudFrom = (dev, user = { id: "acc1", display_name: "Daniel" }) =>
+  validateState(JSON.parse(JSON.stringify(AS.cloudPayload(oldState(oldPlayer()), user, dev.store, dev.id)))).players[0];
+
+test("a new phone restores the answers another device saved (no onboarding), keeping their edit time", () => {
+  const mac = deviceWithAnswers("Knee", 1000);
+  const cloud = cloudFrom(mac);
+  assert.equal(cloud.port.updatedAt, 1000);
+  const phone = L.freshStore(), q = L.addPlayer(phone, { name: "Daniel" });
+  assert.ok(AS.applyMapped(phone, q.id, AS.mapLegacyPlayer(cloud)));
+  assert.equal(L.game(phone, q.id).onboarded, true);
+  assert.deepEqual(L.training(phone, q.id).programming.injuries, ["Knee"]);
+  assert.equal(L.training(phone, q.id).answersAt, 1000);
+  assert.equal(AS.syncDecision(phone, q.id, cloud), "none"); // same copy: nothing to move
+});
+
+test("sync: the most recently edited answers win; old-app defaults never beat real answers", () => {
+  const mac = deviceWithAnswers("Knee", 1000), phone = deviceWithAnswers("Shoulder", 2000);
+  const fromPhone = cloudFrom(phone), fromMac = cloudFrom(mac);
+  assert.equal(AS.syncDecision(mac.store, mac.id, fromPhone), "pull");
+  assert.equal(AS.syncDecision(phone.store, phone.id, fromMac), "push");
+  assert.ok(AS.adoptAnswers(mac.store, mac.id, AS.mapLegacyPlayer(fromPhone)));
+  assert.deepEqual(mac.t.programming.injuries, ["Shoulder"]);
+  assert.equal(mac.t.answersAt, 2000);
+  assert.equal(AS.syncDecision(mac.store, mac.id, fromPhone), "none");
+  // account has only the old web app's player (no port): real answers are uploaded
+  assert.equal(AS.syncDecision(mac.store, mac.id, oldPlayer()), "push");
+  // account copy is unreviewed defaults with no edit time, this device has reviewed answers with no edit time either
+  const legacyOnly = deviceWithAnswers("Knee", 0); legacyOnly.t.programmingReview = "pending";
+  const unreviewed = cloudFrom(legacyOnly);
+  assert.equal(unreviewed.port.needsReview, true);
+  const reviewed = deviceWithAnswers("Hip", 0);
+  assert.equal(AS.syncDecision(reviewed.store, reviewed.id, unreviewed), "push");
+  // a player still onboarding is never synced here (applyMapped restores them instead)
+  const s = L.freshStore(), n = L.addPlayer(s, { name: "New" });
+  assert.equal(AS.syncDecision(s, n.id, fromPhone), "none");
+});

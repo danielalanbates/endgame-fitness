@@ -28,8 +28,17 @@ export const TABS = [
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
 ];
-const PHONE_TABS = ["dashboard", "workouts", "community", "progress"];
-const MORE_TABS = ["programs", "equipment", "quests", "achievements", "tools", "settings"];
+// Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
+// with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
+export const PHONE_GROUPS = [
+  ["home", "Home", "🏋️", "var(--red)", ["dashboard"]],
+  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "equipment", "tools"]],
+  ["progress", "Progress", "📈", "var(--green)", ["progress", "quests", "achievements"]],
+  ["community", "Community", "👥", "var(--purple)", ["community"]],
+  ["settings", "Settings", "⚙️", "var(--gray)", ["settings"]],
+];
+const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
+const groupLast = {};
 const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 export const AVATAR_MAX_KB = 50;
@@ -125,11 +134,15 @@ function sidebar() {
   <div class="side-foot"><div>🔥 ${streak} day streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
-  const more = MORE_TABS.includes(ui.tab);
-  return `<nav class="tabbar">${PHONE_TABS.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="${ui.tab === id ? "on" : ""}" style="--c:${t[4]}" data-act="tab" data-tab="${id}"><span>${t[3]}</span>${t[2]}</button>`; }).join("")}<button class="${more ? "on" : ""}" data-act="more"><span>⋯</span>More</button></nav>`;
+  const on = groupOf(ui.tab)[0];
+  groupLast[on] = ui.tab; // also covers tabs opened from code (deep links, "Open my program" buttons)
+  return `<nav class="tabbar" aria-label="Sections">${PHONE_GROUPS.map(([id, label, icon, color, tabs]) => `<button class="${on === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${groupLast[id] || tabs[0]}" data-group="${id}"${on === id ? ' aria-current="page"' : ""}><span>${icon}</span>${label}</button>`).join("")}</nav>`;
 }
-function moreSheet() {
-  return `<div class="sheet-wrap" data-act="closeSheetBg"><div class="sheet small"><header><h2>More</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>${MORE_TABS.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="row-btn" data-act="tab" data-tab="${id}"><span>${t[3]}</span>${t[1]}</button>`; }).join("")}</div></div>`;
+/** Phone-only strip of the sections inside the current bottom tab (hidden when the sidebar shows). */
+function subtabs() {
+  const [, , , color, tabs] = groupOf(ui.tab);
+  if (tabs.length < 2) return "";
+  return `<nav class="subtabs" style="--c:${color}" aria-label="Pages">${tabs.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="${ui.tab === id ? "on" : ""}" data-act="tab" data-tab="${id}"${ui.tab === id ? ' aria-current="page"' : ""}>${t[2]}</button>`; }).join("")}</nav>`;
 }
 function content() {
   switch (ui.tab) {
@@ -148,7 +161,6 @@ function content() {
 function sheets() {
   const s = ui.sheet;
   if (!s) return "";
-  if (s.name === "more") return moreSheet();
   if (s.name === "account") return accountSheet();
   if (s.name === "talents") return talentsSheet();
   if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>LEVEL</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
@@ -347,12 +359,19 @@ function pinSheet(s) {
   return `<div class="sheet-wrap"><div class="sheet small"><div class="center">${badge(p, 64)}</div><h2 class="center">Enter ${esc(p.name)}'s PIN</h2><label class="field">PIN<input name="pinEntry" inputmode="numeric" maxlength="4" autocomplete="off" autofocus></label>${s.error ? `<p class="error">That PIN doesn't match.</p>` : ""}<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="unlock" data-id="${p.id}">Unlock</button></footer></div></div>`;
 }
 
+function restoreFailed() {
+  return `<main class="center-card"><section class="card signin">${dragon(120)}<h1 class="grad">Couldn't load your account</h1>
+  <p class="muted">You're signed in, but your saved answers didn't load. Check your connection and try again, so you don't have to answer the questions twice.</p>
+  <button class="btn primary wide" data-act="retryRestore">Try again</button>
+  <button class="btn link" data-act="skipRestore">Answer the questions instead</button></section></main>`;
+}
+
 // ---------- Routing ----------
 function route() {
   if (ui.stage === "splash") return render();
   const p = cur();
   if (!p) ui.stage = "picker";
-  else if (!L.game(store, p.id).onboarded) ui.stage = "onboarding";
+  else if (!L.game(store, p.id).onboarded) ui.stage = ui.restoreFailed ? "restorefail" : "onboarding";
   else ui.stage = "app";
   render();
 }
@@ -377,8 +396,9 @@ function paint() {
   else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(140)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
   else if (ui.stage === "signin") html = signIn();
   else if (ui.stage === "picker") html = picker() + sheets();
+  else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${sidebar()}<main class="content" id="content">${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -392,8 +412,9 @@ setRender(doRender);
 Object.assign(actions, {
   dismissSplash() { ui.stage = "start"; afterSplash(); },
   deviceOnly() { store.deviceOnly = true; persist(); route(); },
-  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); },
-  more() { openSheet("more"); },
+  async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
+  skipRestore() { ui.restoreFailed = false; route(); },
+  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
@@ -539,15 +560,25 @@ async function doCheckAuth() {
     if (!store.currentPlayerId) store.currentPlayerId = id;
     // Returning user: restore onboarding answers from the account's cloud save instead of re-asking.
     const cloud = await loadCloud();
-    const mapped = AS.mapLegacyPlayer(cloud?.state?.players?.[0]);
+    const cloudPlayer = cloud?.state?.players?.[0];
+    const mapped = AS.mapLegacyPlayer(cloudPlayer);
     if (mapped && AS.applyMapped(store, id, mapped)) {
       const p = store.players.find(x => x.id === id);
       if (p && !L.validatePlayerName(store, mapped.name, id)) p.name = mapped.name;
       ui.cloudStatus = "answers restored from your account"; persist();
     } else {
       if (mapped && AS.importSessions(store, id, mapped.sessions)) persist(); // workout history saved by the previous web app
-      if (L.game(store, id).onboarded && !cloud?.state?.players?.[0]?.port) saveAnswersToAccount();
+      // Both sides have answers: the most recently edited copy wins on every device (only when the save was read).
+      const way = cloud ? AS.syncDecision(store, id, cloudPlayer) : "none";
+      if (way === "pull" && AS.adoptAnswers(store, id, mapped)) {
+        const t = L.training(store, id);
+        if (t.active) t.programModel = 0; // rebuilt by ensureProgram once the workout in progress is finished
+        else PM.buildFromAnswers(t, t.programming, Date.now(), { continueMeso: true });
+        ui.cloudStatus = "answers updated from your account"; persist();
+      } else if (way === "push") saveAnswersToAccount({ edited: false });
     }
+    // Signed in but the account save couldn't be read: offer Retry instead of starting onboarding over.
+    ui.restoreFailed = !L.game(store, id).onboarded && !!ui.cloudError;
     // A restored account has answers but no program on this device yet: build it from them (never re-onboard).
     if (PM.ensureProgram(L.training(store, id), L.game(store, id))) persist();
   }
