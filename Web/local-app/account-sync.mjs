@@ -100,7 +100,11 @@ export function syncDecision(store, playerId, cloudPlayer) {
   const cloudAt = answersTime(port), localAt = Number.isSafeInteger(t.answersAt) ? t.answersAt : 0;
   if (cloudAt > localAt) return "pull";
   if (localAt > cloudAt) return "push";
-  return port.needsReview && t.programmingReview !== "pending" ? "push" : "none";
+  // Same age (e.g. both saved before edit times existed): reviewed answers beat defaults mapped from the old web app.
+  const localDefaults = t.programmingReview === "pending";
+  if (port.needsReview && !localDefaults) return "push";
+  if (!port.needsReview && localDefaults) return "pull";
+  return "none";
 }
 
 /** Replaces an onboarded player's answers with the account's newer copy. Workout history and game progress stay. */

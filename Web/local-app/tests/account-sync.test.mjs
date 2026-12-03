@@ -171,6 +171,8 @@ test("sync: the most recently edited answers win; old-app defaults never beat re
   assert.equal(unreviewed.port.needsReview, true);
   const reviewed = deviceWithAnswers("Hip", 0);
   assert.equal(AS.syncDecision(reviewed.store, reviewed.id, unreviewed), "push");
+  // …and the other way: this phone only has the old app's defaults, the account has reviewed answers → pull them
+  assert.equal(AS.syncDecision(legacyOnly.store, legacyOnly.id, cloudFrom(reviewed)), "pull");
   // a player still onboarding is never synced here (applyMapped restores them instead)
   const s = L.freshStore(), n = L.addPlayer(s, { name: "New" });
   assert.equal(AS.syncDecision(s, n.id, fromPhone), "none");
