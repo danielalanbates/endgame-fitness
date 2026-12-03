@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 2026-12-02 f: Phone bottom bar, answers follow you to every device (web)
+- Phones (and any screen under 900 wide or 560 tall, e.g. a phone in landscape): five bottom tabs instead of 4 + "More". Like sections are grouped: Home · Train (Workout, Program, Equipment, Tools) · Progress (Progress, Quests, Awards) · Community · Settings. A sticky sub-tab strip switches sections inside a group; each bottom tab reopens the section last used. Program is now one tap away (it was hidden in More). Desktop sidebar unchanged.
+- Fix: signing in on a new phone asked every onboarding question again. Root cause: production D1 was missing migrations 0003/0004 (`ef_raid_rewards`, `ef_state.write_id`), so every signed-in load and save of the account answers failed; the app read a failed load as "new account". Migrations applied; the state endpoints no longer fail when raid rewards can't be read.
+- A signed-in player whose account save can't be read gets "Couldn't load your account · Try again" instead of onboarding.
+- Answers sync between devices: answer edits are time-stamped (`training.answersAt`, cloud `port.updatedAt`); on load the newest copy wins (pull rebuilds the program, mesocycle week kept; push uploads). Answers mapped from the old web app never override real answers.
+- Tests: unit 149 (sync rules, nav groups), e2e 26 (computer → new phone restore + phone edit adopted by the computer, failed load → Try again, bottom bar at 390/360/932×430).
+
 ## 2026-12-02 e: Max daily workout time, priority-based extra sessions, clearer schedule question (web)
 - "Max main session length" replaced by "Max daily workout time": main session, warm-up and every extra session fit inside it, in every mesocycle week (ramped sets come back off first). Empty = no limit.
 - Session length is now worked out from the work: the shortest main session that reaches the week's set floors (was a lookup table; muscle-first auto programs missed floors in 233/432 cases, now mostly sub-set rounding).

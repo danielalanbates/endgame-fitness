@@ -31,7 +31,7 @@ export function isLegacyPlayer(p) {
 export function mapLegacyPlayer(p) {
   if (isObj(p?.port?.profile) && isObj(p.port.programming)) {
     return { name: String(p.port.profile.name || p.name || "").slice(0, 40), profile: p.port.profile, programming: PG.normalizeAnswers(p.port.programming),
-      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview, sessions: mapLegacySessions(p) };
+      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview, updatedAt: answersTime(p.port), sessions: mapLegacySessions(p) };
   }
   if (!isLegacyPlayer(p)) return null;
   const a = isObj(p.assessment) ? p.assessment : {};
@@ -47,7 +47,7 @@ export function mapLegacyPlayer(p) {
     injuries: Array.isArray(p.injuries) ? p.injuries.map(x => String(x).replace(/^\w/, c => c.toUpperCase())) : [],
     equipment, daysPerWeek: p.days, sessionLength: p.minutes === 20 ? 30 : p.minutes });
   const game = { trainingGoal: goal, experienceLevel: experience, equipmentLevel: equipment, bodyWeight: weight || 0, heightInches: height || 0, units: unitPreference };
-  return { name: profile.name, profile, programming, game, needsReview: true, sessions: mapLegacySessions(p) };
+  return { name: profile.name, profile, programming, game, needsReview: true, updatedAt: 0, sessions: mapLegacySessions(p) };
 }
 
 /**
@@ -79,8 +79,39 @@ export function applyMapped(store, playerId, mapped) {
   t.profile = { ...mapped.profile };
   t.programming = mapped.programming;
   if (mapped.needsReview) t.programmingReview = "pending";
+  t.answersAt = mapped.updatedAt || 0; // restored, not edited here: a device with newer edits still wins
   Object.assign(g, mapped.game, { onboarded: true });
   importSessions(store, playerId, mapped.sessions);
+  return true;
+}
+
+const answersTime = port => (Number.isSafeInteger(port?.updatedAt) && port.updatedAt > 0 ? port.updatedAt : 0);
+
+/**
+ * Which way an onboarded player's answers should move between this device and the account save:
+ * "push" (this device's are newer, or the account has none / only defaults mapped from the old web app),
+ * "pull" (another device edited them more recently) or "none". Answer edits stamp training.answersAt.
+ */
+export function syncDecision(store, playerId, cloudPlayer) {
+  const g = L.game(store, playerId), t = L.training(store, playerId);
+  if (!g.onboarded) return "none";
+  const port = cloudPlayer?.port;
+  if (!isObj(port?.profile) || !isObj(port.programming)) return "push";
+  const cloudAt = answersTime(port), localAt = Number.isSafeInteger(t.answersAt) ? t.answersAt : 0;
+  if (cloudAt > localAt) return "pull";
+  if (localAt > cloudAt) return "push";
+  return port.needsReview && t.programmingReview !== "pending" ? "push" : "none";
+}
+
+/** Replaces an onboarded player's answers with the account's newer copy. Workout history and game progress stay. */
+export function adoptAnswers(store, playerId, mapped) {
+  const g = L.game(store, playerId), t = L.training(store, playerId);
+  if (!mapped) return false;
+  t.profile = { ...mapped.profile };
+  t.programming = mapped.programming;
+  t.programmingReview = mapped.needsReview ? "pending" : null;
+  t.answersAt = mapped.updatedAt || 0;
+  Object.assign(g, mapped.game);
   return true;
 }
 
@@ -152,6 +183,7 @@ export function exportAnswers(store, playerId) {
   if (!g.onboarded || !t.profile) return null;
   const pick = ["trainingGoal", "experienceLevel", "equipmentLevel", "bodyWeight", "heightInches", "units"];
   return { version: 1, profile: t.profile, programming: PG.normalizeAnswers(t.programming || {}), needsReview: t.programmingReview === "pending",
+    updatedAt: Number.isSafeInteger(t.answersAt) && t.answersAt > 0 ? t.answersAt : 0,
     game: Object.fromEntries(pick.filter(k => g[k] != null).map(k => [k, g[k]])) };
 }
 

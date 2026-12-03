@@ -28,7 +28,11 @@ const { partyAction, PartyError } = await import("../../../../Server/functions/_
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 test.after(() => browser.close());
 
-const SIZES = [[1280, 860], [390, 844], [360, 740]];
+const SIZES = [[1280, 860], [390, 844], [360, 740], [932, 430]]; // last: big phone in landscape (wide but short → bottom bar)
+const sidebarSize = (w, h) => w >= 900 && h >= 560;
+// Phones: five bottom tabs grouping the ten sections (2026-12-02); a group with several shows a sub-tab strip.
+const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", equipment: "train", tools: "train", progress: "progress", quests: "progress",
+  achievements: "progress", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
 const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
   ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
@@ -83,10 +87,9 @@ async function onboard(page, name = "Dana") {
 async function gotoTab(page, id) {
   const side = page.locator(`.sidebar [data-act="tab"][data-tab="${id}"]`);
   if (await side.isVisible()) return side.click();
-  const bar = page.locator(`.tabbar [data-act="tab"][data-tab="${id}"]`);
-  if (await bar.isVisible()) return bar.click();
-  await click(page, '.tabbar [data-act="more"]');
-  await page.locator(`.sheet [data-act="tab"][data-tab="${id}"]`).click();
+  const sub = page.locator(`.subtabs [data-act="tab"][data-tab="${id}"]`);
+  if (!(await sub.isVisible())) await page.locator(`.tabbar [data-group="${PHONE_GROUPS[id]}"]`).click();
+  if (await sub.isVisible()) await sub.click();
 }
 
 // ---------- Solo flow (one context, signed out, static server only) ----------
@@ -462,16 +465,29 @@ test("onboarding → Program → touch-drag the priorities → Rebuild → the p
 test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
-    if (w >= 900) {
+    if (sidebarSize(w, h)) {
       const labels = await page.locator(".sidebar nav [data-act=tab]").allInnerTexts();
       assert.deepEqual(labels.map(s => s.replace(/^\S+\s*/u, "").trim()), TABS.map(t => t[1]));
+      assert.ok(!(await page.locator(".tabbar").isVisible()) && !(await page.locator(".subtabs").count() && await page.locator(".subtabs").isVisible()), `no phone bars @${w}x${h}`);
     } else {
+      assert.ok(!(await page.locator(".sidebar").isVisible()), `no sidebar @${w}x${h}`);
       const labels = await page.locator(".tabbar button").allInnerTexts();
-      assert.deepEqual(labels.map(s => s.split("\n").pop().trim()), ["Home", "Workout", "Community", "Progress", "More"]);
+      assert.deepEqual(labels.map(s => s.split("\n").pop().trim()), ["Home", "Train", "Progress", "Community", "Settings"]);
+      const bar = await page.locator(".tabbar").boundingBox();
+      assert.ok(Math.abs(bar.y + bar.height - h) <= 1, `tab bar pinned to the bottom @${w}x${h}`);
+      for (const b of await page.locator(".tabbar button").all()) { const bb = await b.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, `tab ≥44pt @${w}`); }
     }
     for (const [id] of TABS) {
       await gotoTab(page, id);
       await page.waitForTimeout(80);
+      if (!sidebarSize(w, h)) {
+        assert.equal(await page.locator(".tabbar button.on").getAttribute("data-group"), PHONE_GROUPS[id], `${id}: its bottom tab is lit @${w}`);
+        const strip = page.locator(".subtabs");
+        if (Object.values(PHONE_GROUPS).filter(g => g === PHONE_GROUPS[id]).length > 1) {
+          assert.equal(await strip.locator("button.on").getAttribute("data-tab"), id, `${id}: sub-tab lit @${w}`);
+          const sb = await strip.boundingBox(); assert.ok(sb.x >= 0 && sb.x + sb.width <= w + 1, `${id}: sub-tabs fit @${w}`);
+        } else assert.equal(await strip.count(), 0, `${id}: no sub-tabs @${w}`);
+      }
       if (TITLES[id] && !(id === "workouts" && await page.locator(".wk-head").count())) assert.match((await page.locator(".content .page-title").first().innerText()).trim(), TITLES[id], `${id} title`);
       await noOverflow(page, `${id}@${w}`); await noOffline(page, `${id}@${w}`);
       await page.screenshot({ path: `${SHOTS}tab-${id}-${w}.png`, fullPage: false });
@@ -519,6 +535,11 @@ async function mockAPI(ctx, db, user) {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/^\/api\/endgame\//, "");
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (path === "me") return json({ user: { id: user.id, membership_user_id: "m" + user.id, display_name: user.display_name } });
+    // Like the real Worker: an account without a save answers { state: null, revision: 0 } (a 404/500 now means "couldn't load").
+    if (path === "state") { db.saves ||= {}; const sv = db.saves[user.id] ||= { state: null, revision: 0 };
+      if (req.method() === "GET") return json(sv);
+      const b = JSON.parse(req.postData() || "{}"); if (b.revision !== sv.revision) return json({ error: "conflict" }, 409);
+      Object.assign(sv, { state: b.state, revision: sv.revision + 1 }); return json({ revision: sv.revision, raidRewards: [] }); }
     if (path.startsWith("party/")) {
       const action = path.split("/")[1];
       const body = req.method() === "GET" ? { code: url.searchParams.get("code"), since: url.searchParams.get("since") } : JSON.parse(req.postData() || "{}");
@@ -563,7 +584,7 @@ test("Gym Party: create in one context, join by code in another, shared progress
   await B.page.screenshot({ path: SHOTS + "party-B-1280.png" });
   for (const P of [A, B]) { await noOffline(P.page, "party"); await noOverflow(P.page, "party"); }
   const status = await A.page.evaluate(async () => (await import("./core.mjs")).statusText());
-  assert.match(status, /^Signed in as Avery( · answers saved on this device only)?$/); // mock has no /state, so the save truthfully stays local
+  assert.match(status, /^Signed in as Avery( · answers saved to your account)?$/); // the mock keeps an account save like the Worker
   assert.deepEqual([...A.errors, ...B.errors], []);
   await ctxA.close(); await ctxB.close();
 });
@@ -683,8 +704,10 @@ test("API hung or down → falls back to local within the timeout, never stuck r
     const t0 = Date.now();
     await page.goto(BASE);
     await page.waitForFunction(() => !/Restoring your session/.test(document.body.innerText) && document.querySelector("#app")?.innerText.trim(), null, { timeout: 14000 });
-    await page.waitForSelector('[data-act="deviceOnly"], [data-act="obNext"], .shell', { timeout: 14000 });
+    await page.waitForSelector('[data-act="deviceOnly"], [data-act="obNext"], .shell, [data-act="retryRestore"]', { timeout: 14000 });
     assert.ok(Date.now() - t0 < 14000, `${mode}: fell back in ${Date.now() - t0}ms`);
+    // Signed in but the save never loaded: never start the questions over (2026-12-02 phone report)
+    if (mode === "401-me-hang-state") assert.equal(await page.locator('[data-act="obNext"]').count(), 0, "signed-in user whose save didn't load is not re-onboarded");
     await ctx.close();
   }
 });
@@ -789,4 +812,94 @@ test("signed in with a v7 cloud save holding history → history restored (mocke
     assert.deepEqual(P.errors, []);
     await ctx.close();
   }
+});
+
+// ---------- Second device (2026-12-02: "logged in via mobile and it makes me answer all the questions over again") ----------
+// One in-memory account save shared by every context, PUTs checked by revision and the real server validator.
+import { validateState as serverValidate } from "../../../../Server/functions/_lib/endgame-engine.mjs";
+async function accountAPI(ctx, server, user, { failState = () => false } = {}) {
+  await ctx.route("**/api/endgame/**", async route => {
+    const req = route.request(), path = new URL(req.url()).pathname.replace(/^\/api\/endgame\//, "");
+    const json = (b, st = 200) => route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(b) });
+    if (path === "me") return json({ user });
+    if (path === "state" && failState()) return json({ error: "no such table: ef_raid_rewards" }, 500);
+    if (path === "state" && req.method() === "GET") return json({ state: server.state, revision: server.revision });
+    if (path === "state" && req.method() === "PUT") {
+      const b = JSON.parse(req.postData());
+      if (b.revision !== server.revision) return json({ error: "Another device saved changes." }, 409);
+      server.state = serverValidate(b.state); server.revision++; server.puts++;
+      return json({ revision: server.revision, raidRewards: [] });
+    }
+    return json({ error: "Not mocked" }, 404);
+  });
+}
+const answersIn = page => page.evaluate(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")); const t = s.training[s.currentPlayerId];
+  return { priorities: t.programming.priorities.slice(0, 3), injuries: t.programming.injuries, days: t.customProgram.days.map(d => d.name) }; });
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
+
+test("answers given on the computer restore on a new phone after Google sign-in: no questions, same program, bottom bar", async () => {
+  const server = { state: null, revision: 0, puts: 0 }, user = { id: "uD", membership_user_id: "muD", display_name: "Dee Bee" };
+  const mac = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await accountAPI(mac, server, user);
+  const A = await newPage(mac);
+  await A.page.goto(BASE);
+  await onboard(A.page, "Dee");
+  await A.page.waitForSelector(".shell");
+  await A.page.waitForFunction(() => /saved to your account/.test(document.querySelector(".sidebar").innerText), null, { timeout: 8000 });
+  assert.ok(server.state?.players?.[0]?.port?.updatedAt > 0, "answers uploaded with their edit time");
+  const macAnswers = await answersIn(A.page);
+
+  const phone = await browser.newContext(PHONE);
+  await accountAPI(phone, server, user);
+  const B = await newPage(phone);
+  await B.page.goto(BASE);
+  await B.page.waitForSelector(".shell", { timeout: 15000 });
+  assert.equal(await B.page.locator('[data-act="obNext"]').count(), 0, "phone does not ask the questions again");
+  assert.deepEqual(await answersIn(B.page), macAnswers, "same answers and the same generated program");
+  assert.ok(await B.page.locator(".tabbar").isVisible()); assert.ok(!(await B.page.locator(".sidebar").isVisible()));
+  await B.page.locator('.tabbar [data-group="train"]').tap();
+  await B.page.locator('.subtabs [data-tab="programs"]').tap();
+  assert.match((await B.page.locator(".content .page-title").first().innerText()).trim(), /^Program$/);
+  await B.page.screenshot({ path: SHOTS + "phone-restored-program-390.png" });
+
+  // edit on the phone (Build Your Program → Rebuild) → the computer adopts it on its next load
+  const putsBefore = server.puts;
+  await B.page.locator('.content [data-act="pfEdit"]').first().tap();
+  await B.page.locator('.sheet [data-act="pfInjury"][data-v="Shoulder"]').tap();
+  await B.page.locator('.sheet [data-act="pfRebuild"][data-meso="continue"]').tap();
+  await B.page.waitForSelector(".sheet", { state: "detached" });
+  for (let i = 0; i < 40 && server.puts === putsBefore; i++) await B.page.waitForTimeout(100);
+  assert.ok(server.puts > putsBefore, "phone edit uploaded");
+  const phoneAnswers = await answersIn(B.page);
+  assert.ok(phoneAnswers.injuries.includes("Shoulder"));
+  await A.page.reload();
+  await A.page.waitForSelector(".shell");
+  await A.page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")); return s.training[s.currentPlayerId].programming.injuries.includes("Shoulder"); }, null, { timeout: 8000 });
+  assert.deepEqual((await answersIn(A.page)).injuries, phoneAnswers.injuries, "computer adopted the newer phone answers");
+  assert.deepEqual(A.errors, []); assert.deepEqual(B.errors, []);
+  await mac.close(); await phone.close();
+});
+
+test("signed in on a new phone while the account save can't be read → Try again (not onboarding) → restored", async () => {
+  const user = { id: "uR", membership_user_id: "muR", display_name: "Rae" };
+  const seed = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const server = { state: null, revision: 0, puts: 0 };
+  await accountAPI(seed, server, user);
+  const S = await newPage(seed);
+  await S.page.goto(BASE); await onboard(S.page, "Rae"); await S.page.waitForSelector(".shell");
+  await S.page.waitForFunction(() => /saved to your account/.test(document.querySelector(".sidebar").innerText), null, { timeout: 8000 });
+  await seed.close();
+  let broken = true;
+  const phone = await browser.newContext(PHONE);
+  await accountAPI(phone, server, user, { failState: () => broken });
+  const page = await phone.newPage();
+  await page.goto(BASE);
+  await page.waitForSelector('[data-act="retryRestore"]', { timeout: 15000 });
+  assert.equal(await page.locator('[data-act="obNext"]').count(), 0);
+  await page.screenshot({ path: SHOTS + "phone-restore-failed-390.png" });
+  broken = false;
+  await page.locator('[data-act="retryRestore"]').tap();
+  await page.waitForSelector(".shell", { timeout: 15000 });
+  assert.equal(await page.locator('[data-act="obNext"]').count(), 0);
+  await phone.close();
 });
