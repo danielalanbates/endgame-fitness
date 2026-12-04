@@ -8,11 +8,17 @@
   "author": "Daniel Bates / Bates LLC <help@batesai.org>",
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
+    "pretest": "node scripts/gen-schema.mjs",
     "test": "node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs",
     "test:web": "node --test Web/local-app/tests/*.test.mjs",
     "test:server": "node --test Server/tests/*.test.mjs",
     "build:web": "node scripts/build-web.mjs",
     "preview": "node Web/local-app/tests/e2e/serve.mjs Web/local-app",
-    "verify": "bash scripts/verify-all.sh"
+    "verify": "bash scripts/verify-all.sh",
+    "dev": "node scripts/dev-server.mjs",
+    "check:live": "node scripts/check-live.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }
