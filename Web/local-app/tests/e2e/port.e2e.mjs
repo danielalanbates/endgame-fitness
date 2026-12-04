@@ -547,7 +547,14 @@ async function mockAPI(ctx, db, user) {
       catch (e) { return e instanceof PartyError ? json({ error: e.message }, e.status) : json({ error: String(e) }, 500); }
     }
     // Shapes match Server/functions/_lib/social-api.mjs, guilds.mjs and weekly-raids.mjs.
-    if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5 }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25 }] });
+    if (path === "social") return json({ friends: [{ id: "x", name: "Rowan", level: 4, weeklyDays: 3 }], incoming: [], outgoing: [] });
+    if (path === "social/profile") return json({ ok: true, bodyweightKg: 81.6, sex: "m" });
+    if (path === "social/feed") return json({ events: [{ id: "x:s1", user: "x", name: "Rowan", mine: false, title: "Upper Power", at: Date.now() - 3600000, sets: 12, volumeKg: 2400, prs: [{ exercise: "bsquat", e1rm: 140 }], kudos: { "🔥": 1 }, myKudos: null }] });
+    if (path === "social/kudos") return json({ ok: true });
+    if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5, scores: { normalized: true, prs: 1 } }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25, scores: { normalized: true } }] });
+    if (path === "social/challenges") return json({ challenges: [{ id: "ch1", metric: "relVolume", week: 0, status: "active", incoming: false, rival: { id: "x", name: "Rowan" }, myScore: 42.5, theirScore: 30.0, outcome: null, rewardXp: 0, endsAt: Math.floor(Date.now() / 1000) + 86400 }] });
+    if (path === "social/challenges/respond") return json({ ok: true });
+    if (path === "social/achievements") return json({ achievements: [{ id: "first-blood", name: "First Blood", desc: "Finish your first workout.", xp: 50, goal: 1, progress: 1, unlocked: true }], quests: [{ id: "q-spotter@1", name: "Spotter", desc: "Give 5 kudos this week.", xp: 50, goal: 5, progress: 2, done: false }] });
     if (path === "guild/status") return json({ guild: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
     if (path === "raid/status") return json({ boss: "Not a real boss", group: "Guild", hp: 10000, damage: 2500, rewards: [] });
     if (path === "raid/contributors") return json({ week: 0, raid: null, contributors: [{ id: user.id, name: user.display_name, damage: 2500, hits: 3, me: true, share: 100 }] });
@@ -616,15 +623,21 @@ test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that retu
   await ctxA.close(); await ctxB.close();
 });
 
-test("signed in: Leaderboard and Guild read the server (mocked shapes), with a truthful sync note", async () => {
+test("signed in: Feed, Leaderboard, Guild, Challenges and Quests read the server (mocked shapes) with live workout sync", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await mockAPI(ctx, partyDB(), { id: "uA", display_name: "Avery" });
   const P = await newPage(ctx);
   await P.page.goto(BASE); await onboard(P.page, "Avery"); await P.page.waitForSelector(".shell");
   await gotoTab(P.page, "community");
+  await P.page.locator(".content").getByText("Upper Power").waitFor();
+  await P.page.locator('.content [data-act="onlineKudos"]').first().click();
   await P.page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
   await P.page.locator(".content").getByText("Rowan").waitFor();
-  assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*doesn't upload them yet/);
+  assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*Synced automatically/);
+  await P.page.locator(".content").getByRole("button", { name: "Challenges" }).first().click();
+  await P.page.locator(".content").getByText("vs Rowan").waitFor();
+  await P.page.locator(".content").getByRole("button", { name: "Quests" }).first().click();
+  await P.page.locator(".content").getByText("Spotter").waitFor();
   await P.page.locator(".content").getByRole("button", { name: "Guild" }).first().click();
   await P.page.locator(".content").getByText("Iron Owls").waitFor();
   await P.page.locator(".content").getByText("2,500").first().waitFor();
@@ -822,6 +835,8 @@ async function accountAPI(ctx, server, user, { failState = () => false } = {}) {
     const req = route.request(), path = new URL(req.url()).pathname.replace(/^\/api\/endgame\//, "");
     const json = (b, st = 200) => route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(b) });
     if (path === "me") return json({ user });
+    if (path === "social/profile") return json({ ok: true, bodyweightKg: 81.6, sex: "m" });
+    if (path === "social/challenges") return json({ challenges: [] });
     if (path === "state" && failState()) return json({ error: "no such table: ef_raid_rewards" }, 500);
     if (path === "state" && req.method() === "GET") return json({ state: server.state, revision: server.revision });
     if (path === "state" && req.method() === "PUT") {
@@ -876,6 +891,25 @@ test("answers given on the computer restore on a new phone after Google sign-in:
   await A.page.waitForSelector(".shell");
   await A.page.waitForFunction(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")); return s.training[s.currentPlayerId].programming.injuries.includes("Shoulder"); }, null, { timeout: 8000 });
   assert.deepEqual((await answersIn(A.page)).injuries, phoneAnswers.injuries, "computer adopted the newer phone answers");
+  // Program How-To guide + workout upload from computer → phone restores the workout too
+  await gotoTab(A.page, "programs");
+  await click(A.page, '[data-act="progHowTo"]');
+  await A.page.locator(".sheet").getByText("Cue:").waitFor();
+  await click(A.page, '.sheet [data-act="closeSheet"]');
+  await click(A.page, '[data-act="startProgramDay"]');
+  const rowA = A.page.locator('.setrow:has(input[aria-label="Weight"])').first();
+  await rowA.locator('input[aria-label="Weight"]').fill("115"); await rowA.locator('input[aria-label="Weight"]').dispatchEvent("change");
+  await rowA.locator('input[aria-label="Reps"]').fill("8"); await rowA.locator('input[aria-label="Reps"]').dispatchEvent("change");
+  await rowA.locator('[data-act="toggleSet"]').click();
+  const putsBeforeWk = server.puts;
+  await click(A.page, '[data-act="finishWorkout"]');
+  await A.page.getByText("Session Complete").waitFor();
+  for (let i = 0; i < 40 && server.puts === putsBeforeWk; i++) await A.page.waitForTimeout(100);
+  assert.ok(server.state?.players?.[0]?.sessions?.length >= 1, "workout uploaded to server state");
+  await B.page.reload();
+  await B.page.waitForSelector(".shell");
+  await B.page.locator('.tabbar [data-group="progress"]').tap();
+  await B.page.waitForFunction(() => /Workouts\s*1\b/.test(document.querySelector(".content").innerText), null, { timeout: 8000 });
   assert.deepEqual(A.errors, []); assert.deepEqual(B.errors, []);
   await mac.close(); await phone.close();
 });
