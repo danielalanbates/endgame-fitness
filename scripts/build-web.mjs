@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { mkdir, readFile, copyFile, rm } from "node:fs/promises";
 const root = new URL("../", import.meta.url);
+await import("./gen-schema.mjs"); // keep the API's schema bundle in step with Server/migrations
 const engine = await readFile(
   new URL("Web/local-app/engine.mjs", root),
   "utf8",

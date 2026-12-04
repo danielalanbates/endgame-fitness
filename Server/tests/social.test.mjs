@@ -21,10 +21,10 @@ function db() {
 let n = 0;
 async function member(DB, name) {
   const id = "u" + ++n, m = "m" + n, token = "tok" + n;
-  DB.raw.prepare("INSERT INTO users VALUES(?,?,?)").run(m, name + "@x.test", name);
-  DB.raw.prepare("INSERT INTO ef_accounts VALUES(?,?,?,?,?)").run(id, "batesai:" + m, name, String(n).padStart(16, "0"), 0);
-  DB.raw.prepare("INSERT INTO ef_membership_links VALUES(?,?)").run(m, id);
-  DB.raw.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run("s" + n, m, await hash(token), Math.floor(Date.now() / 1000) + 9999);
+  DB.raw.prepare("INSERT INTO users(id,email,name) VALUES(?,?,?)").run(m, name + "@x.test", name);
+  DB.raw.prepare("INSERT INTO ef_accounts(id,facebook_id,display_name,friend_code,created_at) VALUES(?,?,?,?,?)").run(id, "batesai:" + m, name, String(n).padStart(16, "0"), 0);
+  DB.raw.prepare("INSERT INTO ef_membership_links(membership_user_id,user_id) VALUES(?,?)").run(m, id);
+  DB.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").run("s" + n, m, await hash(token), Math.floor(Date.now() / 1000) + 9999);
   return { id, token };
 }
 const call = async (DB, who, path, method = "GET", body) => {
@@ -32,7 +32,7 @@ const call = async (DB, who, path, method = "GET", body) => {
     method, headers: { Authorization: "Bearer " + who.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }) });
   return { status: r.status, body: await r.json() };
 };
-const friends = (DB, a, b) => DB.raw.prepare("INSERT INTO ef_friendships VALUES(?,?,1,0)").run(a.id, b.id);
+const friends = (DB, a, b) => DB.raw.prepare("INSERT INTO ef_friendships(requester,recipient,accepted,created_at) VALUES(?,?,1,0)").run(a.id, b.id);
 function saveState(DB, who, sessions, unit = "kg") {
   const player = { id: who.id, name: "P", unit, sessions };
   DB.raw.prepare("INSERT OR REPLACE INTO ef_state(user_id,data,revision,updated_at) VALUES(?,?,1,0)").run(who.id, JSON.stringify({ version: 1, players: [player], selected: who.id, rivals: [] }));
@@ -95,9 +95,9 @@ test("guild leaderboard and raid contributors", async () => {
   assert.equal((await call(DB, b, "social/leaderboard?scope=guild&metric=days")).body.entries.length, 2);
   const week = Math.floor(Date.now() / 1000);
   const ws = DB.raw.prepare("SELECT ? AS w").get(weekStart(week)).w;
-  DB.raw.prepare("INSERT INTO ef_raids VALUES(?,?,?,?,0,0)").run(g.id, ws, "boss", 1000);
-  DB.raw.prepare("INSERT INTO ef_raid_hits VALUES(?,?,?,?,?)").run(a.id, "x", g.id, ws, 300);
-  DB.raw.prepare("INSERT INTO ef_raid_hits VALUES(?,?,?,?,?)").run(b.id, "y", g.id, ws, 100);
+  DB.raw.prepare("INSERT INTO ef_raids(owner,week,boss,hp,damage,defeated) VALUES(?,?,?,?,0,0)").run(g.id, ws, "boss", 1000);
+  DB.raw.prepare("INSERT INTO ef_raid_hits(user_id,workout,owner,week,damage) VALUES(?,?,?,?,?)").run(a.id, "x", g.id, ws, 300);
+  DB.raw.prepare("INSERT INTO ef_raid_hits(user_id,workout,owner,week,damage) VALUES(?,?,?,?,?)").run(b.id, "y", g.id, ws, 100);
   const r = (await call(DB, b, "raid/contributors")).body;
   assert.equal(r.raid.damage, 400);
   assert.deepEqual(r.contributors.map((x) => [x.name, x.share, x.me]), [["Ada", 75, false], ["Bea", 25, true]]);
