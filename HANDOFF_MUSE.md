@@ -8,43 +8,49 @@ GitHub `main` is the source of truth. Any Google Drive copy is a snapshot; do no
 
 ## 1. Check your access first
 
-| Repository | You need | Why |
-|---|---|---|
-| `danielalanbates/endgame-fitness` (public) | write | all app and API code |
-| `danielalanbates/website` (private) | write | `endgame.lock.json` is what releases a commit |
+You need **write access to `danielalanbates/endgame-fitness`** (create a branch, open and merge a PR).
+Nothing else: no other repository, no Cloudflare login, no keys, no GitHub Actions (Daniel's rule:
+never use GitHub compute).
 
-Create a branch called `access-check` in each, then delete it. If either fails, stop and ask Daniel to
-give your GitHub connection write access to that repository. You need nothing else: no Cloudflare login,
-no keys, no GitHub Actions (Daniel's rule: never use GitHub compute).
+Test it: create a branch called `muse/access-check`, then delete it. If that fails, stop and ask Daniel
+to give your GitHub connection write access to this repository.
 
 ## 2. Ship a change
 
-| Step | Where | Do |
-|---|---|---|
-| 1 | `endgame-fitness` | Branch, edit, open a PR. With a Linux container: `git clone`, then `npm test` (Node 22.13+, no `npm install`). |
-| 2 | `endgame-fitness` | Merge to `main`. Nothing is live yet. Note the full 40-character commit SHA. |
-| 3 | `website` | Branch. In `endgame.lock.json` set `commit` to that SHA and `version` to match. Open a PR. |
-| 4 | `website` PR | The "Cloudflare Pages" check builds the site and runs every Endgame test. Red: nothing changed, fix it. Green: open the preview URL and look at `/endgamefitness/`. |
-| 5 | `website` | Merge. Cloudflare publishes the app and the API together in a few minutes. |
-| 6 | anywhere | `node scripts/check-live.mjs <sha>`, or read `https://batesai.org/api/endgame/version` and `https://batesai.org/endgamefitness/version.json`. Both must show your SHA. |
+| Step | Do |
+|---|---|
+| 1 | Branch from `main`, edit. With a Linux container: `git clone`, then `npm test` (Node 22.13+, no `npm install`). |
+| 2 | Open a PR. Cloudflare builds the branch and runs every test; the "Cloudflare Pages" check shows the result. No container needed. |
+| 3 | Open the preview URL from that check, add `/endgamefitness/`. Also read `/api/endgame/version` there: `schema.ok` must be `true`. |
+| 4 | Merge to `main`. **Merging releases to real users**, usually within a few minutes. |
+| 5 | `node scripts/check-live.mjs <merge commit SHA>`, or read `https://batesai.org/api/endgame/version` and `https://batesai.org/endgamefitness/version.json`. Both must show that SHA. |
 
-No container? Steps 1 to 5 are all ordinary file edits and PRs; the check in step 4 is your test run.
+A red check releases nothing: the previous version stays live.
 
-**Roll back:** put the previous SHA back in `endgame.lock.json` and merge.
+**Roll back:** revert the merge on `main` (GitHub's "Revert" button makes the PR) and merge that.
 
-Do not run `wrangler deploy` and do not add files under `website/public/endgamefitness/`. The old
-standalone Worker is archived in `_archive/standalone-worker-2026-12-04/`.
+If you change `package.json` `version`, update the README's version line too.
 
-Previews have no database on purpose, so they only show signed-out behaviour. Use section 4 for the rest.
+### How it fits together
+
+| Part | What it is |
+|---|---|
+| `endgame-fitness-app` | Cloudflare Pages project built from this repository (`node scripts/cloud-build.mjs`, output `dist/`) |
+| `functions/api/endgame/[[path]].js` | the API entry point; the code is under `Server/` |
+| `Server/proxy/` | small Worker that sends `batesai.org/endgamefitness*` and `/api/endgame/*` to that project. Do not edit: it is not part of releases. |
+| `batesai-db` / `endgame-fitness-preview` | production database / separate empty database for previews |
+
+Never run `wrangler deploy` from the archived `_archive/standalone-worker-2026-12-04/`.
 
 ## 3. Database changes
 
 Add `Server/migrations/000N_name.sql` and release as above. The API applies it itself on the first
-request. Then `/api/endgame/version` must show `schema.ok: true` and `schema.latest` naming your file.
+request, first on the preview database (step 3), then on production. `/api/endgame/version` must show
+`schema.ok: true` and `schema.latest` naming your file.
 
 - Allowed: `CREATE TABLE`, `CREATE INDEX`, `CREATE TRIGGER` with `ef_` names, and `ALTER TABLE ef_… ADD COLUMN`.
 - Refused: everything else. `batesai-db` also holds every batesai.org account and session.
-- Never edit a released migration; add a new one. Rolling back code does not undo schema.
+- Never edit a released migration; add a new one. Reverting code does not undo schema.
 - `npm test` refreshes `Server/functions/_lib/schema.generated.mjs`. The release build does too.
 
 ## 4. Test signed-in features without Google or Apple
@@ -70,7 +76,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 | Build the Mac app | needs macOS and Xcode | Leave `App/Sources` alone unless Daniel asks; you cannot compile it. |
 | iOS app, TestFlight, HealthKit | no Apple Developer membership; iOS target archived | Not available. Ship the web app. |
 | A real Google or Apple sign-in, the look on a real iPhone | needs a person | Ask Daniel to open the site on their phone, sign in, and check their profile restores. Never claim this was tested otherwise. |
-| Cloudflare settings, secrets, non-`ef_` tables | no credentials by design | Ask Daniel. |
+| Cloudflare settings, the proxy Worker, sign-in itself (it lives in the website), non-`ef_` tables | no credentials by design | Ask Daniel. |
 
 ## 6. Invariants (tests enforce most of them)
 
@@ -84,7 +90,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 7. The web app mirrors the Mac app's layout and names, and stays mobile friendly.
 8. Copyright line in every code file; PolyForm Noncommercial 1.0.0 with the 10% commercial rider.
 9. Never commit secrets, tokens, test accounts or anyone's training data. This repository is public.
-10. The API receives only the database from the website. Do not make it depend on other secrets.
+10. The API has only the `DB` binding. Do not make it depend on secrets.
 
 ## 7. Product goal
 

@@ -8,7 +8,7 @@ Source: https://github.com/danielalanbates/endgame-fitness
 
 Endgame turns strength training into a long-running game: adaptive plans,
 workout history, earned levels and quests, and friend-code training parties.
-The web app and its API are published from the BatesAI website repo. BatesAI's existing
+The web app and its API are published from this repository. BatesAI's existing
 Google and Apple membership system is the only login system.
 
 ## Current behavior
@@ -32,7 +32,8 @@ App/Sources/EndgameFitness/    SwiftUI Mac app and native training/game engines
   WorkoutStore.swift         atomic training storage and recovery
   EngineSelfTest.swift       native engine regression checks
 Web/local-app/               dependency-free browser app and testable training engine
-Server/                      API (Pages Function), migrations, local dev database and tests
+Server/                      API, migrations, proxy, local dev database and tests
+functions/                   Cloudflare Pages entry point for the API
 Docs/                         current status, login handoff, privacy and future pathways
 _archive/                     retired Facebook login source and older account approaches
 ```
@@ -49,10 +50,9 @@ npm run check:live     # is the current commit live on batesai.org, and does it 
 npm run verify         # tests, plus Playwright and the macOS build where available
 ```
 
-The website repository releases one pinned commit of this repository: its build downloads that commit,
-runs these tests, publishes `build/web` at `/endgamefitness/` and serves `Server/functions` at
-`/api/endgame/*`. The API applies new `Server/migrations` files itself. Full steps, rules and rollback:
-[`HANDOFF_MUSE.md`](HANDOFF_MUSE.md).
+Merging to `main` releases: Cloudflare builds this repository, runs these tests, and publishes the app
+and API at batesai.org. A pull request gets a preview with its own empty database. The API applies new
+`Server/migrations` files itself. Full steps, rules and rollback: [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md).
 
 The Mac app builds on macOS with Xcode and XcodeGen:
 
