@@ -2,6 +2,8 @@ import {raidWrites,raidStatus,raidRewards} from "../../_lib/weekly-raids.mjs";
 import {guildAction} from "../../_lib/guilds.mjs";
 import {partyAction,PartyError} from "../../_lib/party.mjs";
 import * as Social from "../../_lib/social-api.mjs";
+import {ensureSchema} from "../../_lib/migrate.mjs";
+import BUILD from "../../_lib/build-info.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // BatesAI Membership is the sole identity system. Endgame accepts its shared
 // Google/Apple session and never receives provider tokens.
@@ -122,6 +124,10 @@ export async function onRequest({ request, env, params }) {
   try {
     if (path === "config" && request.method === "GET")
       return reply({ providers: ["google", "apple"], provider: "batesai-membership" });
+    if (path === "version" && request.method === "GET") {
+      const schema = env.DB ? await ensureSchema(env.DB) : "unavailable";
+      return reply({ app: "endgame-fitness", version: BUILD.version, commit: BUILD.commit, schema });
+    }
     if (path.startsWith("auth/"))
       return reply({ error: "Use BatesAI Membership to sign in" }, 404);
     if (
@@ -131,6 +137,7 @@ export async function onRequest({ request, env, params }) {
     )
       return reply({ error: "Invalid request origin or content type" }, 403);
     if (!env.DB) return reply({ error: "Storage is unavailable" }, 503);
+    await ensureSchema(env.DB);
     const user = await session(request, env);
     if (!user)
       return reply({ error: "Sign in with your BatesAI account to continue" }, 401);

@@ -8,7 +8,7 @@ Source: https://github.com/danielalanbates/endgame-fitness
 
 Endgame turns strength training into a long-running game: adaptive plans,
 workout history, earned levels and quests, and friend-code training parties.
-The web app is published from the BatesAI website repo. BatesAI's existing
+The web app and its API are published from the BatesAI website repo. BatesAI's existing
 Google and Apple membership system is the only login system.
 
 ## Current behavior
@@ -21,7 +21,7 @@ Google and Apple membership system is the only login system.
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
 | Data | Web training sessions, answers, game progress, and deletion tombstones sync bidirectionally via `/api/endgame/state` (`clientRev`, `updatedAt`) when signed in, feeding online leaderboards, social feed, duels, and raids |
 
-> **Muse / Mobile Cloud Handoff**: See [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) for the complete zero-Mac-dependency workflow (`npm test`, `npm run build:web`, `npm run verify`, Cloudflare Pages/Worker deployment, and architectural invariants).
+> **Working on this remotely?** [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) covers testing, releasing and rollback with no Mac and no Cloudflare login.
 
 ## Source map
 
@@ -32,55 +32,36 @@ App/Sources/EndgameFitness/    SwiftUI Mac app and native training/game engines
   WorkoutStore.swift         atomic training storage and recovery
   EngineSelfTest.swift       native engine regression checks
 Web/local-app/               dependency-free browser app and testable training engine
-Server/                      scoped Cloudflare Worker, shared membership session, saves and friends
+Server/                      API (Pages Function), migrations, local dev database and tests
 Docs/                         current status, login handoff, privacy and future pathways
 _archive/                     retired Facebook login source and older account approaches
 ```
 
-## Build and verify locally
+## Build, test and release
 
-Node 22+ (`node:sqlite`), Python 3, Xcode and XcodeGen are used locally. No
-GitHub-hosted compute is part of the build or deployment path.
+Node 22.13+ only; no `npm install`. No GitHub-hosted compute is used anywhere.
 
 ```sh
-npm test
-npm run build:web
-npm run verify
-# or explicitly:
-node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs
-# browser e2e: serve Web/local-app on 127.0.0.1:4318, then
-# PLAYWRIGHT_DIR=<dir with playwright> CHROMIUM=<headless shell> node --test Web/local-app/tests/e2e/port.e2e.mjs
-node scripts/build-web.mjs
-wrangler deploy --config Server/wrangler.toml --dry-run
+npm test               # web + server tests
+npm run dev            # full app with seeded test players at http://127.0.0.1:4318/dev
+npm run build:web      # static artifact in build/web
+npm run check:live     # is the current commit live on batesai.org, and does it answer?
+npm run verify         # tests, plus Playwright and the macOS build where available
+```
+
+The website repository releases one pinned commit of this repository: its build downloads that commit,
+runs these tests, publishes `build/web` at `/endgamefitness/` and serves `Server/functions` at
+`/api/endgame/*`. The API applies new `Server/migrations` files itself. Full steps, rules and rollback:
+[`HANDOFF_MUSE.md`](HANDOFF_MUSE.md).
+
+The Mac app builds on macOS with Xcode and XcodeGen:
+
+```sh
 xcodegen generate --spec App/project.yml
 xcodebuild -project App/EndgameFitness.xcodeproj -scheme EndgameFitness-macOS \
   -configuration Release -derivedDataPath "$PWD/.local/DerivedData" \
   SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
 "build/Release/Endgame Fitness.app/Contents/MacOS/Endgame Fitness" -ef.selftest
-```
-
-Use the generated local `.app` for beta testing. Signing and notarization are
-still required for a normal downloadable Mac release. Browser regression
-checks are in `scripts/verify/web_flow.py`; preview uses
-`python3 scripts/preview_web.py` and a local fixture only.
-
-## Website publishing
-
-The website checkout is `../endgame-fitness-website`. Its local deployment
-script stages the Endgame web artifact (`build/web`, 27 files for 7.1.0) at
-`public/endgamefitness/`, applies its idempotent auth handoff migration, builds
-Astro and deploys Cloudflare Pages. The Worker routes only
-`batesai.org/api/endgame/*`. Read
-[`Server/README.md`](Server/README.md) and the website repo's
-`docs/ENDGAME_FITNESS_DEPLOYMENT.md` before changing this boundary.
-
-Deploy the additive D1 profile-link table before the Worker code:
-
-```sh
-wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0002_batesai_membership.sql
-# 7.1.0 Gym Party (not yet applied to production):
-wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0006_gym_party.sql
-wrangler deploy --config Server/wrangler.toml
 ```
 
 ## Identity and privacy

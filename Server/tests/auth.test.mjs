@@ -1,56 +1,15 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import { memoryD1 } from "../dev/d1-sqlite.mjs";
 import { readFileSync } from "node:fs";
 import { onRequest, hash } from "../functions/api/endgame/[[path]].js";
 import * as E from "../../Web/local-app/engine.mjs";
 function db() {
-  const raw = new DatabaseSync(":memory:");
-  raw.exec(
-    readFileSync(
-      new URL("../migrations/0001_endgame.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  raw.exec(readFileSync(new URL("../migrations/0002_batesai_membership.sql", import.meta.url), "utf8"));
-  for (const file of ["0003_guilds.sql","0004_weekly_raids.sql","0005_social.sql","0006_gym_party.sql"]) raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
-  raw.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT);
-    CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);`);
-  return {
-    raw,
-    prepare(sql) {
-      return {
-        bind(...args) {
-          const statement = raw.prepare(sql);
-          return {
-            async first() {
-              return statement.get(...args) || null;
-            },
-            async all() {
-              return { results: statement.all(...args) };
-            },
-            async run() {
-              const r = statement.run(...args);
-              return { meta: { changes: Number(r.changes) } };
-            },
-          };
-        },
-      };
-    },
-    async batch(statements) {
-      raw.exec("BEGIN");
-      try {
-        const out = [];
-        for (const s of statements) out.push(await s.run());
-        raw.exec("COMMIT");
-        return out;
-      } catch (e) {
-        raw.exec("ROLLBACK");
-        throw e;
-      }
-    },
-  };
+  const DB = memoryD1();
+  for (const file of ["0001_endgame.sql","0002_batesai_membership.sql","0003_guilds.sql","0004_weekly_raids.sql","0005_social.sql","0006_gym_party.sql"])
+    DB.raw.exec(readFileSync(new URL("../migrations/"+file,import.meta.url),"utf8"));
+  return DB;
 }
 async function setup() {
   const DB = db(),

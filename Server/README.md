@@ -6,67 +6,31 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 ## Architecture
 
-- Cloudflare Pages serves the app at `/endgamefitness/` and handles the shared
-  BatesAI `/membership` OAuth callback.
-- This Worker owns only `/api/endgame/*`; it does not serve the production app
-  path after the shared-account migration.
-- BatesAI Membership is the identity system. Google and Apple sign-in are
-  initiated and completed by the website. The Worker validates the opaque
-  `batesai_session` against the existing `sessions` table in `batesai-db`.
-- `ef_membership_links` maps a BatesAI user ID to one stable Endgame profile.
-  The first version of `ef_accounts` requires a `facebook_id` column, so new
-  rows store the synthetic internal key `batesai:<user-id>` there. It is not a
-  Facebook identifier and is never returned by the API.
-- Account deletion in Endgame deletes its profile, workout state and friend
-  edges, then revokes the current shared BatesAI session. BatesAI account
-  deletion removes linked Endgame rows and outstanding native handoff codes.
+- The BatesAI website (Cloudflare Pages) serves the app at `/endgamefitness/` and the API at
+  `/api/endgame/*`. Its build fetches the commit named in its `endgame.lock.json`.
+- `functions/api/endgame/[[path]].js` here is the API. The website hands it only the `DB` binding, and
+  only on batesai.org (previews get none).
+- BatesAI Membership is the identity system. The API validates the opaque `batesai_session` against the
+  `sessions` table in `batesai-db`.
+- `ef_membership_links` maps a BatesAI user ID to one stable Endgame profile. `ef_accounts` still has a
+  legacy `facebook_id` column; new rows store the synthetic key `batesai:<user-id>` there.
+- Deleting Endgame data removes its profile, state and friend edges and revokes the current session.
+- `GET /api/endgame/version` is public: released version, commit and schema state.
+
+## Migrations
+
+`functions/_lib/migrate.mjs` applies `migrations/*.sql` on first use and records them in
+`ef_schema_migrations`. Objects that already exist are skipped, so a database migrated by hand is only
+recorded. Only additive `ef_*` statements are accepted. See [`../HANDOFF_MUSE.md`](../HANDOFF_MUSE.md).
 
 ## Local verification
 
 ```sh
-node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs
-node scripts/build-web.mjs
-wrangler deploy --config Server/wrangler.toml --dry-run
-xcodegen generate --spec App/project.yml
-xcodebuild -project App/EndgameFitness.xcodeproj -scheme EndgameFitness-macOS \
-  -configuration Release -derivedDataPath "$PWD/.local/DerivedData" \
-  SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
+npm test
+npm run dev      # real API on an in-memory database, seeded test players, 127.0.0.1 only
 ```
 
-The browser tests use a local database fixture. Real Google and Apple callback
-completion must still be checked on production with authorized test accounts.
-The user-facing Mac beta is the local `.app`; test builds without signing do
-not constitute a public release.
-
-## Production migrations and deployment
-
-Apply the Endgame mapping table before deploying code that reads it:
-
-```sh
-wrangler d1 execute batesai-db --remote --config Server/wrangler.toml --file Server/migrations/0002_batesai_membership.sql
-wrangler deploy --config Server/wrangler.toml
-```
-
-Production has no `d1_migrations` bookkeeping: every Endgame migration is applied
-by hand with `wrangler d1 execute … --file`. **Apply every new file in
-`Server/migrations/` before deploying code that reads it**, then check the tables exist:
-
-```sh
-wrangler d1 execute batesai-db --remote --command "SELECT name FROM sqlite_master WHERE name LIKE 'ef_%'"
-```
-
-2026-12-02: 0003_guilds and 0004_weekly_raids had never been applied. `ef_raid_rewards`
-and `ef_state.write_id` were missing, so every signed-in GET/PUT `/api/endgame/state`
-failed: answers were never saved to accounts (last save 11-19) and a new phone
-signing in got onboarding again. Both applied 2026-12-02; production now has
-0001–0006. The state endpoints also tolerate a broken raid-rewards read now.
-
-The website Pages repo applies `migrations/0003_auth_handoff.sql` and stages
-the built Endgame files in `public/endgamefitness/` as part of
-`scripts/deploy_site.sh`. Its full publishing contract is in the website repo's
-`docs/ENDGAME_FITNESS_DEPLOYMENT.md`. Deploy Pages first, then redeploy this
-Worker if retiring an older `/endgamefitness*` route. Do not use GitHub Actions
-or GitHub-hosted compute for local builds and publishing.
+Real Google and Apple callback completion must still be checked on production by a person.
 
 ## Security behavior
 
