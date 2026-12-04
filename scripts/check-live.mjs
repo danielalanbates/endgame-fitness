@@ -33,16 +33,22 @@ const json = async (path, init) => {
   try { body = await response.json(); } catch {}
   return { status: response.status, body };
 };
+// A fresh release takes a little while to reach every Cloudflare location: ask again before failing.
+async function settled(path) {
+  let result;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    result = await json(path);
+    if (result.status === 200 && expected(result.body?.commit)) break;
+    await new Promise((done) => setTimeout(done, 10_000));
+  }
+  return result;
+}
 async function check(name, run) {
   try { await run(); } catch (e) { report(false, name, e.message); }
 }
 
-await check("app page", async () => {
-  const response = await get("/endgamefitness/");
-  report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
-});
 await check("app files", async () => {
-  const { status, body } = await json("/endgamefitness/version.json");
+  const { status, body } = await settled("/endgamefitness/version.json");
   report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
   const files = Object.entries(body?.files ?? {});
   const bad = [];
@@ -58,8 +64,12 @@ await check("app files", async () => {
   }
   report(files.length > 30 && !bad.length, `every released file is served unchanged (${files.length})`, bad.slice(0, 5).join(", "));
 });
+await check("app page", async () => {
+  const response = await get("/endgamefitness/");
+  report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
+});
 await check("api version", async () => {
-  const { status, body } = await json("/api/endgame/version");
+  const { status, body } = await settled("/api/endgame/version");
   report(status === 200 && expected(body?.commit), "API is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
   report(body?.schema?.ok === true, "database migrations applied", JSON.stringify(body?.schema));
 });
