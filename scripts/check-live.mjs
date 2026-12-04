@@ -1,18 +1,25 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Answers "is my commit live, and does it work from outside?" from any machine with Node. Read-only.
 //
-//   node scripts/check-live.mjs [commit]     commit defaults to the current git HEAD
-//   BASE=https://<preview>.website-8lz.pages.dev node scripts/check-live.mjs <commit>
+//   node scripts/check-live.mjs [commit]     full SHA or at least 7 characters; defaults to git HEAD
+//   BASE=https://<id>.endgame-fitness-app.pages.dev node scripts/check-live.mjs <commit>     a preview
 //
-// It cannot complete a real Google or Apple sign-in; a person has to do that once on a phone.
+// It compares every served file with the hashes the release build published. It does not run the app in a
+// browser and cannot complete a real Google or Apple sign-in; a person has to do that once on a phone.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const BASE = (process.env.BASE || "https://batesai.org").replace(/\/$/, "");
 const production = BASE === "https://batesai.org";
 let commit = process.argv[2];
 if (!commit) {
-  try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { commit = null; }
+  try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
 }
+if (!/^[0-9a-f]{7,40}$/i.test(commit || "")) {
+  console.error("FAIL  give the commit to check: node scripts/check-live.mjs <sha>");
+  process.exit(1);
+}
+const expected = (value) => typeof value === "string" && value.toLowerCase().startsWith(commit.toLowerCase());
 
 let failed = 0;
 const report = (ok, name, detail = "") => {
@@ -34,15 +41,27 @@ await check("app page", async () => {
   const response = await get("/endgamefitness/");
   report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
 });
-await check("app version", async () => {
+await check("app files", async () => {
   const { status, body } = await json("/endgamefitness/version.json");
-  report(status === 200 && (!commit || body?.commit === commit), "app files are the expected commit", `live ${body?.commit?.slice(0, 10) ?? status}`);
+  report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
+  const files = Object.entries(body?.files ?? {});
+  const bad = [];
+  for (let i = 0; i < files.length; i += 8) {
+    await Promise.all(files.slice(i, i + 8).map(async ([name, hash]) => {
+      // The query defeats name-keyed edge caching; pages may redirect to their extensionless URL.
+      const response = await get(`/endgamefitness/${name}?check=${commit.slice(0, 10)}`, { redirect: "follow" });
+      if (response.status !== 200) return bad.push(`${name} HTTP ${response.status}`);
+      if (/\.m?js$/.test(name) && !/javascript/.test(response.headers.get("content-type") || "")) bad.push(name + " wrong type");
+      // Cloudflare may rewrite HTML on the way out, so only its status is checked.
+      if (!name.endsWith(".html") && createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex") !== hash) bad.push(name + " differs");
+    }));
+  }
+  report(files.length > 30 && !bad.length, `every released file is served unchanged (${files.length})`, bad.slice(0, 5).join(", "));
 });
 await check("api version", async () => {
   const { status, body } = await json("/api/endgame/version");
-  report(status === 200 && (!commit || body?.commit === commit), "API is the expected commit", `live ${body?.commit?.slice(0, 10) ?? status}`);
-  // Preview deployments are deliberately given no database.
-  if (production) report(body?.schema?.ok === true, "database migrations applied", JSON.stringify(body?.schema));
+  report(status === 200 && expected(body?.commit), "API is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
+  report(body?.schema?.ok === true, "database migrations applied", JSON.stringify(body?.schema));
 });
 await check("api config", async () => {
   const { status, body } = await json("/api/endgame/config");

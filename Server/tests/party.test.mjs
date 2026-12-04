@@ -9,7 +9,7 @@ import { encodeCard } from "../functions/_lib/player-card.mjs";
 function setup(n = 14) {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT);");
-  for (let i = 0; i < n; i++) raw.prepare("INSERT INTO ef_accounts VALUES(?,?)").run("u" + i, "Player " + i);
+  for (let i = 0; i < n; i++) raw.prepare("INSERT INTO ef_accounts(id,display_name) VALUES(?,?)").run("u" + i, "Player " + i);
   raw.exec(readFileSync(new URL("../migrations/0006_gym_party.sql", import.meta.url), "utf8"));
   const prepare = sql => ({
     bind: (...args) => ({

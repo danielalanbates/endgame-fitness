@@ -28,8 +28,8 @@ export async function startDevServer({ port = 4318, db = memoryD1() } = {}) {
 
   async function signIn(player) {
     const token = "dev-" + player;
-    db.raw.prepare("INSERT OR IGNORE INTO users VALUES(?,?,?)").run("m-" + player, player + "@example.test", player[0].toUpperCase() + player.slice(1));
-    db.raw.prepare("INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)").run("s-" + player, "m-" + player, await hash(token), Math.floor(Date.now() / 1000) + 86400);
+    db.raw.prepare("INSERT OR IGNORE INTO users(id,email,name) VALUES(?,?,?)").run("m-" + player, player + "@example.test", player[0].toUpperCase() + player.slice(1));
+    db.raw.prepare("INSERT OR REPLACE INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").run("s-" + player, "m-" + player, await hash(token), Math.floor(Date.now() / 1000) + 86400);
     return token;
   }
 
