@@ -28,28 +28,59 @@ export async function loadCloud() {
   catch (e) { ui.cloud = null; ui.cloudError = e.status === 401 ? false : true; }
   return ui.cloud;
 }
+export async function syncSocialProfile() {
+  const p = cur(), t = T();
+  if (!ui.user || !p || !(t.profile?.weight > 0)) return false;
+  const kg = Math.min(300, Math.max(30, Math.round(Number(t.profile.weight) * 0.45359237 * 10) / 10));
+  const sex = t.programming?.sex === "female" ? "f" : "m";
+  const sig = `${kg}:${sex}`;
+  if (ui.lastSocialProfileSig === sig) return true;
+  try {
+    await api("social/profile", "PUT", { bodyweightKg: kg, sex });
+    ui.lastSocialProfileSig = sig;
+    return true;
+  } catch { return false; }
+}
 /**
- * Saves the current player's onboarding/profile answers to the BatesAI account (revision-checked PUT, one retry on 409).
+ * Saves the current player's answers, workouts and progress to the BatesAI account (revision-checked PUT, one retry on 409).
  * edited (default): the player just changed their answers, so they become the newest copy every device adopts.
  */
-export async function saveAnswersToAccount({ edited = true } = {}) {
+export async function saveAnswersToAccount({ edited = true, reason = "answers" } = {}) {
   const p = cur();
   if (!p) return false;
   if (edited) { L.training(store, p.id).answersAt = Date.now(); persist(); }
   if (!ui.user) return false;
   for (let attempt = 0; attempt < 2; attempt++) {
     const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
+    if (attempt > 0 && cloud.state?.players?.[0]) {
+      AS.mergeCloudSessions(store, p.id, cloud.state.players[0]);
+      persist();
+    }
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
     if (!state) return false;
     try {
       const r = await api("state", "PUT", { state, revision: cloud.revision });
-      ui.cloud = { state, revision: r.revision }; ui.cloudStatus = "answers saved to your account"; render(); return true;
+      ui.cloud = { state, revision: r.revision };
+      ui.cloudStatus = reason === "workouts" ? "workouts synced to your account" : "answers saved to your account";
+      if (ui.srv) {
+        for (const k of Object.keys(ui.srv)) {
+          if (k.startsWith("lb:") || k === "feed" || k === "raid" || k === "raidContrib" || k === "challenges" || k === "ach") delete ui.srv[k];
+        }
+      }
+      render();
+      return true;
     } catch (e) {
       ui.cloud = null;
-      if (e.status !== 409) { ui.cloudStatus = "answers saved on this device only"; render(); return false; }
+      if (e.status !== 409) {
+        ui.cloudStatus = reason === "workouts" ? "saved on this device (sync pending)" : "answers saved on this device only";
+        render();
+        return false;
+      }
     }
   }
-  ui.cloudStatus = "answers saved on this device only"; render(); return false;
+  ui.cloudStatus = reason === "workouts" ? "saved on this device (sync pending)" : "answers saved on this device only";
+  render();
+  return false;
 }
 export const cur = () => store.players.find(p => p.id === store.currentPlayerId) || null;
 export const T = () => (cur() ? L.training(store, cur().id) : L.freshTraining());
@@ -74,7 +105,10 @@ export function note(text) {
 
 export const actions = {};
 let renderFn = () => {};
+const afterRenderHooks = [];
 export const setRender = fn => { renderFn = fn; };
+export const onAfterRender = fn => { afterRenderHooks.push(fn); };
+export const runAfterRender = () => { for (const fn of afterRenderHooks) try { fn(); } catch {} };
 export const render = () => renderFn();
 export const openSheet = (name, data = {}) => { ui.sheet = { name, ...data }; render(); };
 export const closeSheet = () => { ui.sheet = null; render(); };

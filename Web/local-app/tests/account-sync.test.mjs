@@ -177,3 +177,48 @@ test("sync: the most recently edited answers win; old-app defaults never beat re
   const s = L.freshStore(), n = L.addPlayer(s, { name: "New" });
   assert.equal(AS.syncDecision(s, n.id, fromPhone), "none");
 });
+
+// ---------- Bidirectional web workout sync (server leaderboards, social feed, raids, multi-device) ----------
+test("web workouts upload in cloudPayload, pass validateState, and merge cleanly across devices with tombstones", () => {
+  const user = { id: "acc-web", display_name: "Casey" };
+  const mac = deviceWithAnswers("Knee", 5000);
+  const s1 = { id: "w-web-1", date: "2026-12-01T10:00:00.000Z", programName: "Upper Power", duration: 1800, completed: true, clientRev: 1, updatedAt: "2026-12-01T10:30:00.000Z",
+    exercises: [
+      { id: "ex1", name: "Dumbbell Bench Press", baseName: "Incline Dumbbell Press", key: "incline_dumbbell_press", primaryMuscles: ["chest"], tracking: "weighted",
+        sets: [{ reps: 10, weight: 135, rir: 2, completed: true }] },
+      { id: "ex3", name: "Landmine Press", baseName: "Landmine Press", key: "landmine_press", primaryMuscles: ["shoulders"], tracking: "weighted",
+        sets: [{ reps: 8, weight: 90, rir: 2, completed: true }] },
+    ] };
+  mac.t.sessions.push(s1);
+  const payload = validateState(JSON.parse(JSON.stringify(AS.cloudPayload(null, user, mac.store, mac.id))));
+  assert.equal(payload.players[0].sessions.length, 1);
+  assert.equal(payload.players[0].sessions[0].exercises[0].id, "catalog:Dumbbell Bench Press");
+  assert.equal(payload.players[0].sessions[0].exercises[1].id, "web:vertical:Landmine Press");
+
+  // Phone restores from cloud and receives the web workout
+  const phone = L.freshStore(), q = L.addPlayer(phone, { name: "Casey" });
+  assert.ok(AS.applyMapped(phone, q.id, AS.mapLegacyPlayer(payload.players[0])));
+  assert.equal(L.training(phone, q.id).sessions.length, 1);
+  assert.equal(L.training(phone, q.id).sessions[0].exercises[0].sets[0].weight, 135);
+
+  // Phone edits s1 (clientRev 2) and logs s2, then deletes s1? First test edit + s2 merge back to Mac
+  const ps1 = L.training(phone, q.id).sessions[0];
+  ps1.clientRev = 2; ps1.exercises[0].sets[0].weight = 145; ps1.updatedAt = "2026-12-01T11:00:00.000Z";
+  const s2 = { id: "w-web-2", date: "2026-12-02T10:00:00.000Z", programName: "Lower", duration: 1500, completed: true, clientRev: 1, updatedAt: "2026-12-02T10:25:00.000Z",
+    exercises: [{ id: "ex2", name: "Goblet Squats", baseName: "Goblet Squats", key: "goblet", primaryMuscles: ["quadriceps"], tracking: "weighted",
+      sets: [{ reps: 12, weight: 70, rir: 2, completed: true }] }] };
+  L.training(phone, q.id).sessions.push(s2);
+  const cloudAfterPhone = validateState(JSON.parse(JSON.stringify(AS.cloudPayload(payload, user, phone, q.id))));
+  const res = AS.mergeCloudSessions(mac.store, mac.id, cloudAfterPhone.players[0]);
+  assert.equal(res.added, 1);
+  assert.equal(res.updated, 1);
+  assert.equal(mac.t.sessions.find(x => x.id === "w-web-1").exercises[0].sets[0].weight, 145);
+
+  // Phone deletes s1 → tombstone removes it on Mac without resurrecting
+  L.training(phone, q.id).sessions = L.training(phone, q.id).sessions.filter(x => x.id !== "w-web-1");
+  L.training(phone, q.id).deletedSessions = ["w-web-1"];
+  const cloudAfterDelete = validateState(JSON.parse(JSON.stringify(AS.cloudPayload(cloudAfterPhone, user, phone, q.id))));
+  const delRes = AS.mergeCloudSessions(mac.store, mac.id, cloudAfterDelete.players[0]);
+  assert.equal(delRes.deleted, 1);
+  assert.equal(mac.t.sessions.some(x => x.id === "w-web-1"), false);
+});

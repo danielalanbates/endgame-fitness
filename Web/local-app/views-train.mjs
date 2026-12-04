@@ -1,6 +1,6 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
@@ -8,6 +8,8 @@ import * as PM from "./program-model.mjs";
 import * as SG from "./safety-gear.mjs";
 import * as LN from "./learning.mjs";
 import * as PG from "./program-generator.mjs";
+import * as EG from "./exercise-guides.mjs";
+import * as GP from "./gym-party.mjs";
 import * as X from "./tools.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 
@@ -33,13 +35,20 @@ export function workoutsView() {
   const i = Math.min(ui.browseIdx, Math.max(0, pages.length - 1)), page = pages[i];
   const pos = PM.mesoPosition(t);
   const live = t.active ? t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0) : 0;
+  const extras = [];
+  if (page?.w?.dayIndex != null && t.customProgram?.days) {
+    for (let j = page.w.dayIndex + 1; j < t.customProgram.days.length && t.customProgram.days[j].session; j++) extras.push({ di: j, d: t.customProgram.days[j] });
+  }
+  const todayStr = new Date().toDateString();
+  const doneToday = name => t.sessions.some(s => new Date(s.date).toDateString() === todayStr && s.programName === name);
   return `<div class="page">${title("Workouts")}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `<section class="card"><div class="row-between"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="center"><b>${esc(page.w.workoutType)}</b><br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
+    : `<section class="card"><div class="row-between"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="center"><b>${esc(page.w.workoutType)}</b>${doneToday(page.w.workoutType) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
       ${pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
       <h4>Exercises</h4><ul class="list">${plansFor(t, page.w).map(p => `<li><span>${esc(p.name)}</span><small>${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
       <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button></section>`}
+  ${extras.length ? `<section class="card"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}
   <button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
   ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">🚶 Start Recovery Session</button>` : ""}</div>`;
 }
@@ -68,12 +77,21 @@ export function startScheduled(w) {
   }
   go();
 }
+function liveBossHud() {
+  const p = ui.party;
+  if (p?.active && p.boss) {
+    const left = GP.hpRemaining(p.boss), pct = p.boss.hp ? Math.round((left / p.boss.hp) * 100) : 0;
+    return `<div class="boss-hud"><div><b>${esc(p.boss.symbol)} ${esc(p.boss.name)}</b> <small>${p.boss.defeatedAt ? "DEFEATED!" : `${fmt(left)} / ${fmt(p.boss.hp)} HP · Gym Party`}</small></div><div class="bar red"><span style="width:${pct}%"></span></div></div>`;
+  }
+  return "";
+}
 function activeWorkout(a) {
   const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
   const planned = a.exercises.reduce((n, e) => n + e.sets.length, 0);
   const u = unit();
   return `<div class="page workout"><header class="wk-head"><div><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end"><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
+  ${liveBossHud()}
   ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
@@ -189,12 +207,19 @@ function finishSession(a) {
   }
   t.active = null; ui.rest = null;
   persist();
+  saveAnswersToAccount({ edited: false, reason: "workouts" });
+  syncSocialProfile();
   openSheet("summary", { session, res });
 }
 
 Object.assign(actions, {
   browse(el) { ui.browseIdx = ((ui.browseIdx || 0) + Number(el.dataset.d) + T().schedule.length) % T().schedule.length; render(); },
   startPage(el) { startScheduled(T().schedule[Number(el.dataset.i)]); },
+  startProgramDay(el) {
+    const t = T(), di = Number(el.dataset.di), d = t.customProgram?.days?.[di];
+    if (!d) return;
+    startScheduled({ workoutType: d.label, dayOfWeek: d.weekday || `Day ${di + 1}`, exercises: d.items.map(PG.itemLine), estimatedDuration: Math.round(PG.minutesOf(d)), dayIndex: di });
+  },
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
   closeWorkout() { ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume any time."); },
@@ -302,15 +327,23 @@ Object.assign(actions, {
   edSave() {
     const d = syncDraft();
     if (!d.exercises.some(e => e.sets.some(x => x.completed))) {
-      if (confirm("No completed sets\n\nA workout needs at least one ticked set. Delete it instead?")) { const t = T(); t.sessions = t.sessions.filter(x => x.id !== d.id); persist(); closeSheet(); }
+      if (confirm("No completed sets\n\nA workout needs at least one ticked set. Delete it instead?")) {
+        const t = T();
+        t.sessions = t.sessions.filter(x => x.id !== d.id);
+        (t.deletedSessions ||= []).push(d.id);
+        persist(); closeSheet(); saveAnswersToAccount({ edited: false, reason: "workouts" });
+      }
       return;
     }
     const t = T(), i = t.sessions.findIndex(x => x.id === d.id); if (i < 0) return closeSheet();
-    t.sessions[i] = applySessionEdit(t.sessions[i], d); persist(); closeSheet(); note("Workout updated.");
+    t.sessions[i] = applySessionEdit(t.sessions[i], d); persist(); closeSheet(); saveAnswersToAccount({ edited: false, reason: "workouts" }); note("Workout updated.");
   },
   deleteSession(el) {
     if (!confirm("Delete this workout?")) return;
-    const t = T(); t.sessions = t.sessions.filter(s => s.id !== el.dataset.id); persist(); closeSheet();
+    const t = T();
+    t.sessions = t.sessions.filter(s => s.id !== el.dataset.id);
+    (t.deletedSessions ||= []).push(el.dataset.id);
+    persist(); closeSheet(); saveAnswersToAccount({ edited: false, reason: "workouts" });
   },
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
@@ -412,8 +445,18 @@ export function trainSheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)} in your program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Changes your program from now on, and this workout. Same movement, equipment you have, safe for your injuries, no muscle over its weekly limit.</p>${progSwaps(e).map(n => `<button class="row-btn" data-act="swapProgActivePick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, T().customProgram)))}</button>`).join("")}</div></div>`;
   }
   if (s.name === "howTo") {
-    const e = T().active.exercises[s.ei], entry = e.exerciseID && ui.libraryById.get(e.exerciseID);
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(e.name)}</h2><button class="x" data-act="closeSheet">✕</button></header>${entry ? `<ol>${entry.instructions.map(i => `<li>${esc(i)}</li>`).join("")}</ol>` : `<p class="muted">No step-by-step guide for this exercise yet.</p>`}</div></div>`;
+    const e = s.ex || T().active?.exercises?.[s.ei];
+    if (!e) return "";
+    const entry = (e.exerciseID && ui.libraryById.get(e.exerciseID)) || ui.libraryByName.get(P.normalizeName(e.baseName || e.name)) || null;
+    const dir = EG.directionsFor(e, entry);
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(dir?.name || e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+    ${dir ? `${dir.cue ? `<p class="card soft"><b>Cue:</b> ${esc(dir.cue)}</p>` : ""}
+      ${dir.steps?.length ? `<h4>Steps</h4><ol>${dir.steps.map(i => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
+      ${dir.safety ? `<p class="caption safety-note">⚠️ ${esc(dir.safety)}</p>` : ""}
+      ${dir.easier ? `<p class="caption"><b>Easier:</b> ${esc(dir.easier)}</p>` : ""}
+      ${dir.harder ? `<p class="caption"><b>Harder:</b> ${esc(dir.harder)}</p>` : ""}
+      ${dir.effortNote ? `<p class="caption">${esc(dir.effortNote)}</p>` : ""}`
+      : `<p class="muted">No step-by-step guide for this exercise yet.</p>`}</div></div>`;
   }
   if (s.name === "repRange") {
     const e = T().active.exercises[s.ei], [lo, hi] = X.repRange(e, T().customRanges);

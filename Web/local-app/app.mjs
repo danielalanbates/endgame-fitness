@@ -1,8 +1,8 @@
 // app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
-import { loadCloud, saveAnswersToAccount } from "./core.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -124,7 +124,7 @@ function finishOnboarding() {
   Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(o.experience) });
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; persist(); saveAnswersToAccount(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
+  ui.onboarding = null; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }
 
 // ---------- Shell ----------
@@ -263,7 +263,17 @@ function warmupCard(w) {
 }
 function liveDuelCard() {
   const me = cur()?.id; if (!me) return "";
-  const t = now(), live = store.household.challenges.filter(c => !c.pending && c.members.includes(me) && t <= c.endsAt);
+  const t = now();
+  const online = (ui.user && ui.srv?.challenges?.challenges || []).find(c => c.status === "active");
+  if (online) {
+    const myV = Number(online.myScore) || 0, theirV = Number(online.theirScore) || 0, sum = myV + theirV;
+    const pct = sum > 0 ? Math.round((myV / sum) * 100) : 50;
+    const left = Math.max(0, (online.endsAt || t) - t), remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
+    const mLabel = { relVolume: "Volume ÷ BW", dots: "DOTS", days: "Training days" }[online.metric] || online.metric;
+    return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">⚔️ Online duel · ${esc(mLabel)}</small><small class="muted">${remain}</small></div>
+    <div class="row-between"><b>You ${myV.toFixed(online.metric === "days" ? 0 : 1)}</b><b>${theirV.toFixed(online.metric === "days" ? 0 : 1)} ${esc(online.rival?.name || "Rival")}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div></button>`;
+  }
+  const live = store.household.challenges.filter(c => !c.pending && c.members.includes(me) && t <= c.endsAt);
   const c = live.find(x => x.members.length === 2) || live[0]; if (!c) return "";
   const st = R.standings(c.members.map(id => {
     const ses = (store.training[id]?.sessions || []).filter(s => { const x = new Date(s.date) / 1000; return x >= c.startsAt && x <= c.endsAt; });
@@ -405,6 +415,7 @@ function paint() {
   root.innerHTML = html;
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
+  runAfterRender();
 }
 setRender(doRender);
 
@@ -477,7 +488,7 @@ Object.assign(actions, {
   saveProfile() {
     const p = cur(), g = G(), name = val("heroName").trim();
     const err = L.validatePlayerName(store, name, p.id); if (err) return note(err);
-    p.name = name; g.bio = val("bio").trim().slice(0, 160); g.title = val("titlePick") || null; g.cosmetic = val("auraPick") || null; persist(); note("Profile saved."); render(); saveAnswersToAccount();
+    p.name = name; g.bio = val("bio").trim().slice(0, 160); g.title = val("titlePick") || null; g.cosmetic = val("auraPick") || null; persist(); note("Profile saved."); render(); saveAnswersToAccount(); syncSocialProfile();
   },
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
@@ -567,7 +578,8 @@ async function doCheckAuth() {
       if (p && !L.validatePlayerName(store, mapped.name, id)) p.name = mapped.name;
       ui.cloudStatus = "answers restored from your account"; persist();
     } else {
-      if (mapped && AS.importSessions(store, id, mapped.sessions)) persist(); // workout history saved by the previous web app
+      const merged = cloudPlayer ? AS.mergeCloudSessions(store, id, cloudPlayer) : { added: 0, updated: 0, deleted: 0, needsPush: false };
+      if (merged.added || merged.updated || merged.deleted) persist();
       // Both sides have answers: the most recently edited copy wins on every device (only when the save was read).
       const way = cloud ? AS.syncDecision(store, id, cloudPlayer) : "none";
       if (way === "pull" && AS.adoptAnswers(store, id, mapped)) {
@@ -575,7 +587,14 @@ async function doCheckAuth() {
         if (t.active) t.programModel = 0; // rebuilt by ensureProgram once the workout in progress is finished
         else PM.buildFromAnswers(t, t.programming, Date.now(), { continueMeso: true });
         ui.cloudStatus = "answers updated from your account"; persist();
-      } else if (way === "push") saveAnswersToAccount({ edited: false });
+      }
+      if (way === "push" || (cloud && merged.needsPush && L.game(store, id).onboarded)) {
+        saveAnswersToAccount({ edited: false, reason: merged.needsPush ? "workouts" : "answers" });
+      }
+    }
+    if (L.game(store, id).onboarded) {
+      syncSocialProfile();
+      api("social/challenges").then(r => { (ui.srv ||= {}).challenges = r; render(); }).catch(() => {});
     }
     // Signed in but the account save couldn't be read: offer Retry instead of starting onboarding over.
     ui.restoreFailed = !L.game(store, id).onboarded && !!ui.cloudError;

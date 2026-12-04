@@ -3,8 +3,7 @@
 // engine-approved swaps. There is no program library, combiner or from-scratch editor (archived 2026-11-29).
 // Generation lives in program-generator.mjs; installing, migrating and prescribing in program-model.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { saveAnswersToAccount } from "./core.mjs";
-import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
+import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as SP from "./smart-planner.mjs";
@@ -61,13 +60,15 @@ export function applyAnswers(t, answers) { return PM.buildFromAnswers(t, answers
 // ---------- Program page ----------
 const kindIcon = { strength: "🏋️", mixed: "🏋️", zone2: "🫀", intervals: "🏃", gentleIntervals: "🚶", mobility: "🤸", recovery: "🚶" };
 function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
-function dayCard(t, program, di, week, today) {
+function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
+  const weekStartMs = pos?.weekStartMs || PM.weekStart(Date.now());
+  const doneThisWeek = label => t.sessions.some(s => new Date(s.date).getTime() >= weekStartMs && s.programName === label);
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
     const imps = PM.implementsFor(p.baseName, program);
     const chips = imps.length > 1 ? `<span class="impl-chips" role="group" aria-label="Implement for ${esc(p.name)}">${imps.map(g => `<button class="ichip ${g === p.implement ? "on" : ""}" data-act="progImpl" data-di="${di}" data-ii="${ii}" data-g="${g}" aria-pressed="${g === p.implement}">${esc(PM.IMPLEMENT_CHIP[g] || g)}</button>`).join("")}</span>` : "";
-    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small>${chips}</span>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</li>`;
+    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small>${chips}</span><span class="row-end"><button class="btn sm" data-act="progHowTo" data-di="${di}" data-ii="${ii}" aria-label="How to ${esc(p.name)}">?</button>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</span></li>`;
   }).join("");
   const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
   // Extra sessions (steps walk, zone 2, mobility, recovery) belong to this day: listed inside its card, not as days.
@@ -75,12 +76,12 @@ function dayCard(t, program, di, week, today) {
   for (let j = di + 1; j < program.days.length && program.days[j].session; j++) later.push(j);
   const mins = j => Math.round(PG.minutesOf(PG.dayForWeek(program, j, week)));
   const total = mins(di) + later.reduce((m, j) => m + mins(j), 0);
-  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b><small>${mins(di)} min${later.length ? ` · ${total} min with ${later.length === 1 ? "the extra session" : `${later.length} extra sessions`}` : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${doneThisWeek(d.label) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${mins(di)} min${later.length ? ` · ${total} min with ${later.length === 1 ? "the extra session" : `${later.length} extra sessions`}` : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${di}">Start</button></div>
   ${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}
   ${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}
   ${extra.length ? `<ul class="list">${extra.map(p => `<li><span>${esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}
   ${later.map(j => { const x = program.days[j];
-    return `<div class="extra-session"><b>${kindIcon[x.kind] || "•"} ${esc(x.label)}</b> <small class="muted">${mins(j)} min</small><p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p></div>`; }).join("")}</section>`;
+    return `<div class="extra-session"><div class="row-between"><div><b>${kindIcon[x.kind] || "•"} ${esc(x.label)}</b>${doneThisWeek(x.label) ? ` <span class="tag green">✓ Done</span>` : ""} <small class="muted">${mins(j)} min</small></div><button class="btn sm" data-act="startProgramDay" data-di="${j}">Start</button></div><p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p></div>`; }).join("")}</section>`;
 }
 /** Consecutive weeks of the same phase: [firstWeek, lastWeek, name, deload]. */
 function phaseRuns(rows) {
@@ -114,17 +115,19 @@ export function programView(title) {
   const pos = PM.mesoPosition(t), week = pos?.week || 1, a = program.answers;
   const todayName = todaysWorkout(t)?.dayOfWeek?.split(" · ")[0] ?? null;
   const prev = t.previousProgram, changes = t.lastRebuild?.changes;
+  const fatigue = !pos?.deload ? PM.fatigueFlagged(t) : [];
   return `<div class="page">${title("Program")}
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">Built from your answers · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"} · ${esc(a.equipment)}</small></div></div>
   <p class="prio">${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${label(id).icon} ${esc(label(id).label)}</span>`).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
+  ${fatigue.length ? `<section class="card banner"><div><b>SmartCoach fatigue check</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue across recent sessions. Take a deload week or repeat this week lighter.</small></div><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button></section>` : ""}
   ${(t.prefs?.log || []).length ? `<section class="card"><h3>🧠 What your program learned</h3>${t.prefs.log.slice(0, 6).map(l => `<p class="caption">${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</p>`).join("")}<p class="caption">The engine only keeps changes that stay inside your equipment, injuries and weekly limits. Rebuilding keeps learned swaps when they still fit.</p></section>` : ""}
   ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>We filled some answers in from your earlier setup. Review them and rebuild if anything is off.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
   ${prev ? `<section class="card banner"><div><b>${prev.name ? `Your program is now built from your answers (was: ${esc(prev.name)}).` : "Your program was rebuilt with the latest programming rules."}</b><small>Prebuilt and hand-made programs are gone: the engine builds one program from your answers. Your history, XP, records and streaks are kept.</small></div><button class="btn" data-act="dismissPrev">Got it</button></section>` : ""}
   ${changes?.length ? `<section class="card banner changes"><div><b>What changed</b><ul>${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div><button class="btn" data-act="dismissChanges">Dismiss</button></section>` : ""}
   ${mesoCard(t, program, pos)}
   <h2>Week ${week}${pos?.deload ? " (deload)" : ""}: your sessions</h2>
-  ${program.days.map((d, di) => (d.session ? "" : dayCard(t, program, di, week, d.weekday === todayName))).join("")}
+  ${program.days.map((d, di) => (d.session ? "" : dayCard(t, program, di, week, d.weekday === todayName, pos))).join("")}
   <section class="card"><h3>Why this program</h3><dl class="why">${PM.explainProgram(program, t.profile).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
   ${program.audit?.deficiencies?.length ? `<details><summary class="caption">Trade-offs the engine could not avoid (${program.audit.deficiencies.length})</summary><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}</section></div>`;
 }
@@ -140,8 +143,11 @@ export function programmingCard() {
 // ---------- Sheets ----------
 function builderSheet(s) {
   const has = !!T().customProgram;
+  const norm = PG.normalizeAnswers(s.a);
+  const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
   ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
+  <p class="card soft caption"><b>Plan preview:</b> ${esc(preview)}</p>
   ${has ? rebuildFooter() : `<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">Build my program</button></footer>`}</div></div>`;
 }
 /** Rebuild choice: keep the current mesocycle week (changes apply from today) or start again at week 1. */
@@ -199,10 +205,16 @@ Object.assign(actions, {
     const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     t.programmingReview = null; t.previousProgram = null;
-    persist(); closeSheet(); saveAnswersToAccount(); ui.tab = "programs"; render();
+    persist(); closeSheet(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "programs"; render();
     note(!before ? "Your program is ready." : continueMeso ? `Program rebuilt: mesocycle continues at week ${PM.mesoPosition(t)?.week ?? 1}.` : "Program rebuilt: mesocycle restarted at week 1.");
   },
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
+  skipToDeload() { const t = T(); if (PM.skipToDeload(t)) { persist(); render(); note("Switched to deload week: sets halved so fatigue clears."); } },
+  progHowTo(el) {
+    const p = T().customProgram, di = Number(el.dataset.di), ii = Number(el.dataset.ii), pos = PM.mesoPosition(T());
+    const item = p ? PM.dayPlan(p, di, pos?.week || 1)[ii] : null;
+    if (item) openSheet("howTo", { ex: item });
+  },
   dismissPrev() { T().previousProgram = null; persist(); render(); },
   dismissChanges() { T().lastRebuild = null; persist(); render(); },
   progImpl(el) {

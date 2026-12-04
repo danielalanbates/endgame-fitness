@@ -1,0 +1,18 @@
+{
+  "name": "endgame-fitness",
+  "version": "7.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Endgame Fitness — super-customized adaptive strength programming + live social game layer (Web PWA, Cloudflare Worker + D1, macOS SwiftUI).",
+  "homepage": "https://batesai.org/endgamefitness/",
+  "author": "Daniel Bates / Bates LLC <help@batesai.org>",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "test": "node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs",
+    "test:web": "node --test Web/local-app/tests/*.test.mjs",
+    "test:server": "node --test Server/tests/*.test.mjs",
+    "build:web": "node scripts/build-web.mjs",
+    "preview": "node Web/local-app/tests/e2e/serve.mjs Web/local-app",
+    "verify": "bash scripts/verify-all.sh"
+  }
+}

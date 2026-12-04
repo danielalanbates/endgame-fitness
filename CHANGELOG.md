@@ -5,6 +5,30 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.0] - 2026-12-03: World-Class Social Game, Cloud Workout Sync, 188 Exercise Guides & Muse Phone Handoff
+
+### Added
+- **Bidirectional Cloud Workout & Progress Sync (`account-sync.mjs`, `core.mjs`, `engine.mjs`, `Server/functions/_lib/endgame-engine.mjs`)**: Web workouts upload automatically to `/api/endgame/state` with `web:<pattern>:<name>` validated exercise IDs, `clientRev`/`updatedAt` merge conflict handling, deletion tombstones (`deletedSessions`), and automatic `social/profile` bodyweight/sex sync for fair DOTS & relative volume scoring.
+- **Full Online Social-Game Web UI (`views-community.mjs`, `app.mjs`, `views-train.mjs`)**:
+  - Live **Friends & Guild Feed** with 5-emoji interactive **Kudos** (`💪`, `🔥`, `👏`, `🐉`, `🏆`) and PR badges (`social/feed`, `social/kudos`).
+  - **Weekly Friend Duels** (`social/challenges`, `social/challenges/respond`) with 1-tap `⚔️ Duel` from Friends, live head-to-head bars on Community and Dashboard, and +150 XP winner payouts.
+  - **Online Weekly Quests & Social Achievements** (`social/achievements`) surfaced in Community > Quests & Achievements.
+  - **In-Workout Live Boss HUD** showing real-time Gym Party co-op boss HP while logging sets.
+  - **Upgraded 1080×1080 Share Cards** with Hero Class, Rank/Title, Streak, Weekly Volume, and Boss victory highlights.
+- **188 Curated Exercise Guides (`exercise-guides.mjs`)**: Ported all 173 guides from `ExerciseGuide.swift` plus 15 gymnastics/equipment skill drills so every programmed lift, warm-up, mobility drill, skill, and cardio block has form cues, steps, safety alerts, easier/harder options, and effort guidance — accessible from both active workouts and the Program page (`?`).
+- **1-Tap Program & 2+ Sessions/Day Launching (`views-programming.mjs`, `views-train.mjs`, `program-model.mjs`)**: Direct `Start` buttons on Program day cards and extra sessions, `✓ Done` week/day badges, live plan preview in `Build Your Program`, and **SmartCoach Fatigue Check** with 1-tap **Take Deload Week Now** (`skipToDeload`).
+- **Muse Phone-App Handoff (`HANDOFF_MUSE.md`, root `package.json`, `scripts/verify-all.sh`)**: Zero-Mac-dependency `npm test` / `npm run build:web` / `npm run verify` workflow and complete deployment/architecture documentation.
+
+### Fixed
+- **Service Worker API Bypass (`sw.js`)**: Excluded `/api/` paths from service worker fetch interception so local and hosted OAuth/API calls never hit the static asset cache or intercept mock routes.
+- **Synchronous QR Rendering (`core.mjs`, `views-community.mjs`)**: Registered `paintQR` on `onAfterRender` so Gym Party and Player Card QR SVGs render deterministically on every paint.
+- **Preference Learning Overlap (`learning.mjs`)**: `basicallySame` now recognizes same-pattern lifts sharing ≥ 0.5 primary/secondary muscle overlap (e.g. Kettlebell Swings ↔ Dumbbell RDLs).
+
+### Tests
+- Unit + Server: 187/187 pass (including `exercise-guides.test.mjs`, bidirectional `account-sync.test.mjs`, `program-model.test.mjs`).
+- Playwright E2E: 26/26 pass across desktop (`1280×860`) and mobile (`390×844`, `360×740`, `932×430`).
+- macOS SwiftUI Release build + `-ef.selftest`: 304/304 pass.
+
 ## 2026-12-02 f: Phone bottom bar, answers follow you to every device (web)
 - Phones (and any screen under 900 wide or 560 tall, e.g. a phone in landscape): five bottom tabs instead of 4 + "More". Like sections are grouped: Home · Train (Workout, Program, Equipment, Tools) · Progress (Progress, Quests, Awards) · Community · Settings. A sticky sub-tab strip switches sections inside a group; each bottom tab reopens the section last used. Program is now one tap away (it was hidden in More). Desktop sidebar unchanged.
 - Fix: signing in on a new phone asked every onboarding question again. Root cause: production D1 was missing migrations 0003/0004 (`ef_raid_rewards`, `ef_state.write_id`), so every signed-in load and save of the account answers failed; the app read a failed load as "new account". Migrations applied; the state endpoints no longer fail when raid rewards can't be read.

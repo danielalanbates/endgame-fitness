@@ -6,7 +6,7 @@
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
-import { coachContext, prescribe, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
+import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS } from "./plan-text.mjs";
 
 export const PROGRAM_NAME = "My Program";
@@ -128,6 +128,32 @@ export function mesoPosition(t, now = Date.now()) {
 }
 /** "Repeat this week": the mesocycle slides one week later (a missed or rough week does not count). */
 export function pushBackWeek(t) { t.cycleStartDay = weekStart(t.cycleStartDay ?? Date.now()) + 7 * DAY; }
+/** "Skip to deload": shifts cycleStartDay so the current calendar week lands on the mesocycle's deload week. */
+export function skipToDeload(t, now = Date.now()) {
+  const p = t.customProgram;
+  const idx = p?.meso?.weeks?.findIndex(w => w.deload) ?? -1;
+  if (idx < 0) return false;
+  t.cycleStartDay = weekStart(now) - idx * 7 * DAY;
+  return true;
+}
+/** Names of programmed lifts where SmartCoach flags accumulated fatigue (missed reps twice or effort creep). */
+export function fatigueFlagged(t) {
+  const p = t.customProgram, ses = t.sessions || [];
+  if (!p || ses.length < 2) return [];
+  const seen = new Set(), out = [];
+  for (const d of p.days || []) {
+    for (const it of d.items || []) {
+      if (it.kind !== "lift") continue;
+      const imp = itemImplement(it, p), name = displayName(it.name, imp);
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const key = it.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const st = coachState(name, ses) || coachState(it.name, ses) || coachState(key, ses);
+      if (st?.needsDeload) out.push(name);
+    }
+  }
+  return out;
+}
 /** Weekly sets per muscle group for every week of the mesocycle (what the Program page table shows). */
 export function mesoTable(program) {
   return program.meso.weeks.map(wk => {

@@ -1,10 +1,13 @@
-// account-sync.mjs — returning users never redo onboarding. Maps the previous web app's saves
-// (endgamefitness.local.v1 + per-account cloud caches + the /api/endgame/state cloud save) into the
-// port store, and builds the cloud payload that carries the port's answers back to the account.
+// account-sync.mjs — returning users never redo onboarding, and workouts + progress sync across devices.
+// Maps the previous web app's saves (endgamefitness.local.v1 + /api/endgame/state) into the port store,
+// serializes web WorkoutSessions into validated /api/endgame/state payloads (so online leaderboards,
+// social feed, challenges, achievements and guild raids reflect web training), and merges sessions
+// bidirectionally by id, clientRev, updatedAt and deletion tombstones.
 // Pure: no DOM, no fetch. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as L from "./local-game.mjs";
 import * as PG from "./program-generator.mjs";
-import { byId } from "./engine.mjs";
+import * as SP from "./smart-planner.mjs";
+import { byId, dayKey } from "./engine.mjs";
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
 const GOAL = { balanced: "General Fitness", strength: "Get Stronger", muscle: "Build Muscle" };
@@ -17,6 +20,103 @@ const PRIORITY_FOR_GOAL = { "Build Muscle": "muscle", "Get Stronger": "strength"
   "Increase Flexibility": "mobility", Longevity: "longevity" };
 const num = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+const LB_TO_KG = 0.45359237;
+const KG_TO_LB = 2.20462262;
+
+const CATALOG_PATTERN = new Map(SP.CATALOG.map(m => [m.name.toLowerCase(), m.pattern]));
+const SP_TO_SERVER_PATTERN = {
+  squat: "squat", lunge: "squat", quadIso: "squat",
+  hinge: "hinge", glute: "hinge", hamIso: "hinge",
+  hPush: "push", chestIso: "push",
+  hPull: "pull", vPull: "pull", biceps: "pull", rearDelt: "pull",
+  vPush: "vertical", lateral: "vertical", triceps: "vertical",
+  calf: "calf",
+  core: "core", carry: "core",
+};
+const MUSCLE_TO_SERVER_PATTERN = {
+  quadriceps: "squat", quads: "squat", legs: "squat",
+  hamstrings: "hinge", glutes: "hinge",
+  chest: "push", pectorals: "push",
+  lats: "pull", "middle back": "pull", "lower back": "pull", traps: "pull", back: "pull", biceps: "pull", forearms: "pull",
+  shoulders: "vertical", triceps: "vertical", neck: "vertical",
+  calves: "calf",
+  abdominals: "core", core: "core",
+};
+const safeServerName = s => String(s || "Exercise").replace(/[<>"'\x00-\x1f]/g, "").trim().slice(0, 80) || "Exercise";
+
+/** Infers the server movement pattern ("squat"|"hinge"|"push"|"pull"|"vertical"|"calf"|"core"|"other") for a web exercise. */
+export function serverPatternFor(e) {
+  const base = String(e?.baseName || e?.name || "").toLowerCase();
+  const cat = CATALOG_PATTERN.get(base);
+  if (cat && SP_TO_SERVER_PATTERN[cat]) return SP_TO_SERVER_PATTERN[cat];
+  const m0 = String(e?.primaryMuscles?.[0] || "").toLowerCase();
+  if (MUSCLE_TO_SERVER_PATTERN[m0]) return MUSCLE_TO_SERVER_PATTERN[m0];
+  if (/squat|lunge|leg press|leg ext/i.test(base)) return "squat";
+  if (/deadlift|hinge|rdl|hip thrust|glute|leg curl|swing|good morning/i.test(base)) return "hinge";
+  if (/bench|push-up|pushup|chest|fly|dip/i.test(base)) return "push";
+  if (/row|pulldown|pull-up|chin-up|curl|face pull/i.test(base)) return "pull";
+  if (/overhead|shoulder press|lateral raise|tricep|pushdown|skull/i.test(base)) return "vertical";
+  if (/calf/i.test(base)) return "calf";
+  if (/plank|dead bug|bird dog|pallof|rollout|carry|crunch|sit-up|knee raise|toes-to-bar|l-sit/i.test(base)) return "core";
+  return "other";
+}
+
+/** Maps a web WorkoutSession exercise to an engine.byId-valid exercise id. */
+export function serverExerciseId(e) {
+  const key = String(e?.key || "");
+  if (key && byId(key)) return key;
+  const rawName = safeServerName(e?.name);
+  if (byId("catalog:" + rawName)) return "catalog:" + rawName;
+  const pat = serverPatternFor(e);
+  const id = `web:${pat}:${rawName}`;
+  return byId(id) ? id : `web:other:Exercise`;
+}
+
+/** Parses an engine exercise id back into { name, pattern }. */
+export function parseServerExerciseId(id) {
+  const entry = byId(id);
+  if (entry) return { name: entry.name, pattern: entry.pattern || "" };
+  return { name: String(id || "Exercise"), pattern: "" };
+}
+
+/** Converts one web WorkoutSession (internal lb weights) into a validateState-safe server session. */
+export function toServerSession(s, unit = "lb") {
+  if (!s || !s.id || !s.date || !Array.isArray(s.exercises)) return null;
+  const started = Date.parse(s.date);
+  if (!Number.isFinite(started)) return null;
+  const durMs = Math.min(6 * 3600 * 1000, Math.max(60000, Math.round(Number(s.duration || 60) * 1000)));
+  const finished = Number.isFinite(Date.parse(s.updatedAt)) && Date.parse(s.updatedAt) >= started
+    ? Math.min(started + 6 * 3600 * 1000, Math.max(started + 60000, started + durMs))
+    : started + durMs;
+  const factor = unit === "kg" ? LB_TO_KG : 1;
+  const exercises = [];
+  for (const e of s.exercises) {
+    if (exercises.length >= 50) break;
+    if (e.tracking === "timed") continue; // timed-only exercises stay in port.sessionsMeta
+    const completed = (Array.isArray(e.sets) ? e.sets : []).filter(x => x && x.completed !== false && Number(x.reps) > 0).slice(0, 30);
+    if (!completed.length) continue;
+    exercises.push({
+      id: serverExerciseId(e),
+      sets: completed.map(x => ({
+        weight: Math.min(2000, Math.max(0, Math.round((Number(x.weight) || 0) * factor * 10) / 10)),
+        reps: Math.min(500, Math.max(0, Math.round(Number(x.reps) || 0))),
+        rir: Number.isInteger(x.rir) ? Math.min(10, Math.max(0, x.rir)) : 2,
+        done: true,
+      })),
+    });
+  }
+  const timedOnly = exercises.length === 0 && s.exercises.some(e => (e.sets || []).some(x => x.completed !== false));
+  if (!exercises.length && !timedOnly) return null;
+  const safeName = safeServerName(s.programName || "Workout").slice(0, 120);
+  return {
+    id: String(s.id).slice(0, 80),
+    name: safeName,
+    day: dayKey(new Date(finished)),
+    started,
+    finished,
+    exercises,
+  };
+}
 
 /** Is this an old-web-app player with a completed onboarding (preferences form)? */
 export function isLegacyPlayer(p) {
@@ -31,7 +131,8 @@ export function isLegacyPlayer(p) {
 export function mapLegacyPlayer(p) {
   if (isObj(p?.port?.profile) && isObj(p.port.programming)) {
     return { name: String(p.port.profile.name || p.name || "").slice(0, 40), profile: p.port.profile, programming: PG.normalizeAnswers(p.port.programming),
-      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview, updatedAt: answersTime(p.port), sessions: mapLegacySessions(p) };
+      game: isObj(p.port.game) ? p.port.game : {}, needsReview: !!p.port.needsReview, updatedAt: answersTime(p.port), sessions: mapLegacySessions(p),
+      portMeta: p.port };
   }
   if (!isLegacyPlayer(p)) return null;
   const a = isObj(p.assessment) ? p.assessment : {};
@@ -51,25 +152,54 @@ export function mapLegacyPlayer(p) {
 }
 
 /**
- * Old finished workouts → port WorkoutSessions (weights in lb, completed sets only). Without this a returning
- * v7 player landed on an empty dashboard: 0 workouts, Level 1, no history — "nothing is loading".
+ * Cloud / old finished workouts → port WorkoutSessions (weights in lb, completed sets only).
+ * Supports both legacy v7 sessions and synced web sessions (preserving id for deduplication/merge).
  */
 export function mapLegacySessions(p) {
-  const lb = p?.unit === "kg" ? 2.20462262 : 1;
+  const lb = p?.unit === "kg" ? KG_TO_LB : 1;
   const list = Array.isArray(p?.sessions) ? p.sessions : [];
-  return list.filter(s => isObj(s) && typeof s.id === "string" && Number.isFinite(s.started) && Array.isArray(s.exercises)).map(s => {
+  const metaMap = isObj(p?.port?.sessionsMeta) ? p.port.sessionsMeta : {};
+  const deleted = new Set(Array.isArray(p?.port?.deletedSessions) ? p.port.deletedSessions : []);
+  const out = [];
+  for (const s of list) {
+    if (!isObj(s) || typeof s.id !== "string" || !Number.isFinite(s.started) || !Array.isArray(s.exercises)) continue;
+    if (deleted.has(s.id)) continue;
+    const meta = isObj(metaMap[s.id]) ? metaMap[s.id] : null;
+    const isPortOrigin = !!meta || s.exercises.some(e => typeof e?.id === "string" && e.id.startsWith("web:"));
+    const webId = isPortOrigin ? s.id : (s.id.startsWith("v7-") ? s.id : "v7-" + s.id);
+    if (deleted.has(webId)) continue;
     const exercises = s.exercises.filter(isObj).map(e => {
-      const name = byId(e.id)?.name || String(e.name || e.id || "Exercise");
-      const sets = (Array.isArray(e.sets) ? e.sets : []).filter(t => isObj(t) && t.done).map(t => ({ id: crypto.randomUUID(), reps: Math.max(0, Number(t.reps) || 0),
-        weight: Math.round(Math.max(0, Number(t.weight) || 0) * lb * 10) / 10, rir: Number.isFinite(t.rir) ? t.rir : null, completed: true }));
+      const parsed = parseServerExerciseId(e.id);
+      const name = parsed.name || String(e.name || e.id || "Exercise");
+      const sets = (Array.isArray(e.sets) ? e.sets : []).filter(t => isObj(t) && t.done).map(t => ({
+        id: crypto.randomUUID(),
+        reps: Math.max(0, Number(t.reps) || 0),
+        weight: Math.round(Math.max(0, Number(t.weight) || 0) * lb * 10) / 10,
+        rir: Number.isFinite(t.rir) ? t.rir : null,
+        completed: true,
+      }));
       return { id: crypto.randomUUID(), name, key: String(e.id || name), exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: "weight",
         targetSets: null, targetRepMin: e.low ?? null, targetRepMax: e.high ?? null, targetSeconds: null, targetLoadLb: null, sets };
     }).filter(e => e.sets.length);
+    if (Array.isArray(meta?.timed)) {
+      for (const te of meta.timed) if (isObj(te) && te.name && Array.isArray(te.sets)) exercises.push(te);
+    }
+    if (!exercises.length) continue;
     const finished = Number.isFinite(s.finished) ? s.finished : s.started;
-    return { id: "v7-" + s.id, date: new Date(s.started).toISOString(), programName: String(s.name || "Workout"), exercises,
-      duration: Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))), completed: true, clientRev: 1, updatedAt: new Date(finished).toISOString(),
-      flagged: !!s.flagged };
-  }).filter(s => s.exercises.length);
+    out.push({
+      id: webId,
+      date: new Date(s.started).toISOString(),
+      programName: String(meta?.programName || s.name || "Workout"),
+      notes: meta?.notes ?? undefined,
+      exercises,
+      duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
+      completed: true,
+      clientRev: Number.isInteger(meta?.clientRev) ? meta.clientRev : 1,
+      updatedAt: meta?.updatedAt || new Date(finished).toISOString(),
+      flagged: !!s.flagged,
+    });
+  }
+  return out;
 }
 
 /** Writes mapped answers into a port player and marks them onboarded. Never overwrites an onboarded player. */
@@ -80,7 +210,15 @@ export function applyMapped(store, playerId, mapped) {
   t.programming = mapped.programming;
   if (mapped.needsReview) t.programmingReview = "pending";
   t.answersAt = mapped.updatedAt || 0; // restored, not edited here: a device with newer edits still wins
-  Object.assign(g, mapped.game, { onboarded: true });
+  const { bio, title, cosmetic, avatar, isPublic, ...gameFields } = mapped.game || {};
+  Object.assign(g, gameFields, { onboarded: true });
+  if (bio) g.bio = bio;
+  if (title) g.title = title;
+  if (cosmetic) g.cosmetic = cosmetic;
+  if (avatar) g.avatar = avatar;
+  if (typeof isPublic === "boolean") g.isPublic = isPublic;
+  if (isObj(mapped.portMeta?.prefs)) t.prefs = mapped.portMeta.prefs;
+  if (Array.isArray(mapped.portMeta?.deletedSessions)) t.deletedSessions = [...mapped.portMeta.deletedSessions];
   importSessions(store, playerId, mapped.sessions);
   return true;
 }
@@ -115,16 +253,78 @@ export function adoptAnswers(store, playerId, mapped) {
   t.programming = mapped.programming;
   t.programmingReview = mapped.needsReview ? "pending" : null;
   t.answersAt = mapped.updatedAt || 0;
-  Object.assign(g, mapped.game);
+  const { bio, title, cosmetic, avatar, isPublic, ...gameFields } = mapped.game || {};
+  Object.assign(g, gameFields);
+  if (bio !== undefined) g.bio = bio;
+  if (title !== undefined) g.title = title;
+  if (cosmetic !== undefined) g.cosmetic = cosmetic;
+  if (avatar) g.avatar = avatar;
+  if (typeof isPublic === "boolean") g.isPublic = isPublic;
   return true;
+}
+
+/**
+ * Bidirectionally merges cloud sessions + deletion tombstones into the local player.
+ * Returns { added, updated, deleted, needsPush } so the caller knows whether to upload local-only sessions back.
+ */
+export function mergeCloudSessions(store, playerId, cloudPlayer) {
+  const t = L.training(store, playerId), g = L.game(store, playerId);
+  if (!cloudPlayer) return { added: 0, updated: 0, deleted: 0, needsPush: false };
+  const cloudDeleted = new Set(Array.isArray(cloudPlayer.port?.deletedSessions) ? cloudPlayer.port.deletedSessions : []);
+  const localDeleted = new Set(Array.isArray(t.deletedSessions) ? t.deletedSessions : []);
+  const allDeleted = new Set([...localDeleted, ...cloudDeleted]);
+  t.deletedSessions = [...allDeleted].slice(-500);
+
+  let deleted = 0, added = 0, updated = 0;
+  const beforeLen = t.sessions.length;
+  t.sessions = t.sessions.filter(s => !allDeleted.has(s.id));
+  deleted = beforeLen - t.sessions.length;
+
+  const cloudSessions = mapLegacySessions(cloudPlayer);
+  const byLocalId = new Map(t.sessions.map((s, idx) => [s.id, idx]));
+  const cloudIds = new Set(cloudSessions.map(s => s.id));
+
+  for (const cs of cloudSessions) {
+    if (allDeleted.has(cs.id)) continue;
+    const idx = byLocalId.get(cs.id);
+    if (idx == null) {
+      const { flagged, ...clean } = cs;
+      t.sessions.push(clean);
+      byLocalId.set(cs.id, t.sessions.length - 1);
+      if (!flagged && !g.sessions[clean.id]) {
+        try { clean.xpEarned = L.applySession(store, playerId, clean, { now: Math.floor(new Date(clean.date).getTime() / 1000) }).xpGained || 0; } catch {}
+      }
+      added++;
+    } else {
+      const ls = t.sessions[idx];
+      const cRev = cs.clientRev || 1, lRev = ls.clientRev || 1;
+      const cAt = Date.parse(cs.updatedAt || cs.date) || 0, lAt = Date.parse(ls.updatedAt || ls.date) || 0;
+      if (cRev > lRev || (cRev === lRev && cAt > lAt + 1000)) {
+        const { flagged, ...clean } = cs;
+        t.sessions[idx] = clean;
+        updated++;
+      }
+    }
+  }
+  t.sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const needsPush = t.sessions.some(s => s.completed !== false && !cloudIds.has(s.id) && toServerSession(s, g.units || "lb"))
+    || t.sessions.some(s => {
+      const cs = cloudSessions.find(x => x.id === s.id);
+      return cs && ((s.clientRev || 1) > (cs.clientRev || 1) || Date.parse(s.updatedAt || s.date) > Date.parse(cs.updatedAt || cs.date) + 1000);
+    })
+    || [...localDeleted].some(id => !cloudDeleted.has(id));
+
+  return { added, updated, deleted, needsPush };
 }
 
 /** Adds mapped legacy sessions to the training log and replays them through the game (XP, streak, records). */
 export function importSessions(store, playerId, sessions) {
   const t = L.training(store, playerId), known = new Set(t.sessions.map(s => s.id));
+  const deleted = new Set(Array.isArray(t.deletedSessions) ? t.deletedSessions : []);
   let n = 0;
   for (const s of [...(sessions || [])].sort((a, b) => new Date(a.date) - new Date(b.date))) {
-    if (known.has(s.id)) continue;
+    if (known.has(s.id) || deleted.has(s.id)) continue;
     const { flagged, ...session } = s;
     t.sessions.push(session); known.add(s.id); n++;
     if (!flagged) { try { session.xpEarned = L.applySession(store, playerId, session, { now: Math.floor(new Date(s.date).getTime() / 1000) }).xpGained || 0; } catch {} }
@@ -181,32 +381,83 @@ export function migrateLegacy(store, storage, now = Date.now()) {
   return n;
 }
 
-/** The port's answers for one player, as stored in the cloud save (`players[0].port`). */
+/** The port's answers, profile and sync metadata for one player, as stored in the cloud save (`players[0].port`). */
 export function exportAnswers(store, playerId) {
   const t = L.training(store, playerId), g = L.game(store, playerId);
   if (!g.onboarded || !t.profile) return null;
-  const pick = ["trainingGoal", "experienceLevel", "equipmentLevel", "bodyWeight", "heightInches", "units"];
-  return { version: 1, profile: t.profile, programming: PG.normalizeAnswers(t.programming || {}), needsReview: t.programmingReview === "pending",
+  const pick = ["trainingGoal", "experienceLevel", "equipmentLevel", "bodyWeight", "heightInches", "units", "bio", "title", "cosmetic", "avatar", "isPublic"];
+  const sessionsMeta = {};
+  for (const s of (t.sessions || []).slice(-400)) {
+    const timed = (s.exercises || []).filter(e => e.tracking === "timed" && (e.sets || []).some(x => x.completed !== false)).slice(0, 15);
+    sessionsMeta[s.id] = {
+      clientRev: s.clientRev || 1,
+      updatedAt: s.updatedAt || s.date,
+      programName: String(s.programName || "Workout").slice(0, 120),
+      duration: Number(s.duration) || 60,
+      ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
+      ...(timed.length ? { timed } : {}),
+    };
+  }
+  const deletedSessions = Array.isArray(t.deletedSessions) ? t.deletedSessions.slice(-500) : [];
+  return {
+    version: 2,
+    profile: t.profile,
+    programming: PG.normalizeAnswers(t.programming || {}),
+    needsReview: t.programmingReview === "pending",
     updatedAt: Number.isSafeInteger(t.answersAt) && t.answersAt > 0 ? t.answersAt : 0,
-    game: Object.fromEntries(pick.filter(k => g[k] != null).map(k => [k, g[k]])) };
+    game: Object.fromEntries(pick.filter(k => g[k] != null).map(k => [k, g[k]])),
+    ...(t.prefs ? { prefs: t.prefs } : {}),
+    ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
+    ...(deletedSessions.length ? { deletedSessions } : {}),
+  };
 }
 
 /**
- * Cloud state (old validateState format, one player whose id is the account id) with the port's answers
- * attached. Keeps everything the old app stored (sessions, plan, rewards); only preferences + `port` change.
+ * Cloud state (validateState format, one player whose id is the account id) with the port's answers
+ * AND completed workout sessions attached so server leaderboards, raids, feed and cross-device sync all work.
  */
 export function cloudPayload(cloudState, user, store, playerId) {
   const port = exportAnswers(store, playerId);
   if (!port) return null;
+  const t = L.training(store, playerId), g = L.game(store, playerId);
   const old = cloudState?.players?.[0];
   const prof = port.profile, prog = port.programming;
   const days = Math.min(6, Math.max(2, prog.daysPerWeek));
   const minutes = [20, 30, 45, 60].reduce((b, m) => (Math.abs(m - prog.sessionLength) < Math.abs(b - prog.sessionLength) ? m : b), 60);
   const name = (String(prof.name || "").trim() || String(user.display_name || "").trim() || "Player").slice(0, 40);
+  const u = prof.unitPreference === "kg" ? "kg" : "lb";
+  const deleted = new Set(port.deletedSessions || []);
   const base = old && old.id === user.id ? JSON.parse(JSON.stringify(old)) :
-    { id: user.id, unit: "lb", created: Date.now(), sessions: [], active: null, plan: null, claimed: [], recovery: 3 };
-  const player = { ...base, name, goal: GOAL_BACK[prof.primaryGoals?.[0]] || "balanced", equipment: EQUIP_BACK[prof.availableEquipment] || "gym", days, minutes,
-    unit: prof.unitPreference === "kg" ? "kg" : "lb", port };
+    { id: user.id, unit: u, created: Date.now(), sessions: [], active: null, plan: null, claimed: [], recovery: 3 };
+
+  // Merge local finished sessions into base.sessions (keeping any cloud-only non-deleted sessions)
+  const mergedMap = new Map();
+  for (const s of Array.isArray(base.sessions) ? base.sessions : []) {
+    if (s?.id && !deleted.has(s.id) && !deleted.has("v7-" + s.id)) mergedMap.set(s.id, s);
+  }
+  for (const s of t.sessions || []) {
+    if (s.completed === false || deleted.has(s.id)) continue;
+    const srv = toServerSession(s, u);
+    if (!srv) continue;
+    if (s.id.startsWith("v7-")) mergedMap.delete(s.id.slice(3));
+    mergedMap.set(srv.id, srv);
+  }
+  const sessions = [...mergedMap.values()].sort((a, b) => a.started - b.started).slice(-5000);
+
+  const player = {
+    ...base,
+    name,
+    goal: GOAL_BACK[prof.primaryGoals?.[0]] || "balanced",
+    equipment: EQUIP_BACK[prof.availableEquipment] || "gym",
+    days,
+    minutes,
+    unit: u,
+    sessions,
+    port,
+  };
+  if (g.streak?.lastDate && /^\d{4}-\d{2}-\d{2}$/.test(g.streak.lastDate) && g.streak.current >= 1) {
+    player.streak = { lastDate: g.streak.lastDate, current: Math.min(20000, g.streak.current), longest: Math.min(20000, Math.max(g.streak.current, g.streak.longest || g.streak.current)) };
+  }
   if (!old) player.assessment = { experience: { Beginner: "beginner", Intermediate: "intermediate" }[prof.experienceLevel] || "advanced",
     age: prof.age, weight: prof.weight, height: prof.height, bench: prof.benchPress5RM, squat: prof.squat5RM, deadlift: prof.deadlift5RM, accepted: true };
   return { version: 1, selected: user.id, players: [player], rivals: [] };

@@ -26,8 +26,13 @@ export function catalogMatch(name) {
   return best;
 }
 const topMuscle = m => Object.entries(m.muscles || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
-/** "Basically the same": same movement pattern and same main muscle. */
-export const basicallySame = (a, b) => !!a && !!b && a.pattern === b.pattern && topMuscle(a) === topMuscle(b);
+/** "Basically the same": same movement pattern and same primary muscle (or shared >=0.5 overlap across swapped primary/secondary, e.g. swings ↔ RDLs). */
+export const basicallySame = (a, b) => {
+  if (!a || !b || a.pattern !== b.pattern) return false;
+  const ta = topMuscle(a), tb = topMuscle(b);
+  if (ta === tb) return true;
+  return (b.muscles?.[ta] || 0) >= 0.5 && (a.muscles?.[tb] || 0) >= 0.5;
+};
 
 export const freshPrefs = () => ({ subs: {}, extraSets: {}, learnedSwaps: [], log: [] });
 const done = e => (e.sets || []).filter(s => s.completed).length;

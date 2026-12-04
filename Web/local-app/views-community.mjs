@@ -1,9 +1,11 @@
 // views-community.mjs — Community tab (CommunityView / SocialTabView) and Gym Party (GymParty.swift on the web).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { store, ui, persist, cur, T, G, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, onAfterRender, openSheet, closeSheet, val, checked, api, syncSocialProfile } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as GP from "./gym-party.mjs";
+import { KUDOS } from "./social.mjs";
+import { fmtWeight } from "./tools.mjs";
 import { encodeCard, decodeCard, cardLink } from "./player-card.mjs";
 import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs";
 import { badge, title, questRow, stepper } from "./app.mjs";
@@ -31,11 +33,12 @@ function addRival(card, source) {
 // ---------- QR (qrcode-generator 1.4.4, MIT, vendored in qrcode.mjs: works offline, no CDN) ----------
 export function qrSvg(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
 function paintQR() {
-  document.querySelectorAll("[data-qr]").forEach(el => {
-    if (el.dataset.painted === el.dataset.qr) return;
+  globalThis.document?.querySelectorAll("[data-qr]").forEach(el => {
+    if (el.dataset.painted === el.dataset.qr && el.querySelector("svg")) return;
     try { el.innerHTML = qrSvg(el.dataset.qr); el.dataset.painted = el.dataset.qr; } catch { el.innerHTML = `<small>QR couldn't be drawn. Use the code.</small>`; }
   });
 }
+onAfterRender(paintQR);
 
 // ---------- Gym Party controller ----------
 const party = ui.party = { active: false, mode: null, code: null, members: [], boss: null, hits: [], seq: 0, status: null, fails: 0, timer: null, picker: null };
@@ -150,8 +153,9 @@ function srv(key, path) {
 const refresh = (...keys) => { for (const k of keys) delete (ui.srv ||= {})[k]; render(); };
 const loading = what => `<p class="muted"><span class="spinner"></span> Loading ${what}…</p>`;
 const srvError = (r, key) => `<p class="error">${esc(r.error)}</p><button class="btn sm" data-act="srvRetry" data-k="${key}">Retry</button>`;
-const SYNC_NOTE = "Online scores come from workouts saved to your BatesAI account. This web app keeps workouts on this device and doesn't upload them yet, so your own online numbers may read zero.";
+const SYNC_NOTE = "Synced automatically from workouts logged under your BatesAI account.";
 const BOARD = [["relVolume", "Volume ÷ bodyweight"], ["days", "Training days"], ["dots", "DOTS"]];
+const CHALLENGE_LABELS = { relVolume: "Volume ÷ bodyweight", dots: "DOTS", days: "Training days" };
 
 // ---------- Panes ----------
 function header() {
@@ -159,9 +163,21 @@ function header() {
   return `<div class="pcard-head">${badge(p, 48)}<div><b>${esc(p.name)}</b><small>Level ${g.level} · ${esc(g.title || R.rankBand(g.level))} · ${cls[0]} ${cls[2]}</small></div><div class="right"><b>🔥 ${g.streak.current}</b><small>${"❄️".repeat(g.streak.freezes)}</small></div></div>`;
 }
 function feedPane() {
+  const scope = ui.user ? (ui.feedScope || "online") : "device";
+  const scopeBar = ui.user ? `<div class="seg">${[["online", "Friends & Guild"], ["device", "This device"]].map(([v, l]) => `<label><input type="radio" name="feedScope" value="${v}" ${v === scope ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>` : "";
+  if (scope === "online") {
+    const r = srv("feed", "social/feed"), u = unit();
+    return `<section class="card">${scopeBar}${!r ? loading("feed") : r.error ? srvError(r, "feed") : r.events?.length ? r.events.map(e => {
+      const volLb = Math.round((Number(e.volumeKg) || 0) * 2.20462262);
+      const kudos = e.kudos || {};
+      return `<div class="feed"><div><b>${esc(e.name)}</b>${e.mine ? " (you)" : ""} finished <b>${esc(e.title || "Workout")}</b> — ${plural(e.sets || 0, "set")} · ${fmtWeight(volLb, u)}${e.prs?.length ? ` <span class="tag green">🏆 ${plural(e.prs.length, "PR")}</span>` : ""}<small>${new Date(e.at).toLocaleString()}</small></div>
+      <div class="reacts">${KUDOS.map(k => `<button class="${e.myKudos === k ? "on" : ""}" data-act="onlineKudos" data-id="${esc(e.id)}" data-e="${esc(k)}" ${e.mine ? "disabled title=\"Can't react to your own workout\"" : ""}>${k} ${kudos[k] || ""}</button>`).join("")}</div></div>`;
+    }).join("") : `<p class="muted">No friend or guild workouts in the last 14 days yet. Finish a workout or add friends to light up the feed!</p>`}
+    <p class="caption">Live feed across you, your accepted friends and guildmates.</p></section>`;
+  }
   const blocked = new Set(store.household.blocked);
   const feed = store.household.feed.filter(f => !blocked.has(f.playerId)).slice(0, ui.feedLimit || 30);
-  return `<section class="card">${feed.length ? feed.map(f => `<div class="feed"><div><button class="linkish" data-act="viewPlayer" data-id="${f.playerId}"><b>${esc(f.name)}</b></button> ${esc(f.text)}<small>${new Date(f.at * 1000).toLocaleString()}</small></div><div class="reacts">${["👏", "🔥", "💪"].map(e => `<button class="${(f.reactions[e] || []).includes(cur().id) ? "on" : ""}" data-act="react" data-id="${f.id}" data-e="${e}">${e} ${(f.reactions[e] || []).length || ""}</button>`).join("")}<button data-act="comments" data-id="${f.id}">💬 ${f.comments.length || ""}</button>${f.playerId && f.playerId !== cur().id ? `<details class="menu"><summary aria-label="More">⋯</summary><div><button data-act="reportFeed" data-id="${f.id}">Report…</button><button class="danger" data-act="blockFeed" data-id="${f.id}">Block ${esc(f.name)}</button></div></details>` : ""}</div></div>`).join("") : `<p class="muted">No activity yet. Finish a workout to post the first update.</p>`}
+  return `<section class="card">${scopeBar}${feed.length ? feed.map(f => `<div class="feed"><div><button class="linkish" data-act="viewPlayer" data-id="${f.playerId}"><b>${esc(f.name)}</b></button> ${esc(f.text)}<small>${new Date(f.at * 1000).toLocaleString()}</small></div><div class="reacts">${["👏", "🔥", "💪"].map(e => `<button class="${(f.reactions[e] || []).includes(cur().id) ? "on" : ""}" data-act="react" data-id="${f.id}" data-e="${e}">${e} ${(f.reactions[e] || []).length || ""}</button>`).join("")}<button data-act="comments" data-id="${f.id}">💬 ${f.comments.length || ""}</button>${f.playerId && f.playerId !== cur().id ? `<details class="menu"><summary aria-label="More">⋯</summary><div><button data-act="reportFeed" data-id="${f.id}">Report…</button><button class="danger" data-act="blockFeed" data-id="${f.id}">Block ${esc(f.name)}</button></div></details>` : ""}</div></div>`).join("") : `<p class="muted">No activity yet. Finish a workout to post the first update.</p>`}
   ${store.household.feed.length > (ui.feedLimit || 30) ? `<button class="btn" data-act="feedMore">Load older activity</button>` : ""}
   ${blocked.size ? `<p class="caption">${plural(blocked.size, "player")} blocked on this device. <button class="btn link" data-act="unblockAll">Unblock all</button></p>` : ""}</section>`;
 }
@@ -171,8 +187,10 @@ function leaderboardPane() {
   if (scope !== "device") {
     const metric = ui.lbOnlineMetric || "relVolume", key = `lb:${scope}:${metric}`, r = srv(key, `social/leaderboard?scope=${scope}&metric=${metric}`);
     const fmtV = v => metric === "relVolume" ? (Number(v) || 0).toFixed(1) + "×" : metric === "dots" ? (Number(v) || 0).toFixed(1) : fmt(v || 0);
+    const needBw = r?.entries?.some(e => e.me && e.scores?.normalized === false) && T().profile?.weight > 0;
     return `<section class="card">${scopeBar}<div class="seg">${BOARD.map(([v, l]) => `<label><input type="radio" name="lbOnlineMetric" value="${v}" ${v === metric ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
-    ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGuild === false ? `<p class="muted">You're not in an online guild yet. Join or start one in Guild.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : `<p class="muted">No one on this board yet.</p>`}
+    ${needBw ? `<div class="banner"><div><b>Fair scoring</b><small>Sync your bodyweight (${fmtWeight(T().profile.weight, unit())}) so relative volume and DOTS normalize accurately.</small></div><button class="btn sm primary" data-act="syncSocialBody">Sync now</button></div>` : ""}
+    ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGuild === false ? `<p class="muted">You're not in an online guild yet. Join or start one in Guild.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}${e.scores?.prs ? ` <small class="tag">🏆 ${e.scores.prs}</small>` : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : `<p class="muted">No one on this board yet.</p>`}
     <p class="caption">This week's ${scope === "friends" ? "you and your accepted friends" : "guild members"}, from your BatesAI account. ${SYNC_NOTE}</p></section>`;
   }
   const metric = ui.lbMetric || "xp", sid = `s${seasonAt(now()).number}`;
@@ -188,10 +206,10 @@ function friendsPane() {
   if (!s) { api("social").then(r => { ui.social = r; render(); }).catch(e => { ui.social = { error: e.message }; render(); }); return `<section class="card"><p class="muted"><span class="spinner"></span> Loading friends…</p></section>`; }
   if (s.error) return `<section class="card"><p class="error">${esc(s.error)}</p><button class="btn" data-act="reloadSocial">Retry</button></section>`;
   const pending = s.incoming || [], sent = s.outgoing || [], friends = s.friends || [];
-  return `<section class="card"><h3>Your friend code</h3><b class="code">${esc(ui.user.friend_code)}</b><div class="row2"><input name="friendCode" placeholder="Friend code"><button class="btn" data-act="addFriend">Send request</button></div>
+  return `<section class="card"><h3>Your friend code</h3><div class="row-between"><b class="code">${esc(ui.user.friend_code)}</b><button class="btn sm" data-act="copyFriendCode">Copy code</button></div><div class="row2"><input name="friendCode" placeholder="Friend code"><button class="btn" data-act="addFriend">Send request</button></div>
   ${pending.length ? `<h4>Requests</h4>${pending.map(f => `<div class="row-between"><span>${esc(f.name)}</span><button class="btn sm" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="1">Accept</button><button class="btn sm" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="0">Decline</button></div>`).join("")}` : ""}
   ${sent.length ? `<h4>Sent</h4>${sent.map(f => `<div class="row-between"><span>${esc(f.name)}</span><small>Pending</small></div>`).join("")}` : ""}
-  <p class="caption">Friends, requests and levels come from your BatesAI account.</p><h4>Friends</h4>${friends.map(f => `<div class="row-between"><span>${esc(f.name)}</span><small>Lv ${f.level || 1} · ${plural(f.weeklyDays || 0, "day")} this week</small><button class="btn sm" data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}" aria-label="Remove friend">×</button></div>`).join("") || `<p class="muted">No friends yet.</p>`}</section>`;
+  <p class="caption">Friends, requests and levels come from your BatesAI account.</p><h4>Friends</h4>${friends.map(f => `<div class="row-between"><span><b>${esc(f.name)}</b><small>Lv ${f.level || 1} · ${plural(f.weeklyDays || 0, "day")} this week</small></span><span class="row-end"><button class="btn sm" data-act="duelFriend" data-id="${esc(f.id)}">⚔️ Duel</button><button class="btn sm" data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}" aria-label="Remove friend">×</button></span></div>`).join("") || `<p class="muted">No friends yet.</p>`}</section>`;
 }
 function rivalsPane() {
   return `<section class="card"><div class="row-end"><button class="btn" data-act="myCard">My player card</button><button class="btn" data-act="addRivalSheet">Add rival</button></div>
@@ -247,8 +265,27 @@ function seasonPane() {
   ${claims.length === R.TIER_COUNT ? `<p>Track complete</p>` : ""}</section>`;
 }
 function challengesPane() {
+  const scope = ui.user ? (ui.chScope || "online") : "device";
+  const scopeBar = ui.user ? `<div class="seg">${[["online", "Online duels"], ["device", "This device"]].map(([v, l]) => `<label><input type="radio" name="chScope" value="${v}" ${v === scope ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>` : "";
+  if (scope === "online") {
+    const r = srv("challenges", "social/challenges");
+    if (ui.user && !ui.social) api("social").then(res => { ui.social = res; render(); }).catch(() => {});
+    const list = r?.challenges || [], t = now();
+    return `<section class="card">${scopeBar}<div class="row-between"><h3>Weekly Friend Duels</h3><button class="btn sm primary" data-act="newOnlineChallenge">⚔️ New Duel</button></div>
+    ${!r ? loading("challenges") : r.error ? srvError(r, "challenges") : list.length ? list.map(c => {
+      const mLabel = CHALLENGE_LABELS[c.metric] || c.metric;
+      const fmtScore = v => v == null ? "—" : c.metric === "days" ? fmt(v) : Number(v).toFixed(1);
+      const left = Math.max(0, (c.endsAt || t) - t), remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
+      const myV = Number(c.myScore) || 0, theirV = Number(c.theirScore) || 0, sum = myV + theirV, pct = sum > 0 ? Math.round((myV / sum) * 100) : 50;
+      return `<div class="card soft"><div class="row-between"><b>vs ${esc(c.rival?.name || "Friend")} · ${esc(mLabel)}</b><small>${c.status === "done" ? (c.outcome === "win" ? "🏆 Won" : c.outcome === "tie" ? "🤝 Tied" : "Lost") + ` · +${c.rewardXp} XP` : c.status === "declined" ? "Declined" : c.status === "pending" ? "Pending" : remain}</small></div>
+      ${c.incoming ? `<p class="muted">${esc(c.rival?.name)} challenged you this week (+150 XP to the winner)</p><div class="row-end"><button class="btn sm primary" data-act="respondOnlineChallenge" data-id="${esc(c.id)}" data-ok="1">Accept</button><button class="btn sm" data-act="respondOnlineChallenge" data-id="${esc(c.id)}" data-ok="0">Decline</button></div>`
+      : c.status === "pending" ? `<p class="muted">Waiting on ${esc(c.rival?.name)} to accept.</p>`
+      : c.status !== "declined" ? `<div class="row-between"><b>You ${fmtScore(c.myScore)}</b><b>${fmtScore(c.theirScore)} ${esc(c.rival?.name)}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div>` : ""}</div>`;
+    }).join("") : `<p class="muted">No friend duels this week. Challenge an accepted friend for +150 XP!</p>`}
+    <p class="caption">Weekly duels run Monday–Sunday UTC and score automatically from your synced workouts.</p></section>`;
+  }
   const list = store.household.challenges.filter(c => c.members.includes(cur().id));
-  return `<section class="card"><div class="row-between"><h3>Challenges</h3><button class="btn sm" data-act="newChallenge">New</button></div>
+  return `<section class="card">${scopeBar}<div class="row-between"><h3>Challenges</h3><button class="btn sm" data-act="newChallenge">New</button></div>
   ${list.length ? list.map(c => { const st = challengeStandings(c); const ended = Date.now() / 1000 > c.endsAt; return `<div class="card soft"><b>${esc(c.metric)} · ${c.days} days</b>${c.pending && c.members[1] === cur().id ? `<p>${esc(store.players.find(p => p.id === c.creator)?.name)} challenged you</p><button class="btn sm" data-act="acceptChallenge" data-id="${c.id}">Accept</button><button class="btn sm" data-act="declineChallenge" data-id="${c.id}">Decline</button>` : c.pending ? `<p class="muted">Waiting on ${esc(store.players.find(p => p.id === c.members[1])?.name)}</p>` : st.map(r => `<div class="row-between ${r.id === cur().id ? "me" : ""}"><span>#${r.rank} ${esc(r.name)}${r.id === cur().id ? " (you)" : ""}</span><b>${fmt(r.score)}</b></div>`).join("")}${ended ? `<small>Ended</small>` : ""}</div>`; }).join("") : `<p class="muted">No active challenges</p>`}</section>`;
 }
 function challengeStandings(c) {
@@ -259,10 +296,12 @@ function challengeStandings(c) {
   }));
 }
 function questsPane() {
-  const page = ui.questPage || "quests", g = G();
+  const page = ui.questPage || "quests", g = G(), srvAch = ui.user ? srv("ach", "social/achievements") : null;
+  const onlineQuests = srvAch?.quests?.length ? `<h4>Online Weekly Quests</h4>${srvAch.quests.map(q => `<div class="quest"><div><b>${esc(q.name)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round((q.progress / Math.max(1, q.goal)) * 100)}%"></span></div></div><div class="right"><small>+${q.xp} XP</small>${q.done ? `<span class="done">Done</span>` : `<small>${fmt(q.progress)}/${fmt(q.goal)}</small>`}</div></div>`).join("")}` : "";
+  const onlineAch = srvAch?.achievements?.length ? `<h4>Online Social Achievements</h4>${srvAch.achievements.map(a => `<div class="row-between ${a.unlocked ? "" : "dim"}"><span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span><small>${a.unlocked ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("")}` : "";
   return `<section class="card"><div class="seg"><label><input type="radio" name="questPage" value="quests" ${page === "quests" ? "checked" : ""}><span>Quests</span></label><label><input type="radio" name="questPage" value="ach" ${page === "ach" ? "checked" : ""}><span>Achievements</span></label></div>
-  ${page === "quests" ? L.activeQuests(store, cur().id, now()).map(questRow).join("") + `<p class="caption">Daily and weekly quests pay XP on top of your workouts.</p>`
-    : R.ACHIEVEMENTS.map(a => `<div class="row-between ${g.achievements[a.id] ? "" : "dim"}"><span><b>${esc(a.title)}</b><small>${esc(a.desc)} · ${a.rarity}</small></span><small>${g.achievements[a.id] ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("")}</section>`;
+  ${page === "quests" ? L.activeQuests(store, cur().id, now()).map(questRow).join("") + onlineQuests + `<p class="caption">Daily and weekly quests pay XP on top of your workouts.</p>`
+    : R.ACHIEVEMENTS.map(a => `<div class="row-between ${g.achievements[a.id] ? "" : "dim"}"><span><b>${esc(a.title)}</b><small>${esc(a.desc)} · ${a.rarity}</small></span><small>${g.achievements[a.id] ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("") + onlineAch}</section>`;
 }
 function sharePane() {
   return `<section class="card"><h3>Share to Messages, Instagram, Facebook…</h3><p class="muted">Share a card with your level, streak and this week's training.</p><button class="btn primary" data-act="shareSession">Share Card</button></section>`;
@@ -270,7 +309,6 @@ function sharePane() {
 export function communityView() {
   if (!cur()) return `<div class="page"><p>Pick a player first.</p></div>`;
   const panes = { feed: feedPane, leaderboard: leaderboardPane, friends: friendsPane, rivals: rivalsPane, party: partyPane, guild: guildPane, season: seasonPane, challenges: challengesPane, quests: questsPane, share: sharePane };
-  setTimeout(paintQR, 0);
   return `<div class="page">${title("Community")}${header()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${ui.community === id ? "on" : ""}" data-act="community" data-s="${id}">${i} ${l}</button>`).join("")}</nav>${(panes[ui.community] || feedPane)()}</div>`;
 }
 
@@ -290,6 +328,15 @@ export function communitySheets(s) {
   }
   if (s.name === "newChallenge") return `<div class="sheet-wrap"><div class="sheet small"><header><h2>New challenge</h2></header><label class="field">Opponent<select name="chOpp"><option value="">Choose…</option>${store.players.filter(p => p.id !== cur().id).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>${store.players.length < 2 ? `<p class="caption">Add a player first.</p>` : ""}
     <label class="field">Metric<select name="chMetric"><option>Volume</option><option>Workouts</option><option>Streak</option></select></label><label class="field">Length<select name="chDays"><option value="3">3d</option><option value="7" selected>7d</option><option value="14">14d</option><option value="30">30d</option></select></label><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="createChallenge">Create</button></footer></div></div>`;
+  if (s.name === "newOnlineChallenge") {
+    const friends = ui.social?.friends || [];
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>New Online Duel</h2><button class="x" data-act="closeSheet">✕</button></header>
+    <label class="field">Friend<select name="ochOpp"><option value="">Choose…</option>${friends.map(f => `<option value="${esc(f.id)}" ${f.id === s.opponentId ? "selected" : ""}>${esc(f.name)} (Lv ${f.level || 1})</option>`).join("")}</select></label>
+    ${!friends.length ? `<p class="caption">Add an accepted friend in the Friends tab first.</p>` : ""}
+    <label class="field">Weekly Metric<select name="ochMetric">${BOARD.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></label>
+    <p class="caption">Runs through Sunday night UTC. Winner earns +150 XP!</p>
+    <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="createOnlineChallenge" ${friends.length ? "" : "disabled"}>Send Duel</button></footer></div></div>`;
+  }
   return null;
 }
 
@@ -302,6 +349,24 @@ Object.assign(actions, {
   async oCreateGuild() { const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A guild name is 3–32 characters."); try { await api("guild/create", "POST", { name, motto: val("gmotto").trim(), emblem: val("gemblem") || "🏰", open: !!document.querySelector('[name="gopen"]')?.checked }); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
   async oJoinGuild(el) { try { await api("guild/join", "POST", el.dataset.id ? { id: el.dataset.id } : { code: val("oguildCode").trim() }); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
   async oLeaveGuild() { if (!confirm("Leave this guild?")) return; try { await api("guild/leave", "POST", {}); refresh("guild", "raid", "raidContrib"); } catch (e) { note(e.message); } },
+  async syncSocialBody() { if (await syncSocialProfile()) { note("Bodyweight synced for fair scoring."); refresh("lb:friends:relVolume", "lb:friends:dots", "lb:guild:relVolume", "lb:guild:dots"); } else note("Set your bodyweight in Build Your Program first."); },
+  async onlineKudos(el) {
+    const id = el.dataset.id, emoji = el.dataset.e;
+    try {
+      await api("social/kudos", "POST", { eventId: id, emoji });
+      refresh("feed", "ach");
+    } catch (e) { note(e.message); }
+  },
+  async copyFriendCode() { try { await navigator.clipboard.writeText(ui.user.friend_code); note("Friend code copied."); } catch { note(`Code: ${ui.user.friend_code}`); } },
+  duelFriend(el) { openSheet("newOnlineChallenge", { opponentId: el.dataset.id }); },
+  newOnlineChallenge() { if (!ui.social) api("social").then(r => { ui.social = r; render(); }).catch(() => {}); openSheet("newOnlineChallenge", {}); },
+  async createOnlineChallenge() {
+    const opponentId = val("ochOpp"); if (!opponentId) return note("Pick a friend first.");
+    try { await api("social/challenges", "POST", { opponentId, metric: val("ochMetric") || "relVolume" }); closeSheet(); refresh("challenges", "ach"); note("Duel challenge sent!"); } catch (e) { note(e.message); }
+  },
+  async respondOnlineChallenge(el) {
+    try { await api("social/challenges/respond", "POST", { id: el.dataset.id, accept: el.dataset.ok === "1" }); refresh("challenges", "ach"); } catch (e) { note(e.message); }
+  },
   async removeFriend(el) { if (!confirm(`Remove ${el.dataset.name} from friends?`)) return; try { await api("friends/remove", "POST", { id: el.dataset.id }); ui.social = null; render(); } catch (e) { note(e.message); } },
   blockFeed(el) { const f = store.household.feed.find(x => x.id === el.dataset.id); if (!f || !confirm(`Block ${f.name}?\n\nTheir posts are hidden from you on this device. You can unblock them later.`)) return; if (!store.household.blocked.includes(f.playerId)) store.household.blocked.push(f.playerId); persist(); render(); },
   unblockAll() { store.household.blocked = []; persist(); render(); },
@@ -348,20 +413,29 @@ Object.assign(actions, {
   acceptChallenge(el) { const c = store.household.challenges.find(x => x.id === el.dataset.id); c.pending = false; c.startsAt = now(); c.endsAt = c.startsAt + c.days * 86400; persist(); render(); },
   declineChallenge(el) { store.household.challenges = store.household.challenges.filter(x => x.id !== el.dataset.id); persist(); render(); },
   async shareSession() {
-    const g = G(), p = cur();
+    const g = G(), p = cur(), cls = R.HERO_CLASSES[L.heroClassFor(g)], u = unit();
+    const weekVol = T().sessions.filter(s => R.weekKey(Math.floor(new Date(s.date) / 1000)) === R.weekKey(now())).reduce((v, s) => v + s.exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0), 0);
     const canvas = Object.assign(document.createElement("canvas"), { width: 1080, height: 1080 }), c = canvas.getContext("2d");
     const grad = c.createLinearGradient(0, 0, 1080, 1080); grad.addColorStop(0, "#9466ED"); grad.addColorStop(0.5, "#54ABED"); grad.addColorStop(1, "#66DEAB");
-    c.fillStyle = grad; c.fillRect(0, 0, 1080, 1080); c.fillStyle = "#fff"; c.textAlign = "center";
-    c.font = "bold 80px -apple-system, system-ui, sans-serif"; c.fillText("Endgame Fitness", 540, 200);
-    c.font = "bold 120px -apple-system, system-ui, sans-serif"; c.fillText(p.name, 540, 450);
-    c.font = "60px -apple-system, system-ui, sans-serif"; c.fillText(`Level ${g.level} · ${R.rankBand(g.level)}`, 540, 580); c.fillText(`🔥 ${g.streak.current}-day streak · ${g.totalWorkouts} workouts`, 540, 680);
-    if (party.boss?.defeatedAt) c.fillText(`Gym Party defeated ${party.boss.name}`, 540, 800);
+    c.fillStyle = grad; c.fillRect(0, 0, 1080, 1080); c.fillStyle = "rgba(0,0,0,0.22)"; c.fillRect(64, 64, 952, 952);
+    c.fillStyle = "#fff"; c.textAlign = "center";
+    c.font = "bold 64px -apple-system, system-ui, sans-serif"; c.fillText("ENDGAME FITNESS", 540, 175);
+    c.font = "bold 104px -apple-system, system-ui, sans-serif"; c.fillText(p.name, 540, 360);
+    c.font = "50px -apple-system, system-ui, sans-serif"; c.fillText(`Level ${g.level} · ${g.title || R.rankBand(g.level)} · ${cls[0]} ${cls[2]}`, 540, 455);
+    c.font = "54px -apple-system, system-ui, sans-serif";
+    c.fillText(`🔥 ${g.streak.current}-day streak · ${g.totalWorkouts} workouts`, 540, 590);
+    c.fillText(`🏋️ ${fmtWeight(weekVol, u)} moved this week`, 540, 680);
+    if (party.boss?.defeatedAt) c.fillText(`🐉 Defeated ${party.boss.name}!`, 540, 785);
+    c.font = "36px -apple-system, system-ui, sans-serif"; c.fillStyle = "rgba(255,255,255,0.85)";
+    c.fillText("batesai.org/endgamefitness", 540, 940);
     const blob = await new Promise(r => canvas.toBlob(r, "image/png")), file = new File([blob], "endgame-fitness.png", { type: "image/png" });
     try { if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: "Endgame Fitness" }); } catch { return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "endgame-fitness.png"; a.click();
   },
 });
 document.addEventListener?.("change", e => {
+  if (e.target.name === "feedScope") { ui.feedScope = e.target.value; render(); }
+  if (e.target.name === "chScope") { ui.chScope = e.target.value; render(); }
   if (e.target.name === "lbMetric") { ui.lbMetric = e.target.value; render(); }
   if (e.target.name === "lbScope") { ui.lbScope = e.target.value; render(); }
   if (e.target.name === "lbOnlineMetric") { ui.lbOnlineMetric = e.target.value; render(); }
