@@ -2,6 +2,7 @@
 // The release build. Cloudflare Pages (project endgame-fitness-app) runs this for every pushed branch:
 // a branch gets a preview, `main` goes live. A failing test stops the build and the old release stays up.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -21,7 +22,11 @@ await writeFile(root + "Server/functions/_lib/build-info.mjs",
 await rm(root + "dist", { recursive: true, force: true });
 await mkdir(root + "dist", { recursive: true });
 await cp(root + "build/web", root + "dist/endgamefitness", { recursive: true });
-await writeFile(root + "dist/endgamefitness/version.json", JSON.stringify(info) + "\n");
+// check-live compares what is served with these, so a half-published or stale release shows up.
+const files = {};
+for (const name of (await readdir(root + "dist/endgamefitness")).sort())
+  files[name] = createHash("sha256").update(await readFile(root + "dist/endgamefitness/" + name)).digest("hex");
+await writeFile(root + "dist/endgamefitness/version.json", JSON.stringify({ ...info, files }) + "\n");
 // Only /endgamefitness and /api/endgame are routed here from batesai.org; the root is for previews.
 await writeFile(root + "dist/_redirects", "/ /endgamefitness/ 302\n");
 // Without a 404 page Pages answers a missing module with the front page, which hides broken releases.

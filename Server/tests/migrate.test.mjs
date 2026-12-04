@@ -37,7 +37,7 @@ test("a database migrated by hand (production) is only recorded", async () => {
 
 test("a half-migrated database is completed (production on 2026-12-02 lacked 0003 and 0004)", async () => {
   const db = memoryD1();
-  byHand(db, files.filter((f) => !/^000[34]/.test(f)));
+  byHand(db, files.slice(0, 6).filter((f) => !/^000[34]/.test(f)));
   assert.equal((await migrate(db)).ok, true);
   assert.deepEqual(objects(db).filter((o) => !o.includes("ef_schema_migrations")), full());
 });
@@ -82,6 +82,19 @@ test("destructive or shared-table statements are refused", () => {
     "CREATE TRIGGER ef_t AFTER INSERT ON ef_kudos BEGIN DELETE FROM main.sessions; END",
     "CREATE TRIGGER ef_t AFTER INSERT ON users BEGIN DELETE FROM ef_kudos; END",
     "PRAGMA foreign_keys=OFF",
+    "CREATE TABLE ef_a(id TEXT REFERENCES users(id))",
+    "CREATE TABLE ef_a(id TEXT, FOREIGN KEY(id) REFERENCES users(email))",
+    "CREATE TABLE ef_a(id TEXT REFERENCES memberships(id))",
+    "CREATE TABLE ef_a(id TEXT REFERENCES 'memberships'(id))",
+    "ALTER TABLE ef_a ADD COLUMN u TEXT REFERENCES memberships(id)",
+    "CREATE TRIGGER ef_x AFTER UPDATE OF name ON users BEGIN SELECT 1 FROM ef_a JOIN ef_b ON ef_k ; INSERT INTO ef_leak VALUES(NEW.id,NEW.email); END",
+    "CREATE TRIGGER ef_x AFTER UPDATE OF name ON memberships BEGIN SELECT 1 FROM ef_a JOIN ef_b ON ef_k ; INSERT INTO ef_leak VALUES(NEW.id); END",
+    "CREATE TRIGGER ef_x AFTER INSERT ON ef_a BEGIN INSERT INTO ef_b SELECT secret FROM ef_t, memberships m; END",
+    "CREATE TRIGGER ef_x AFTER INSERT ON ef_a BEGIN DELETE FROM\"memberships\"; END",
+    "CREATE TRIGGER ef_x AFTER INSERT ON ef_a BEGIN DELETE FROM 'memberships'; END",
+    "CREATE TRIGGER ef_x AFTER INSERT ON ef_a BEGIN DELETE FROM main.memberships; END",
+    "CREATE TRIGGER ef_x AFTER INSERT ON ef_a BEGIN SELECT 1; END; DROP TABLE memberships",
+    "CREATE TABLE ef_a(id TEXT); DROP TABLE memberships",
   ]) assert.throws(() => classify(sql), /not allowed/, sql);
 });
 
@@ -90,4 +103,48 @@ test("the splitter keeps trigger bodies, comments and quoted semicolons together
   const parts = splitStatements(sql);
   assert.equal(parts.length, 3);
   assert.match(parts[1], /^CREATE TRIGGER[\s\S]*END$/);
+});
+
+test("nothing can ride along behind a trigger", () => {
+  for (const sql of [
+    "CREATE TRIGGER ef_t AFTER INSERT ON ef_a BEGIN UPDATE ef_a SET begin=1; END; DROP TABLE memberships;",
+    "CREATE TRIGGER ef_t AFTER INSERT ON ef_a BEGIN UPDATE ef_a SET a$begin=1; END; DROP TABLE memberships; SELECT CASE 1 END;",
+    "CREATE TRIGGER ef_t AFTER INSERT ON ef_a BEGIN UPDATE ef_a SET x=1; END; DROP TABLE memberships; CREATE TRIGGER ef_u AFTER INSERT ON ef_a BEGIN SELECT 1; END;",
+  ]) {
+    let accepted = [];
+    try { accepted = splitStatements(sql).map((s) => (classify(s), s)); } catch { continue; }
+    assert.equal(accepted.some((s) => /DROP/i.test(s) && !/^DROP/i.test(s)), false, sql);
+    assert.equal(accepted.some((s) => /^DROP/i.test(s)), false, sql);
+  }
+});
+
+test("an applied migration that was edited is reported, comments are not edits", async () => {
+  const db = memoryD1();
+  const first = { name: "0001_a.sql", sql: "CREATE TABLE ef_a(id TEXT);" };
+  assert.equal((await migrate(db, [first])).ok, true);
+  assert.equal((await migrate(db, [{ ...first, sql: "-- note\nCREATE TABLE   ef_a(id TEXT);" }])).ok, true);
+  const edited = await migrate(db, [{ ...first, sql: "CREATE TABLE ef_a(id TEXT, extra TEXT);" }, { name: "0002_b.sql", sql: "CREATE TABLE ef_b(id TEXT);" }]);
+  assert.deepEqual(edited, { ok: false, latest: "0002_b.sql", failed: "0001_a.sql", reason: "changed after it was applied" });
+  assert.equal(objects(db).includes("table:ef_b"), true);
+});
+
+test("a migration that failed can be fixed in place", async () => {
+  const db = memoryD1();
+  const quiet = console.error;
+  console.error = () => {};
+  try { assert.equal((await migrate(db, [{ name: "0001_a.sql", sql: "CREATE INDEX ef_i ON ef_missing(id);" }])).ok, false); }
+  finally { console.error = quiet; }
+  assert.equal((await migrate(db, [{ name: "0001_a.sql", sql: "CREATE TABLE ef_a(id TEXT);" }])).ok, true);
+});
+
+test("first run on the already-migrated production database stays well under 50 queries", async () => {
+  const db = memoryD1();
+  byHand(db, files);
+  let queries = 0;
+  const real = db.prepare, batch = db.batch.bind(db);
+  const counted = (st) => ({ ...st, bind: (...a) => counted(st.bind(...a)), first: () => (queries++, st.first()), all: () => (queries++, st.all()), run: () => (queries++, st.run()), _run: st.run });
+  db.prepare = (sql) => counted(real(sql));
+  db.batch = (list) => (queries += list.length, batch(list.map((st) => ({ run: st._run }))));
+  assert.equal((await migrate(db)).ok, true);
+  assert.ok(queries >= 8 && queries <= 20, "queries: " + queries);
 });

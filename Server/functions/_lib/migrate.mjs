@@ -11,6 +11,7 @@ const RETRY_MS = 60_000;
 export function splitStatements(sql) {
   const out = [];
   let text = "", words = [], depth = 0, began = false;
+  const isTrigger = () => words[0] === "CREATE" && words.slice(1, 3).includes("TRIGGER");
   const flush = () => {
     if (text.trim()) out.push(text.trim());
     text = ""; words = []; depth = 0; began = false;
@@ -29,95 +30,144 @@ export function splitStatements(sql) {
       }
       text += sql.slice(i, j + 1); i = j; continue;
     }
-    if (/[A-Za-z_]/.test(c)) {
-      const word = /^[A-Za-z0-9_]+/.exec(sql.slice(i))[0], upper = word.toUpperCase();
+    if (/[A-Za-z0-9_$\u0080-￿]/.test(c)) {
+      const word = /^[A-Za-z0-9_$\u0080-￿]+/.exec(sql.slice(i))[0], upper = word.toUpperCase();
       words.push(upper);
-      if (words[0] === "CREATE" && words.slice(1, 3).includes("TRIGGER")) {
-        if (upper === "BEGIN") { depth++; began = true; }
+      if (isTrigger()) {
+        if (upper === "BEGIN" && !began) { depth++; began = true; }
         else if (upper === "CASE") depth++;
         else if (upper === "END") depth--;
       }
       text += word; i += word.length - 1; continue;
     }
-    if (c === ";") {
-      const trigger = words[0] === "CREATE" && words.slice(1, 3).includes("TRIGGER");
-      if (!trigger || (began && depth === 0)) { flush(); continue; }
-    }
+    if (c === ";" && (!isTrigger() || (began && depth === 0))) { flush(); continue; }
     text += c;
   }
   flush();
   return out;
 }
 
-const NAME = "(ef_[A-Za-z0-9_]+)";
 const RULES = [
-  ["table", new RegExp(`^CREATE TABLE (?:IF NOT EXISTS )?${NAME} ?\\(`, "i")],
-  ["index", new RegExp(`^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?${NAME} ON ef_[A-Za-z0-9_]+ ?\\(`, "i")],
-  ["trigger", new RegExp(`^CREATE TRIGGER (?:IF NOT EXISTS )?${NAME} (?:(?:BEFORE|AFTER) )?(?:INSERT|DELETE|UPDATE(?: OF [A-Za-z0-9_, ]+?)?) ON ef_[A-Za-z0-9_]+ `, "i")],
+  ["table", /^CREATE TABLE (?:IF NOT EXISTS )?(ef_\w+) ?\(/i],
+  ["index", /^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?(ef_\w+) ON ef_\w+ ?\(/i],
+  ["trigger", /^CREATE TRIGGER (?:IF NOT EXISTS )?(ef_\w+) (?:(?:BEFORE|AFTER) )?(?:INSERT|DELETE|UPDATE(?: OF \w+(?: ?, ?\w+)*)?) ON ef_\w+ (?:FOR EACH ROW )?(?:WHEN [^;]+? )?BEGIN /i],
 ];
-const ADD_COLUMN = new RegExp(`^ALTER TABLE ${NAME} ADD (?:COLUMN )?(?!CONSTRAINT\\b)([A-Za-z_][A-Za-z0-9_]*)`, "i");
+const ADD_COLUMN = /^ALTER TABLE (ef_\w+) ADD (?:COLUMN )?(?!CONSTRAINT\b)([A-Za-z_]\w*)/i;
 
-/** What a statement creates. Throws for anything that is not an additive change to an ef_ object. */
+// True when the FROM clause starting here lists tables with a comma (an unchecked second table).
+function commaJoin(code) {
+  let depth = 0;
+  for (const m of code.matchAll(/\(|\)|,|;|\b(?:WHERE|GROUP|ORDER|LIMIT|HAVING|UNION)\b/gi)) {
+    if (m[0] === "(") depth++;
+    else if (m[0] === ")") { if (--depth < 0) return false; }
+    else if (depth === 0) return m[0] === ",";
+  }
+  return false;
+}
+
+/**
+ * What a statement creates. Throws for anything that is not an additive change to an ef_ object.
+ * This catches mistakes. It is not a security boundary: API code holds the database binding itself.
+ */
 export function classify(statement) {
   const flat = statement.replace(/\s+/g, " ").trim();
   const refuse = () => { throw new Error("Migration statement not allowed (additive ef_* changes only): " + flat.slice(0, 80)); };
-  const column = ADD_COLUMN.exec(flat);
-  if (column) return { kind: "column", table: column[1], name: column[2] };
-  for (const [kind, rule] of RULES) {
-    const match = rule.exec(flat);
-    if (!match) continue;
-    if (kind === "trigger") {
-      const body = flat.slice(flat.search(/\bBEGIN\b/i));
-      if (/\b(users|sessions|sqlite_\w*)\b/i.test(body)) refuse();
-      for (const ref of body.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE(?: OR \w+)?) +["`[]?(\w+)/gi))
-        if (!ref[1].startsWith("ef_")) refuse();
+  const code = flat.replace(/'(?:[^']|'')*'/g, "''");
+  // Quoted names and the website's own tables are never needed here.
+  if (/["`[\]]|\b(?:users|sessions|sqlite_\w*)\b/i.test(code)) refuse();
+  for (const ref of code.matchAll(/\bREFERENCES\b ?([^ (,)]*)/gi)) if (!/^ef_\w+$/i.test(ref[1])) refuse();
+
+  const trigger = RULES[2][1].exec(code);
+  if (trigger) {
+    if (!/; ?END$/i.test(code)) refuse();
+    const body = code.slice(trigger[0].length, -3).split(";").map((part) => part.trim()).filter(Boolean);
+    // One CREATE TRIGGER per statement: anything smuggled after it shows up as a body line with another verb.
+    if (!body.every((part) => /^(?:SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH)\b/i.test(part))) refuse();
+    const after = code.slice(code.search(/ ON ef_\w+ /i) + 4).replace(/\bDO UPDATE SET\b/gi, "DO SET");
+    for (const ref of after.matchAll(/\b(FROM|JOIN|INTO|UPDATE(?: OR \w+)?)\b ?([^ (),;]*)/gi)) {
+      if (ref[2] && !/^ef_\w+$/i.test(ref[2])) refuse();
+      if (/^(?:FROM|JOIN)$/i.test(ref[1]) && commaJoin(after.slice(ref.index + ref[1].length))) refuse();
     }
-    return { kind, name: match[1] };
+    return { kind: "trigger", name: trigger[1] };
+  }
+  if (code.includes(";")) refuse();
+  const column = ADD_COLUMN.exec(code);
+  if (column) return { kind: "column", table: column[1], name: column[2] };
+  for (const [kind, rule] of RULES.slice(0, 2)) {
+    const match = rule.exec(code);
+    if (match) return { kind, name: match[1] };
   }
   return refuse();
 }
 
-async function exists(db, target) {
-  if (target.kind === "column") {
-    const { results } = await db.prepare(`PRAGMA table_info(${target.table})`).all();
-    return results.some((row) => row.name.toLowerCase() === target.name.toLowerCase());
-  }
-  return Boolean(await db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type=? AND name=?").bind(target.kind, target.name).first());
+// Comments and layout do not change a migration; its statements do.
+async function fingerprint(statements) {
+  const bytes = new TextEncoder().encode(statements.map((s) => s.replace(/\s+/g, " ")).join(";"));
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function appliedNames(db) {
-  const read = async () => new Set((await db.prepare("SELECT name FROM ef_schema_migrations").all()).results.map((row) => row.name));
+// One query for every object name: the free plan allows only 50 D1 queries per request.
+async function objectNames(db) {
+  const { results } = await db.prepare("SELECT type,name FROM sqlite_master").all();
+  return new Set(results.map((row) => row.type + ":" + row.name.toLowerCase()));
+}
+
+async function exists(db, target, known) {
+  if (target.kind !== "column") return known.has(target.kind + ":" + target.name.toLowerCase());
+  const { results } = await db.prepare(`PRAGMA table_info(${target.table})`).all();
+  return results.some((row) => row.name.toLowerCase() === target.name.toLowerCase());
+}
+
+async function appliedMigrations(db) {
+  const read = async () => new Map((await db.prepare("SELECT name,hash FROM ef_schema_migrations").all()).results.map((row) => [row.name, row.hash]));
   try { return await read(); }
   catch (e) {
     if (!/no such table/i.test(e?.message || "")) throw e;
-    await db.prepare("CREATE TABLE IF NOT EXISTS ef_schema_migrations(name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)").run();
+    await db.prepare("CREATE TABLE IF NOT EXISTS ef_schema_migrations(name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL, hash TEXT NOT NULL)").run();
     return read();
   }
 }
 
 // Statements whose object already exists are skipped, so a database migrated by hand (production was) is only
 // recorded, and a half-migrated one is completed. The batch is one transaction.
-async function applyOne(db, migration) {
-  const todo = [];
-  for (const statement of splitStatements(migration.sql))
-    if (!(await exists(db, classify(statement)))) todo.push(db.prepare(statement));
-  todo.push(db.prepare("INSERT OR IGNORE INTO ef_schema_migrations(name,applied_at) VALUES(?,?)").bind(migration.name, Math.floor(Date.now() / 1000)));
+async function applyOne(db, name, statements, hash, known) {
+  const todo = [], created = [];
+  for (const statement of statements) {
+    const target = classify(statement);
+    if (await exists(db, target, known)) continue;
+    todo.push(db.prepare(statement));
+    if (target.kind !== "column") created.push(target.kind + ":" + target.name.toLowerCase());
+  }
+  todo.push(db.prepare("INSERT OR IGNORE INTO ef_schema_migrations(name,applied_at,hash) VALUES(?,?,?)").bind(name, Math.floor(Date.now() / 1000), hash));
   await db.batch(todo);
+  for (const object of created) known.add(object);
 }
 
-/** Applies every unrecorded migration in order. Stops at the first one that fails. */
+/**
+ * Applies every unrecorded migration in order. Stops at the first one that fails (it is rolled back whole).
+ * A recorded file whose statements have since changed was NOT re-run: that is reported as a failure too.
+ */
 export async function migrate(db, migrations = MIGRATIONS) {
-  let latest = null, current = null;
+  let latest = null, current = null, changed = null, known = null;
   try {
-    const applied = await appliedNames(db);
+    const applied = await appliedMigrations(db);
     for (const migration of migrations) {
       current = migration.name;
-      if (!applied.has(migration.name)) {
-        // A parallel request may be applying the same file: look again once before giving up.
-        try { await applyOne(db, migration); } catch { await applyOne(db, migration); }
+      const statements = splitStatements(migration.sql), hash = await fingerprint(statements);
+      if (applied.has(current)) {
+        if (applied.get(current) !== hash) changed ??= current;
+      } else {
+        known ??= await objectNames(db);
+        try { await applyOne(db, current, statements, hash, known); }
+        catch {
+          // A parallel request may be applying the same file: look again once before giving up.
+          known = await objectNames(db);
+          await applyOne(db, current, statements, hash, known);
+        }
       }
-      latest = migration.name;
+      latest = current;
     }
+    if (changed) return { ok: false, latest, failed: changed, reason: "changed after it was applied" };
     return { ok: true, latest, failed: null };
   } catch (e) {
     console.error("schema migration failed", current, e?.message || e);

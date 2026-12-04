@@ -6,6 +6,12 @@ Live app: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 Everything needed to change, test and ship the web app and its API with Daniel's Mac off.
 GitHub `main` is the source of truth. Any Google Drive copy is a snapshot; do not build on it.
 
+## Read this once: what your access can reach
+
+Merged code runs with the whole `batesai-db` database, which also holds **every batesai.org account and
+sign-in session**. The migration rules below catch mistakes; they are not a security barrier. Touch only
+`ef_` tables, never log or copy account data, and treat `main` as production.
+
 ## 1. Check your access first
 
 You need **write access to `danielalanbates/endgame-fitness`** (create a branch, open and merge a PR).
@@ -20,10 +26,10 @@ to give your GitHub connection write access to this repository.
 | Step | Do |
 |---|---|
 | 1 | Branch from `main`, edit. With a Linux container: `git clone`, then `npm test` (Node 22.13+, no `npm install`). |
-| 2 | Open a PR. Cloudflare builds the branch and runs every test; the "Cloudflare Pages" check shows the result. No container needed. |
+| 2 | Open a PR. Cloudflare builds the branch, checks that every shipped module loads and runs the unit tests; the "Cloudflare Pages" check shows the result. Browser end-to-end tests and the Mac self-test are not run there. No container needed. |
 | 3 | Open the preview URL from that check, add `/endgamefitness/`. Also read `/api/endgame/version` there: `schema.ok` must be `true`. |
 | 4 | Merge to `main`. **Merging releases to real users**, usually within a few minutes. |
-| 5 | `node scripts/check-live.mjs <merge commit SHA>`, or read `https://batesai.org/api/endgame/version` and `https://batesai.org/endgamefitness/version.json`. Both must show that SHA. |
+| 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://batesai.org/api/endgame/version` (that SHA, `schema.ok: true`) and `https://batesai.org/endgamefitness/version.json` (that SHA). |
 
 A red check releases nothing: the previous version stays live.
 
@@ -49,8 +55,16 @@ request, first on the preview database (step 3), then on production. `/api/endga
 `schema.ok: true` and `schema.latest` naming your file.
 
 - Allowed: `CREATE TABLE`, `CREATE INDEX`, `CREATE TRIGGER` with `ef_` names, and `ALTER TABLE ef_… ADD COLUMN`.
-- Refused: everything else. `batesai-db` also holds every batesai.org account and session.
-- Never edit a released migration; add a new one. Reverting code does not undo schema.
+  No quoted names, no references to `users` or `sessions`.
+- Refused: other statement types. The check is a guard against mistakes, not proof of safety.
+- **Applied** migrations (`schema.ok: true`): never edit them, add a new file. Reverting code does not
+  undo schema, and a bad trigger or index that applied cannot be dropped this way: ask Daniel.
+- A migration that **failed** (`schema.failed` names it) was rolled back whole. Fix or delete that same
+  file; later files wait for it.
+- The preview database is one database shared by all branches. After editing a migration that a preview
+  already applied, `schema.reason` says it changed. Rename the file **and** the objects it creates.
+- Try it on a copy of real shapes in `npm run dev` or a test: a unique index can fail on production data
+  that the empty preview does not have.
 - `npm test` refreshes `Server/functions/_lib/schema.generated.mjs`. The release build does too.
 
 ## 4. Test signed-in features without Google or Apple
@@ -59,7 +73,7 @@ request, first on the preview database (step 3), then on production. `/api/endga
 npm run dev      # http://127.0.0.1:4318/dev  ·  players ada, bea, cy  ·  data is lost on exit
 ```
 
-Real API code, real migrations, in-memory database. Use two browser contexts for friends, duels, guilds,
+Real API code, real migrations, in-memory database. Previews have no accounts, so signed-in calls fail there. Use two browser contexts for friends, duels, guilds,
 raids and Gym Party. `Server/tests/dev-server.test.mjs` is a two-player example over HTTP.
 
 Browser end-to-end tests need Playwright and Chromium:
@@ -76,7 +90,8 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 | Build the Mac app | needs macOS and Xcode | Leave `App/Sources` alone unless Daniel asks; you cannot compile it. |
 | iOS app, TestFlight, HealthKit | no Apple Developer membership; iOS target archived | Not available. Ship the web app. |
 | A real Google or Apple sign-in, the look on a real iPhone | needs a person | Ask Daniel to open the site on their phone, sign in, and check their profile restores. Never claim this was tested otherwise. |
-| Cloudflare settings, the proxy Worker, sign-in itself (it lives in the website), non-`ef_` tables | no credentials by design | Ask Daniel. |
+| Cloudflare settings, the proxy Worker, sign-in itself (it lives in the website) | no credentials by design | Ask Daniel. |
+| Changing non-`ef_` tables | a rule, not a technical block (see top) | Ask Daniel. |
 
 ## 6. Invariants (tests enforce most of them)
 

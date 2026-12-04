@@ -51,7 +51,7 @@ npm run verify         # tests, plus Playwright and the macOS build where availa
 ```
 
 Merging to `main` releases: Cloudflare builds this repository, runs these tests, and publishes the app
-and API at batesai.org. A pull request gets a preview with its own empty database. The API applies new
+and API at batesai.org. Branches get previews on a separate, shared preview database with no accounts. The API applies new
 `Server/migrations` files itself. Full steps, rules and rollback: [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md).
 
 The Mac app builds on macOS with Xcode and XcodeGen:
