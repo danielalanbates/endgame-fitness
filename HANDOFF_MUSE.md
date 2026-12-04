@@ -32,6 +32,7 @@ to give your GitHub connection write access to this repository.
 | 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://batesai.org/api/endgame/version` (that SHA, `schema.ok: true`) and `https://batesai.org/endgamefitness/version.json` (that SHA). |
 
 A red check releases nothing: the previous version stays live.
+This loop was rehearsed on 2026-12-04 using only the GitHub API: branch, edit, PR, check, merge, live.
 
 **Roll back:** revert the merge on `main` (GitHub's "Revert" button makes the PR) and merge that.
 
