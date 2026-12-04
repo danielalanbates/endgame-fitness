@@ -5,14 +5,15 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 4, 2026.
 
-## 2026-12-04: release path that needs no Mac and no Cloudflare login
+## 2026-12-04: releases need no Mac and no Cloudflare login
 
-- A release is one line: `endgame.lock.json` in the website repository. Its Cloudflare build fetches that
-  commit, runs the tests, and publishes the app and the API together. See `HANDOFF_MUSE.md`.
-- The API moved from the standalone Worker to a Pages Function (old Worker archived in
-  `_archive/standalone-worker-2026-12-04/`). It applies additive `ef_*` migrations itself.
+- Merging to `main` releases. Cloudflare Pages project `endgame-fitness-app` builds this repository,
+  runs the tests and publishes app and API; branches get previews with a separate database.
+- A proxy Worker (`Server/proxy/`) routes batesai.org to it. The old standalone Worker is archived in
+  `_archive/standalone-worker-2026-12-04/`.
+- The API applies additive `ef_*` migrations itself.
 - Added `GET /api/endgame/version`, `scripts/check-live.mjs`, and `npm run dev` (signed-in test players).
-- Sections below describing `wrangler deploy` are history.
+- Sections below describing `wrangler deploy` or copying files into the website are history.
 
 ## 2026-12-03: v7.5.0 LIVE — Cloud Workout Sync, Online Social Game, 188 Exercise Guides & Muse Handoff
 

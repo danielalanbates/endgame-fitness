@@ -4,8 +4,8 @@ Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://bate
 
 Read [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) before changing anything. In short:
 
-- `main` is the source of truth. Merging here releases nothing.
-- Release by setting the commit SHA in `endgame.lock.json` in the private `website` repository.
+- `main` is the source of truth and **is what users get**: merging releases.
+- Open a PR first and wait for the Cloudflare Pages check; it runs the tests and builds a preview.
 - Run `npm test` (Node 22.13+). No `npm install`, no GitHub Actions.
 - Database changes: new additive `ef_*` migration files only.
 - Signed-in testing: `npm run dev`, then `/dev`.

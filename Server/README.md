@@ -6,10 +6,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 ## Architecture
 
-- The BatesAI website (Cloudflare Pages) serves the app at `/endgamefitness/` and the API at
-  `/api/endgame/*`. Its build fetches the commit named in its `endgame.lock.json`.
-- `functions/api/endgame/[[path]].js` here is the API. The website hands it only the `DB` binding, and
-  only on batesai.org (previews get none).
+- Cloudflare Pages project `endgame-fitness-app` builds this repository: static app at
+  `/endgamefitness/`, API at `/api/endgame/*` (`../functions/` imports `functions/` here).
+- `proxy/worker.mjs` routes those two batesai.org paths to that project. The rest of batesai.org,
+  including Google/Apple sign-in, belongs to the website.
+- The API has one binding, `DB`: `batesai-db` in production, an empty separate database on previews.
 - BatesAI Membership is the identity system. The API validates the opaque `batesai_session` against the
   `sessions` table in `batesai-db`.
 - `ef_membership_links` maps a BatesAI user ID to one stable Endgame profile. `ef_accounts` still has a
