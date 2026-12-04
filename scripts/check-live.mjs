@@ -1,0 +1,95 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+// Answers "is my commit live, and does it work from outside?" from any machine with Node. Read-only.
+//
+//   node scripts/check-live.mjs [commit]     full SHA or at least 7 characters; defaults to git HEAD
+//   BASE=https://<id>.endgame-fitness-app.pages.dev node scripts/check-live.mjs <commit>     a preview
+//
+// It compares every served file with the hashes the release build published. It does not run the app in a
+// browser and cannot complete a real Google or Apple sign-in; a person has to do that once on a phone.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+
+const BASE = (process.env.BASE || "https://batesai.org").replace(/\/$/, "");
+const production = BASE === "https://batesai.org";
+let commit = process.argv[2];
+if (!commit) {
+  try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
+}
+if (!/^[0-9a-f]{7,40}$/i.test(commit || "")) {
+  console.error("FAIL  give the commit to check: node scripts/check-live.mjs <sha>");
+  process.exit(1);
+}
+const expected = (value) => typeof value === "string" && value.toLowerCase().startsWith(commit.toLowerCase());
+
+let failed = 0;
+const report = (ok, name, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  (" + detail + ")" : ""}`);
+};
+const get = (path, init = {}) => fetch(BASE + path, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(20_000), ...init });
+const json = async (path, init) => {
+  const response = await get(path, init);
+  let body = null;
+  try { body = await response.json(); } catch {}
+  return { status: response.status, body };
+};
+// A fresh release takes a little while to reach every Cloudflare location: ask again before failing.
+async function settled(path) {
+  let result;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    result = await json(path);
+    if (result.status === 200 && expected(result.body?.commit)) break;
+    await new Promise((done) => setTimeout(done, 10_000));
+  }
+  return result;
+}
+async function check(name, run) {
+  try { await run(); } catch (e) { report(false, name, e.message); }
+}
+
+await check("app files", async () => {
+  const { status, body } = await settled("/endgamefitness/version.json");
+  report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
+  const files = Object.entries(body?.files ?? {});
+  const bad = [];
+  for (let i = 0; i < files.length; i += 8) {
+    await Promise.all(files.slice(i, i + 8).map(async ([name, hash]) => {
+      // The query defeats name-keyed edge caching; pages may redirect to their extensionless URL.
+      const response = await get(`/endgamefitness/${name}?check=${commit.slice(0, 10)}`, { redirect: "follow" });
+      if (response.status !== 200) return bad.push(`${name} HTTP ${response.status}`);
+      if (/\.m?js$/.test(name) && !/javascript/.test(response.headers.get("content-type") || "")) bad.push(name + " wrong type");
+      // Cloudflare may rewrite HTML on the way out, so only its status is checked.
+      if (!name.endsWith(".html") && createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex") !== hash) bad.push(name + " differs");
+    }));
+  }
+  report(files.length > 30 && !bad.length, `every released file is served unchanged (${files.length})`, bad.slice(0, 5).join(", "));
+});
+await check("app page", async () => {
+  const response = await get("/endgamefitness/");
+  report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
+});
+await check("api version", async () => {
+  const { status, body } = await settled("/api/endgame/version");
+  report(status === 200 && expected(body?.commit), "API is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
+  report(body?.schema?.ok === true, "database migrations applied", JSON.stringify(body?.schema));
+});
+await check("api config", async () => {
+  const { status, body } = await json("/api/endgame/config");
+  report(status === 200 && body?.provider === "batesai-membership", "API config", "HTTP " + status);
+});
+if (production) {
+  await check("database", async () => {
+    // A made-up token still runs the membership query: 401 means the database answered.
+    const { status } = await json("/api/endgame/state", { headers: { Authorization: "Bearer check-live-not-a-token" } });
+    report(status === 401, "API reaches the database and rejects a bad token", "HTTP " + status);
+  });
+  for (const [provider, host] of [["google", "accounts.google.com"], ["apple", "appleid.apple.com"]]) {
+    await check(provider, async () => {
+      const response = await get(`/api/auth/oauth/${provider}?return_to=%2Fendgamefitness%2F`);
+      const location = response.headers.get("location") || "";
+      report(response.status === 302 && new URL(location).host === host, `${provider} sign-in starts`, "HTTP " + response.status);
+    });
+  }
+}
+console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
+process.exitCode = failed ? 1 : 0;

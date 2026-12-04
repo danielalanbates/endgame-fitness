@@ -3,7 +3,17 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 3, 2026.
+Updated December 4, 2026.
+
+## 2026-12-04: releases need no Mac and no Cloudflare login
+
+- Merging to `main` releases. Cloudflare Pages project `endgame-fitness-app` builds this repository,
+  runs the tests and publishes app and API; branches get previews with a separate database.
+- A proxy Worker (`Server/proxy/`) routes batesai.org to it. The old standalone Worker is archived in
+  `_archive/standalone-worker-2026-12-04/`.
+- The API applies additive `ef_*` migrations itself.
+- Added `GET /api/endgame/version`, `scripts/check-live.mjs`, and `npm run dev` (signed-in test players).
+- Sections below describing `wrangler deploy` or copying files into the website are history.
 
 ## 2026-12-03: v7.5.0 LIVE — Cloud Workout Sync, Online Social Game, 188 Exercise Guides & Muse Handoff
 

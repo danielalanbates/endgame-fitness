@@ -1,75 +1,27 @@
-// Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../worker.mjs";
-const ctx = { waitUntil() {} };
-test("canonical route preserves invite query", async () => {
-  const r = await worker.fetch(
-    new Request("https://batesai.org/endgamefitness?invite=ABC"),
-    {},
-    ctx,
-  );
-  assert.equal(r.status, 308);
-  assert.equal(
-    r.headers.get("Location"),
-    "https://batesai.org/endgamefitness/?invite=ABC",
-  );
+import { onRequest } from "../functions/api/endgame/[[path]].js";
+import { memoryD1 } from "../dev/d1-sqlite.mjs";
+
+const get = async (path, env = {}, headers = {}) => {
+  const r = await onRequest({ env, params: { path: path.split("/") }, request: new Request("https://batesai.org/api/endgame/" + path, { headers }) });
+  return { status: r.status, body: await r.json() };
+};
+
+test("config names the BatesAI membership provider", async () => {
+  assert.deepEqual((await get("config")).body, { providers: ["google", "apple"], provider: "batesai-membership" });
 });
-test("asset HTML canonical redirects remain within Endgame", async () => {
-  const env = {
-    ASSETS: {
-      fetch: async (request) => {
-        assert.equal(new URL(request.url).pathname, "/privacy.html");
-        return new Response(null, {
-          status: 307,
-          headers: { Location: "/privacy" },
-        });
-      },
-    },
-  };
-  const r = await worker.fetch(
-    new Request("https://batesai.org/endgamefitness/privacy.html"),
-    env,
-    ctx,
-  );
-  assert.equal(r.headers.get("Location"), "/endgamefitness/privacy");
-  assert.match(
-    r.headers.get("Content-Security-Policy"),
-    /frame-ancestors 'none'/,
-  );
+test("version is public and reports the schema", async () => {
+  const live = (await get("version", { DB: memoryD1() })).body;
+  assert.equal(live.app, "endgame-fitness");
+  assert.equal(live.schema.ok, true);
+  assert.ok(live.commit);
 });
-test("root asset response is served with security headers", async () => {
-  const r = await worker.fetch(
-    new Request("https://batesai.org/endgamefitness/"),
-    {
-      ASSETS: {
-        fetch: async (request) => {
-          assert.equal(new URL(request.url).pathname, "/");
-          return new Response("Endgame");
-        },
-      },
-    },
-    ctx,
-  );
-  assert.equal(await r.text(), "Endgame");
-  assert.equal(r.headers.get("Cache-Control"), "no-cache");
+test("without a database (preview deployments) nothing is read or written", async () => {
+  assert.equal((await get("version")).body.schema, "unavailable");
+  assert.equal((await get("state")).status, 503);
 });
-test("API config stays separate from asset path rewriting", async () => {
-  const r = await worker.fetch(
-    new Request("https://batesai.org/api/endgame/config"),
-    {},
-    ctx,
-  );
-  assert.deepEqual(await r.json(), {
-    providers: ["google", "apple"],
-    provider: "batesai-membership",
-  });
-});
-test("similar unrelated routes are not served as the app", async () => {
-  const r = await worker.fetch(
-    new Request("https://batesai.org/endgamefitness-other"),
-    {},
-    ctx,
-  );
-  assert.equal(r.status, 404);
+test("a bad token is 401, which proves the membership query ran", async () => {
+  assert.equal((await get("state", { DB: memoryD1() }, { Authorization: "Bearer nope" })).status, 401);
 });
