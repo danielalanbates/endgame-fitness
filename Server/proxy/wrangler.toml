@@ -1,6 +1,8 @@
 # Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 # One-time deploy (needs Cloudflare access): wrangler deploy --config Server/proxy/wrangler.toml
 # It has no database and no secrets.
+# Undo the 2026-12-04 switch (restores the old standalone Worker, which also served the app):
+#   wrangler rollback 9e6bd648-9860-477e-bc3d-89c67be1ebc5 --name endgame-fitness
 name = "endgame-fitness"
 main = "worker.mjs"
 compatibility_date = "2026-11-18"
@@ -8,5 +10,7 @@ workers_dev = false
 preview_urls = false
 routes = [
   { pattern = "batesai.org/endgamefitness*", zone_name = "batesai.org" },
-  { pattern = "batesai.org/api/endgame/*", zone_name = "batesai.org" }
+  { pattern = "batesai.org/api/endgame/*", zone_name = "batesai.org" },
+  # Same app on www, not a redirect: data saved in a browser belongs to the address it was saved under.
+  { pattern = "www.batesai.org/endgamefitness*", zone_name = "batesai.org" }
 ]
