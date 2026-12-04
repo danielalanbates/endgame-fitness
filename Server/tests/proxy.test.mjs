@@ -31,3 +31,7 @@ test("upstream redirects never leak the pages.dev host", async () => {
     new Response(null, { status: 308, headers: { Location: `https://${UPSTREAM}/endgamefitness/` } }));
   assert.equal(response.headers.get("Location"), "/endgamefitness/");
 });
+test("www serves the same app", async () => {
+  const { seen } = await through("https://www.batesai.org/endgamefitness/app.mjs");
+  assert.equal(seen[0].request.url, `https://${UPSTREAM}/endgamefitness/app.mjs`);
+});
