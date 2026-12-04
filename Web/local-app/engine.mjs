@@ -157,7 +157,16 @@ for (const name of LEGACY_CATALOG_MOVEMENTS) {
   const id = "catalog:" + name;
   movements.set(id, { id, name, pattern: "", muscle: "", equipment: "", guide: "" });
 }
-export const byId = id => movements.get(id);
+const WEB_MOVE_RE = /^web:(squat|hinge|push|pull|vertical|calf|core|other):([^<>"'\x00-\x1f]{1,80})$/;
+export const byId = id => {
+  const hit = movements.get(id);
+  if (hit) return hit;
+  if (typeof id === "string") {
+    const m = WEB_MOVE_RE.exec(id);
+    if (m) return { id, name: m[2], pattern: m[1] === "other" ? "" : m[1], muscle: "", equipment: "", guide: "" };
+  }
+  return undefined;
+};
 export const availableMovements = [...movements.values()];
 export const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

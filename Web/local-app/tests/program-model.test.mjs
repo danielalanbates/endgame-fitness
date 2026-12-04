@@ -330,3 +330,19 @@ test("rebuild: continue keeps the mesocycle week, restart goes back to week 1; r
   assert.equal(P.todaysWorkout(t, new Date(later)).dayOfWeek, "Day 1");
   assert.equal(P.todaysWorkout(t, new Date(later + 2 * DAYMS)), null, "day 3 is a rest day");
 });
+test("skipToDeload moves the current calendar week onto the mesocycle deload week and fatigueFlagged detects effort creep", async () => {
+  const PMm = await import("../program-model.mjs"), PGm = await import("../program-generator.mjs");
+  const t0 = Date.UTC(2026, 10, 2, 12), t = {};
+  PMm.buildFromAnswers(t, PGm.defaultAnswers(), t0);
+  assert.equal(PMm.mesoPosition(t, t0).deload, false);
+  assert.equal(PMm.skipToDeload(t, t0), true);
+  assert.equal(PMm.mesoPosition(t, t0).deload, true);
+  const lift = t.customProgram.days.flatMap(d => d.items).find(i => i.kind === "lift");
+  const name = PMm.displayName(lift.name, PMm.itemImplement(lift, t.customProgram));
+  // 3 sessions with climbing effort (RIR 3 → 2 → 0) at same load triggers fatigueFlagged
+  t.sessions = [0, 1, 2].map((k, i) => ({
+    date: (t0 / 1000) + i * 86400 * 3,
+    exercises: [{ key: name, name, sets: [{ weight: 100, reps: 8, rir: [3, 2, 0][i], completed: true }] }],
+  }));
+  assert.ok(PMm.fatigueFlagged(t).includes(name));
+});

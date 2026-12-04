@@ -3,7 +3,15 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated November 30, 2026.
+Updated December 3, 2026.
+
+## 2026-12-03: v7.5.0 LIVE — Cloud Workout Sync, Online Social Game, 188 Exercise Guides & Muse Handoff
+
+- **Bidirectional Workout & Progress Sync**: Web sessions serialize to `/api/endgame/state` (`web:<pattern>:<name>` IDs validated identically on client and server `endgame-engine.mjs`), merge across devices via `clientRev`, `updatedAt`, and `deletedSessions` tombstones, and sync `social/profile` bodyweight/sex for normalized DOTS & relative volume boards.
+- **Full Online Social-Game Web UI**: Live Friends & Guild Feed + 5-emoji Kudos, Weekly Online Friend Duels (with 1-tap `⚔️ Duel` and Dashboard HUD), Online Weekly Quests & Social Achievements, In-Workout Co-op Boss HUD, and upgraded 1080×1080 Share Cards.
+- **Curated Exercise Guides + 1-Tap 2+ Sessions/Day**: Ported 173 guides from `ExerciseGuide.swift` + 15 gymnastics/equipment guides into `exercise-guides.mjs`; added `?` guides and `Start` buttons directly on Program day cards and extra sessions; added `skipToDeload` + SmartCoach fatigue alert banner; fixed `sw.js` `/api/` bypass, synchronous `onAfterRender` QR painting, and `learning.mjs` same-pattern muscle overlap.
+- **Muse Phone-App Handoff**: Added root `package.json`, portable `scripts/verify-all.sh`, and `HANDOFF_MUSE.md` so Muse can develop, test (`npm test` / `npm run verify`), open PRs, and deploy web/Worker updates completely from a phone app without the Mac online.
+- **Verified**: Unit + Server 187/187 pass; Playwright E2E 26/26 pass (headless Chrome across 1280/390/360/932×430); `build/web` (45 public assets); `wrangler deploy --dry-run` pass; macOS Release `.app` build + `-ef.selftest` 304/304 pass and installed in `/Applications/Endgame Fitness.app`.
 
 ## 2026-11-30 (evening): PRs #27–#29 LIVE
 

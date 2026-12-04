@@ -328,3 +328,6 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 /* Build Your Program: schedule type cards */
 .cards2.sched { grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
 .cards2.sched .goal small { font-size: 12px; }
+/* Live co-op boss HUD during active workout */
+.boss-hud { background: linear-gradient(135deg, rgb(255 69 58 / .16), rgb(148 102 237 / .14)); border: 1px solid rgb(255 69 58 / .35); border-radius: 12px; padding: 8px 12px; margin: 6px 0; }
+.boss-hud > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }

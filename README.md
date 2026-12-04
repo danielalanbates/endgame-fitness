@@ -15,11 +15,13 @@ Google and Apple membership system is the only login system.
 
 | Area | Behavior |
 | --- | --- |
-| Web app (7.3.0, branch `worldclass-round3-2026-11-29`, not yet deployed) | A port of the Mac app, mobile friendly: Mac sidebar sections and names except one Program tab (phone tab bar: Home, Workout, Community, Progress, More), splash, optional sign-in, household players with PINs, onboarding, ONE program generated from your ranked priorities and answers with a week-by-week mesocycle (Build Your Program to rebuild; no prebuilt programs), live workout logging prescribed for the current mesocycle week, the six Tools calculators, XP/levels/quests/achievements/talents/streaks/seasons/raids/hero class with the Mac's numbers. Training data stays in the browser; export/import works. No Apple Health and no Game Center |
-| Social | Household players on one device (leaderboard, guild, raid, challenges, feed); signed-in friends by friend code; Gym Party: start or join by QR code or 6-character code, shared co-op boss (8,000 HP per member, weight × reps or reps × 25 bodyweight, each hit counted once), polled every 2 s through `/api/endgame/party/*` (migration `0006_gym_party.sql`), plus an offline pass-the-phone mode. Gym Party gives no extra XP, as on the Mac |
+| Web app (7.5.0, live at [batesai.org/endgamefitness](https://batesai.org/endgamefitness/)) | Super-customized adaptive programming + live social-game PWA: splash, Google/Apple BatesAI sign-in, household players with PINs, 9-step onboarding with ranked priorities, schedule modes (weekly or days on/off), daily time caps & optimal 2+ sessions/day by default, week-by-week mesocycle with SmartCoach fatigue deload detection, 188 curated exercise guides + 876-exercise library, live workout logging with 1-tap launch from Program & extra sessions, and full bidirectional cloud workout + answer sync |
+| Social | Live online Feed + 5-emoji Kudos (`social/feed`, `social/kudos`), fair bodyweight-normalized Leaderboards (relative volume, DOTS, training days), Weekly Online Friend Duels + Dashboard Duel HUD (`social/challenges`), Online Guilds & Raids (`raid/status`, `raid/contributors`), Gym Party co-op boss with live in-workout Boss HUD (`party/*`, QR + 6-char code + offline mode), Online Weekly Quests & Social Achievements (`social/achievements`), Share cards, and HMAC Player Cards |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
-| Data | Web training records are stored per BatesAI account. Native training history remains on the Mac and does not yet sync with the web format |
+| Data | Web training sessions, answers, game progress, and deletion tombstones sync bidirectionally via `/api/endgame/state` (`clientRev`, `updatedAt`) when signed in, feeding online leaderboards, social feed, duels, and raids |
+
+> **Muse / Mobile Cloud Handoff**: See [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) for the complete zero-Mac-dependency workflow (`npm test`, `npm run build:web`, `npm run verify`, Cloudflare Pages/Worker deployment, and architectural invariants).
 
 ## Source map
 
@@ -41,6 +43,10 @@ Node 22+ (`node:sqlite`), Python 3, Xcode and XcodeGen are used locally. No
 GitHub-hosted compute is part of the build or deployment path.
 
 ```sh
+npm test
+npm run build:web
+npm run verify
+# or explicitly:
 node --test Web/local-app/tests/*.test.mjs Server/tests/*.test.mjs
 # browser e2e: serve Web/local-app on 127.0.0.1:4318, then
 # PLAYWRIGHT_DIR=<dir with playwright> CHROMIUM=<headless shell> node --test Web/local-app/tests/e2e/port.e2e.mjs
