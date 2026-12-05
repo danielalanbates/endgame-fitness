@@ -92,6 +92,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 | iOS app, TestFlight, HealthKit | no Apple Developer membership; iOS target archived | Not available. Ship the web app. |
 | A real Google or Apple sign-in, the look on a real iPhone | needs a person | Ask Daniel to open the site on their phone, sign in, and check their profile restores. Never claim this was tested otherwise. |
 | Cloudflare settings, the proxy Worker, sign-in itself (it lives in the website) | no credentials by design | Ask Daniel. |
+| The AI coach's `AI` binding (Workers AI) | set in the Cloudflare dashboard, not in code | Ask Daniel to add it for `endgame-fitness-app` (Settings → Functions → AI binding, name `AI`); until then the coach answers 503. |
 | Changing non-`ef_` tables | a rule, not a technical block (see top) | Ask Daniel. |
 
 ## 6. Invariants (tests enforce most of them)
@@ -107,6 +108,14 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 8. Copyright line in every code file; PolyForm Noncommercial 1.0.0 with the 10% commercial rider.
 9. Never commit secrets, tokens, test accounts or anyone's training data. This repository is public.
 10. The API has only the `DB` binding. Do not make it depend on secrets.
+    Exception (2026-12-04, Daniel's choice): the chat-only AI coach adds an `AI` binding (Cloudflare Workers
+    AI, IBM Granite 4.0 H Micro `@cf/ibm-granite/granite-4.0-h-micro`, 3.2B, $0.017/M input tokens,
+    $0.112/M output, 10,000 free Neurons/day, ~5.4 Neurons per chat turn). The binding is set in the
+    Cloudflare dashboard for `endgame-fitness-app` (Settings → Functions → AI binding, name `AI`); there is
+    no Wrangler config in this repo to add it to, and a root `wrangler.toml` is forbidden by test. No secret
+    is involved. The coach endpoint treats `env.AI` as optional and answers 503 when it is absent; the tab
+    then falls back to SmartCoach notes. The coach is read-only: it recommends only and never changes the
+    program. Llama 3.2 1B/3B are deprecated (410 Gone since 2026-11-20) — do not use them.
 
 ## 7. Product goal
 
