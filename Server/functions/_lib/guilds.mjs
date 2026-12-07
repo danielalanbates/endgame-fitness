@@ -3,7 +3,7 @@ export async function guildAction(db, user, action, body) {
   const membership = await query("SELECT g.*,m.role FROM ef_guild_members m JOIN ef_guilds g ON g.id=m.guild_id WHERE m.user_id=?",user).first();
   if (action === "status") {
     if (membership) {
-      const {results: members} = await query("SELECT a.display_name AS name,m.role FROM ef_guild_members m JOIN ef_accounts a ON a.id=m.user_id WHERE m.guild_id=? ORDER BY m.role DESC,a.display_name",membership.id).all();
+      const {results: members} = await query("SELECT a.id,a.display_name AS name,m.role FROM ef_guild_members m JOIN ef_accounts a ON a.id=m.user_id WHERE m.guild_id=? ORDER BY m.role DESC,a.display_name",membership.id).all();
       return {guild:{...membership,members}};
     }
     const {results: open} = await db.prepare("SELECT g.id,g.name,g.motto,g.emblem,count(*) AS members FROM ef_guilds g JOIN ef_guild_members m ON m.guild_id=g.id WHERE is_open=1 GROUP BY g.id HAVING count(*)<50 ORDER BY g.name LIMIT 100").all();
