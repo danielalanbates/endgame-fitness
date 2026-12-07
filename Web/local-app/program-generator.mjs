@@ -25,6 +25,8 @@ export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
 export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"];
 /** Range-of-motion screen areas (WORLD_CLASS_GAPS Objective 4): restricted areas steer mobility drills. */
 export const ROM_AREAS = [["shoulder", "Shoulders"], ["hip", "Hips"], ["ankle", "Ankles"], ["tspine", "Upper back"]];
+/** Sport templates (WORLD_CLASS_GAPS Objective 7): optional specialization of the athleticism work. */
+export const SPORTS = [["court", "Court / field sports"], ["mat", "Mat / grappling sports"]];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
 export const DECAY = 0.6;
 /** Equipment tab checklist. Bodyweight is always available. An empty list means "use the equipment level preset". */
@@ -74,7 +76,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -99,6 +101,7 @@ export function normalizeAnswers(a = {}) {
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.maxHR = finite(Number(a?.maxHR)) && a.maxHR >= 120 && a.maxHR <= 220 ? Math.round(a.maxHR) : null;
+  o.sport = SPORTS.some(([id]) => id === a?.sport) ? a.sport : null;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.rom = Object.fromEntries(ROM_AREAS.map(([id]) => [id, ["pass", "fail"].includes(a?.rom?.[id]) ? a.rom[id] : null]));
   o.romAnswered = !!a.romAnswered;
@@ -371,6 +374,17 @@ function plannerConfig(a, w, extra = {}) {
     jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
     strengthFirst: a.priorities[0] === "strength", ...extra }; // 0.14: longevity ranked #3 counts
 }
+/** Sport-template finisher (WORLD_CLASS_GAPS Objective 7): replaces the generic power block when it fits. */
+function sportFinisher(a, gear, room) {
+  if (a.sport === "court" && room >= 10) return SP.item({ kind: "power", name: "Repeat Sprints: 15 s sprint / 45 s easy walk, 8 rounds (flat ground, walk the recoveries)", sets: 8, reps: "8x15s", minutes: 10, muscles: {} });
+  if (a.sport === "mat" && room >= 5) {
+    const name = gear.includes("dumbbell") || gear.includes("kettlebell") ? "Grappling Finisher: Farmer's Carry 40 m + dead hang to failure, 3 rounds"
+      : gear.includes("gripTrainer") ? "Grappling Finisher: Grip Trainer Squeezes 15/side + light wrist curls, 3 rounds"
+      : "Grappling Finisher: forearm plank 45 s + glute bridge hold 45 s, 3 rounds (isometric base)";
+    return SP.item({ kind: "power", name, sets: 3, reps: "3 rounds", minutes: 6, muscles: {} });
+  }
+  return null;
+}
 function powerBlock(ctx) {
   if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
   if (ctx.gear.includes("kettlebell") && !ctx.injuries.includes("Low back")) return SP.item({ kind: "power", name: "Kettlebell Swings (explosive)", sets: 3, reps: "8", minutes: 4, muscles: {} });
@@ -438,14 +452,16 @@ function buildProgram(a, w, calibration, zone2) {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
     // Add-on blocks never take more than 30% of a lifting session.
     const room = Math.floor(a.sessionLength * 0.3);
-    let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && room >= 8;
+    let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && !a.sport && room >= 8;
     // Gymnastics: once the player has told us which skills they have, every lifting day practises the next progression.
     const skill = lifting && a.skillsAnswered && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, a.injuries, liftDay++) : null;
     if (skill) { mob = Math.max(0, mob - 4); }
     while (mob + cond + (pow ? 4 : 0) > room && (mob > 5 || cond > 6)) { if (cond > 6 && cond >= mob) cond--; else mob--; }
     if (mob + cond + (pow ? 4 : 0) > room) { if (w.mobility >= w.conditioning + w.fatloss) cond = 0; else mob = 0; }
     if (mob + cond + (pow ? 4 : 0) > room) mob = cond = 0;
-    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0);
+    let sport = lifting && spec.kind === "strength" ? sportFinisher(a, SP.makeCtx(cfg).gear, room - mob - cond - (skill ? 4 : 0)) : null;
+    if (sport && mob + cond + (pow ? 4 : 0) + sport.minutes > room) sport = null; // priority blocks win when time is tight
+    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (sport ? sport.minutes : 0);
     const c = SP.makeCtx({ ...cfg, sessionLength: Math.max(20, a.sessionLength - extra), weekUse });
     J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
@@ -453,6 +469,7 @@ function buildProgram(a, w, calibration, zone2) {
     if (lifting) {
       const used = new Set(items.map(it => it.name));
       if (pow) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, powerBlock(c)); }
+      if (sport) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, sport); }
       if (skill) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, SP.item({ kind: "power", name: skill.name, sets: skill.sets, reps: skill.reps, minutes: 4, muscles: {}, skill: skill.skill })); }
       if (cond) items.push(w.conditioning >= w.fatloss ? SP.zone2(cond, c)
         : SP.item({ kind: "intervals", name: "Conditioning Finisher: 30 s hard / 30 s easy (bike, rower or brisk incline walk)", sets: cond, reps: `${cond}x30s`, minutes: cond, aerobic: cond * 1.5 }));
@@ -926,7 +943,8 @@ export function extraQuotas(a, w = priorityWeights(a.priorities)) {
   const r = id => a.priorities.indexOf(id);
   let mobility = MOBILITY_BY_RANK[r("mobility")] + (r("longevity") <= 2 && r("mobility") <= 4 ? 1 : 0);
   if (a.age >= 55 || a.injuries.length) mobility = Math.max(mobility, 2); // sore spots and older joints: two short sessions a week at least
-  const zone2 = Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)]));
+  // Court sports need an aerobic base for repeat sprints: at least two Zone 2 sessions a week.
+  const zone2 = Math.max(Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)])), a.sport === "court" ? 2 : 0);
   // Whichever matters more to the player claims the slot first when a day has room for only one.
   const first = w.conditioning + w.fatloss + 0.5 * w.longevity >= w.mobility + 0.5 * w.longevity ? "zone2" : "mobility";
   return { mobility, zone2, first };

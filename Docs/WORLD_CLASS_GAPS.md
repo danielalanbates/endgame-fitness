@@ -60,7 +60,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
   field test the user can enter); sessions record RPE/drift so the next block adjusts duration;
   unit-tested. Full wearable sync stays out of scope until a native client exists.
 
-## Objective 7 — Sport-specific blocks (sport domain)
+## Objective 7 — Sport-specific blocks (sport domain) [DONE]
 
 - Gap: "sport performance" is generic power + conditioning (`powerBlock`, finishers). Nothing models
   any actual sport's demands.
