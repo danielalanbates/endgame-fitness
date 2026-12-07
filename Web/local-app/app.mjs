@@ -14,6 +14,7 @@ import { questsView, achievementsView, latestAchievement, achievementCard, playe
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { coachView } from "./views-coach.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -26,13 +27,14 @@ export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
   ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
+  ["coach", "Coach", "Coach", "💬", "var(--teal)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
 ];
 // Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
 // with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
 export const PHONE_GROUPS = [
   ["home", "Home", "🏋️", "var(--red)", ["dashboard"]],
-  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "equipment", "tools"]],
+  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "equipment", "coach", "tools"]],
   ["progress", "Progress", "📈", "var(--green)", ["progress", "quests", "achievements"]],
   ["community", "Community", "👥", "var(--purple)", ["community"]],
   ["settings", "Settings", "⚙️", "var(--gray)", ["settings"]],
@@ -153,6 +155,7 @@ function content() {
     case "achievements": return achievementsView();
     case "progress": return progressView();
     case "tools": return toolsView();
+    case "coach": return coachView();
     case "community": return communityView();
     case "settings": return settingsView();
     default: return dashboardView();
