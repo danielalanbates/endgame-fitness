@@ -222,3 +222,19 @@ test("web workouts upload in cloudPayload, pass validateState, and merge cleanly
   assert.equal(delRes.deleted, 1);
   assert.equal(mac.t.sessions.some(x => x.id === "w-web-1"), false);
 });
+
+test("weigh-ins sync across devices inside the port payload and pass the server validator", () => {
+  const user = { id: "acc-w", display_name: "Casey" };
+  const mac = deviceWithAnswers("Knee", 5000);
+  mac.t.weighins = [{ d: "2026-11-01", lb: 200, at: 1 }, { d: "2026-11-08", lb: 199, at: 2 }, { d: "junk", lb: 50 }];
+  const cloud = validateState(JSON.parse(JSON.stringify(AS.cloudPayload(oldState(oldPlayer()), user, mac.store, mac.id)))).players[0];
+  assert.deepEqual(cloud.port.weighins.map(w => w.d), ["2026-11-01", "2026-11-08"]);
+  const phone = L.freshStore(), q = L.addPlayer(phone, { name: "Casey" });
+  assert.ok(AS.applyMapped(phone, q.id, AS.mapLegacyPlayer(cloud)));
+  assert.deepEqual(L.training(phone, q.id).weighins.map(w => [w.d, w.lb]), [["2026-11-01", 200], ["2026-11-08", 199]]);
+  L.training(phone, q.id).weighins.push({ d: "2026-11-08", lb: 198, at: 3 }, { d: "2026-11-15", lb: 197, at: 4 });
+  const cloud2 = validateState(JSON.parse(JSON.stringify(AS.cloudPayload(null, user, phone, q.id)))).players[0];
+  AS.mergeCloudSessions(mac.store, mac.id, cloud2);
+  assert.deepEqual(L.training(mac.store, mac.id).weighins.map(w => [w.d, w.lb]),
+    [["2026-11-01", 200], ["2026-11-08", 198], ["2026-11-15", 197]]);
+});

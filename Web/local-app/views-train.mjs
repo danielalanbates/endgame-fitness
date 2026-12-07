@@ -11,6 +11,7 @@ import * as PG from "./program-generator.mjs";
 import * as EG from "./exercise-guides.mjs";
 import * as GP from "./gym-party.mjs";
 import * as SCI from "./science.mjs";
+import * as AS from "./account-sync.mjs";
 import * as X from "./tools.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 
@@ -445,7 +446,7 @@ globalThis.__changes.muscleModeNoop = () => {};
 document.addEventListener?.("change", e => { if (e.target.name === "muscleMode") { ui.muscleMode = e.target.value; render(); } });
 
 // ================= Tools =================
-const TOOLS = [["orm", "1RM Calculator", "Calculate your one-rep max", "var(--purple)"], ["bmi", "BMI Calculator", "Calculate Body Mass Index", "var(--blue)"], ["tdee", "TDEE Calculator", "Total Daily Energy Expenditure", "var(--orange)"], ["macro", "Macro Calculator", "Calculate daily macronutrients", "var(--green)"], ["plate", "Plate Calculator", "Calculate barbell plate loading", "var(--yellow)"], ["chart", "Rep Max Chart", "View percentage-based rep maxes", "var(--purple)"]];
+const TOOLS = [["orm", "1RM Calculator", "Calculate your one-rep max", "var(--purple)"], ["bmi", "BMI Calculator", "Calculate Body Mass Index", "var(--blue)"], ["tdee", "TDEE Calculator", "Total Daily Energy Expenditure", "var(--orange)"], ["macro", "Macro Calculator", "Calculate daily macronutrients", "var(--green)"], ["scale", "Weight Trend", "Log weigh-ins, adjust calories", "var(--cyan)"], ["plate", "Plate Calculator", "Calculate barbell plate loading", "var(--yellow)"], ["chart", "Rep Max Chart", "View percentage-based rep maxes", "var(--purple)"]];
 export function toolsView() {
   return `<div class="page">${title("Fitness Tools")}<p class="muted">Calculators and utilities to help track your fitness journey</p><div class="quick tools">${TOOLS.map(([id, t, d, c]) => `<button style="--c:${c}" data-act="openTool" data-id="${id}"><b>${t}</b><small>${d}</small></button>`).join("")}</div></div>`;
 }
@@ -459,11 +460,50 @@ function toolSheet(s) {
   if (s.id === "macro") body = num("c", "Daily Calories", "2000") + `<label class="field">Goal${segmented("goal", Object.keys(X.MACRO_SPLITS), "Maintenance")}</label>` + (r ? `<div class="result macros"><span style="color:var(--red)">Protein<b>${r.protein}g</b></span><span style="color:var(--blue)">Carbs<b>${r.carbs}g</b></span><span style="color:var(--amber)">Fats<b>${r.fats}g</b></span></div>` : "");
   if (s.id === "plate") body = num("t", `Target Weight (${u})`) + num("b", `Bar Weight (${u})`, u === "kg" ? "20" : "45") + (r ? `<div class="result">${r.underBar ? `That's less than the ${r.bar} ${u} bar.` : !r.plates.length ? "Just the bar." : `<small>Plates Per Side</small><b>${r.plates.join(" + ")}</b>`}${!r.underBar && !r.exact ? `<p class="warn">Standard plates can't make this exactly. Closest: ${r.closest} ${u}, ${r.short} ${u} short per side.</p>` : ""}</div>` : "");
   if (s.id === "chart") body = num("o", `1RM (${u})`) + (r ? `<table class="rm">${r.map(x => `<tr><td>${x.pct}%</td><td>${x.weight} ${u}</td></tr>`).join("")}</table>` : "");
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${name}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>${body}<button class="btn primary wide" data-act="calc">Calculate</button></div></div>`;
+  if (s.id === "scale") body = scaleBody();
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${name}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>${body}<button class="btn primary wide" data-act="calc">${s.id === "scale" ? "Save target" : "Calculate"}</button></div></div>`;
+}
+/** Weight Trend tool: weigh-in log with a scale-weight trend plus an adaptive calorie target. */
+const GOAL_SPLIT = { loss: "Weight Loss", maintain: "Maintenance", gain: "Muscle Gain" };
+const dispW = lb => unit() === "kg" ? Math.round(lb / 2.20462 * 10) / 10 : Math.round(lb * 10) / 10;
+const parseW = w => (unit() === "kg" ? w * 2.20462 : w);
+function scaleBody() {
+  const t = T(), u = unit(), wlog = AS.cleanWeighins(t.weighins), nut = t.prefs?.nutrition || {};
+  const trend = SCI.weighinTrend(wlog);
+  const goal = ["loss", "maintain", "gain"].includes(nut.goal) ? nut.goal : "maintain";
+  const cal = Number(nut.calories) > 0 ? Math.round(nut.calories) : 2000;
+  const rec = SCI.recommendCalories({ calories: cal, goal, trend });
+  const macros = X.macros(rec.calories, GOAL_SPLIT[goal]);
+  const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const lastW = wlog.length ? dispW(wlog.at(-1).lb) : (t.profile?.weight > 0 ? dispW(t.profile.weight) : "");
+  return `<div class="row-between"><h3>Trend</h3><small class="muted">${wlog.length ? `${wlog.length} weigh-ins` : "weigh daily, same conditions"}</small></div>
+  ${trend ? `<p><b class="${trend.pctPerWeek <= 0.25 && trend.pctPerWeek >= -1 ? "green" : "warn"}">${trend.pctPerWeek >= 0 ? "+" : ""}${trend.pctPerWeek}%/week</b><small> median ${dispW(trend.recent)} ${u} (last 10 days) vs ${dispW(trend.prior)} ${u} · ${trend.entries} entries over ${trend.spanDays} days</small></p>` : `<p class="muted">Log weigh-ins for a few weeks to see your trend.</p>`}
+  <div class="row2"><label class="field">Weigh-in (${u})<input name="wlb" inputmode="decimal" value="${esc(String(lastW))}"></label><label class="field">Date<input type="date" name="wdate" value="${iso}"></label></div>
+  <button class="btn wide" data-act="logWeighin">Log weigh-in</button>
+  <h3>Calorie target</h3><label class="field">Daily calories<input name="c" inputmode="numeric" value="${cal}"></label>
+  <label class="field">Goal${segmented("ngoal", [["loss", "Lose fat"], ["maintain", "Maintain"], ["gain", "Gain"]], goal)}</label>
+  <div class="result macros"><span style="color:var(--red)">Protein<b>${macros.protein}g</b></span><span style="color:var(--blue)">Carbs<b>${macros.carbs}g</b></span><span style="color:var(--amber)">Fats<b>${macros.fats}g</b></span></div>
+  <p class="${rec.action === "hold" ? "muted" : "warn"}"><b>${rec.action === "hold" ? "Hold" : rec.action === "cut" ? "Cut 10%" : rec.action === "add" ? "Add 10%" : "Diet break"} → ${rec.calories} cal.</b> ${esc(rec.note)}</p>
+  <p class="caption">Targets save to this player and sync to your account. Steps and training stay the priority; food follows the scale.</p>`;
 }
 Object.assign(actions, {
   openTool(el) { openSheet("tool", { id: el.dataset.id }); },
+  logWeighin() {
+    const t = T(), w = Number(val("wlb")), d = String(val("wdate") || "");
+    const lb = Math.round(parseW(w) * 10) / 10;
+    if (!(w > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !(lb >= 50 && lb <= 1500)) return note("Enter a weight and a date to log it.");
+    t.weighins = AS.cleanWeighins([...(t.weighins || []), { d, lb, at: Date.now() }]);
+    persist(); saveAnswersToAccount({ edited: false, reason: "weighins" }); render();
+  },
+  applyNutrition() {
+    const t = T(), goal = document.querySelector('[name="ngoal"]:checked')?.value;
+    const cal = Math.round(Number(val("c")) || 0);
+    if (!(cal >= 1000 && cal <= 10000) || !["loss", "maintain", "gain"].includes(goal)) return note("Enter calories (1000–10000) and pick a goal.");
+    t.prefs = { ...(t.prefs || {}), nutrition: { calories: cal, goal, at: Date.now() } };
+    persist(); saveAnswersToAccount({ edited: false, reason: "nutrition" }); render();
+  },
   calc() {
+    if (ui.sheet?.id === "scale") return actions.applyNutrition();
     const s = ui.sheet, n = k => Number(val(k)), radio = k => document.querySelector(`[name="${k}"]:checked`)?.value;
     if (s.id === "orm") s.result = n("r") > 0 && n("w") > 0 ? X.oneRepMax(n("w"), n("r")) : null;
     if (s.id === "bmi") s.result = X.bmi(n("w"), n("h"));

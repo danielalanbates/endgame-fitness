@@ -18,6 +18,7 @@ Source: `Web/local-app/science.mjs` (pure, no imports; mirrored to `Server/funct
 | `inferMeta(name)`, `SECONDARY`, `JOINT_STRESS`, `INJURIES`, `allowedEquipment`, `candidates`, `selectExercise` | Exercise metadata, equipment + injury filtering (shoulder, knee, lowBack, wrist) |
 | `detectPlateau(history, {window, minGainPct})`, `swapExercise`, `e1rmHistory(sessions, id)` | Plateau = last 4 exposures fail to beat prior best e1RM by 1 % → swap variation |
 | `strengthRates(sessions)`, `adherenceWeeks(sessions)` | Outcome telemetry: e1RM change per 30 days per loaded lift; share of the last 12 weeks with a training session |
+| `weighinTrend(weighins)`, `recommendCalories({calories, goal, trend})` | Adaptive nutrition: median scale-weight trend as %/week; ±10 % calorie moves against the goal band, diet break after a 6-week stall |
 | `generateProgram(library, profile, {week, mesoWeeks})` | Evidence-based plan; each muscle ≥2×/week, ≤6 sets/muscle/session, time-budget scaled; output is `makePlan`-compatible + `science` block |
 | `auditProgram(program, ctx)`, `AUDIT_WEIGHTS` | Scores any program 0–100 with concrete `deficiencies` |
 
