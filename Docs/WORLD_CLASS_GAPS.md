@@ -1,0 +1,100 @@
+# Endgame Fitness inadequacies — the road to world-class in every domain
+
+Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+
+Honest audit (2026-12-07): the app is a good evidence-based generalist with the best adherence
+story in its class, but "best possible for world-class goals in each domain" is unproven. The 224+
+unit tests prove the software is correct, not that the physiology works. Each item below names the
+gap, the current state with file pointers, and the acceptance criteria that closes it. Work them in
+order; check the box when the criteria (including tests) pass on `main` and live.
+
+## Objective 1 — Outcome telemetry (strength rate + adherence) [DONE]
+
+- Gap: no measured outcomes. No strength-gain rates, no retention curves, no comparison to anything.
+- Was: Progress tab showed totals, PRs, volume trend, calendar — but never a rate (am I gaining?).
+- Closed by: `science.mjs` `strengthRates()` + `adherenceWeeks()`, "Strength Rate" and "Consistency"
+  cards on the Progress tab, tests in `science.test.mjs`.
+
+## Objective 2 — Individual volume calibration (per-muscle landmarks from your own data)
+
+- Gap: `VOLUME_LANDMARKS` are population heuristics (`Docs/TRAINING_SCIENCE.md` says so outright).
+  Two lifters with the same profile get the same targets regardless of how they actually respond.
+- Files: `Web/local-app/science.mjs` (`landmarks()`), `program-generator.mjs` (`volumeTargets()`).
+- Close when: per-muscle MEV/MAV adjust from the user's own RIR drift + logged volume (up when the
+  user grows at the floor, down when RIR collapses above it), bounded (never below 0.7× / above 1.3×
+  the population landmark), with unit tests on synthetic histories and no change for users without
+  enough history (falls back to population landmarks).
+
+## Objective 3 — Adaptive nutrition loop (fat-loss domain)
+
+- Gap: nutrition is calculators only (`views-train.mjs` Tools: TDEE, macros). No bodyweight-trend
+  intake adjustments, no adherence loop, no diet breaks — the part that actually drives fat loss.
+- Files: `Web/local-app/views-train.mjs` (`TOOLS`), `tools.mjs` (`X.macros`).
+- Close when: daily bodyweight logging exists; weekly trend adjusts calorie targets up/down by rule
+  (e.g. ±10% when the trend misses the goal rate two weeks running); stalls trigger a diet-break
+  recommendation; all of it unit-tested on synthetic weigh-in series.
+
+## Objective 4 — Assessment-driven mobility (range-of-motion domain)
+
+- Gap: mobility is priority-ranked generic drills (`smart-planner.mjs` drills, `extrasPlan` quotas).
+  Nothing ever measures the user's range of motion, so drill selection can't target actual restrictions.
+- Files: `Web/local-app/smart-planner.mjs`, `program-generator.mjs` (`extrasPlan`, `extraQuotas`).
+- Close when: a 5-minute self ROM screen (shoulder, hip, ankle, T-spine pass/fail per side) steers
+  drill selection toward failed patterns; re-screening every mesocycle updates programming; unit tests
+  map screen outcomes to drill choices.
+
+## Objective 5 — Strength competition readiness (strength domain)
+
+- Gap: general progression only. No peaking/taper block, no attempt selection, no meet-prep handling
+  for powerlifting/Olympic lifting.
+- Files: `program-generator.mjs` (`buildMesocycle`), `program-model.mjs` (`prescribeSets`).
+- Close when: a strength-first user can opt into a dated peaking block (volume taper, intensity hold,
+  RIR → 0 in the final week, deload timed to the date) with unit tests on the taper shape.
+
+## Objective 6 — Conditioning dose verification (conditioning domain)
+
+- Gap: zone 2 is prescribed by time (`zone2()` minutes) with no heart-rate personalization and no
+  verification the dose landed (no wearables: web-only, no HealthKit by design — see `HANDOFF_MUSE.md`).
+- Files: `program-generator.mjs` (`zone2`, `extraQuotas`), `smart-planner.mjs`.
+- Close when: zones anchor to a self-test (talk-test/nasal-breathing check or a 20-minute HR drift
+  field test the user can enter); sessions record RPE/drift so the next block adjusts duration;
+  unit-tested. Full wearable sync stays out of scope until a native client exists.
+
+## Objective 7 — Sport-specific blocks (sport domain)
+
+- Gap: "sport performance" is generic power + conditioning (`powerBlock`, finishers). Nothing models
+  any actual sport's demands.
+- Files: `program-generator.mjs` (`buildProgram` power/finisher blocks).
+- Close when: at least two sport templates (e.g. court/field repeat-sprint ability, grappling grip +
+  isometric emphasis) change session composition measurably, with unit tests on template differences.
+
+## Objective 8 — Human-coach escape hatch (all domains)
+
+- Gap: open-loop software can't see technique, pain behavior, or medical complexity. No pathway from
+  "the app can't solve this" to a human.
+- Close when: red-flag rules (e.g. injury checkboxes + pain-pattern logging, repeated missed-rep
+  sessions on one lift, plateau swaps exhausted) surface a "get eyes on this" card linking
+  `help@batesai.org` coaching review; rules unit-tested. This is product copy + rules, not a hire.
+
+## Objective 9 — Wearable / HealthKit integration [BLOCKED]
+
+- Gap: no sleep, HRV, resting-HR or step-count inputs; readiness is self-report by omission.
+- Blocked on: a native client. Web-only by owner decision; no HealthKit, no App Store membership
+  (`HANDOFF_MUSE.md` §5). Do not attempt until that decision changes.
+
+## Objective 10 — Social safety before broad promotion
+
+- Gap: friend codes are self-reported; no block/report flows or rate limits (see `HANDOFF_MUSE.md` §5
+  and prior gap lists). Growth without this risks the community the game layer depends on.
+- Files: `Server/functions/_lib/social*.mjs`, `views-community.mjs`, `Server/migrations/`.
+- Close when: block + report controls exist on feed/challenges/guilds, server-enforced rate limits guard
+  kudos/challenge creation, an abuse-flagged account is quarantined from leaderboards — all covered by
+  server unit tests on the in-memory DB. (Deliberately deprioritized behind training outcomes.)
+
+## Standing rules for this list
+
+- One objective at a time; all repo gates green (`npm test`, `npm run build:web`, cache-busting hash)
+  before the merge that closes it. Merging releases to real users — verify with
+  `node scripts/check-live.mjs <sha>` like every other release.
+- Never claim a physiological outcome that the telemetry (Objective 1) cannot show.
+- This repository is public: no secrets, no personal data, no training logs in commits.

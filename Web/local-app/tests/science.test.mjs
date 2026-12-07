@@ -128,3 +128,24 @@ test("engine wrappers stay compatible", () => {
   const nl = E.nextLoadScience(p, "bench", 8, 12);
   assert.equal(nl.action, "start");
 });
+
+test("outcome telemetry: strength rate per lift and weekly adherence", () => {
+  const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  const ses = (d, w, r) => ({ date: ago(d), programName: "Upper", exercises: [{ key: "bench", name: "Bench Press", sets: [{ weight: w, reps: r, completed: true }] }] });
+  // 200x5 two months ago, 210x5 last week: e1RM rose, rate is positive.
+  const sessions = [ses(70, 200, 5), ses(56, 200, 5), ses(42, 205, 5), ses(6, 210, 5)];
+  const rates = S.strengthRates(sessions);
+  assert.equal(rates.length, 1);
+  assert.equal(rates[0].key, "bench");
+  assert.ok(rates[0].pct30 > 0, `gaining: ${rates[0].pct30}%/30d`);
+  assert.ok(rates[0].spanDays >= 60);
+  // One exposure only: no rate. Bodyweight-only sets: skipped.
+  assert.deepEqual(S.strengthRates([ses(6, 210, 5)]), []);
+  assert.deepEqual(S.strengthRates([{ date: ago(6), exercises: [{ key: "pushup", sets: [{ weight: 0, reps: 20, completed: true }] }] }]), []);
+  // Adherence: sessions in 3 of the last 12 rolling weeks; recovery sessions don't count.
+  const withRest = [...sessions, { date: ago(20), programName: "Recovery Session", exercises: [] }];
+  const adh = S.adherenceWeeks(withRest);
+  assert.equal(adh.total, 12); assert.ok(adh.active >= 3, `active weeks: ${adh.active}`);
+  assert.equal(S.adherenceWeeks(withRest, { isTraining: () => false }).active, 0);
+  assert.equal(S.adherenceWeeks([]).active, 0);
+});
