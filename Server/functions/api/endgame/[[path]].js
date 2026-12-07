@@ -12,7 +12,9 @@ import {
   stats,
   weeklySessions,
   completedSets,
+  byId,
 } from "../../_lib/endgame-engine.mjs";
+import { coachSummary } from "../../_lib/coach-summary.mjs";
 const ORIGIN = "https://batesai.org";
 const now = () => Math.floor(Date.now() / 1000);
 const random = () =>
@@ -119,6 +121,60 @@ async function boundedJSON(request) {
   if (text.length > 3000000) throw Error("Payload too large");
   return JSON.parse(text);
 }
+
+// ---------- Chat-only AI coach (POST /api/endgame/coach) ----------
+// Read-only by construction: this handler reads the account's saved training and asks the model about it.
+// It never writes, never calls the program generator, and never touches users/sessions.
+// The model is IBM Granite 4.0 H Micro on Cloudflare Workers AI (@cf/ibm-granite/granite-4.0-h-micro, 3.2B),
+// the cheapest Workers AI chat model. The `AI` binding is added in the Cloudflare dashboard for the
+// endgame-fitness-app Pages project (there is no Wrangler config in this repo to add it to); when it is
+// absent the endpoint answers 503 and the tab falls back to SmartCoach notes — never a fake answer.
+const COACH_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+const COACH_SYSTEM = "You are Endgame Fitness Coach, a chat-only training coach. Recommend only — you cannot change the user's program, and never claim you did. If asked to change the program, explain how to do it on the Program tab. General fitness guidance only: no medical diagnosis, and if the user mentions pain or an injury, advise seeing a clinician and avoiding loading that area. Base every claim on the training summary; if the summary does not support it, say so. Keep answers short and specific, in plain words.";
+const coachRate = new Map(); // user id → [unix seconds of recent turns]; best-effort, per isolate
+function coachRateLimited(id) {
+  const t = now(), list = (coachRate.get(id) || []).filter(x => t - x < 3600);
+  if (list.length >= 20) { coachRate.set(id, list); return true; }
+  list.push(t); coachRate.set(id, list);
+  return false;
+}
+const PATTERN_GROUP = { squat: "Quads", hinge: "Hamstrings", push: "Chest", pull: "Back", vertical: "Shoulders", calf: "Calves", core: "Core" };
+const GOAL_LABEL = { strength: "Get Stronger", muscle: "Build Muscle", balanced: "General Fitness" };
+const EQUIP_LABEL = { gym: "Full Gym", dumbbells: "Home Gym", bodyweight: "Bodyweight" };
+/** Normalized coach-summary input from the account's saved state (engine player + its `port` answers). */
+function enginePlayerToCoachInput(player) {
+  const port = player?.port || {}, prof = port.profile || {}, prog = port.programming || {};
+  const toLb = w => (player?.unit === "kg" ? w * 2.20462 : w);
+  const sessions = (player?.sessions || []).map(s => ({
+    date: Math.floor((s.started || 0) / 1000),
+    exercises: (s.exercises || []).map(e => {
+      const entry = byId(e.id) || {};
+      const group = PATTERN_GROUP[entry.pattern || ""];
+      return { key: e.id, name: entry.name || "Exercise", muscles: group ? [group] : [],
+        sets: (e.sets || []).filter(x => x.done !== false && x.reps > 0)
+          .map(x => ({ weightLb: Math.round(toLb(Number(x.weight) || 0) * 10) / 10, reps: Number(x.reps) || 0, rir: Number.isInteger(x.rir) ? x.rir : null })) };
+    }).filter(e => e.sets.length),
+  })).filter(s => s.date > 0 && s.exercises.length);
+  return {
+    goals: prof.primaryGoals?.length ? prof.primaryGoals : (player?.goal ? [GOAL_LABEL[player.goal] || "General Fitness"] : []),
+    priorities: Array.isArray(prog.priorities) ? prog.priorities : [],
+    age: Number(prof.age) || Number(prog.age) || null,
+    sex: prog.sex || "unspecified",
+    equipment: prog.equipment || EQUIP_LABEL[player?.equipment] || "Full Gym",
+    daysPerWeek: Number(prog.daysPerWeek) || Number(player?.days) || 4,
+    sessionLength: Number(prog.sessionLength) || Number(player?.minutes) || 60,
+    dailyMinutes: Number(prog.dailyMinutes) || 0,
+    sessionsPerDay: Number(prog.sessionsPerDay) || 1,
+    injuries: Array.isArray(prog.injuries) ? prog.injuries : [],
+    fiveRMs: { bench: Number(prof.benchPress5RM) || 0, squat: Number(prof.squat5RM) || 0, deadlift: Number(prof.deadlift5RM) || 0 },
+    sessions, now: now(),
+  };
+}
+function coachReplyText(out) {
+  if (typeof out === "string") return out.trim();
+  if (out && typeof out.response === "string") return out.response.trim();
+  return "";
+}
 export async function onRequest({ request, env, params }) {
   const path = (params.path || []).join("/");
   try {
@@ -201,6 +257,30 @@ export async function onRequest({ request, env, params }) {
           409,
         );
       return reply({ revision: b.revision + 1, raidRewards: await stateRewards(env.DB,user.id) });
+    }
+    if (path === "coach" && request.method === "POST") {
+      const b = await boundedJSON(request);
+      const message = typeof b.message === "string" ? b.message.trim() : "";
+      if (!message || message.length > 1000)
+        return reply({ error: "Ask one question, up to 1,000 characters." }, 400);
+      const history = Array.isArray(b.history) ? b.history.slice(-4)
+        .filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.text === "string" && h.text.length <= 2000)
+        .map(h => ({ role: h.role, content: h.text.slice(0, 2000) })) : [];
+      if (coachRateLimited(user.id))
+        return reply({ error: "The coach allows 20 questions an hour. Try again later." }, 429);
+      // The summary is built server-side from this account's saved state; a client-supplied summary is never trusted.
+      const row = await env.DB.prepare("SELECT data FROM ef_state WHERE user_id=?").bind(user.id).first();
+      let player = null;
+      try { player = row ? JSON.parse(row.data)?.players?.[0] || null : null; } catch { player = null; }
+      const summary = coachSummary(enginePlayerToCoachInput(player));
+      if (!env.AI?.run) return reply({ error: "AI coach is not configured", summary }, 503);
+      const messages = [{ role: "system", content: COACH_SYSTEM + "\n\nTraining summary:\n" + summary }, ...history, { role: "user", content: message }];
+      let out;
+      try { out = await env.AI.run(COACH_MODEL, { messages }); }
+      catch (e) { console.error("coach AI failed", e?.message || e); return reply({ error: "The coach could not answer right now. Try again.", summary }, 502); }
+      const text = coachReplyText(out);
+      if (!text) return reply({ error: "The coach answered with nothing. Try again.", summary }, 502);
+      return reply({ reply: text, summary });
     }
     if (path === "raid/contributors" && request.method === "GET") return reply(await Social.raidContributors(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id));
