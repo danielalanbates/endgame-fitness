@@ -31,13 +31,13 @@ test.after(() => browser.close());
 const SIZES = [[1280, 860], [390, 844], [360, 740], [932, 430]]; // last: big phone in landscape (wide but short → bottom bar)
 const sidebarSize = (w, h) => w >= 900 && h >= 560;
 // Phones: five bottom tabs grouping the ten sections (2026-12-02); a group with several shows a sub-tab strip.
-const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", equipment: "train", tools: "train", progress: "progress", quests: "progress",
+const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", equipment: "train", coach: "train", tools: "train", progress: "progress", quests: "progress",
   achievements: "progress", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
 const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
-  ["tools", "Tools"], ["community", "Community"], ["settings", "Settings"]];
+  ["tools", "Tools"], ["coach", "Coach"], ["community", "Community"], ["settings", "Settings"]];
 const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/,
-  tools: /^Fitness Tools$/, community: null, settings: /^Settings$/ };
+  tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
   "Circuit Training", "Fat Loss Shred", "Athlete Performance", "Olympic Lifting", "Calisthenics Foundations", "Longevity & Mobility", "Time-Crunched 2x", "Home Dumbbell Only",

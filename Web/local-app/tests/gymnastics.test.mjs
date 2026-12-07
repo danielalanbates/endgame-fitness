@@ -30,7 +30,7 @@ test("option sets: box heights, rope types, slam ball, bands", () => {
   assert.deepEqual(PG.defaultWeights("jumpRope", "lb", "Home Gym"), ["Basic"]);
   assert.ok(PG.defaultWeights("jumpRope", "lb", "Full Gym").includes("Speed"));
   assert.equal(Math.max(...PG.defaultWeights("plyoBox", "lb", "Full Gym")), 36);
-  const a = PG.normalizeAnswers({ weights: { jumpRope: ["Speed", "Nope"], band: ["25", 999] } });
-  assert.deepEqual(a.weights.jumpRope, ["Speed"]); assert.deepEqual(a.weights.band, [25]);
+  const a = PG.normalizeAnswers({ weights: { jumpRope: ["Speed", "Nope"], band: ["20", 999] } });
+  assert.deepEqual(a.weights.jumpRope, ["Speed"]); assert.deepEqual(a.weights.band, [20]);
   assert.equal(PM.snapToOwned(40, "slamBall", { weights: { slamBall: [20, 30] }, weightsUnit: "lb" }), 30);
 });
