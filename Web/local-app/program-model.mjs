@@ -63,7 +63,8 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
-  return installProgram(t, applyLearned(PG.generateProgram(answers), t.prefs), now, opts);
+  const calibration = PG.calibrateGroups(t.sessions);
+  return installProgram(t, applyLearned(PG.generateProgram(answers, { calibration }), t.prefs), now, opts);
 }
 /** Re-applies learned swaps (learning.mjs) to a freshly built program, only those the engine still approves. */
 export function applyLearned(program, prefs) {
@@ -379,6 +380,8 @@ export function explainProgram(program, profile = null) {
     const count = k => extras.filter(d => d.label.endsWith(k)).length;
     out.push(["Schedule", `${scheduleText(a)}${a.scheduleMode === "rolling" ? ` (about ${a.daysPerWeek} training days a week)` : ` (${main.map(d => short(d.weekday)).join(", ")})`}. Main sessions run about ${a.sessionLength} minutes, warm-up included: ${a.sessionLengthAuto ? "the shortest length that delivers your weekly sets" : "your saved session length"}${a.dailyMinutes ? `, inside your ${a.dailyMinutes}-minute daily limit in every week of the mesocycle (sets that would run over come off first)` : ""}. Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
     if (a.sessionsPerDay > 1) out.push(["Extra sessions", `Up to ${a.sessionsPerDay} sessions a day: the main session plus second sessions of real training, all inside your daily limit. Each week: ${[["Accessories", "accessories"], ["Mobility & Range of Motion", "mobility"], ["Zone 2 Cardio", "zone 2"], ["Breathing & Recovery", "recovery"]].map(([k, l]) => `${count(k)} ${l}`).join(", ")}. Lift days move their isolation work into a midday accessory session (one main plus one accessory strength session a day at most, never two cardio sessions). Mobility sessions follow its rank (#${a.priorities.indexOf("mobility") + 1}: up to ${q.mobility} a week${a.age >= 55 || a.injuries.length ? ", at least 2 for older joints or sore spots" : ""}); zone 2 follows conditioning, fat loss and longevity; recovery fills the rest. Steps walks live on rest days.`]); }
+  { const cal = program.calibration || {}, tuned = Object.entries(cal).filter(([, c]) => (c?.factor ?? 1) !== 1);
+    if (tuned.length) out.push(["Calibration", `Set from your own logged lifts, not population averages: ${tuned.map(([g, c]) => `${g} ${c.factor > 1 ? "up" : "down"} to ${Math.round(c.factor * 100)}% (estimated 1RMs ${c.trendPct >= 0 ? "+" : ""}${c.trendPct ?? "?"}%/week${c.rir == null ? "" : `, ${c.rir} reps in reserve`})`).join("; ")}.`]); }
   out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
   if (a.injuries.length) {
     const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));

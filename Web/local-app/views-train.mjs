@@ -10,6 +10,7 @@ import * as LN from "./learning.mjs";
 import * as PG from "./program-generator.mjs";
 import * as EG from "./exercise-guides.mjs";
 import * as GP from "./gym-party.mjs";
+import * as SCI from "./science.mjs";
 import * as X from "./tools.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 
@@ -405,6 +406,14 @@ function pickerList() {
 
 // ================= Progress =================
 const MUSCLE_GROUP = { chest: "Chest", lats: "Back", "middle back": "Back", "lower back": "Back", traps: "Back", shoulders: "Shoulders", biceps: "Biceps", forearms: "Biceps", triceps: "Triceps", quadriceps: "Quads", hamstrings: "Hamstrings", glutes: "Glutes", adductors: "Glutes", abductors: "Glutes", calves: "Calves", abdominals: "Core", neck: "Shoulders" };
+/** Outcome telemetry cards: strength rate per lift (e1RM change per 30 days) and training consistency. */
+function progCards(sessions, u) {
+  const rates = SCI.strengthRates(sessions).slice(0, 4);
+  const adh = SCI.adherenceWeeks(sessions, { isTraining: s => !L.isRecovery(s) });
+  return `<section class="card"><div class="row-between"><h3>Strength Rate</h3><small class="muted">e1RM change per 30 days</small></div>
+  ${rates.length ? `<ul class="list">${rates.map(r => `<li><span><b>${esc(r.name)}</b><small>${r.exposures} exposures · best ${disp(r.recent)} ${u}</small></span><b class="${r.pct30 >= 0 ? "green" : "error"}">${r.pct30 >= 0 ? "+" : ""}${r.pct30}%</b></li>`).join("")}</ul><p class="caption">Best estimated 1RM this month vs the two months before.</p>` : `<p class="muted">Log the same loaded lift across a month to see your rate of gain.</p>`}</section>
+  <section class="card"><div class="row-between"><h3>Consistency</h3><small class="muted">${adh.active} of ${adh.total} weeks</small></div><div class="bar"><span style="width:${adh.pct}%"></span></div><p class="caption">Weeks with at least one training session in the last 12. Showing up is the program working.</p></section>`;
+}
 export function progressView() {
   const t = T(), u = unit(), sessions = [...t.sessions].sort((a, b) => new Date(a.date) - new Date(b.date));
   const total = sessions.reduce((v, s) => v + volumeOf(s), 0);
@@ -424,6 +433,7 @@ export function progressView() {
   const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 11 + i); return d; });
   return `<div class="page"><div class="row-between">${title("Progress")}<button class="btn link" data-act="openHistory">🕘 History</button></div>
   <div class="stats4"><div class="stat"><small>Workouts</small><b>${sessions.length}</b></div><div class="stat"><small>Day Streak</small><b>${L.calculateStreak(sessions)}</b></div><div class="stat"><small>Total Volume</small><b>${fmt(X.toDisplay(total, u))} ${u}</b></div><div class="stat"><small>Avg per Workout</small><b>${fmt(X.toDisplay(sessions.length ? total / sessions.length : 0, u))} ${u}</b></div></div>
+  ${progCards(sessions, u)}
   <section class="card"><div class="row-between"><h3>Last 7 Days by Muscle</h3>${segmented("muscleMode", [["sets", "Sets"], ["vol", "Volume"]], mode)}</div>${Object.keys(muscles).length ? Object.entries(muscles).map(([g, m]) => { const lm = R.VOLUME_LANDMARKS[g]; const v = mode === "sets" ? m.sets : X.toDisplay(m.vol, u); return `<div class="mrow"><span>${g}</span><div class="bar"><span style="width:${Math.min(100, (mode === "sets" ? m.sets / (lm?.[3] || 20) : m.vol / Math.max(...Object.values(muscles).map(x => x.vol))) * 100)}%"></span></div><b>${fmt(v)}${mode === "sets" && lm ? `/${lm[0]}` : ""}</b></div>`; }).join("") : `<p class="muted">Complete a set this week to see which muscles you trained.</p>`}</section>
   <section class="card"><h3>Personal Records</h3>${prs.length ? prs.map(p => `<details><summary><b>${esc(p.name)}</b> <small>Best set ${disp(p.w)} ${u} × ${p.reps}</small></summary><table class="rm">${Object.entries(p.table).map(([r, w]) => `<tr><td>${r} reps</td><td>${disp(w)} ${u}</td></tr>`).join("")}</table></details>`).join("") : `<p class="muted">Log weighted sets to build your records: the best weight you have lifted at each rep count.</p>`}</section>
   <section class="card"><h3>Workouts, Last 7 Days</h3><div class="bars">${days.map(d => `<div><span style="height:${(d.n / maxN) * 100}%"></span><small>${d.label}</small></div>`).join("")}</div></section>
