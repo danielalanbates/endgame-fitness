@@ -25,7 +25,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
   the population landmark), with unit tests on synthetic histories and no change for users without
   enough history (falls back to population landmarks).
 
-## Objective 3 — Adaptive nutrition loop (fat-loss domain)
+## Objective 3 — Adaptive nutrition loop (fat-loss domain) [DONE]
 
 - Gap: nutrition is calculators only (`views-train.mjs` Tools: TDEE, macros). No bodyweight-trend
   intake adjustments, no adherence loop, no diet breaks — the part that actually drives fat loss.
