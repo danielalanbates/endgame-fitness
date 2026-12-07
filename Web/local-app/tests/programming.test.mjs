@@ -207,3 +207,22 @@ test("peaking: a date in the cycle's final week appends a low-RIR test week", ()
   assert.equal(far.meso.weeks.length, plain.meso.weeks.length);
   assert.equal(G.normalizeAnswers({ peakDate: "not-a-date" }).peakDate, null);
 });
+
+test("zone 2 dose: HR-anchored bands and RPE-driven length", () => {
+  const c0 = SP.makeCtx({ equipment: "Full Gym", injuries: [] });
+  assert.ok(!/bpm/.test(SP.zone2(20, c0).name));
+  const c1 = SP.makeCtx({ equipment: "Full Gym", injuries: [], maxHR: 190 });
+  assert.ok(SP.zone2(20, c1).name.includes("114-133 bpm"));
+  const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  const z = (d, effort) => ({ date: ago(d), programName: "Zone 2", exercises: [{ kind: "cardio", name: "Zone 2 Cardio (brisk walk or easy jog)", sets: [{ durationSecs: 1200, completed: true }], effort }] });
+  const easy = [30, 23, 16, 9, 2].map(d => z(d, 3));
+  const adj = G.zone2Adjustment(easy);
+  assert.equal(adj.delta, 5); assert.equal(adj.sessions, 5);
+  assert.equal(G.zone2Adjustment([30, 23, 16, 9, 2].map(d => z(d, 8))).delta, -5);
+  assert.equal(G.zone2Adjustment(easy.slice(0, 2)).delta, 0);
+  const withAdj = G.generateProgram({ ...G.defaultAnswers(), priorities: ["conditioning"], sessionsPerDay: 2 }, { zone2: adj });
+  const zday = withAdj.days.find(d => d.session && d.kind === "zone2");
+  assert.ok(zday && Math.round(G.minutesOf(zday)) === 35);
+  assert.equal(G.normalizeAnswers({ maxHR: "190" }).maxHR, 190);
+  assert.equal(G.normalizeAnswers({ maxHR: "300" }).maxHR, null);
+});
