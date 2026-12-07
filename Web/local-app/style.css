@@ -1,7 +1,7 @@
 /* Endgame Fitness web — BrandStyle.swift tokens. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. */
 :root {
   --purple: #9466ED; --blue: #54ABED; --green: #66DEAB; --orange: #FF9966; --yellow: #FFDE66; --amber: #DB990D;
-  --red: #FF453A; --cyan: #32ADE6; --gray: #8E8E93; --pink: #FF6FB5;
+  --red: #FF453A; --cyan: #32ADE6; --teal: #30B0C7; --gray: #8E8E93; --pink: #FF6FB5;
   --hero-start: #B84DDB; --hero-done: #33B38C;
   --lp: #F2EDFA; --lb: #EDF5FC; --lg: #EDFAF5; --lo: #FFF5ED;
   --bg: #F5F5F7; --panel: #FFFFFF; --text: #1D1D1F; --muted: #6E6E73; --line: #E3E3E8; --soft-a: .10; --shadow: 0 2px 5px rgba(0,0,0,.05);
@@ -331,3 +331,128 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 /* Live co-op boss HUD during active workout */
 .boss-hud { background: linear-gradient(135deg, rgb(255 69 58 / .16), rgb(148 102 237 / .14)); border: 1px solid rgb(255 69 58 / .35); border-radius: 12px; padding: 8px 12px; margin: 6px 0; }
 .boss-hud > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Condensed Workout View (default on Mac / desktop >=900px, toggleable everywhere) */
+.btn.pill-on { border-color: var(--purple); background: rgb(148 102 237 / .14); color: var(--purple); }
+.wk-day-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+.wk-day-strip::-webkit-scrollbar { display: none; }
+.wk-day-pill { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .8rem; font-weight: 600; color: var(--text); white-space: nowrap; }
+.wk-day-pill.today { border-color: #2FBF71; }
+.wk-day-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: #2FBF71; display: inline-block; }
+.wk-day-pill.on { background: var(--purple); border-color: var(--purple); color: #fff; }
+.wk-day-pill.on .dot { background: #fff; }
+.ex-idx { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.fold-btn { border: 0; background: none; color: var(--muted); padding: 0 4px 0 0; font-size: .85rem; line-height: 1; }
+.ex-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.btn.icon-sm { min-width: 28px; min-height: 28px; padding: 0 6px; border-radius: 999px; font-weight: 700; color: var(--blue); }
+
+.wk-idle.condensed .wk-sched-card { padding: 10px 14px; margin: 6px 0; }
+.wk-idle.condensed .wk-ex-bar h4 { margin: 4px 0; font-size: .92rem; }
+.wk-idle.condensed .wk-plan-list { margin: 2px 0 8px; }
+.wk-idle.condensed .wk-plan-list li { padding: 4px 0; font-size: .9rem; align-items: center; }
+.wk-idle.condensed .scheme-pill { background: rgb(148 102 237 / .12); color: var(--text); font-weight: 600; padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+@media (min-width: 900px) {
+  .wk-idle.condensed .wk-idle-grid.has-extras { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+  .wk-idle.condensed .wk-idle-grid .card { margin: 4px 0; }
+  .wk-idle.condensed .wk-quick-actions { display: flex; gap: 8px; margin-top: 6px; }
+  .wk-idle.condensed .wk-quick-actions .btn { min-height: 36px; font-size: .9rem; padding: 5px 14px; }
+  /* Condensed 2-column session cards on the Program page for Mac / desktop */
+  .prog-days-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; margin: 8px 0 12px; }
+  .prog-days-grid .card.day { margin: 0; padding: 10px 12px; }
+  .prog-days-grid .card.day .list li { padding: 4px 0; font-size: .88rem; }
+  .prog-days-grid .card.day .prog-lifts small { font-size: .77rem; line-height: 1.25; }
+  .prog-days-grid .card.day .impl-chips { margin: 3px 0 1px; gap: 4px; }
+  .prog-days-grid .card.day .ichip { padding: 2px 7px; font-size: .72rem; }
+  .prog-days-grid .card.day .btn.sm { min-height: 26px; padding: 2px 8px; font-size: .78rem; margin: 1px; }
+  .prog-days-grid .card.day .extra-session { margin-top: 6px; padding-top: 6px; }
+}
+
+.workout.condensed .wk-head { align-items: center; padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.workout.condensed .wk-head-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.workout.condensed .wk-head-left .page-title { font-size: 1.45rem; margin: 0; }
+.workout.condensed .wk-head-left small { display: inline; }
+.workout.condensed .card.ex { padding: 6px 10px; margin: 4px 0; border-radius: 9px; }
+.workout.condensed .card.ex.closed { padding: 4px 10px; }
+.workout.condensed .card.ex.compact-warm { padding: 4px 10px; margin: 3px 0; }
+.workout.condensed .card.ex.compact-warm.warm-done { background: rgb(102 222 171 / .11); }
+.workout.condensed .compact-warm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+.workout.condensed .compact-warm-row .ex-title-line { flex: 1; min-width: 0; }
+.workout.condensed .compact-warm-row .ex-title-line b { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workout.condensed .compact-warm-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.workout.condensed .inline-sets { margin: 0; display: block; }
+.workout.condensed .inline-sets .setrow { display: flex; align-items: center; gap: 5px; grid-template-columns: none; background: none; }
+.workout.condensed .inline-sets .setrow input { width: 64px; min-height: 26px; height: 26px; padding: 2px 6px; font-size: .82rem; border-radius: 6px; }
+.workout.condensed .inline-sets .setrow .check { width: 28px; height: 26px; border-radius: 6px; font-size: .82rem; }
+.workout.condensed .ex-closed-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.workout.condensed .ex-closed-line small { display: inline; }
+.workout.condensed .ex-head-row { padding: 0; align-items: center; flex-wrap: nowrap; }
+.workout.condensed .ex-title-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.workout.condensed .ex-title-line small.ex-muscles { display: inline; font-size: .78rem; }
+.workout.condensed .ex-title-line .sub-btn { display: inline; margin: 0 0 0 4px; font-size: .78rem; }
+.workout.condensed .ex-title-line .chip.hint { padding: 2px 8px; font-size: .74rem; margin: 0; }
+.workout.condensed .ex-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.workout.condensed .impl-chips { margin: 2px 0; gap: 4px; }
+.workout.condensed .ichip { padding: 2px 8px; font-size: .74rem; }
+.workout.condensed .safety { margin: 2px 0; }
+.workout.condensed .schip { padding: 2px 8px; font-size: .74rem; }
+.workout.condensed .caption.coach { font-size: .77rem; margin: 1px 0 2px; line-height: 1.25; }
+.workout.condensed .ex-foot { margin-top: 4px; gap: 8px; flex-wrap: wrap; }
+.workout.condensed .ex-foot .caption { margin: 0; font-size: .76rem; }
+@media (min-width: 900px) {
+  .workout.condensed .menu summary { min-width: 30px; min-height: 28px; font-size: 1.1rem; }
+  .workout.condensed .sets { max-width: 640px; gap: 2px; margin: 3px 0; }
+  .workout.condensed .sethead, .workout.condensed .setrow { grid-template-columns: 26px 106px 86px 72px 104px 30px 22px; gap: 5px; }
+  .workout.condensed .sets.timed .sethead, .workout.condensed .sets.timed .setrow { grid-template-columns: 26px 110px 110px 30px 22px; }
+  .workout.condensed .setrow input, .workout.condensed .setrow select { min-height: 27px; height: 27px; padding: 2px 6px; font-size: .86rem; border-radius: 6px; }
+  .workout.condensed .setrow .prev, .workout.condensed .setrow .del { min-height: 27px; font-size: .78rem; }
+  .workout.condensed .setrow .check { width: 28px; height: 27px; border-radius: 6px; font-size: .85rem; }
+  .workout.condensed .ex-foot .btn.sm { min-height: 27px; padding: 2px 9px; font-size: .8rem; margin: 0; }
+  .workout.condensed .ex-foot .complete-ex { flex: 0 0 auto; margin: 0 0 0 auto; min-height: 28px; padding: 3px 12px; font-size: .82rem; border-radius: 8px; }
+  .workout.condensed .add-ex-btn { width: auto; min-height: 34px; padding: 4px 14px; font-size: .88rem; }
+}
+
+/* Dense Mac / desktop layout (mouse, wide + tall): smaller type, tighter cards, multi-column pages.
+   Phones keep the roomy touch layout: every rule here requires min-height 560px, so a phone in
+   landscape (wide but short) is untouched. */
+@media (min-width: 900px) and (min-height: 560px) {
+  html, body { font-size: 15px; line-height: 1.35; }
+  .page { max-width: 1120px; padding-top: 8px; }
+  .page-title { font-size: 1.4rem; }
+  h2 { font-size: 1.15rem; } h3 { font-size: 1rem; } h4 { font-size: .92rem; }
+  .sidebar { width: 200px; padding: 12px 10px; }
+  .side-brand { font-size: 1.02rem; margin-bottom: 12px; }
+  .pill { min-height: 36px; padding: 6px 12px; font-size: .9rem; }
+  .content { padding: 0 24px 32px; }
+  .card { padding: 12px 14px; margin: 8px 0; border-radius: 10px; }
+  .hero { padding: 12px 14px; margin: 8px 0; gap: 10px; }
+  .hero-icon { font-size: 26px; } .hero-text b { font-size: 1.05rem; } .hero-text small { font-size: .82rem; } .hero-arrow { font-size: 20px; }
+  .banner { padding: 8px 12px; margin: 8px 0; }
+  .btn { min-height: 38px; padding: 6px 14px; font-size: .9rem; }
+  .btn.big { min-height: 44px; font-size: .95rem; }
+  .btn.sm { min-height: 30px; padding: 3px 10px; font-size: .82rem; }
+  .today { gap: 8px; } .tstat { min-height: 64px; padding: 8px; } .tstat b { font-size: 1.05rem; }
+  .stats3, .stats4 { gap: 8px; margin: 8px 0; } .stat { padding: 10px 12px; } .stat b { font-size: 1.15rem; }
+  .quick button { min-height: 52px; padding: 10px; } .quick.tools button { min-height: 76px; }
+  .session-row, .row-btn { padding: 8px 12px; min-height: 44px; }
+  .quest { padding: 8px 0; }
+  .getsetup { max-width: 480px; margin: 4vh auto; }
+  .splash h1 { font-size: 32px; } .splash p { font-size: 16px; } .splash-icon { font-size: 56px; }
+  /* Workouts index: two columns (schedule + extras), tighter rows */
+  .wk-idle.condensed .wk-sched-card { padding: 10px 12px; margin: 6px 0; }
+  .wk-idle.condensed .wk-plan-list li { padding: 3px 0; font-size: .86rem; }
+  .wk-day-pill { padding: 4px 10px; font-size: .78rem; }
+  /* Active workout: narrower table, shorter rows */
+  .workout.condensed .wk-head-left .page-title { font-size: 1.3rem; }
+  .workout.condensed .card.ex { padding: 5px 10px; margin: 3px 0; }
+  .workout.condensed .sets { max-width: 720px; }
+  .workout.condensed .setrow input, .workout.condensed .setrow select { min-height: 24px; height: 24px; font-size: .82rem; }
+  .workout.condensed .setrow .prev, .workout.condensed .setrow .del { min-height: 24px; font-size: .75rem; }
+  .workout.condensed .setrow .check { width: 26px; height: 24px; font-size: .8rem; }
+  .workout.condensed .menu summary { min-width: 28px; min-height: 24px; }
+  /* Program page: keep 2 columns here, 3 columns on very wide screens below */
+  .prog-head h2 { font-size: 1.2rem; }
+}
+@media (min-width: 1240px) and (min-height: 560px) {
+  .page { max-width: 1240px; }
+  .prog-days-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
