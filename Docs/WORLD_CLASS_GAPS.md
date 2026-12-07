@@ -76,11 +76,14 @@ order; check the box when the criteria (including tests) pass on `main` and live
   sessions on one lift, plateau swaps exhausted) surface a "get eyes on this" card linking
   `help@batesai.org` coaching review; rules unit-tested. This is product copy + rules, not a hire.
 
-## Objective 9 — Wearable / HealthKit integration [BLOCKED]
+## Objective 9 — Wearable / HealthKit integration [BLOCKED: auto-sync; web-only part DONE]
 
 - Gap: no sleep, HRV, resting-HR or step-count inputs; readiness is self-report by omission.
 - Blocked on: a native client. Web-only by owner decision; no HealthKit, no App Store membership
-  (`HANDOFF_MUSE.md` §5). Do not attempt until that decision changes.
+  (`HANDOFF_MUSE.md` §5). Do not attempt auto-sync until that decision changes.
+- Web-only part (done): manual wearable-test inputs — tested max HR anchors Zone 2 bands
+  (Objective 6), daily weigh-ins feed the adaptive nutrition loop (Objective 3). No background or
+  OAuth wearable sync exists by design.
 
 ## Objective 10 — Social safety before broad promotion [DONE]
 
