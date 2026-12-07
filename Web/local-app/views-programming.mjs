@@ -31,6 +31,8 @@ export function profileStep(a, { all = false } = {}) {
   return `<h2>🧬 Your training profile</h2><p class="muted">Sets recovery, weekly volume, your training days and safe exercise choices.</p>
   ${all ? `<label class="field">Age<input name="age" type="number" inputmode="numeric" min="13" max="100" value="${a.age}" data-change="pf" aria-label="Age"></label>` : ""}
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
+  <label class="field">Max heart rate (optional)<input name="maxHR" type="number" inputmode="numeric" min="120" max="220" value="${a.maxHR > 0 ? a.maxHR : ""}" placeholder="From a wearable test" data-change="pf" aria-label="Max heart rate"></label>
+  <p class="caption">From a hard-effort wearable test. Anchors your Zone 2 band; leave empty and the talk test sets the pace instead.</p>
   ${all ? `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], `${o[2]} (${o[0]})`]))}</label>` : ""}
   <p><b>How do you want to schedule training?</b></p>
   <div class="cards2 sched" role="radiogroup" aria-label="Schedule type">${[["weekly", "📅", "Same days each week", "e.g. Mon, Wed, Fri"], ["rolling", "🔁", "Days on, days off", "e.g. 3 on, 1 off, whatever the weekday"]].map(([v, i, l, d]) => {
@@ -244,7 +246,7 @@ Object.assign(actions, {
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
-    const a = form(); a[el.name] = ["sex", "equipment", "peakDate"].includes(el.name) ? el.value : Number(el.value);
+    const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR"].includes(el.name) ? el.value : Number(el.value);
     if (el.name === "dailyMinutes") { a.dailyMinutes = Number(el.value) > 0 ? Math.round(Number(el.value)) : 0; a.sessionLengthAuto = true; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();
