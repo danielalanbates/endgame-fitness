@@ -219,6 +219,8 @@ export function applyMapped(store, playerId, mapped) {
   if (typeof isPublic === "boolean") g.isPublic = isPublic;
   if (isObj(mapped.portMeta?.prefs)) t.prefs = mapped.portMeta.prefs;
   if (Array.isArray(mapped.portMeta?.deletedSessions)) t.deletedSessions = [...mapped.portMeta.deletedSessions];
+  const restoredWeighins = cleanWeighins(mapped.portMeta?.weighins);
+  if (restoredWeighins.length) t.weighins = restoredWeighins;
   importSessions(store, playerId, mapped.sessions);
   return true;
 }
@@ -274,6 +276,8 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
   const localDeleted = new Set(Array.isArray(t.deletedSessions) ? t.deletedSessions : []);
   const allDeleted = new Set([...localDeleted, ...cloudDeleted]);
   t.deletedSessions = [...allDeleted].slice(-500);
+  const mergedWeighins = cleanWeighins([...(t.weighins || []), ...cleanWeighins(cloudPlayer.port?.weighins)]);
+  if (mergedWeighins.length || (t.weighins || []).length) t.weighins = mergedWeighins;
 
   let deleted = 0, added = 0, updated = 0;
   const beforeLen = t.sessions.length;
@@ -399,6 +403,7 @@ export function exportAnswers(store, playerId) {
     };
   }
   const deletedSessions = Array.isArray(t.deletedSessions) ? t.deletedSessions.slice(-500) : [];
+  const weighins = cleanWeighins(t.weighins);
   return {
     version: 2,
     profile: t.profile,
@@ -409,7 +414,23 @@ export function exportAnswers(store, playerId) {
     ...(t.prefs ? { prefs: t.prefs } : {}),
     ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
     ...(deletedSessions.length ? { deletedSessions } : {}),
+    ...(weighins.length ? { weighins } : {}),
   };
+}
+/**
+ * Weigh-in log entries ({d: "YYYY-MM-DD", lb, at}): validated, one per date (latest write wins),
+ * oldest first, capped at a year. Shared by the port payload, the cloud merge and the log UI.
+ */
+export function cleanWeighins(list) {
+  const byDate = new Map();
+  for (const w of Array.isArray(list) ? list : []) {
+    const d = String(w?.d || w?.date || ""), lb = Math.round(Number(w?.lb ?? w?.weight) * 10) / 10;
+    const at = Number.isSafeInteger(w?.at) ? w.at : 0;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(lb >= 50 && lb <= 1500)) continue;
+    const cur = byDate.get(d);
+    if (!cur || at >= cur.at) byDate.set(d, { d, lb, at });
+  }
+  return [...byDate.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-365);
 }
 
 /**

@@ -306,6 +306,57 @@ export function adherenceWeeks(sessions = [], { weeks = 12, now = Date.now(),
   return { active, total: weeks, pct: Math.round((active / weeks) * 100) };
 }
 
+/**
+ * Outcome nutrition (WORLD_CLASS_GAPS Objective 3): trend from dated weigh-ins
+ * ([{d: "YYYY-MM-DD", lb}] — also accepts {date, weight}). Median of entries in the last 10 days
+ * vs median of entries 10–28 days ago, as %/week. Needs ≥2 entries in each window over a ≥21-day
+ * span, else null (not enough data).
+ */
+export function weighinTrend(weighins = [], { now = Date.now() } = {}) {
+  const pts = [];
+  for (const w of weighins || []) {
+    const at = Date.parse(w?.d || w?.date);
+    const lb = Number(w?.lb ?? w?.weight);
+    if (!finite(at) || !(lb > 0) || at > now) continue;
+    pts.push({ at, lb });
+  }
+  pts.sort((a, b) => a.at - b.at);
+  if (pts.length < 4 || pts.at(-1).at - pts[0].at < 21 * 864e5) return null;
+  const med = xs => { const s = xs.map(x => x.lb).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const recent = pts.filter(p => now - p.at <= 10 * 864e5), prior = pts.filter(p => now - p.at > 10 * 864e5 && now - p.at <= 28 * 864e5);
+  if (recent.length < 2 || prior.length < 2) return null;
+  const medAt = xs => { const s = xs.map(x => x.at).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const gapWeeks = (medAt(recent) - medAt(prior)) / (7 * 864e5);
+  if (!(gapWeeks > 0)) return null;
+  const r = med(recent), o = med(prior);
+  if (!(o > 0)) return null;
+  return { recent: +r.toFixed(1), prior: +o.toFixed(1), pctPerWeek: +((((r / o) - 1) * 100) / gapWeeks).toFixed(2),
+    entries: pts.length, spanDays: Math.round((pts.at(-1).at - pts[0].at) / 864e5) };
+}
+/**
+ * Adaptive calorie loop: compare the measured trend against the goal band and move 10 %.
+ * goal: "loss" (band −1.0…−0.5 %/wk), "maintain" (±0.25), "gain" (+0.1…+0.5).
+ * A cut stalled for 6+ weeks of data (trend above −0.2 %/wk) becomes a 1–2 week diet break at +15 %.
+ * Never returns below `floor` (default 1500). Without a trend it holds and says to keep logging.
+ */
+export function recommendCalories({ calories, goal = "loss", trend, floor = 1500 } = {}) {
+  const cal = Math.round(Number(calories) || 0);
+  const hold = note => ({ calories: cal, action: "hold", note });
+  if (!(cal > 0)) return hold("Enter your current daily calories to get a target.");
+  if (!trend) return hold("Log weigh-ins for a few weeks and the target adjusts itself.");
+  const step = v => Math.max(floor, Math.round(v / 10) * 10);
+  const t = trend.pctPerWeek, span = trend.spanDays || 0;
+  if (goal === "loss" && t > -0.2 && span >= 42) return { calories: step(cal * 1.15), action: "diet-break", note: "Loss stalled 6+ weeks: eat at this higher target for 1–2 weeks, then resume the cut." };
+  if (t >= -1 && t <= -0.5 && goal === "loss") return hold("Right on track: hold these calories.");
+  if (Math.abs(t) <= 0.25 && goal === "maintain") return hold("Weight is stable: hold these calories.");
+  if (t >= 0.1 && t <= 0.5 && goal === "gain") return hold("Gaining lean: hold these calories.");
+  const tooSlow = (goal === "loss" && t > -0.5) || (goal === "maintain" && t < -0.25) || (goal === "gain" && t < 0.1);
+  if (tooSlow) return { calories: step(cal * (goal === "loss" ? 0.9 : 1.1)), action: goal === "loss" ? "cut" : "add", note: goal === "loss" ? "Loss is slower than target: 10% less." : "Below target: 10% more." };
+  const tooFast = (goal === "loss" && t < -1) || (goal === "maintain" && t > 0.25) || (goal === "gain" && t > 0.5);
+  if (tooFast) return { calories: step(cal * (goal === "loss" ? 1.1 : 0.9)), action: goal === "loss" ? "add" : "cut", note: goal === "loss" ? "Losing faster than target: 10% more to protect muscle." : "Above target: 10% less." };
+  return hold("Right on track: hold these calories.");
+}
+
 /** Plateau check from logged sessions ({finished, exercises:[{id, sets}]}). */
 export function e1rmHistory(sessions = [], id) {
   return sessions

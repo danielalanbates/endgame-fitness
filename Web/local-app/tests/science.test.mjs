@@ -149,3 +149,24 @@ test("outcome telemetry: strength rate per lift and weekly adherence", () => {
   assert.equal(S.adherenceWeeks(withRest, { isTraining: () => false }).active, 0);
   assert.equal(S.adherenceWeeks([]).active, 0);
 });
+
+test("outcome nutrition: weigh-in trend and adaptive calorie targets", () => {
+  const ago = d => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  // Steady loss of ~0.7%/wk over 8 weeks from 200 lb.
+  const loss = Array.from({ length: 15 }, (_, i) => ({ d: ago(56 - i * 4), lb: +(200 * (1 - 0.007 * (i * 4) / 7)).toFixed(1) }));
+  const trend = S.weighinTrend(loss);
+  assert.ok(trend && trend.entries === 15 && trend.spanDays >= 49);
+  assert.ok(trend.pctPerWeek < -0.4 && trend.pctPerWeek > -1.1, `trend ${trend.pctPerWeek}%/wk`);
+  assert.equal(S.recommendCalories({ calories: 2200, goal: "loss", trend }).action, "hold");
+  // Stalled cut over 7 weeks: diet break, not a deeper cut.
+  const stall = Array.from({ length: 14 }, (_, i) => ({ d: ago(49 - i * 4), lb: 190 + (i % 2) * 0.2 }));
+  const stalled = S.weighinTrend(stall);
+  assert.ok(stalled && Math.abs(stalled.pctPerWeek) < 0.2);
+  const brk = S.recommendCalories({ calories: 2000, goal: "loss", trend: stalled });
+  assert.equal(brk.action, "diet-break"); assert.ok(brk.calories > 2000);
+  // Crashing: add back. No data: hold.
+  assert.equal(S.recommendCalories({ calories: 2000, goal: "loss", trend: { pctPerWeek: -1.8, spanDays: 30 } }).action, "add");
+  assert.equal(S.recommendCalories({ calories: 2000, goal: "loss", trend: null }).action, "hold");
+  assert.equal(S.weighinTrend([{ d: ago(3), lb: 200 }]), null);
+  assert.equal(S.recommendCalories({ calories: 1600, goal: "loss", trend: { pctPerWeek: 0.5, spanDays: 30 } }).calories >= 1500, true);
+});
