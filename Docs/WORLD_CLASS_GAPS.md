@@ -51,7 +51,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
 - Close when: a strength-first user can opt into a dated peaking block (volume taper, intensity hold,
   RIR → 0 in the final week, deload timed to the date) with unit tests on the taper shape.
 
-## Objective 6 — Conditioning dose verification (conditioning domain)
+## Objective 6 — Conditioning dose verification (conditioning domain) [DONE]
 
 - Gap: zone 2 is prescribed by time (`zone2()` minutes) with no heart-rate personalization and no
   verification the dose landed (no wearables: web-only, no HealthKit by design — see `HANDOFF_MUSE.md`).
