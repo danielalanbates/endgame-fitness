@@ -45,7 +45,7 @@ export const WEIGHT_SETS = {
   barbell: { lb: [2.5, 5, 10, 25, 35, 45], kg: [1.25, 2.5, 5, 10, 15, 20, 25], max: { gym: { lb: 45, kg: 25 }, home: { lb: 45, kg: 20 } }, label: "Plates" },
   medicineBall: { lb: [4, 6, 8, 10, 12, 14, 16, 20, 25, 30], kg: [2, 3, 4, 5, 6, 8, 10, 12], max: { gym: { lb: 20, kg: 8 }, home: { lb: 12, kg: 5 } } },
   slamBall: { lb: [6, 8, 10, 12, 15, 20, 25, 30, 40, 50], kg: [3, 4, 5, 6, 8, 10, 12, 15, 20], max: { gym: { lb: 30, kg: 12 }, home: { lb: 20, kg: 8 } } },
-  band: { lb: [10, 15, 25, 35, 50, 65, 80, 100, 125, 150], kg: [5, 7, 10, 15, 20, 30, 35, 45, 55, 70], max: { gym: { lb: 80, kg: 35 }, home: { lb: 50, kg: 20 } }, label: "Resistance" },
+  band: { lb: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150], kg: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70], max: { gym: { lb: 80, kg: 35 }, home: { lb: 50, kg: 20 } }, label: "Resistance" },
   plyoBox: { lb: [6, 12, 16, 20, 24, 30, 36], kg: [15, 30, 40, 50, 60, 75, 90], max: { gym: { lb: 36, kg: 90 }, home: { lb: 20, kg: 50 } }, label: "Heights", unitLabel: { lb: "in", kg: "cm" } },
   jumpRope: { lb: ["Basic", "Speed", "Weighted", "Beaded"], kg: ["Basic", "Speed", "Weighted", "Beaded"], max: { gym: { lb: "Weighted", kg: "Weighted" }, home: { lb: "Basic", kg: "Basic" } }, label: "Types", unitLabel: { lb: "", kg: "" } },
 };
