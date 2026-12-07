@@ -13,10 +13,57 @@ export const patternOf = (id) => byId(id)?.pattern || "";
 const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const fail = (msg) => { throw Error("Invalid " + msg); };
 const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
+export const REPORT_REASONS = ["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"];
+const REPORTS_PER_DAY = 20, CHALLENGES_PER_WEEK = 10, FLAG_REPORTERS = 3, FLAG_DAYS = 30;
 
 export async function friendIds(db, user) {
   const { results } = await q(db, "SELECT CASE WHEN requester=? THEN recipient ELSE requester END AS id FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)", user, user, user).all();
   return results.map((r) => r.id);
+}
+/** Accounts this user blocked. */
+export async function blockedIds(db, user) {
+  const { results } = await q(db, "SELECT blocked AS id FROM ef_blocks WHERE blocker=?", user).all();
+  return new Set(results.map((r) => r.id));
+}
+/** Accounts that blocked this user. */
+async function blockedByIds(db, user) {
+  const { results } = await q(db, "SELECT blocker AS id FROM ef_blocks WHERE blocked=?", user).all();
+  return new Set(results.map((r) => r.id));
+}
+async function blockedPair(db, a, b) {
+  return !!(await q(db, "SELECT 1 AS x FROM ef_blocks WHERE (blocker=? AND blocked=?) OR (blocker=? AND blocked=?)", a, b, b, a).first());
+}
+/** Abuse-flagged accounts: reported by 3+ distinct players in the last 30 days. Quarantined from feeds and boards. */
+export async function flaggedIds(db, epoch) {
+  const { results } = await q(db, "SELECT target_id AS id FROM ef_reports WHERE target_id IS NOT NULL AND created_at>? GROUP BY target_id HAVING COUNT(DISTINCT reporter)>=?", epoch - FLAG_DAYS * 86400, FLAG_REPORTERS).all();
+  return new Set(results.map((r) => r.id));
+}
+async function accountExists(db, id) {
+  return !!(await q(db, "SELECT 1 AS x FROM ef_accounts WHERE id=?", id).first());
+}
+export async function setBlock(db, user, body, epoch) {
+  const target = String(body.targetId || ""), block = body.block !== false;
+  if (!target || target === user || !(await accountExists(db, target))) fail("block: unknown player.");
+  if (block) await q(db, "INSERT OR IGNORE INTO ef_blocks(blocker,blocked,created_at) VALUES(?,?,?)", user, target, epoch).run();
+  else await q(db, "DELETE FROM ef_blocks WHERE blocker=? AND blocked=?", user, target).run();
+  return { ok: true, blocked: block };
+}
+export async function listBlocks(db, user) {
+  const { results } = await q(db, "SELECT b.blocked AS id,a.display_name AS name FROM ef_blocks b JOIN ef_accounts a ON a.id=b.blocked WHERE b.blocker=? ORDER BY a.display_name", user).all();
+  return { blocked: results };
+}
+export async function reportUser(db, user, body, epoch) {
+  const reason = String(body.reason || "");
+  if (!REPORT_REASONS.includes(reason)) fail("report: pick a reason.");
+  const target = String(body.targetId || "") || null, eventId = String(body.eventId || "") || null;
+  if (!target && !eventId) fail("report: nothing to report.");
+  if (target && (target === user || !(await accountExists(db, target)))) fail("report: unknown player.");
+  const detail = String(body.detail || "").slice(0, 500);
+  const day = await q(db, "SELECT count(*) AS n FROM ef_reports WHERE reporter=? AND created_at>?", user, epoch - 86400).first();
+  if (day.n >= REPORTS_PER_DAY) fail("report: daily report limit reached.");
+  const id = crypto.randomUUID();
+  await q(db, "INSERT INTO ef_reports(id,reporter,target_id,event_id,reason,detail,created_at) VALUES(?,?,?,?,?,?,?)", id, user, target, eventId, reason, detail, epoch).run();
+  return { ok: true, id };
 }
 export async function guildIds(db, user) {
   const { results } = await q(db, "SELECT m.user_id AS id FROM ef_guild_members m WHERE m.guild_id=(SELECT guild_id FROM ef_guild_members WHERE user_id=?)", user).all();
@@ -58,10 +105,15 @@ export async function setProfile(db, user, body, epoch) {
 export async function feed(db, user, epoch) {
   const ids = [user, ...(await friendIds(db, user)), ...(await guildIds(db, user))];
   const people = await loadPeople(db, ids);
+  const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const since = (epoch - FEED_DAYS * 86400) * 1000;
   const events = [];
-  for (const p of people.values()) if (p.player)
+  for (const p of people.values()) {
+    if (!p.player) continue;
+    // Your own posts always show; blocked (either direction) and quarantined accounts never do.
+    if (p.id !== user && (blocked.has(p.id) || blockers.has(p.id) || flagged.has(p.id))) continue;
     events.push(...feedEvents(p.id, p.name, p.player, { sinceMs: since, patternOf, bodyweightKg: p.profile.bodyweightKg }));
+  }
   events.sort((a, b) => b.at - a.at);
   const top = events.slice(0, 100);
   const { results } = await q(db, "SELECT event_id,user_id,emoji FROM ef_kudos WHERE event_id IN (SELECT value FROM json_each(?))", JSON.stringify(top.map((e) => e.id))).all();
@@ -82,6 +134,7 @@ export async function kudos(db, user, body, epoch) {
   if (owner === user) fail("event: you cannot react to your own workout.");
   const allowed = new Set([...(await friendIds(db, user)), ...(await guildIds(db, user))]);
   if (!allowed.has(owner)) fail("event: only friends and guildmates can react.");
+  if (await blockedPair(db, user, owner)) fail("event: only friends and guildmates can react.");
   const person = (await loadPeople(db, [owner])).get(owner);
   if (!person?.player?.sessions?.some((s) => s.id === sessionId)) fail("event: workout not found.");
   const existing = await q(db, "SELECT emoji FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).first();
@@ -105,8 +158,11 @@ export async function leaderboard(db, user, scope, metric, epoch) {
   const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : await guildIds(db, user);
   if (scope === "guild" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGuild: false };
   const people = await loadPeople(db, ids);
-  const entries = [...people.values()].map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
-  return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: rankBoard(entries, metric) };
+  const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
+  const entries = [...people.values()]
+    .filter((p) => p.id === user || (!blocked.has(p.id) && !blockers.has(p.id) && !flagged.has(p.id)))
+    .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
+  return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: rankBoard(entries, metric), quarantined: flagged.has(user) };
 }
 
 // ------------------------------------------------------------ rival challenges
@@ -114,6 +170,9 @@ export async function createChallenge(db, user, body, epoch) {
   const opponent = String(body.opponentId || ""), metric = String(body.metric || "relVolume");
   if (!CHALLENGE_METRICS.includes(metric)) fail("challenge metric.");
   if (!(await friendIds(db, user)).includes(opponent)) fail("challenge: you can only challenge accepted friends.");
+  if (await blockedPair(db, user, opponent)) fail("challenge: you cannot challenge this player right now.");
+  const week = await q(db, "SELECT count(*) AS n FROM ef_challenges WHERE challenger=? AND week=?", user, weekStart(epoch)).first();
+  if (week.n >= CHALLENGES_PER_WEEK) fail("challenge: too many duels this week (10 max).");
   const id = crypto.randomUUID();
   const r = await q(db, "INSERT OR IGNORE INTO ef_challenges(id,challenger,opponent,metric,week,status,created_at) VALUES(?,?,?,?,?,'pending',?)",
     id, user, opponent, metric, weekStart(epoch), epoch).run();

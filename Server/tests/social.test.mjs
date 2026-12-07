@@ -9,7 +9,7 @@ import { weekStart } from "../functions/_lib/social.mjs";
 function db() {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys=ON");
-  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql", "0006_gym_party.sql"])
+  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql", "0006_gym_party.sql", "0007_social_moderation.sql"])
     raw.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
   raw.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,name TEXT); CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);");
   const bound = (sql, a) => { const s = raw.prepare(sql); return {
@@ -138,4 +138,50 @@ test("achievements persist, quests report weekly progress, account delete cleans
   await call(DB, a, "social/profile", "PUT", { bodyweightKg: 70 });
   assert.equal((await call(DB, a, "account", "DELETE", { confirm: "DELETE" })).status, 200);
   for (const t of ["ef_achievements", "ef_social_profiles"]) assert.equal(DB.raw.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0);
+});
+
+test("blocks hide both directions across feed, kudos, duels and boards", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
+  friends(DB, a, b);
+  saveState(DB, a, [S("a1", [[50, 5]])]);
+  saveState(DB, b, [S("b1", [[60, 5]])]);
+  assert.equal((await call(DB, a, "social/block", "POST", { targetId: a.id })).status, 400); // self
+  assert.equal((await call(DB, a, "social/block", "POST", { targetId: "u999" })).status, 400); // unknown
+  assert.equal((await call(DB, a, "social/block", "POST", { targetId: b.id })).body.blocked, true);
+  assert.deepEqual((await call(DB, a, "social/blocks")).body.blocked.map(x => x.id), [b.id]);
+  assert.deepEqual((await call(DB, a, "social/feed")).body.events.map(e => e.id), [a.id + ":a1"]);
+  assert.deepEqual((await call(DB, b, "social/feed")).body.events.map(e => e.id), [b.id + ":b1"]);
+  assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 400);
+  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id })).status, 400);
+  assert.deepEqual((await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body.entries.map(e => e.id), [a.id]);
+  assert.equal((await call(DB, a, "social/block", "POST", { targetId: b.id, block: false })).body.blocked, false);
+  assert.deepEqual((await call(DB, a, "social/blocks")).body.blocked, []);
+  assert.equal((await call(DB, a, "social/feed")).body.events.length, 2);
+});
+test("reports validate, rate-limit, and quarantine at three distinct reporters", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy"), d = await member(DB, "Dee");
+  friends(DB, a, b); friends(DB, a, c); friends(DB, a, d);
+  saveState(DB, b, [S("b1", [[60, 5]])]);
+  assert.equal((await call(DB, a, "social/report", "POST", { targetId: b.id, reason: "Rude" })).status, 400);
+  assert.equal((await call(DB, a, "social/report", "POST", { targetId: a.id, reason: "Spam" })).status, 400);
+  assert.equal((await call(DB, a, "social/report", "POST", { reason: "Spam" })).status, 400);
+  for (const [who, reason] of [[a, "Spam"], [c, "Spam"]]) {
+    const r = await call(DB, who, "social/report", "POST", { targetId: b.id, reason });
+    assert.equal(r.status, 200); assert.ok(r.body.id);
+  }
+  assert.ok((await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body.entries.some(e => e.id === b.id));
+  await call(DB, d, "social/report", "POST", { targetId: b.id, reason: "Spam" });
+  const board = (await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body;
+  assert.ok(!board.entries.some(e => e.id === b.id), "quarantined from boards");
+  assert.ok(board.quarantined === false);
+  assert.deepEqual((await call(DB, a, "social/feed")).body.events.filter(e => e.id.startsWith(b.id + ":")), []);
+  assert.equal((await call(DB, b, "social/leaderboard?scope=friends&metric=days")).body.quarantined, true);
+  for (let i = 0; i < 19; i++) await call(DB, a, "social/report", "POST", { targetId: c.id, reason: "Spam" });
+  assert.equal((await call(DB, a, "social/report", "POST", { targetId: c.id, reason: "Spam" })).status, 400); // 20/day
+});
+test("duel creation is capped at ten per week", async () => {
+  const DB = db(), a = await member(DB, "Ada"), rivals = [];
+  for (let i = 0; i < 11; i++) { const r = await member(DB, "R" + i); rivals.push(r); friends(DB, a, r); }
+  for (let i = 0; i < 10; i++) assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: rivals[i].id })).status, 200);
+  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: rivals[10].id })).status, 400);
 });
