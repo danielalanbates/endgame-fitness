@@ -43,7 +43,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
   drill selection toward failed patterns; re-screening every mesocycle updates programming; unit tests
   map screen outcomes to drill choices.
 
-## Objective 5 — Strength competition readiness (strength domain)
+## Objective 5 — Strength competition readiness (strength domain) [DONE]
 
 - Gap: general progression only. No peaking/taper block, no attempt selection, no meet-prep handling
   for powerlifting/Olympic lifting.
