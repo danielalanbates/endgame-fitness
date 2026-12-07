@@ -159,6 +159,8 @@ function builderSheet(s) {
   ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${romStep(s.a)}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
+  <label class="field">Sport template (optional)<select name="sport" data-change="pf">${[["", "General athleticism"], ...PG.SPORTS].map(([v, l]) => `<option value="${v}" ${String(s.a.sport || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+  <p class="caption">Court sports add repeat-sprint finishers and a Zone 2 floor; mat sports add grip and isometric finishers.</p>
   <p class="card soft caption"><b>Plan preview:</b> ${esc(preview)}</p>
   ${has ? rebuildFooter() : `<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">Build my program</button></footer>`}</div></div>`;
 }
@@ -246,7 +248,7 @@ Object.assign(actions, {
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
-    const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR"].includes(el.name) ? el.value : Number(el.value);
+    const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR", "sport"].includes(el.name) ? el.value : Number(el.value);
     if (el.name === "dailyMinutes") { a.dailyMinutes = Number(el.value) > 0 ? Math.round(Number(el.value)) : 0; a.sessionLengthAuto = true; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();
