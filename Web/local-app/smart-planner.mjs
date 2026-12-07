@@ -182,6 +182,7 @@ export function makeCtx(config) {
     preferLongevity: !!c.preferLongevity,
     extraFlags: c.extraFlags || {},
     romAreas: Array.isArray(c.romAreas) ? [...c.romAreas] : [], // ROM screen fails steer mobility drills first
+    maxHR: Number.isFinite(c.maxHR) && c.maxHR >= 120 && c.maxHR <= 220 ? Math.round(c.maxHR) : null, // tested max HR anchors zone 2 bands
     flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
     maxExercises: { Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5,
     maxSets: beginner ? 4 : 5,
@@ -428,7 +429,9 @@ export function zone2Name(ctx) {
   return "Zone 2 Cardio (brisk walk or easy jog)";
 }
 export const gentleRaise = minutes => item({ kind: "warmup", name: "Warm-up: Gentle Pulse Raise (slow walk, marching, arm swings)", minutes, aerobic: minutes * 0.5 });
-export const zone2 = (minutes, ctx) => item({ kind: "cardio", name: zone2Name(ctx), minutes: Math.round(minutes), aerobic: Math.round(minutes) });
+export const zone2 = (minutes, ctx) => item({ kind: "cardio",
+  name: zone2Name(ctx) + (ctx.maxHR ? ` (~${Math.round(ctx.maxHR * 0.6)}-${Math.round(ctx.maxHR * 0.7)} bpm)` : ""),
+  minutes: Math.round(minutes), aerobic: Math.round(minutes) });
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 export function strengthLabel(t, i, variant) {
   const tag = { heavy: "Heavy", hypertrophy: "Hypertrophy", endurance: "Strength-Endurance", circuit: "Strength Circuit" }[i] || "Strength";

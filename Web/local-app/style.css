@@ -288,6 +288,8 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .wchip.on { background: var(--purple); border-color: var(--purple); color: #fff; }
 .sticky-save { position: sticky; bottom: 8px; background: var(--panel); padding: 8px 0; z-index: 2; }
 
+.effort-pick { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); }
+.effort-pick select { width: auto; min-height: 36px; padding: 4px 8px; }
 .impl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
 .ichip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: .8rem; font-weight: 600; cursor: pointer; }
 .ichip.on { background: var(--purple); border-color: var(--purple); color: #fff; }

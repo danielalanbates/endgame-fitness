@@ -74,7 +74,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -98,6 +98,7 @@ export function normalizeAnswers(a = {}) {
   if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
+  o.maxHR = finite(Number(a?.maxHR)) && a.maxHR >= 120 && a.maxHR <= 220 ? Math.round(a.maxHR) : null;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.rom = Object.fromEntries(ROM_AREAS.map(([id]) => [id, ["pass", "fail"].includes(a?.rom?.[id]) ? a.rom[id] : null]));
   o.romAnswered = !!a.romAnswered;
@@ -241,6 +242,29 @@ export function calibrateGroups(sessions, { minExposures = 4 } = {}) {
 }
 /** Plain {group: factor} map from calibrateGroups details (defaults to 1). */
 export const calibrationFactors = cal => Object.fromEntries(SP.MUSCLE_GROUPS.map(g => [g, Number(cal?.[g]?.factor ?? cal?.[g] ?? 1) || 1]));
+/**
+ * Zone 2 dose check (WORLD_CLASS_GAPS Objective 6): the next block's Zone 2 length from logged effort.
+ * Mean RPE ≤ 4 across ≥3 recent Zone 2 sessions: holding the pace easily, +5 min (cap 45). Mean RPE ≥ 7:
+ * working too hard for zone 2, −5 min (floor: the 20-minute minimum). Otherwise 0 (hold).
+ * Returns {delta, sessions, meanEffort}.
+ */
+export function zone2Adjustment(sessions, { windowDays = 42, minSessions = 3 } = {}) {
+  const now = Date.now(), cutoff = now - windowDays * 864e5;
+  const efforts = [];
+  for (const s of sessions || []) {
+    const at = Date.parse(s?.date);
+    if (!finite(at) || at > now || at < cutoff) continue;
+    const blocks = (s.exercises || []).filter(e => e?.kind === "cardio" && /zone 2/i.test(e.name || "") &&
+      (e.sets || []).some(x => x.completed !== false));
+    const logged = blocks.map(e => e.effort).filter(v => finite(v));
+    if (logged.length) efforts.push(logged.reduce((a, b) => a + b, 0) / logged.length);
+  }
+  if (efforts.length < minSessions) return { delta: 0, sessions: efforts.length, meanEffort: null };
+  const mean = efforts.reduce((a, b) => a + b, 0) / efforts.length;
+  if (mean <= 4) return { delta: 5, sessions: efforts.length, meanEffort: +mean.toFixed(1) };
+  if (mean >= 7) return { delta: -5, sessions: efforts.length, meanEffort: +mean.toFixed(1) };
+  return { delta: 0, sessions: efforts.length, meanEffort: +mean.toFixed(1) };
+}
 /** Muscle groups the #1 priority is about: every group for muscle, the main-lift movers for strength. */
 export function coveredGroups(top) {
   if (top === "muscle") return [...SP.MUSCLE_GROUPS];
@@ -339,6 +363,7 @@ function plannerConfig(a, w, extra = {}) {
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
   return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
+    maxHR: a.maxHR || null,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
@@ -361,14 +386,14 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  * Builds a custom program from onboarding answers.
  * Returns { answers, weights, primaryGoal, experience, tier, targets, days:[{label, kind, items}], meso, audit }.
  */
-export function generateProgram(answers, { calibration } = {}) {
+export function generateProgram(answers, { calibration, zone2 } = {}) {
   const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
   const deficit = p => { const v = weeklySets(p); return SP.MUSCLE_GROUPS.reduce((s, g) => s + Math.max(0, floors[g].lo - v[g]), 0); };
-  if (!a.sessionLengthAuto) return buildProgram(a, w, calibration); // old save: its fixed main-session length
-  const top = mainCeiling(a), build = len => buildProgram({ ...a, sessionLength: len }, w, calibration);
+  if (!a.sessionLengthAuto) return buildProgram(a, w, calibration, zone2); // old save: its fixed main-session length
+  const top = mainCeiling(a), build = len => buildProgram({ ...a, sessionLength: len }, w, calibration, zone2);
   const start = Math.min(a.sessionLength, top);
   let p = build(start);
   if (start >= top || deficit(p) <= 0.5) return p;
@@ -376,7 +401,7 @@ export function generateProgram(answers, { calibration } = {}) {
   for (let len = start; len < top && deficit(p) > goal; len += 5) p = build(len);
   return deficit(p) <= goal ? p : best;
 }
-function buildProgram(a, w, calibration) {
+function buildProgram(a, w, calibration, zone2) {
   const tier = ageTier(a.age), sx = sexFactors(a.sex);
   const cfg = plannerConfig(a, w), stored = { ...cfg };
   cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
@@ -442,7 +467,8 @@ function buildProgram(a, w, calibration) {
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
   const targets = timeScaled(volumeTargets(a, w, calibration), days, a.sessionLength);
-  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored, calibration: calibration || null };
+  const zFull = zone2Minutes(a, w, zone2?.delta || 0);
+  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored, calibration: calibration || null, zone2: zone2?.delta ? { minutes: zFull, meanEffort: zone2.meanEffort, sessions: zone2.sessions } : null };
   fitVolume(program);
   tidy(program);
   regulateRepeats(program);
@@ -450,7 +476,7 @@ function buildProgram(a, w, calibration) {
   for (const d of program.days) { fitTime(d, a.sessionLength + slackOf(a), program); if (a.dailyMinutes) d.cap = a.sessionLength; }
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
-  if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier);
+  if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier, program.zone2?.minutes ?? null);
   return program;
 }
 /** Floors scale down when the week has less lifting time than a 3 x 60 min week (time is a hard limit; the cap never moves). */
@@ -891,6 +917,8 @@ const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
 /** Useful minimum and full length (minutes) of each extra session. */
 export const EXTRA_MIN = { zone2: 20, accessory: 10, mobility: 8, recovery: 8 };
 const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20, mobility: mobilityMinutes(w), recovery: 10 })[k];
+/** Zone 2 full length with the RPE-driven adjustment applied (WORLD_CLASS_GAPS Objective 6). */
+export const zone2Minutes = (a, w, delta = 0) => clamp(Math.round(extraFull("zone2", a, w) + delta), EXTRA_MIN.zone2, 45);
 /** Extra sessions a week by priority rank (index = rank, 0 = top). */
 const MOBILITY_BY_RANK = [7, 4, 3, 2, 1, 0, 0];
 const ZONE2_BY_RANK = { conditioning: [5, 4, 3, 2, 1, 0, 0], fatloss: [4, 3, 3, 2, 1, 0, 0], longevity: [3, 3, 2, 1, 1, 0, 0] };
@@ -928,7 +956,7 @@ export function extrasPlan(days, a, w) {
 const hasAccessoryMoves = d => d.items.filter(it => it.kind === "lift" && !SP.isCompound(it.pattern) && !it.superset).length >= 2;
 /** Minutes for each planned extra inside `room`: full length if it fits, else shortened to its minimum, else swapped
  *  for a shorter kind the day doesn't have yet, else dropped. room = Infinity when there is no daily limit. */
-export function fitExtras(kinds, room, a, w) {
+export function fitExtras(kinds, room, a, w, zone2Full) {
   const out = [];
   let used = 0;
   for (const k of kinds) {
@@ -939,12 +967,12 @@ export function fitExtras(kinds, room, a, w) {
   }
   // Minimums first so every extra that fits gets in; then top each up to full length, in order, with what's left.
   let left = room - used;
-  for (const e of out) { const add = Math.min(extraFull(e.kind, a, w) - e.minutes, left); e.minutes += add; left -= add; }
+  for (const e of out) { const full = e.kind === "zone2" && zone2Full != null ? zone2Full : extraFull(e.kind, a, w); const add = Math.min(full - e.minutes, left); e.minutes += add; left -= add; }
   return out;
 }
 const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon", mobility: "Evening", recovery: "Before bed" };
 const DAY_ORDER = ["accessory", "zone2", "mobility", "recovery"];
-export function withSecondSessions(days, a, w, cfg, tier) {
+export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
   const plan = extrasPlan(days, a, w), out = [];
   days.forEach((d, i) => {
     out.push(d);
@@ -953,7 +981,7 @@ export function withSecondSessions(days, a, w, cfg, tier) {
     const accBudget = plan[i].includes("accessory") ? Math.min(extraFull("accessory", a, w), room) : 0;
     const moved = accBudget >= EXTRA_MIN.accessory ? splitAccessory(d, accBudget) : [];
     const kinds = plan[i].filter(k => k !== "accessory");
-    const fitted = fitExtras(kinds, room - moved.reduce((s, it) => s + SP.duration(it), 0), a, w)
+    const fitted = fitExtras(kinds, room - moved.reduce((s, it) => s + SP.duration(it), 0), a, w, zone2Full)
       .sort((x, y) => DAY_ORDER.indexOf(x.kind) - DAY_ORDER.indexOf(y.kind));
     let n = 2;
     if (moved.length) {
