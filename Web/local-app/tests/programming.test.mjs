@@ -139,3 +139,19 @@ test("wrist injury + bodyweight still gets a horizontal push (neutral-wrist push
     assert.ok(!p.audit.deficiencies.some(d => /Push:pull/.test(d)));
   }
 });
+
+test("Program tab nudges single-session programs toward the 2-a-day optimal default", async () => {
+  const { store } = await import("../core.mjs");
+  const L = await import("../local-game.mjs");
+  const PM = await import("../program-model.mjs");
+  const { programView } = await import("../views-programming.mjs");
+  const htmlFor = spd => {
+    const pl = L.addPlayer(store, { name: `Nudge${spd}-${Math.floor(Math.random() * 1e9)}` });
+    store.currentPlayerId = pl.id;
+    PM.buildFromAnswers(L.training(store, pl.id), { ...G.defaultAnswers(), sessionsPerDay: spd, daysPerWeek: 4 });
+    return programView(t => t);
+  };
+  assert.match(htmlFor(1), /One session a day/);
+  assert.match(htmlFor(1), /Add a Second Session/);
+  assert.doesNotMatch(htmlFor(2), /One session a day/);
+});
