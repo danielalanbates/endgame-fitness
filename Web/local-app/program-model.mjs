@@ -354,7 +354,7 @@ const PRIORITY_EFFECT = {
   sport: "a short power block (jumps or throws) before lifting",
 };
 const EQUIPMENT_TEXT = { "Full Gym": "any gym equipment", "Home Gym": "a barbell, dumbbells, kettlebells, a pull-up bar and bands", Minimal: "dumbbells, kettlebells, bands and a pull-up bar", Bodyweight: "your bodyweight only" };
-const short = d => (d || "").slice(0, 3);
+const short = d => (/^Day\s+\d+/i.test(d || "") ? d : (d || "").slice(0, 3));
 const lifts = p => p.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
 /** Why the program looks the way it does, one plain line per answer. */
 export function explainProgram(program, profile = null) {
