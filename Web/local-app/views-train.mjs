@@ -15,6 +15,14 @@ import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./ap
 
 const disp = lb => Math.round(X.toDisplay(lb, unit()) * 10) / 10;
 const RECOVERY = "Recovery Session";
+const desktopViewport = () => {
+  const w = Number(globalThis.innerWidth) || 0, h = Number(globalThis.innerHeight) || 0;
+  return w >= 900 && (h === 0 || h >= 560);
+};
+export function isCondensedWorkout(t = T()) {
+  if (typeof t?.settings?.condensedWorkout === "boolean") return t.settings.condensedWorkout;
+  return desktopViewport();
+}
 
 // ================= Workouts =================
 function schedulePages(t) {
@@ -29,6 +37,7 @@ function plansFor(t, w) {
 export function workoutsView() {
   const t = T();
   if (t.active && !ui.workoutClosed) return activeWorkout(t.active);
+  const condensed = isCondensedWorkout(t);
   const pages = schedulePages(t);
   const today = P.todaysWorkout(t);
   if (ui.browseIdx == null) ui.browseIdx = Math.max(0, pages.findIndex(p => p.w === today));
@@ -41,16 +50,23 @@ export function workoutsView() {
   }
   const todayStr = new Date().toDateString();
   const doneToday = name => t.sessions.some(s => new Date(s.date).toDateString() === todayStr && s.programName === name);
-  return `<div class="page">${title("Workouts")}
+  const dayPills = pages.length > 1 ? `<div class="wk-day-strip" role="tablist" aria-label="Schedule days">${pages.map((p, idx) => {
+    const rawDay = String(p.w.dayOfWeek || `Day ${idx + 1}`).split("·")[0].trim();
+    const shortDay = /^Day\s+\d+/i.test(rawDay) ? rawDay : rawDay.slice(0, 3);
+    const isTod = p.w === today, isCur = idx === i, isDone = doneToday(p.w.workoutType);
+    return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}: ${esc(p.w.workoutType)}${isDone ? " ✓" : ""}</button>`;
+  }).join("")}</div>` : "";
+  return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `<section class="card"><div class="row-between"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="center"><b>${esc(page.w.workoutType)}</b>${doneToday(page.w.workoutType) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
-      ${pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
-      <h4>Exercises</h4><ul class="list">${plansFor(t, page.w).map(p => `<li><span>${esc(p.name)}</span><small>${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
-      <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button></section>`}
-  ${extras.length ? `<section class="card"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}
-  <button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
-  ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">🚶 Start Recovery Session</button>` : ""}</div>`;
+    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${doneToday(page.w.workoutType) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
+      ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
+      <div class="row-between wk-ex-bar"><h4>Exercises (${plansFor(t, page.w).length})</h4>${page.w.estimatedDuration ? `<small class="muted">~${Math.round(page.w.estimatedDuration)} min</small>` : ""}</div>
+      <ul class="list wk-plan-list">${plansFor(t, page.w).map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
+      <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button></section>
+      ${extras.length ? `<section class="card wk-extras"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}</div>`}
+  <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
+  ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">🚶 Start Recovery Session</button>` : ""}</div></div>`;
 }
 export function startScheduled(w) {
   const t = T();
@@ -88,9 +104,11 @@ function liveBossHud() {
 function activeWorkout(a) {
   const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
   const planned = a.exercises.reduce((n, e) => n + e.sets.length, 0);
-  const u = unit();
-  return `<div class="page workout"><header class="wk-head"><div><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
-  <div class="row-end"><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
+  const u = unit(), condensed = isCondensedWorkout();
+  const canFoldDone = a.exercises.some(e => !e.closed && e.sets.length > 0 && e.sets.every(s => s.completed));
+  const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
+  return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
+  <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Tick and fold all warm-up drills">✓ Warm-ups</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">✓ Fold Done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
   ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
@@ -99,21 +117,27 @@ function activeWorkout(a) {
     const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
     const timed = e.tracking === "timed";
     if (e.closed) { const n = e.sets.filter(x => x.completed).length;
-      return `<section class="card ex closed"><div class="row-between"><div><b>✓ ${esc(e.name)}</b><small>${n} set${n === 1 ? "" : "s"} logged${timed ? "" : ` · ${e.sets.filter(x => x.completed).map(x => `${disp(x.weight)}×${x.reps}`).join(", ")}`}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`; }
-    return `<section class="card ex"><div class="row-between"><div><b>${esc(e.name)}</b><small>${esc(e.primaryMuscles.join(", "))}</small>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
-      <details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div>
-      ${implChips(e, ei)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : ""}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
-      ${sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : ""}
-      <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span></div>
+      return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b>✓ ${esc(e.name)}</b><small>${n} set${n === 1 ? "" : "s"} logged${timed ? "" : n ? ` · ${e.sets.filter(x => x.completed).map(x => `${disp(x.weight)}×${x.reps}`).join(", ")}` : ""}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`; }
+    if (condensed && timed && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
+      const s0 = e.sets[0];
+      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
+    }
+    const targetChip = e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : "";
+    const sugChip = sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
+    const plates = !timed && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
+    return `<section class="card ex"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip : ""}${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
+      <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
+      <div class="ex-meta-row">${implChips(e, ei)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
         : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">
         <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
         <button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
-      ${!timed && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : ""}
-      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn primary complete-ex" data-act="completeEx" data-ei="${ei}">✓ Complete Exercise</button></div></section>`;
+      ${!condensed ? plates : ""}
+      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${condensed ? plates : ""}<button class="btn primary complete-ex" data-act="completeEx" data-ei="${ei}">✓ Complete Exercise</button></div></section>`;
   }).join("")}
-  <button class="btn wide" data-act="openPicker">+ Add Exercise</button></div>`;
+  <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button></div>`;
 }
 /** Fill empty weights with a best estimate from the profile (no history yet). Reps default to 8 with 2 in reserve. */
 function withEstimates(ex, sets) {
@@ -214,6 +238,20 @@ function finishSession(a) {
 
 Object.assign(actions, {
   browse(el) { ui.browseIdx = ((ui.browseIdx || 0) + Number(el.dataset.d) + T().schedule.length) % T().schedule.length; render(); },
+  jumpPage(el) { ui.browseIdx = Math.max(0, Math.min(T().schedule.length - 1, Number(el.dataset.i) || 0)); render(); },
+  toggleCondensed() { const t = T(); t.settings = t.settings || {}; t.settings.condensedWorkout = !isCondensedWorkout(t); persist(); render(); },
+  foldEx(el) { const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (e) { e.closed = true; persist(); render(); } },
+  foldDone() { const a = T().active; if (!a) return; for (const e of a.exercises) if (e.sets.length && e.sets.every(s => s.completed)) e.closed = true; persist(); render(); },
+  completeWarmups() {
+    const a = T().active; if (!a) return;
+    a.exercises.forEach((e, ei) => {
+      if (!/^warm-?up:/i.test(e.name)) return;
+      e.sets.forEach((s, si) => { if (!s.completed && (s.reps > 0 || s.durationSecs > 0)) actions.toggleSet({ dataset: { ei, si }, _quiet: true }); });
+      e.closed = true;
+    });
+    persist(); render();
+  },
+  expandAllEx() { const a = T().active; if (!a) return; for (const e of a.exercises) e.closed = false; persist(); render(); },
   startPage(el) { startScheduled(T().schedule[Number(el.dataset.i)]); },
   startProgramDay(el) {
     const t = T(), di = Number(el.dataset.di), d = t.customProgram?.days?.[di];

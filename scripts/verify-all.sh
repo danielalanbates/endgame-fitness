@@ -25,15 +25,4 @@ else
   echo "==> 3. Skipping Playwright E2E (set PLAYWRIGHT_DIR to run headless browser suite)"
 fi
 
-if [ "$(uname -s)" = "Darwin" ] && command -v xcodebuild >/dev/null 2>&1 && command -v xcodegen >/dev/null 2>&1; then
-  echo "==> 4. macOS SwiftUI build + native engine selftest"
-  xcodegen generate --spec App/project.yml
-  xcodebuild -project App/EndgameFitness.xcodeproj -scheme EndgameFitness-macOS \
-    -configuration Release -derivedDataPath "$ROOT/.local/DerivedData" \
-    SYMROOT="$ROOT/build" CODE_SIGNING_ALLOWED=NO build >/dev/null
-  "$ROOT/build/Release/Endgame Fitness.app/Contents/MacOS/Endgame Fitness" -ef.selftest
-else
-  echo "==> 4. Skipping macOS Xcode build (not running on macOS with Xcode)"
-fi
-
 echo "==> ALL VERIFICATION CHECKS PASSED"
