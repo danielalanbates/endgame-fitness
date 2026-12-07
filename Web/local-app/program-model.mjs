@@ -7,7 +7,7 @@ import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
-import { planFor, WEEKDAYS } from "./plan-text.mjs";
+import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -396,6 +396,33 @@ export function explainProgram(program, profile = null) {
   }
   const m = program.meso;
   out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
+  return out;
+}
+/**
+ * Human-coach escape hatch (WORLD_CLASS_GAPS Objective 8): red flags numbers alone can't resolve.
+ * Returns up to two {kind: "form"|"pain", text} flags: a lift that missed reps twice running (needs a
+ * form check), or a stalled lift that loads an injured area (needs pain triage). Pure: sessions in,
+ * flags out; lifts with no logged history are skipped, never flagged.
+ */
+export function coachFlags(t, program) {
+  const history = coachHistory(t.sessions);
+  const lifts = [...new Set((program?.days || []).filter(d => !d.session).flatMap(d => d.items || [])
+    .filter(it => it.kind === "lift").map(it => it.baseName || it.name).filter(Boolean))];
+  const out = [];
+  for (const base of lifts) {
+    const norm = normalizeName(base);
+    const matches = e => e.baseName === base || e.key === base || e.name === base || normalizeName(e.name || "") === norm;
+    const mapped = history.map(s => ({ ...s, exercises: (s.exercises || []).filter(matches).map(e => ({ ...e, key: base })) }));
+    if (!mapped.some(s => s.exercises.length)) continue;
+    const it = (program.days || []).flatMap(d => d.items || []).find(x => (x.baseName || x.name) === base);
+    const range = String(it?.reps || "").match(/(\d+)\s*-\s*(\d+)/);
+    const st = coachState(base, mapped, range ? { repRange: [+range[1], +range[2]] } : {});
+    if (!st) continue;
+    const sore = PG.injuryFlags(base).filter(f => (program.answers?.injuries || []).includes(f));
+    if (st.isStalled && sore.length) out.push({ kind: "pain", text: `${base} loads your ${sore.join(" and ").toLowerCase()} and hasn't progressed lately — get eyes on it before pushing through.` });
+    else if (st.missedRepsTwice) out.push({ kind: "form", text: `${base}: missed reps twice running — a form check would help.` });
+    if (out.length >= 2) break;
+  }
   return out;
 }
 /** "4 days a week" or "3 on / 1 off". */
