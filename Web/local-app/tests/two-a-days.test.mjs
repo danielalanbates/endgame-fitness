@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as PG from "../program-generator.mjs";
+import * as SP from "../smart-planner.mjs";
 
 const CARDIO = new Set(["zone2", "intervals", "conditioning"]);
-test("multi-session days: up to 4, never two strength or two cardio sessions in one day", () => {
+test("multi-session days: seconds are training, never two cardio, never steps", () => {
   const a = PG.defaultAnswers();
   assert.equal(a.sessionsPerDay, 2);
   for (const n of [2, 3, 4]) for (const prio of [["conditioning"], ["fatloss", "conditioning"], ["mobility", "longevity"], ["muscle"]]) {
@@ -12,16 +13,30 @@ test("multi-session days: up to 4, never two strength or two cardio sessions in 
     assert.equal(main.length, a.daysPerWeek);
     for (const m of main) {
       const today = p.days.filter(d => d.weekday === m.weekday);
-      // Every day gets at least a steps walk (and recovery from 3 sessions); slots with nothing useful left stay empty.
-      assert.ok(today.length <= n && today.length >= Math.min(n, 3), `${prio} x${n}: ${today.length} sessions`);
+      // Every slot holds training (accessory, zone 2, mobility or recovery); slots with nothing useful left stay empty.
+      assert.ok(today.length <= n && today.length >= Math.min(n, 2), `${prio} x${n}: ${today.length} sessions`);
       assert.equal(new Set(today.filter(d => d.session).map(d => d.label.split(" · ")[1])).size, today.length - 1, "no kind repeats in a day");
-      assert.ok(today.filter(d => d.items.some(it => it.kind === "lift")).length <= 1, "one strength session a day");
+      assert.ok(!today.some(d => d.session && /walk/i.test(d.label)), "no steps sessions on training days");
+      assert.ok(today.filter(d => d.items.some(it => it.kind === "lift")).length <= 2, "at most main + accessory strength");
       assert.ok(today.filter(d => CARDIO.has(d.kind)).length <= 1, `one cardio session a day (${prio} x${n})`);
-      for (const d of today.filter(d => d.session)) assert.ok(!d.items.some(it => it.kind === "lift" || it.kind === "intervals"));
+      for (const d of today.filter(d => d.session)) assert.ok(!d.items.some(it => it.kind === "intervals"));
+      for (const d of today.filter(d => d.session && d.kind === "accessory")) assert.ok(d.items.length && d.items.every(it => it.kind === "lift"), "accessory sessions are lifts");
     }
   }
   assert.ok(PG.generateProgram({ ...a, priorities: ["conditioning"] }).days.some(d => d.kind === "zone2" && d.session));
   assert.ok(PG.generateProgram({ ...a, priorities: ["mobility", "longevity"] }).days.some(d => d.kind === "mobility" && d.session));
+});
+test("accessory seconds split the day's own isolation work: weekly sets are identical to one session a day", () => {
+  const base = { ...PG.defaultAnswers(), priorities: ["muscle", "strength", "longevity", "fatloss", "conditioning", "sport", "mobility"], sessionsPerDay: 2 };
+  const one = PG.generateProgram({ ...base, sessionsPerDay: 1 });
+  const two = PG.generateProgram(base);
+  assert.deepEqual(PG.weeklySets(two), PG.weeklySets(one));
+  const acc = two.days.filter(d => d.session && d.kind === "accessory");
+  assert.ok(acc.length > 0, "lift days gain accessory sessions");
+  for (const d of acc) {
+    const main = two.days.find(m => !m.session && m.weekday === d.weekday);
+    assert.ok(main && d.items.every(it => it.kind === "lift" && !SP.isCompound(it.pattern)), "accessories are the day's isolation lifts");
+  }
 });
 test("session length is automatic by default and follows experience/days; old saves keep their number", () => {
   const a = PG.defaultAnswers();
