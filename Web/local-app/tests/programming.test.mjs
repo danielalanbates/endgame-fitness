@@ -155,3 +155,22 @@ test("Program tab nudges single-session programs toward the 2-a-day optimal defa
   assert.match(htmlFor(1), /Add a Second Session/);
   assert.doesNotMatch(htmlFor(2), /One session a day/);
 });
+
+test("volume calibration: fast responders get more, grinders get less, strangers get population targets", () => {
+  const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  const ses = (d, w, r, rir, name = "Barbell Bench Press") => ({ date: ago(d), programName: "Upper", exercises: [{ key: name, name, sets: [{ weight: w, reps: r, rir, completed: true }] }] });
+  const rising = [56, 49, 42, 35, 28, 21, 14, 7].map((d, i) => ses(d, 180 + i * 5, 8, 3));
+  const cal = G.calibrateGroups(rising);
+  assert.equal(cal.Chest.factor, 1.15);
+  assert.equal(cal.Quads.factor, 1);
+  assert.ok(cal.Chest.trendPct > 0 && cal.Chest.rir === 3);
+  const grinding = [56, 49, 42, 35, 28, 21, 14, 7].map((d, i) => ses(d, 200 - i * 2, 8, 0));
+  assert.equal(G.calibrateGroups(grinding).Chest.factor, 0.85);
+  assert.ok(Object.values(G.calibrateGroups([])).every(c => c.factor === 1));
+  assert.ok(Object.values(G.calibrateGroups(rising.slice(0, 2))).every(c => c.factor === 1));
+  const base = G.volumeTargets({ ...G.defaultAnswers(), priorities: ["muscle"] });
+  const tuned = G.volumeTargets({ ...G.defaultAnswers(), priorities: ["muscle"] }, undefined, { Chest: { factor: 1.15 }, Quads: { factor: 0.85 } });
+  assert.ok(tuned.Chest.hi > base.Chest.hi && tuned.Chest.lo >= base.Chest.lo);
+  assert.ok(tuned.Quads.hi <= base.Quads.hi);
+  assert.equal(tuned.Chest.mrv, base.Chest.mrv);
+});

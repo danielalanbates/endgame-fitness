@@ -15,7 +15,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
 - Closed by: `science.mjs` `strengthRates()` + `adherenceWeeks()`, "Strength Rate" and "Consistency"
   cards on the Progress tab, tests in `science.test.mjs`.
 
-## Objective 2 — Individual volume calibration (per-muscle landmarks from your own data)
+## Objective 2 — Individual volume calibration (per-muscle landmarks from your own data) [DONE]
 
 - Gap: `VOLUME_LANDMARKS` are population heuristics (`Docs/TRAINING_SCIENCE.md` says so outright).
   Two lifters with the same profile get the same targets regardless of how they actually respond.
