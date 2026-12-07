@@ -74,7 +74,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -97,6 +97,7 @@ export function normalizeAnswers(a = {}) {
   o.sessionLengthAuto = a.sessionLengthAuto === undefined ? a.sessionLength === undefined : !!o.sessionLengthAuto;
   if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
+  o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
   o.rom = Object.fromEntries(ROM_AREAS.map(([id]) => [id, ["pass", "fail"].includes(a?.rom?.[id]) ? a.rom[id] : null]));
   o.romAnswered = !!a.romAnswered;
@@ -350,6 +351,9 @@ function powerBlock(ctx) {
   if (ctx.gear.includes("kettlebell") && !ctx.injuries.includes("Low back")) return SP.item({ kind: "power", name: "Kettlebell Swings (explosive)", sets: 3, reps: "8", minutes: 4, muscles: {} });
   return SP.item({ kind: "power", name: ctx.beginner ? "Low Box Jumps" : "Box Jumps", sets: 3, reps: "3", minutes: 4, muscles: {} });
 }
+const finite = v => typeof v === "number" && Number.isFinite(v);
+/** Monday 00:00 (local) of the week holding `ms` (mirrors program-model weekStart; no import: it imports us). */
+const weekStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
 const durationOf = it => (it.kind === "power" ? it.minutes : SP.duration(it));
 export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
 
@@ -713,7 +717,19 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   const tg = TEMPLATE_GOAL[a.priorities[0]];
   const phases = phaseSplit(tg, loading).map(p => ({ id: newId(), ...p }));
   phases.push({ id: newId(), name: "Deload", weeks: 1, repRange: "same reps, half the sets", focus: "Half the sets, 4 reps in reserve: let fatigue clear before the next cycle.", emoji: "🌙" });
-  return { loadingWeeks: loading, deloadWeeks: 1, totalWeeks: loading + 1, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
+  // Peaking (WORLD_CLASS_GAPS Objective 5): a test week after the deload when the peak date falls in it.
+  // Half the sets at 1 RIR — taper volume, keep intensity. Dates outside this cycle are ignored.
+  let peakWeeks = 0;
+  const peakAt = Date.parse((a.peakDate || "") + "T12:00:00");
+  if (finite(peakAt)) {
+    const peakMonday = weekStart(Date.now()) + (loading + 1) * 7 * 864e5;
+    if (peakAt >= peakMonday && peakAt < peakMonday + 7 * 864e5) {
+      peakWeeks = 1;
+      weeks.push({ week: loading + 2, volumeFactor: 0.5, rir: 1, peak: true });
+      phases.push({ id: newId(), name: "Peak", weeks: 1, repRange: "top singles, back-off volume halved", focus: `Test week for ${a.peakDate}: half the sets at 1 rep in reserve. Clear the date in Build Your Program afterwards to drop back to loading + deload.`, emoji: "🏆" });
+    }
+  }
+  return { loadingWeeks: loading, deloadWeeks: 1, peakWeeks, totalWeeks: loading + 1 + peakWeeks, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
 }
 /**
  * The whole week as prescribed in mesocycle week `week` (1-based). Each lift's sets are scaled by the week's volume factor
