@@ -8,7 +8,7 @@
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
 import * as J from "./joints.mjs";
-import { LANDMARKS, coachContext, prescribe } from "./smart-coach.mjs";
+import { LANDMARKS, coachContext, prescribe, state as coachState } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
 
 // ---------- Questions ----------
@@ -177,7 +177,7 @@ export function sexFactors(sex) {
 
 // ---------- Weekly targets ----------
 /** Blended weekly set range per group: Σ weight × SmartPlanner.targetRange(goal), then age/sex, capped at the adjusted MRV. */
-export function volumeTargets(answers, weights = priorityWeights(answers.priorities)) {
+export function volumeTargets(answers, weights = priorityWeights(answers.priorities), cal) {
   const a = normalizeAnswers(answers), exp = experienceFor(a.trainingYears), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const covered = coveredGroups(a.priorities[0]);
   const out = {};
@@ -188,12 +188,54 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     // The #1 priority's groups get at least the literature MEV (age-scaled): a blended floor alone left muscle-first
     // programs under MEV for calves, biceps and shoulders (audit 2026-11-29, E1).
     const mev = covered.includes(lm.group) ? lm.mev * tier.volume : 0;
-    hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi, mev + 2));
-    lo = Math.min(hi, Math.max(lo * tier.volume, mev));
+    // Individual calibration (WORLD_CLASS_GAPS Objective 2): the user's own response scales the population
+    // targets. MRV caps and MEV floors stay population — safety limits are not personalized.
+    const f = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
+    hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f, mev + 2));
+    lo = Math.min(hi, Math.max(lo * tier.volume * f, mev));
     out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) };
   }
   return out;
 }
+/**
+ * Individual response calibration (WORLD_CLASS_GAPS Objective 2): per-muscle volume factors from the
+ * user's own logged lifts. A muscle whose lifts gain ≥0.5%/week e1RM with room to spare (mean RIR ≥ 2,
+ * or RIR unlogged) gets 1.15× targets; one sliding backwards while grinding (falling e1RM, mean
+ * RIR < 1.5) gets 0.85×. Needs ≥4 exposures over ≥21 days with the latest inside 42 days, else 1.0
+ * (not enough data — population targets stand). Factors stay inside 0.7–1.3× by construction.
+ * Returns {group: {factor, trendPct, rir, lifts}}.
+ */
+export function calibrateGroups(sessions, { minExposures = 4 } = {}) {
+  const history = (sessions || []).map(s => ({ ...s, date: typeof s.date === "number" ? s.date : Date.parse(s.date) / 1000 }));
+  const now = Date.now() / 1000, out = {};
+  const norm = n => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  for (const g of SP.MUSCLE_GROUPS) {
+    const seen = new Set(), trends = [], rirs = [];
+    for (const s of history) for (const e of s.exercises || []) {
+      const key = e?.key || e?.exerciseID || e?.name;
+      if (!key || seen.has(key)) continue;
+      const hit = SP.CATALOG.find(m => (m.muscles?.[g] || 0) >= 0.5 &&
+        (norm(m.name) === norm(e.name) || norm(e.name).endsWith(" " + norm(m.name)) || norm(m.name).endsWith(" " + norm(e.name))));
+      if (!hit) continue;
+      seen.add(key);
+      const st = coachState(key, history);
+      if (!st || st.exposures.length < minExposures) continue;
+      if ((st.exposures.at(-1).date - st.exposures[0].date) / 86400 < 21) continue;
+      if ((now - st.exposures.at(-1).date) / 86400 > 42) continue;
+      if (!(st.e1RM > 0)) continue;
+      trends.push((st.trendPerWeek / st.e1RM) * 100);
+      if (st.recentRIR != null) rirs.push(st.recentRIR);
+    }
+    if (!trends.length) { out[g] = { factor: 1 }; continue; }
+    const trend = trends.reduce((a, b) => a + b, 0) / trends.length;
+    const rir = rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null;
+    const factor = trend >= 0.5 && (rir == null || rir >= 2) ? 1.15 : trend < 0 && rir != null && rir < 1.5 ? 0.85 : 1;
+    out[g] = { factor, trendPct: +trend.toFixed(2), rir: rir == null ? null : +rir.toFixed(1), lifts: trends.length };
+  }
+  return out;
+}
+/** Plain {group: factor} map from calibrateGroups details (defaults to 1). */
+export const calibrationFactors = cal => Object.fromEntries(SP.MUSCLE_GROUPS.map(g => [g, Number(cal?.[g]?.factor ?? cal?.[g] ?? 1) || 1]));
 /** Muscle groups the #1 priority is about: every group for muscle, the main-lift movers for strength. */
 export function coveredGroups(top) {
   if (top === "muscle") return [...SP.MUSCLE_GROUPS];
@@ -310,14 +352,14 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  * Builds a custom program from onboarding answers.
  * Returns { answers, weights, primaryGoal, experience, tier, targets, days:[{label, kind, items}], meso, audit }.
  */
-export function generateProgram(answers) {
-  const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), floors = volumeTargets(a, w);
+export function generateProgram(answers, { calibration } = {}) {
+  const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
   const deficit = p => { const v = weeklySets(p); return SP.MUSCLE_GROUPS.reduce((s, g) => s + Math.max(0, floors[g].lo - v[g]), 0); };
-  if (!a.sessionLengthAuto) return buildProgram(a, w); // old save: its fixed main-session length
-  const top = mainCeiling(a), build = len => buildProgram({ ...a, sessionLength: len }, w);
+  if (!a.sessionLengthAuto) return buildProgram(a, w, calibration); // old save: its fixed main-session length
+  const top = mainCeiling(a), build = len => buildProgram({ ...a, sessionLength: len }, w, calibration);
   const start = Math.min(a.sessionLength, top);
   let p = build(start);
   if (start >= top || deficit(p) <= 0.5) return p;
@@ -325,7 +367,7 @@ export function generateProgram(answers) {
   for (let len = start; len < top && deficit(p) > goal; len += 5) p = build(len);
   return deficit(p) <= goal ? p : best;
 }
-function buildProgram(a, w) {
+function buildProgram(a, w, calibration) {
   const tier = ageTier(a.age), sx = sexFactors(a.sex);
   const cfg = plannerConfig(a, w), stored = { ...cfg };
   cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
@@ -390,8 +432,8 @@ function buildProgram(a, w) {
   });
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
-  const targets = timeScaled(volumeTargets(a, w), days, a.sessionLength);
-  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored };
+  const targets = timeScaled(volumeTargets(a, w, calibration), days, a.sessionLength);
+  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored, calibration: calibration || null };
   fitVolume(program);
   tidy(program);
   regulateRepeats(program);
