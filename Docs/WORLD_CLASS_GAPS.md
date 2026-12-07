@@ -82,7 +82,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
 - Blocked on: a native client. Web-only by owner decision; no HealthKit, no App Store membership
   (`HANDOFF_MUSE.md` §5). Do not attempt until that decision changes.
 
-## Objective 10 — Social safety before broad promotion
+## Objective 10 — Social safety before broad promotion [DONE]
 
 - Gap: friend codes are self-reported; no block/report flows or rate limits (see `HANDOFF_MUSE.md` §5
   and prior gap lists). Growth without this risks the community the game layer depends on.
