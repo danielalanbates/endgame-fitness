@@ -48,6 +48,12 @@ export function profileStep(a, { all = false } = {}) {
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x}</button>`).join("")}</div>
   <p class="caption">Nothing in your program will load a marked area.</p>`;
 }
+/** Range-of-motion screen (WORLD_CLASS_GAPS Objective 4): tick restricted areas, mobility work targets them first. */
+export function romStep(a) {
+  const r = a.rom || {};
+  return `<h2>🦵 Any stiff joints?</h2><p class="muted">Optional — tick areas that feel restricted and mobility work targets them first. Leave empty if everything moves well.</p>
+  <div class="chips" role="group" aria-label="Restricted areas">${PG.ROM_AREAS.map(([id, label]) => `<button class="chip ${r[id] === "fail" ? "on" : ""}" data-act="pfRom" data-k="${id}" aria-pressed="${r[id] === "fail"}">${label}</button>`).join("")}</div>`;
+}
 function strengthFields(a) {
   const u = unit();
   return `<h3>Starting weights (optional)</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: your first session sets the baseline.</p>
@@ -147,7 +153,7 @@ function builderSheet(s) {
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-  ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
+  ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${romStep(s.a)}${strengthFields(s.a)}
   <p class="card soft caption"><b>Plan preview:</b> ${esc(preview)}</p>
   ${has ? rebuildFooter() : `<footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="pfRebuild">Build my program</button></footer>`}</div></div>`;
 }
@@ -178,6 +184,7 @@ const FIVE = [["bench5", "benchPress5RM"], ["squat5", "squat5RM"], ["dead5", "de
 Object.assign(actions, {
   pfRank(el) { const a = form(); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); a.ranked = true; render(); },
   pfInjury(el) { const a = form(), v = el.dataset.v; a.injuries = a.injuries.includes(v) ? a.injuries.filter(x => x !== v) : [...a.injuries, v]; render(); },
+  pfRom(el) { const a = form(), k = el.dataset.k; a.rom = { ...(a.rom || {}) }; a.rom[k] = a.rom[k] === "fail" ? null : "fail"; a.romAnswered = true; render(); },
   pfWeekday(el) {
     const a = form(), v = el.dataset.v, w = a.weekdays || [];
     if (w.includes(v)) a.weekdays = w.filter(x => x !== v);

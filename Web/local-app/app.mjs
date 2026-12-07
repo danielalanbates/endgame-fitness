@@ -13,7 +13,7 @@ import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
-import { prioritiesStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { prioritiesStep, profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
@@ -77,7 +77,7 @@ function picker() {
   ${store.players.length ? `<p class="caption">Long-press or right-click a player to edit or delete. <button class="btn link" data-act="managePlayers">Edit players</button></p>` : ""}</section></main>`;
 }
 
-// ---------- Onboarding (9 steps: Mac app's 7 + priorities + training profile) ----------
+// ---------- Onboarding (10 steps: Mac app's 7 + priorities + training profile + ROM screen) ----------
 const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🌱", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
 function canContinue(o) {
@@ -91,7 +91,7 @@ function canContinue(o) {
 }
 function onboarding() {
   const o = ob(), metric = o.units === "metric";
-  const bar = `<div class="segbar">${Array.from({ length: 9 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
+  const bar = `<div class="segbar">${Array.from({ length: 10 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
   if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
   if (o.step === 1) body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built from your answers: what matters most, age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
@@ -110,7 +110,8 @@ function onboarding() {
     <p class="hint">💡 Not sure? Leave any of them empty: your first session of that lift sets the baseline, and every weight after that comes from what you log.</p>`;
   if (o.step === 7) body = prioritiesStep(o);
   if (o.step === 8) body = profileStep(o);
-  const last = o.step === 8;
+  if (o.step === 9) body = romStep(o);
+  const last = o.step === 9;
   return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
@@ -468,7 +469,7 @@ Object.assign(actions, {
   obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obNext() {
-    const o = ob(); if (!canContinue(o)) return; if (o.step === 8) return finishOnboarding();
+    const o = ob(); if (!canContinue(o)) return; if (o.step === 9) return finishOnboarding();
     if (o.step === 3 && !o.ranked) o.priorities = PM.prioritiesFromGoals(o.goals); // goals pre-order the ranking until the user re-ranks
     if (o.step === 5) o.equipment = o.equipment || "Full Gym";
     o.step++; render();

@@ -34,7 +34,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
   (e.g. ±10% when the trend misses the goal rate two weeks running); stalls trigger a diet-break
   recommendation; all of it unit-tested on synthetic weigh-in series.
 
-## Objective 4 — Assessment-driven mobility (range-of-motion domain)
+## Objective 4 — Assessment-driven mobility (range-of-motion domain) [DONE]
 
 - Gap: mobility is priority-ranked generic drills (`smart-planner.mjs` drills, `extrasPlan` quotas).
   Nothing ever measures the user's range of motion, so drill selection can't target actual restrictions.

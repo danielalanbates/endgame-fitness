@@ -174,3 +174,19 @@ test("volume calibration: fast responders get more, grinders get less, strangers
   assert.ok(tuned.Quads.hi <= base.Quads.hi);
   assert.equal(tuned.Chest.mrv, base.Chest.mrv);
 });
+
+test("ROM screen: restricted areas steer mobility drills, answers round-trip through normalize", () => {
+  const ctx = units => SP.makeCtx({ equipment: "Full Gym", injuries: [], romAreas: units });
+  const names = c => SP.drills(15, false, false, 0, c, new Set()).map(d => d.name);
+  assert.equal(names(ctx([]))[0], "Cat-Cow");
+  const shoulder = names(ctx(["shoulder"]));
+  assert.equal(shoulder[0], "Shoulder CARs");
+  assert.ok(shoulder.indexOf("Thread the Needle") < shoulder.indexOf("Cat-Cow"));
+  const ankle = names(ctx(["ankle"]));
+  assert.equal(ankle[0], "Deep Squat Hold");
+  assert.ok(ankle.indexOf("Ankle Rocks") < ankle.indexOf("Cat-Cow"));
+  const n = G.normalizeAnswers({ rom: { shoulder: "fail", hip: "bogus", ankle: "pass", tspine: null }, romAnswered: 1 });
+  assert.deepEqual(n.rom, { shoulder: "fail", hip: null, ankle: "pass", tspine: null });
+  assert.equal(n.romAnswered, true);
+  assert.ok(Object.values(G.normalizeAnswers({}).rom).every(v => v === null));
+});
