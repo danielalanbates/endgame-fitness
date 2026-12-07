@@ -346,3 +346,16 @@ test("skipToDeload moves the current calendar week onto the mesocycle deload wee
   }));
   assert.ok(PMm.fatigueFlagged(t).includes(name));
 });
+
+test("coach escape hatch: missed reps flag form checks, stalled sore lifts flag pain triage", () => {
+  const prog = (injuries = []) => ({ answers: { injuries }, days: [{ kind: "strength", items: [{ kind: "lift", baseName: "Barbell Bench Press", name: "Barbell Bench Press", reps: "8-12", sets: 3 }] }] });
+  const ses = (day, reps, rir, w = 200) => ({ date: `2026-11-${String(day).padStart(2, "0")}T10:00:00.000Z`, programName: "Upper", exercises: [{ key: "bench", name: "Barbell Bench Press", sets: [{ weight: w, reps, rir, completed: true }] }] });
+  const grinding = [1, 4, 7, 10].map(d => ses(d, d < 7 ? 10 : 6, 1));
+  const form = PM.coachFlags({ sessions: grinding }, prog());
+  assert.equal(form.length, 1); assert.equal(form[0].kind, "form");
+  const stalled = [1, 4, 7, 10, 13].map(d => ses(d, 8, 2));
+  const pain = PM.coachFlags({ sessions: stalled }, prog(["Shoulder"]));
+  assert.equal(pain.length, 1); assert.equal(pain[0].kind, "pain");
+  assert.deepEqual(PM.coachFlags({ sessions: [] }, prog()), []);
+  assert.deepEqual(PM.coachFlags({ sessions: stalled }, prog()), []);
+});

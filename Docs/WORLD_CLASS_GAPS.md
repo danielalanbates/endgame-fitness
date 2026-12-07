@@ -68,7 +68,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
 - Close when: at least two sport templates (e.g. court/field repeat-sprint ability, grappling grip +
   isometric emphasis) change session composition measurably, with unit tests on template differences.
 
-## Objective 8 — Human-coach escape hatch (all domains)
+## Objective 8 — Human-coach escape hatch (all domains) [DONE]
 
 - Gap: open-loop software can't see technique, pain behavior, or medical complexity. No pathway from
   "the app can't solve this" to a human.
