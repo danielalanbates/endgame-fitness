@@ -139,10 +139,11 @@ export const CATALOG = [
 ];
 const ORDER = new Map(CATALOG.map((m, i) => [m.name, i]));
 
-const D = (name, scheme, flags = [], gear = null) => ({ name, scheme, flags, gear });
-export const MOBILITY_POOL = [D("Cat-Cow", "2x10"), D("World's Greatest Stretch", "2x5"), D("Hip Flexor Stretch", "2x45s"), D("Thoracic Rotations", "2x10"),
-  D("90/90 Hip Switches", "2x8"), D("Deep Squat Hold", "2x30s", ["Knee"]), D("Hamstring Floss", "2x10"), D("Shoulder CARs", "2x5"),
-  D("Ankle Rocks", "2x10"), D("Couch Stretch", "2x45s", ["Knee"]), D("Child's Pose", "2x45s"), D("Thread the Needle", "2x8")];
+const D = (name, scheme, flags = [], gear = null, areas = null) => ({ name, scheme, flags, gear, areas });
+export const ROM_AREAS = ["shoulder", "hip", "ankle", "tspine"];
+export const MOBILITY_POOL = [D("Cat-Cow", "2x10", [], null, ["tspine"]), D("World's Greatest Stretch", "2x5", [], null, ["hip", "tspine"]), D("Hip Flexor Stretch", "2x45s", [], null, ["hip"]), D("Thoracic Rotations", "2x10", [], null, ["tspine"]),
+  D("90/90 Hip Switches", "2x8", [], null, ["hip"]), D("Deep Squat Hold", "2x30s", ["Knee"], null, ["ankle", "hip"]), D("Hamstring Floss", "2x10", [], null, ["hip"]), D("Shoulder CARs", "2x5", [], null, ["shoulder"]),
+  D("Ankle Rocks", "2x10", [], null, ["ankle"]), D("Couch Stretch", "2x45s", ["Knee"], null, ["hip"]), D("Child's Pose", "2x45s", [], null, ["tspine", "shoulder"]), D("Thread the Needle", "2x8", [], null, ["tspine", "shoulder"])];
 export const BALANCE_POOL = [D("Single-Leg Balance", "3x30s"), D("Tandem Stance", "3x30s"), D("Heel-to-Toe Walk", "3x10"),
   D("Single-Leg Clock Reaches", "2x6", ["Knee"]), D("Eyes-Closed Single-Leg Balance", "3x20s")];
 export const STABILITY_POOL = [D("Dead Bug", "3x10"), D("Bird Dog", "3x8"), D("Side Plank", "3x30s"), D("Glute Bridge Hold", "3x30s"), D("Pallof Press", "3x10", [], ["band", "cable"])];
@@ -180,6 +181,7 @@ export function makeCtx(config) {
     jointSafe: c.jointSafe ?? goal === "Longevity",
     preferLongevity: !!c.preferLongevity,
     extraFlags: c.extraFlags || {},
+    romAreas: Array.isArray(c.romAreas) ? [...c.romAreas] : [], // ROM screen fails steer mobility drills first
     flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
     maxExercises: { Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5,
     maxSets: beginner ? 4 : 5,
@@ -389,7 +391,11 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
 export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false) {
   if (minutes < 2) return [];
   const ok = d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
-  const mob = MOBILITY_POOL.filter(ok), bal = BALANCE_POOL.filter(ok), stab = STABILITY_POOL.filter(ok);
+  // ROM screen steering (WORLD_CLASS_GAPS Objective 4): restricted areas go first, stable order otherwise.
+  const romFail = new Set(ctx.romAreas || []);
+  const hit = d => (d.areas || []).some(x => romFail.has(x)) ? 0 : 1;
+  const preferFail = pool => [...pool].sort((a, b) => hit(a) - hit(b));
+  const mob = preferFail(MOBILITY_POOL.filter(ok)), bal = BALANCE_POOL.filter(ok), stab = STABILITY_POOL.filter(ok);
   let order = [["mobility", mob, 2.5]];
   if (balance) order.push(["balance", bal, 3]);
   order.push(["mobility", mob, 2.5]);

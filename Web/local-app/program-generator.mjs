@@ -23,6 +23,8 @@ export const PRIORITIES = [
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
 export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"];
+/** Range-of-motion screen areas (WORLD_CLASS_GAPS Objective 4): restricted areas steer mobility drills. */
+export const ROM_AREAS = [["shoulder", "Shoulders"], ["hip", "Hips"], ["ankle", "Ankles"], ["tspine", "Upper back"]];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
 export const DECAY = 0.6;
 /** Equipment tab checklist. Bodyweight is always available. An empty list means "use the equipment level preset". */
@@ -72,7 +74,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1 };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -96,6 +98,8 @@ export function normalizeAnswers(a = {}) {
   if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
+  o.rom = Object.fromEntries(ROM_AREAS.map(([id]) => [id, ["pass", "fail"].includes(a?.rom?.[id]) ? a.rom[id] : null]));
+  o.romAnswered = !!a.romAnswered;
   o.skills = [...new Set((Array.isArray(o.skills) ? o.skills : []).filter(s => GY.SKILL_IDS.includes(s)))];
   o.skillsAnswered = !!o.skillsAnswered;
   o.weightsUnit = o.weightsUnit === "kg" ? "kg" : "lb";
@@ -337,6 +341,7 @@ function plannerConfig(a, w, extra = {}) {
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
+    romAreas: ROM_AREAS.map(([id]) => id).filter(id => a.rom?.[id] === "fail"),
     jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
     strengthFirst: a.priorities[0] === "strength", ...extra }; // 0.14: longevity ranked #3 counts
 }
