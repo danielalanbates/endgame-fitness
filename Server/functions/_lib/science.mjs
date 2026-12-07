@@ -248,6 +248,64 @@ export function swapExercise(library, id, opts = {}) {
   return list[0] || null;
 }
 
+/**
+ * Outcome telemetry: strength rate per lift from app sessions
+ * ({date, exercises:[{key|name, sets:[{weight, reps, completed, rir}]}]}).
+ * Compares the best e1RM of the recent window against the best of the preceding window and
+ * annualises the change per 30 days. Lifts without history in both windows are skipped.
+ * Returns [{key, name, exposures, spanDays, older, recent, pct30}] sorted by exposures desc.
+ */
+export function strengthRates(sessions = [], { windowDays = 84, recentDays = 28, now = Date.now() } = {}) {
+  const byKey = new Map();
+  for (const s of sessions || []) {
+    const at = Date.parse(s?.date);
+    if (!finite(at)) continue;
+    for (const e of s.exercises || []) {
+      const key = e?.key || e?.exerciseID || e?.name;
+      if (!key) continue;
+      const best = Math.max(0, ...(e.sets || [])
+        .filter(x => x && x.completed !== false && x.reps > 0 && x.weight > 0)
+        .map(x => e1rm(x.weight, x.reps, x.rir ?? 0)));
+      if (best > 0) {
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push({ at, e1rm: best, name: e.name || key });
+      }
+    }
+  }
+  const out = [];
+  for (const [key, xs] of byKey) {
+    xs.sort((a, b) => a.at - b.at);
+    const recent = xs.filter(x => now - x.at <= recentDays * 864e5);
+    const older = xs.filter(x => now - x.at > recentDays * 864e5 && now - x.at <= windowDays * 864e5);
+    if (!recent.length || !older.length) continue;
+    const spanDays = Math.max(1, Math.round((xs.at(-1).at - xs[0].at) / 864e5));
+    if (spanDays < 14) continue;
+    const r = Math.max(...recent.map(x => x.e1rm)), o = Math.max(...older.map(x => x.e1rm));
+    if (!(o > 0)) continue;
+    out.push({ key, name: xs.at(-1).name, exposures: xs.length, spanDays,
+      older: +o.toFixed(1), recent: +r.toFixed(1), pct30: +(((r / o) - 1) * (30 / spanDays) * 100).toFixed(1) });
+  }
+  return out.sort((a, b) => b.exposures - a.exposures || b.spanDays - a.spanDays);
+}
+
+/**
+ * Outcome telemetry: share of the last `weeks` rolling 7-day windows holding at least one
+ * training session. `isTraining` defaults to a name check; the app passes its recovery filter.
+ * Returns {active, total, pct}.
+ */
+export function adherenceWeeks(sessions = [], { weeks = 12, now = Date.now(),
+  isTraining = s => !/recovery/i.test(s?.programName || s?.name || "") } = {}) {
+  const days = new Set();
+  for (const s of sessions || []) {
+    const at = Date.parse(s?.date);
+    if (!finite(at) || at > now) continue;
+    if (!isTraining(s)) continue;
+    days.add(Math.floor((now - at) / (7 * 864e5)));
+  }
+  const active = Array.from({ length: weeks }, (_, i) => i).filter(i => days.has(i)).length;
+  return { active, total: weeks, pct: Math.round((active / weeks) * 100) };
+}
+
 /** Plateau check from logged sessions ({finished, exercises:[{id, sets}]}). */
 export function e1rmHistory(sessions = [], id) {
   return sessions
