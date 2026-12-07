@@ -190,3 +190,20 @@ test("ROM screen: restricted areas steer mobility drills, answers round-trip thr
   assert.equal(n.romAnswered, true);
   assert.ok(Object.values(G.normalizeAnswers({}).rom).every(v => v === null));
 });
+
+test("peaking: a date in the cycle's final week appends a low-RIR test week", () => {
+  const thursdayOfWeekOut = weeksOut => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + weeksOut * 7 + 3);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const base = { ...G.defaultAnswers(), priorities: ["strength"], sessionsPerDay: 1 };
+  const plain = G.generateProgram(base);
+  const loading = plain.meso.loadingWeeks;
+  assert.ok(!plain.meso.weeks.some(w => w.peak));
+  const peak = G.generateProgram({ ...base, peakDate: thursdayOfWeekOut(loading + 1) });
+  assert.equal(peak.meso.weeks.length, plain.meso.weeks.length + 1);
+  const wk = peak.meso.weeks.at(-1);
+  assert.ok(wk.peak && wk.rir <= 1 && wk.volumeFactor <= 0.5);
+  assert.ok(peak.meso.phases.some(p => p.name === "Peak"));
+  const far = G.generateProgram({ ...base, peakDate: thursdayOfWeekOut(loading + 10) });
+  assert.equal(far.meso.weeks.length, plain.meso.weeks.length);
+  assert.equal(G.normalizeAnswers({ peakDate: "not-a-date" }).peakDate, null);
+});
