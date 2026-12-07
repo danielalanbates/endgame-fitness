@@ -226,3 +226,16 @@ test("zone 2 dose: HR-anchored bands and RPE-driven length", () => {
   assert.equal(G.normalizeAnswers({ maxHR: "190" }).maxHR, 190);
   assert.equal(G.normalizeAnswers({ maxHR: "300" }).maxHR, null);
 });
+
+test("sport templates specialize the athleticism work", () => {
+  const base = { ...G.defaultAnswers(), priorities: ["sport", "muscle"], sessionsPerDay: 2, daysPerWeek: 4 };
+  const finishers = p => p.days.filter(d => !d.session).flatMap(d => d.items).filter(i => i.kind === "power").map(i => i.name);
+  const generic = G.generateProgram(base);
+  assert.ok(!finishers(generic).some(n => /Repeat Sprints|Grappling/.test(n)));
+  const court = G.generateProgram({ ...base, sport: "court" });
+  assert.ok(finishers(court).some(n => /Repeat Sprints/.test(n)), "court gets repeat-sprint finishers");
+  assert.ok(court.days.some(d => d.session && d.kind === "zone2"), "court keeps a Zone 2 floor");
+  const mat = G.generateProgram({ ...base, sport: "mat" });
+  assert.ok(finishers(mat).some(n => /Grappling/.test(n)), "mat gets grip/isometric finishers");
+  assert.equal(G.normalizeAnswers({ sport: "bogus" }).sport, null);
+});
