@@ -388,6 +388,8 @@ export function explainProgram(program, profile = null) {
     if (tuned.length) out.push(["Calibration", `Set from your own logged lifts, not population averages: ${tuned.map(([g, c]) => `${g} ${c.factor > 1 ? "up" : "down"} to ${Math.round(c.factor * 100)}% (estimated 1RMs ${c.trendPct >= 0 ? "+" : ""}${c.trendPct ?? "?"}%/week${c.rir == null ? "" : `, ${c.rir} reps in reserve`})`).join("; ")}.`]); }
   { const fails = (PG.ROM_AREAS || []).filter(([id]) => a.rom?.[id] === "fail");
     if (a.romAnswered) out.push(["Range of motion", fails.length ? `Your screen flagged ${fails.map(([, l]) => l.toLowerCase()).join(", ")}: mobility work opens with those drills first. Re-screen anytime in Build Your Program.` : "Full range everywhere on your screen: mobility rotates evenly."]); }
+  if (a.sport === "court") out.push(["Sport template", "Court / field: repeat-sprint finishers on lifting days plus a Zone 2 floor for the aerobic base."]);
+  if (a.sport === "mat") out.push(["Sport template", "Mat / grappling: grip and isometric finishers on lifting days."]);
   out.push(["Equipment", `${a.equipment}: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}.`]);
   if (a.injuries.length) {
     const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));
