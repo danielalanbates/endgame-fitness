@@ -394,8 +394,8 @@ export function explainProgram(program, profile = null) {
     const has = ["benchPress5RM", "squat5RM", "deadlift5RM"].filter(k => Number(profile[k]) > 0).length;
     out.push(["Starting weights", has ? "Your 5-rep maxes set the first weights for the matching lifts; after that every weight comes from what you log." : "No 5-rep maxes given: the first session of each lift sets your baseline."]);
   }
-  const m = program.meso;
-  out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${m.weeks.at(-1).rir} in reserve. A new mesocycle starts after it.`]);
+  const m = program.meso, dl = m.weeks.find(w => w.deload), peak = m.weeks.find(w => w.peak);
+  out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${dl?.rir ?? 4} in reserve.${peak ? ` A peak test week follows for ${program.answers?.peakDate}: half the sets at ${peak.rir} in reserve.` : ""} A new mesocycle starts after it.`]);
   return out;
 }
 /**
