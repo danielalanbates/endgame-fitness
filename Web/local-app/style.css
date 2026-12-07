@@ -345,6 +345,10 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .fold-btn { border: 0; background: none; color: var(--muted); padding: 0 4px 0 0; font-size: .85rem; line-height: 1; }
 .ex-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .btn.icon-sm { min-width: 28px; min-height: 28px; padding: 0 6px; border-radius: 999px; font-weight: 700; color: var(--blue); }
+/* Schedule browser: the ◀ ▶ arrows always flank the title, even on narrow phones (no wrapping below the text). */
+.wk-sched-head { flex-wrap: nowrap; }
+.wk-sched-head > div { min-width: 0; flex: 1 1 auto; }
+.wk-sched-head .btn.icon { flex: none; }
 
 .wk-idle.condensed .wk-sched-card { padding: 10px 14px; margin: 6px 0; }
 .wk-idle.condensed .wk-ex-bar h4 { margin: 4px 0; font-size: .92rem; }
