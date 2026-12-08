@@ -396,3 +396,19 @@ test("metcon prescriptions: emom rounds, tabata 8x20, amrap logs rounds, myo/res
   const rp = PM.prescribeSets({ name: "Dumbbell Curl", kind: "lift", tracking: "weighted", protocol: "restpause", activation: 8, miniSets: 2, targetSets: 3, baseSets: 3, targetRepMin: 6, targetRepMax: 10, targetRir: 2 }, null, { rir: 2 }, { profile: {} });
   assert.equal(rp.sets.length, 3); assert.ok(rp.sets[0].reps >= rp.sets[1].reps);
 });
+
+test("chipper prescription: one row per movement, for time", () => {
+  const rx = PM.prescribeSets({ kind: "metcon", protocol: "chipper", minutes: 15, rounds: 1, restSecs: 60, movements: [{ name: "Pushups", reps: 20 }, { name: "Bodyweight Squats", reps: 30 }] }, null, {}, {});
+  assert.equal(rx.sets.length, 2);
+  assert.deepEqual(rx.sets.map(s => s.reps), [20, 30]);
+  assert.ok(rx.sets.every(s => s.completed === false));
+  assert.match(rx.note, /for time/i);
+});
+
+test("chipper prescription: one row per movement, for time", () => {
+  const rx = PM.prescribeSets({ kind: "metcon", protocol: "chipper", minutes: 15, rounds: 1, restSecs: 60, movements: [{ name: "Pushups", reps: 20 }, { name: "Bodyweight Squats", reps: 30 }, { name: "Mountain Climbers", reps: 20 }] }, null, {}, {});
+  assert.equal(rx.sets.length, 3);
+  assert.deepEqual(rx.sets.map(s => s.reps), [20, 30, 20]);
+  assert.ok(rx.sets.every(s => s.completed === false && s.weight === 0));
+  assert.match(rx.note, /for time/i);
+});

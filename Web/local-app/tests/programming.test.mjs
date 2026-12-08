@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import * as SP from "../smart-planner.mjs";
 import * as G from "../program-generator.mjs";
 import * as PM from "../program-model.mjs";
+import { schemeText } from "../plan-text.mjs";
 
 const lifts = g => g.days.flatMap(d => d.items.filter(i => i.kind === "lift"));
 const liftSets = g => lifts(g).reduce((a, i) => a + i.sets, 0);
@@ -246,6 +247,7 @@ test("metcon notation parses and round-trips through itemLine", () => {
     ["EMOM 12: Deadlift 5, Push-ups 10", "emom"],
     ["AMRAP 15: Burpees 8, Squats 12", "amrap"],
     ["Tabata: Air Squats", "tabata"],
+    ["Chipper: Pushups 20, Bodyweight Squats 30, Mountain Climbers 20", "chipper"],
     ["Lateral Raises Myo 15+2x5", "myo"],
     ["Bench Press Rest-Pause 8", "restpause"],
   ];
@@ -261,6 +263,16 @@ test("metcon notation parses and round-trips through itemLine", () => {
   assert.equal(tb.rounds, 8); assert.equal(G.parseTarget(tb.name).protocol, "tabata");
   const am = G.metconItem("amrap", { minutes: 15, seed: 2 });
   assert.ok(am.minutes >= 8 && am.movements.length === 3);
+  const ch = G.metconItem("chipper", { minutes: 20, seed: 1 });
+  assert.equal(ch.protocol, "chipper");
+  assert.ok(ch.movements.length >= 3, "chipper has multiple movements");
+  assert.ok(ch.minutes >= 8 && ch.minutes <= 30, "chipper estimates a sane time box");
+  assert.ok(ch.sets === ch.movements.length, "one set per movement");
+  const chBack = G.parseTarget(ch.name);
+  assert.equal(chBack.protocol, "chipper");
+  assert.equal(chBack.movements.length, ch.movements.length);
+  assert.match(schemeText(chBack), /Chipper \d+ moves/);
+  assert.equal(schemeText(G.parseTarget("EMOM 12: Deadlift 5, Push-ups 10")), "EMOM 12");
 });
 
 test("style scoring follows the user's desires, not a fixed hierarchy", () => {
@@ -318,4 +330,72 @@ test("desire-weighted programming: metcon mains for conditioning-first, myo/rest
   // Metcon mains keep their minutes and stay inside the daily cap.
   for (const d of cond.days.filter(x => !x.session)) assert.ok(PG_minutes(d) <= 90, `${d.label} fits the session`);
   function PG_minutes(dd) { return G.minutesOf(dd); }
+});
+
+test("chipper notation parses, emits, and round-trips", () => {
+  const G_parse = G.parseTarget || (m => m);
+  const p = G_parse("Chipper: Pushups 20, Bodyweight Squats 30, Mountain Climbers 20");
+  assert.equal(p.protocol, "chipper");
+  assert.equal(p.movements.length, 3);
+  assert.equal(p.movements[0].name, "Pushups");
+  assert.equal(p.movements[0].reps, 20);
+  assert.ok(p.minutes >= 5 && p.minutes <= 30, `minutes estimate ${p.minutes} sane`);
+  const it = G.metconItem("chipper", { minutes: 20, seed: 1 });
+  assert.equal(it.kind, "metcon");
+  assert.ok(it.movements.length >= 3);
+  assert.ok(it.minutes >= 8 && it.minutes <= 30);
+  const back = G_parse(it.name);
+  assert.equal(back.protocol, "chipper");
+  assert.equal(back.movements.length, it.movements.length);
+});
+
+test("chipper flavor follows fat-loss desire with room, and respects injuries", () => {
+  const fatloss = { priorities: ["fatloss", "conditioning", "longevity", "strength", "muscle", "mobility", "sport"] };
+  const cond = { priorities: ["conditioning", "fatloss", "longevity", "mobility", "sport", "strength", "muscle"] };
+  assert.equal(G.metconFlavor(fatloss, 20), "chipper");
+  assert.equal(G.metconFlavor(fatloss, 12), "amrap");
+  assert.equal(G.metconFlavor(cond, 20), "emom");
+  const it = G.metconItem("chipper", { minutes: 20, seed: 1, injuries: ["Knee"] });
+  assert.ok(it.movements.every(m => G.injuryFlags(m.name).every(f => f !== "Knee")), "no knee-loading moves");
+  assert.ok(it.movements.length >= 2);
+  const empty = G.metconItem("chipper", { minutes: 20, injuries: ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"] });
+  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).length === 0));
+});
+
+test("fat-loss-first programs earn chippers; muscle-first programs stay classic", () => {
+  const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
+  const fat = G.generateProgram({ ...base, priorities: ["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"], sessionsPerDay: 2 });
+  const chippers = fat.days.flatMap(d => d.items).filter(i => i.protocol === "chipper");
+  assert.ok(chippers.length >= 1, "fat-loss-first gets at least one chipper");
+  for (const c of chippers) {
+    assert.ok(c.movements.length >= 2, "chipper has multiple movements");
+    assert.ok((c.minutes || 0) >= 8, "chipper has a real time box");
+    const back = G.parseTarget(G.itemLine(c));
+    assert.equal(back.protocol, "chipper", "chipper round-trips through item text");
+  }
+  const musc = G.generateProgram({ ...base, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"], sessionsPerDay: 2 });
+  assert.ok(!musc.days.flatMap(d => d.items).some(i => i.kind === "metcon"), "muscle-first has no metcon at all");
+});
+
+test("chipper flavor follows fat-loss desire with room; conditioning stays EMOM", () => {
+  const fatloss = { priorities: ["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"] };
+  const cond = { priorities: ["conditioning", "fatloss", "longevity", "mobility", "sport", "muscle", "strength"] };
+  assert.equal(G.metconFlavor(fatloss, 20), "chipper");
+  assert.equal(G.metconFlavor(fatloss, 12), "amrap");
+  assert.equal(G.metconFlavor(cond, 20), "emom");
+  assert.equal(G.metconFlavor(cond, 10), "emom");
+  const w = G.priorityWeights(["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"]);
+  assert.equal(G.pickFinisher({ priorities: ["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"] }, w, 20), "chipper");
+  assert.equal(G.pickFinisher({ priorities: ["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"] }, w, 10), "amrap");
+});
+
+test("fat-loss-first programs earn chippers; conditioning-first keeps EMOM", () => {
+  const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
+  const fat = G.generateProgram({ ...base, priorities: ["fatloss", "conditioning", "longevity", "mobility", "sport", "muscle", "strength"], sessionsPerDay: 2 });
+  const chips = fat.days.flatMap(d => d.items).filter(i => i.protocol === "chipper");
+  assert.ok(chips.length >= 1, "fat-loss-first gets at least one chipper");
+  assert.ok(chips.every(c => c.movements.length >= 3), "chippers are multi-movement circuits");
+  const cond = G.generateProgram({ ...base, priorities: ["conditioning", "fatloss", "longevity", "mobility", "sport", "muscle", "strength"], sessionsPerDay: 2 });
+  assert.ok(cond.days.flatMap(d => d.items).some(i => i.protocol === "emom"), "conditioning-first keeps EMOM");
+  assert.ok(!cond.days.flatMap(d => d.items).some(i => i.protocol === "chipper"), "conditioning-first does not chip");
 });
