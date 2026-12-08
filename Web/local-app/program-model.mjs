@@ -433,6 +433,19 @@ export function coachFlags(t, program) {
 }
 /** "4 days a week" or "3 on / 1 off". */
 export const scheduleText = a => (a.scheduleMode === "rolling" ? `${a.daysOn} on / ${a.daysOff} off` : `${a.daysPerWeek} days a week`);
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** True when a session matching this exact program day was logged in the mesocycle week. Extra sessions
+ *  share one label across the week ("Midday · Accessories"), so matching is by workout name on the same
+ *  weekday — a same-named session on another day never marks this one done. Rolling "Day N" entries have
+ *  no weekday to match, so they fall back to the exact schedule index when both sides recorded it. */
+export function dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex }) {
+  return (t.sessions || []).some(s => {
+    if (!s || s.programName !== label || !(new Date(s.date).getTime() >= weekStartMs)) return false;
+    if (Number.isInteger(s.dayIndex) && Number.isInteger(dayIndex)) return s.dayIndex === dayIndex;
+    if (!weekday || /^Day \d+$/i.test(weekday)) return true;
+    return WEEKDAY_NAMES[new Date(s.date).getDay()] === weekday;
+  });
+}
 const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days" };
 const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
   : k === "sessionLength" ? `${v} min` : k === "dailyMinutes" ? (v > 0 ? `${v} min` : "no limit") : k === "scheduleMode" ? (v === "rolling" ? "days on / days off" : "same days each week") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
