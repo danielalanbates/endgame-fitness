@@ -359,3 +359,20 @@ test("coach escape hatch: missed reps flag form checks, stalled sore lifts flag 
   assert.deepEqual(PM.coachFlags({ sessions: [] }, prog()), []);
   assert.deepEqual(PM.coachFlags({ sessions: stalled }, prog()), []);
 });
+
+test("completion matches the exact program day, never a same-named sibling", () => {
+  const wk = PM.weekStart(Date.now()), now = new Date();
+  const wd = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][now.getDay()];
+  const other = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].find(d => d !== wd);
+  const logged = { id: "s1", date: now.toISOString(), programName: "Midday · Accessories" };
+  const t = { sessions: [logged] };
+  assert.ok(PM.dayDoneThisWeek(t, wk, { label: "Midday · Accessories", weekday: wd, dayIndex: 5 }));
+  assert.ok(!PM.dayDoneThisWeek(t, wk, { label: "Midday · Accessories", weekday: other, dayIndex: 6 }), "same label, other weekday");
+  assert.ok(!PM.dayDoneThisWeek(t, wk, { label: "Afternoon Zone 2", weekday: wd, dayIndex: 6 }), "other label");
+  const indexed = { sessions: [{ ...logged, dayIndex: 5 }] };
+  assert.ok(PM.dayDoneThisWeek(indexed, wk, { label: "Midday · Accessories", weekday: other, dayIndex: 5 }), "dayIndex decides when recorded");
+  assert.ok(!PM.dayDoneThisWeek(indexed, wk, { label: "Midday · Accessories", weekday: wd, dayIndex: 7 }), "dayIndex mismatch");
+  assert.ok(!PM.dayDoneThisWeek(t, wk + 7 * 864e5, { label: "Midday · Accessories", weekday: wd, dayIndex: 5 }), "last week does not count");
+  assert.ok(PM.dayDoneThisWeek(t, wk, { label: "Midday · Accessories", weekday: "Day 1", dayIndex: null }), "rolling days fall back to the label");
+  assert.ok(!PM.dayDoneThisWeek({ sessions: [] }, wk, { label: "Midday · Accessories", weekday: wd, dayIndex: 5 }));
+});
