@@ -48,6 +48,24 @@ const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLOR
 export { badge };
 export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;
 export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
+const updateBar = () => `<div class="updatebar"><span>A new version is ready.</span><button class="btn sm" data-act="reloadApp">Reload</button></div>`;
+/** Nudge a reload when a newer release is live: SPA pages otherwise keep running stale code for weeks. */
+async function checkForUpdate() {
+  const now = Date.now();
+  if (now - (ui.updateCheckedAt || 0) < 15 * 60 * 1000) return;
+  ui.updateCheckedAt = now;
+  try {
+    const r = await fetch("./version.json", { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json();
+    if (!ui.bootCommit) ui.bootCommit = v.commit;
+    else if (v.commit && v.commit !== ui.bootCommit) { ui.updateReady = true; render(); }
+  } catch { /* dev has no version.json; stay silent */ }
+}
+if (globalThis.document) {
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
+  checkForUpdate();
+}
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${icon}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">➜</span></button>`;
 export const stepper = (name, value, min, max, step = 1, label = v => v) => `<div class="stepper" data-name="${name}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" data-act="step" data-dir="-1" aria-label="Decrease">−</button><output>${esc(label(value))}</output><input type="hidden" name="${name}" value="${value}"><button type="button" data-act="step" data-dir="1" aria-label="Increase">+</button></div>`;
 export const segmented = (name, options, value) => `<div class="seg" role="radiogroup">${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`; }).join("")}</div>`;
@@ -412,7 +430,7 @@ function paint() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${ui.updateReady ? updateBar() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -430,6 +448,7 @@ Object.assign(actions, {
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
   tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
+  reloadApp() { location.reload(); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
