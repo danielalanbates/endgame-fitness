@@ -403,18 +403,27 @@ function plannerConfig(a, w, extra = {}) {
 export function metconItem(protocol, { minutes = 10, seed = 0, moves = METCON_MOVES, injuries = [] } = {}) {
   const pool = moves.filter(name => !injuryFlags(name).some(f => injuries.includes(f)));
   if (pool.length === 0) return null;
-  const mv = i => { const name = pool[(seed + i) % pool.length]; return { name, reps: METCON_REPS[name] ?? 10 }; };
+  const mv = (i, mult = 1) => { const name = pool[(seed + i) % pool.length]; return { name, reps: Math.max(1, Math.round((METCON_REPS[name] ?? 10) * mult)) }; };
   let it;
   if (protocol === "tabata") it = { kind: "metcon", protocol, sets: 8, reps: "", minutes: 4, seconds: 20, restSecs: 10, rounds: 8, movements: [mv(0)] };
   else if (protocol === "amrap") { if (pool.length < 2) return null; const cap = Math.max(8, Math.min(24, Math.round(minutes))); it = { kind: "metcon", protocol, sets: 0, reps: "", minutes: cap, seconds: cap * 60, restSecs: 0, rounds: 0, movements: [mv(0), mv(1), mv(2)] }; }
+  else if (protocol === "chipper") {
+    const big = minutes >= 20, mult = big ? 2 : 1, n = Math.min(big ? 4 : 3, pool.length);
+    if (n < 2) return null;
+    const movements = Array.from({ length: n }, (_, i) => mv(i, mult));
+    const est = Math.max(8, Math.min(30, Math.round(movements.reduce((s, m) => s + m.reps, 0) / 12)));
+    it = { kind: "metcon", protocol, sets: movements.length, reps: "", minutes: est, seconds: 0, restSecs: 60, rounds: 1, movements };
+  }
   else { const rounds = Math.max(6, Math.min(20, Math.round(minutes))); it = { kind: "metcon", protocol: "emom", sets: rounds, reps: "", minutes: rounds, seconds: 60, restSecs: 60, rounds, movements: [mv(0), mv(1)] }; }
   it.name = itemLine(it);
   return it;
 }
-/** Metcon flavor follows the top conditioning-relevant desire. */
-export function metconFlavor(a) {
+/** Metcon flavor follows the top conditioning-relevant desire. Chippers need room: one pass
+ *  through 3-4 movements only earns its slot when the day can spare ~18+ minutes. */
+export function metconFlavor(a, minutes = 0) {
   const order = ["conditioning", "fatloss", "sport"].map(id => [id, a.priorities.indexOf(id)]).sort((x, y) => x[1] - y[1]);
-  return order[0][0] === "fatloss" ? "amrap" : "emom";
+  if (order[0][0] === "fatloss") return minutes >= 18 ? "chipper" : "amrap";
+  return "emom";
 }
 /** Conditioning finisher, picked by what the user asked for. The old zone-2-vs-intervals default wins
  *  ties and unmotivated programs; a metcon protocol takes it only when the user's desires clearly favor
@@ -425,9 +434,8 @@ export function pickFinisher(a, w, minutes) {
   if (minutes < 4) return base;
   const s = style => styleScore(style, w);
   if (s("metcon") <= Math.max(s("zone2"), s("intervals")) + 0.15) return base;
-  const top = ["conditioning", "fatloss", "sport"].map(id => [id, a.priorities.indexOf(id)]).sort((x, y) => x[1] - y[1])[0][0];
   if (minutes < 8) return "tabata";
-  return top === "fatloss" ? "amrap" : "emom";
+  return metconFlavor(a, minutes);
 }
 export function buildFinisher(a, w, c, minutes, seed) {
   const kind = pickFinisher(a, w, minutes);
@@ -446,9 +454,10 @@ export function applyStyleSpecialties(program, a) {
   intensifyAccessories(program, a);
   groupGiants(program, a);
 }
-/** Conditioning-first weeks: the last cardio main becomes a metcon session (same minutes, same fatigue slot). */
+/** Conditioning- or fat-loss-first weeks: the last cardio main becomes a metcon session (same
+ *  minutes, same fatigue slot). Fat-loss-first with room earns the full chipper. */
 function metconMain(program, a) {
-  if (a.priorities[0] !== "conditioning") return;
+  if (a.priorities[0] !== "conditioning" && a.priorities[0] !== "fatloss") return;
   const cardio = program.days.map((d, i) => ({ d, i })).filter(x => !x.d.session && (x.d.kind === "intervals" || x.d.kind === "zone2"));
   if (!cardio.length) return;
   const pick = [...cardio].reverse().find(x => x.d.kind === "intervals") || (cardio.length > 1 ? cardio[cardio.length - 1] : null);
@@ -456,11 +465,11 @@ function metconMain(program, a) {
   const at = pick.d.items.findIndex(it => it.kind === "intervals" || (it.kind === "cardio" && (it.minutes || 0) >= 10));
   if (at < 0) return;
   const minutes = Math.max(8, Math.min(20, Math.round(pick.d.items[at].minutes || 15)));
-  const flavor = metconFlavor(a);
+  const flavor = metconFlavor(a, minutes);
   const it = metconItem(flavor, { minutes, seed: pick.i, injuries: a.injuries || [] });
   if (!it) return;
   pick.d.items.splice(at, 1, it);
-  pick.d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : "Tabata"}`;
+  pick.d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : flavor === "chipper" ? "Chipper" : "Tabata"}`;
 }
 /** Hypertrophy-first final isolation moves become myo-reps; strength-first ones become rest-pause.
  *  Activation carries the top-end reps, mini-sets fill the remaining volume — same set counts, new stimulus. */
@@ -1027,6 +1036,7 @@ export const itemLine = it => {
   if (it.protocol === "emom") return `EMOM ${it.rounds}: ${(it.movements || []).map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(", ")}`;
   if (it.protocol === "amrap") return `AMRAP ${it.minutes}: ${(it.movements || []).map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(", ")}`;
   if (it.protocol === "tabata") return `Tabata: ${(it.movements || []).map(m => m.name).join(", ")}`;
+  if (it.protocol === "chipper") return `Chipper: ${(it.movements || []).map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(", ")}`;
   if (it.protocol === "myo") return `${it.name} Myo ${it.activation}+${it.miniSets}x${it.miniReps}`;
   if (it.protocol === "restpause") return `${it.name} Rest-Pause ${it.activation}`;
   return (it.kind === "power" || it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it));

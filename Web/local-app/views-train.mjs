@@ -120,10 +120,13 @@ function metconCard(e, ei) {
       <button class="btn primary" data-act="amrapLog" data-ei="${ei}">Log AMRAP</button></div>
       <p class="caption">As many rounds as possible in ${e.minutes} minutes, then log the score. Each round: ${esc(moveText)}.</p></section>`;
   }
-  const label = i => e.protocol === "emom" ? `Min ${i + 1}` : e.protocol === "tabata" ? `R${i + 1}` : `Part ${i + 1}`;
+  const isChipper = e.protocol === "chipper";
+  const label = i => e.protocol === "emom" ? `Min ${i + 1}` : e.protocol === "tabata" ? `R${i + 1}` : isChipper ? `Move ${i + 1}` : `Part ${i + 1}`;
+  const chipTarget = i => e.movements[i] ? `${e.movements[i].name}${e.movements[i].reps ? ` × ${e.movements[i].reps}` : ""}` : "";
+  const target = (s, i) => e.protocol === "tabata" ? "20s all-out" : isChipper ? esc(chipTarget(i) || moveText) : esc(moveText);
   return `<section class="card ex">${head}<div class="sets metcon"><div class="sethead"><span>SET</span><span>TARGET</span><span>REPS</span><span></span></div>
-    ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${label(si)}</span><span class="prev">${e.protocol === "tabata" ? "20s all-out" : esc(moveText)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? "✓" : ""}</button></div>`).join("")}</div>
-    <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : e.protocol === "tabata" ? "20 seconds all-out, 10 seconds rest. Count your best round's reps." : "Complete in order, for time."}</p></section>`;
+    ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${esc(label(si))}</span><span class="prev">${target(s, si)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? "✓" : ""}</button></div>`).join("")}</div>
+    <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : e.protocol === "tabata" ? "20 seconds all-out, 10 seconds rest. Count your best round's reps." : isChipper ? "One pass, for time. Check off each movement as you finish it." : "Complete in order, for time."}</p></section>`;
 }
 function liveBossHud() {
   const p = ui.party;
