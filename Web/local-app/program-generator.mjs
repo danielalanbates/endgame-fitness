@@ -145,7 +145,7 @@ const sum = xs => xs.reduce((s, x) => s + x, 0);
 function extrasReserve(a, room) {
   if (a.sessionsPerDay <= 1) return [];
   const q = extraQuotas(a, priorityWeights(a.priorities)), out = [];
-  for (const k of ["zone2", "accessory", "mobility", "recovery"]) {
+  for (const k of ["zone2", "accessory", "mobility"]) {
     if ((k === "zone2" || k === "mobility") && !(q[k] > 0)) continue;
     if (out.length < a.sessionsPerDay - 1 && sum(out) + EXTRA_MIN[k] <= room) out.push(EXTRA_MIN[k]);
   }
@@ -924,16 +924,17 @@ export { parseTarget };
  *  - how often each kind appears follows the priority ranking (extraQuotas): mobility ranked last gets no mobility
  *    sessions (warm-ups still mobilise), ranked first gets one every training day; zone 2 follows conditioning,
  *    fat loss and longevity;
- *  - remaining slots get breathing & recovery. A day never repeats a kind, and a slot with nothing useful left
- *    stays empty. Steps walks live on rest days, not in training days.
+ *  - only effort counts: lift days split work into a midday accessory session, everything else is Zone 2 or
+ *    mobility. A day never repeats a kind, and a slot with nothing useful left stays empty. Steps walks and
+ *    breathing drills live on rest days, not in training days.
  *  - with a daily time limit, extras share what the main session leaves (fitExtras); accessory days carry their own
  *    cap so later mesocycle weeks still fit the day.
  * Appended after the audit so the lifting checks see only the main sessions.
  */
 const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
 /** Useful minimum and full length (minutes) of each extra session. */
-export const EXTRA_MIN = { zone2: 20, accessory: 10, mobility: 8, recovery: 8 };
-const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20, mobility: mobilityMinutes(w), recovery: 10 })[k];
+export const EXTRA_MIN = { zone2: 20, accessory: 10, mobility: 8 };
+const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20, mobility: mobilityMinutes(w) })[k];
 /** Zone 2 full length with the RPE-driven adjustment applied (WORLD_CLASS_GAPS Objective 6). */
 export const zone2Minutes = (a, w, delta = 0) => clamp(Math.round(extraFull("zone2", a, w) + delta), EXTRA_MIN.zone2, 45);
 /** Extra sessions a week by priority rank (index = rank, 0 = top). */
@@ -965,20 +966,24 @@ export function extrasPlan(days, a, w) {
   };
   const place = { zone2: () => spread(i => !hasCardio(days[i]), q.zone2), mobility: () => spread(i => days[i].kind !== "mobility", q.mobility) };
   for (const k of q.first === "zone2" ? ["zone2", "mobility"] : ["mobility", "zone2"]) for (const i of place[k]()) plan[i].push(k);
-  // Lift days split their own isolation work into a midday accessory session (training, not a walk).
+  // Every extra session is training that takes effort: lift days split work off into a midday accessory
+  // session (isolation first, compounds if that's all there is). Recovery breathing lives on rest days.
   for (const i of days.keys()) if (plan[i].length < slots && hasAccessoryMoves(days[i])) plan[i].push("accessory");
-  for (const i of days.keys()) if (plan[i].length < slots) plan[i].push("recovery");
   return plan;
 }
-/** A lift day holding at least two light isolation moves worth splitting into a second session. */
-const hasAccessoryMoves = d => d.items.filter(it => it.kind === "lift" && !SP.isCompound(it.pattern) && !it.superset).length >= 2;
+/** A lift day holding enough work to split a second session off: isolation first, else compounds from the end. */
+const hasAccessoryMoves = d => {
+  const lifts = d.items.filter(it => it.kind === "lift" && !it.superset);
+  if (lifts.filter(it => !SP.isCompound(it.pattern)).length >= 2) return true;
+  return lifts.reduce((s, it) => s + SP.duration(it), 0) >= 8;
+};
 /** Minutes for each planned extra inside `room`: full length if it fits, else shortened to its minimum, else swapped
  *  for a shorter kind the day doesn't have yet, else dropped. room = Infinity when there is no daily limit. */
 export function fitExtras(kinds, room, a, w, zone2Full) {
   const out = [];
   let used = 0;
   for (const k of kinds) {
-    const pick = [k, ...["mobility", "recovery"].filter(x => EXTRA_MIN[x] < EXTRA_MIN[k] && !kinds.includes(x) && !out.some(o => o.kind === x))]
+    const pick = [k, ...["mobility"].filter(x => EXTRA_MIN[x] < EXTRA_MIN[k] && !kinds.includes(x) && !out.some(o => o.kind === x))]
       .find(x => used + EXTRA_MIN[x] <= room);
     if (!pick) continue;
     out.push({ kind: pick, minutes: EXTRA_MIN[pick] }); used += EXTRA_MIN[pick];
@@ -988,8 +993,8 @@ export function fitExtras(kinds, room, a, w, zone2Full) {
   for (const e of out) { const full = e.kind === "zone2" && zone2Full != null ? zone2Full : extraFull(e.kind, a, w); const add = Math.min(full - e.minutes, left); e.minutes += add; left -= add; }
   return out;
 }
-const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon", mobility: "Evening", recovery: "Before bed" };
-const DAY_ORDER = ["accessory", "zone2", "mobility", "recovery"];
+const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon", mobility: "Evening" };
+const DAY_ORDER = ["accessory", "zone2", "mobility"];
 export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
   const plan = extrasPlan(days, a, w), out = [];
   days.forEach((d, i) => {
@@ -1011,16 +1016,24 @@ export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
   });
   return out;
 }
-/** Move up to three light isolation lifts off the end of a main day into its accessory session: the same items
- *  relocated, never copied, so weekly sets, MRV and joint-repeat accounting are untouched. */
+/** Move up to three lifts off the end of a main day into its accessory session: isolation first, then compounds
+ *  if that's all there is. The same items relocated, never copied, so weekly sets, MRV and joint-repeat
+ *  accounting are untouched. Needs at least 8 minutes of work, else no second session. */
 function splitAccessory(d, budget) {
-  const idx = d.items.map((it, i) => ({ it, i }))
-    .filter(x => x.it.kind === "lift" && !SP.isCompound(x.it.pattern) && !x.it.superset);
+  const fits = (x, take) => take.reduce((s, y) => s + SP.duration(y.it), 0) + SP.duration(x.it) <= budget + 1e-9;
+  const lifts = d.items.map((it, i) => ({ it, i })).filter(x => x.it.kind === "lift" && !x.it.superset);
   const take = [];
-  for (let k = idx.length - 1; k >= 0 && take.length < 3; k--) {
-    if (take.reduce((s, x) => s + SP.duration(x.it), 0) + SP.duration(idx[k].it) <= budget + 1e-9) take.unshift(idx[k]);
+  for (let k = lifts.length - 1; k >= 0 && take.length < 3; k--) {
+    if (SP.isCompound(lifts[k].it.pattern)) continue;
+    if (fits(lifts[k], take)) take.unshift(lifts[k]);
   }
-  if (take.length < 2) return [];
+  if (take.length < 2) {
+    for (let k = lifts.length - 1; k >= 0 && take.length < 3; k--) {
+      if (take.includes(lifts[k])) continue;
+      if (fits(lifts[k], take)) take.unshift(lifts[k]);
+    }
+  }
+  if (!take.length || take.reduce((s, x) => s + SP.duration(x.it), 0) < 8) return [];
   for (const x of take) d.items.splice(d.items.indexOf(x.it), 1);
   return take.map(x => x.it);
 }
@@ -1034,8 +1047,7 @@ function extraSession(kind, minutes, d, a, w, cfg, tier, seed, n) {
     const warm = 5;
     return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
   }
-  if (kind === "mobility") return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: within(SP.drills(minutes, tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()), minutes) };
-  return { ...base, label: `${tag} · Breathing & Recovery`, kind: "recovery", items: within([SP.item({ kind: "warmup", name: "Box Breathing or Nasal Breathing (4 s in, 4 s hold, 4 s out)", minutes: 5 }), ...SP.drills(minutes - 5, false, false, seed * 5 + 3, c, new Set())], minutes) };
+  return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: within(SP.drills(minutes, tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()), minutes) };
 }
 /** Drill lists come out up to a minute long: drop from the end until they fit their slot (the first item always stays). */
 function within(items, minutes) {
