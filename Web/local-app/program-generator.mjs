@@ -441,8 +441,11 @@ function buildProgram(a, w, calibration, zone2) {
   const mix = intensityMix(w, strengthIdx.length, a.priorities);
   strengthIdx.forEach((i, k) => { best[i] = { ...best[i], intensity: mix[k] || best[i].intensity }; });
   const specs = SP.assignVariants(placeWeek(best, week));
-  // Priority blocks bolted onto lifting days; their minutes come off the lifts.
-  const mobMin = w.mobility >= 0.12 ? Math.round(clamp(w.mobility * 25, 5, 12)) : 0;
+  // Priority blocks bolted onto lifting days; their minutes come off the lifts. Mobility has no standalone
+  // sessions, so ranked mobility scales its in-session block instead; older or sore players still get the
+  // joint-care repeat limits, ROM-steered drills and rest-day mobility. (Never force minutes the player
+  // deprioritized: the weekly set floors are the harder guarantee.)
+  const mobMin = w.mobility >= 0.12 ? mobilityMinutes(w) : 0;
   // Conditioning or fat loss ranked in the top three (weight >= 0.14) earns a finisher on lifting days.
   const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
@@ -921,36 +924,33 @@ export { parseTarget };
  *    midday accessory session (same items moved, never copied, so weekly volume, MRV and joint accounting are
  *    untouched); at most ONE cardio session a day, and a day whose main session is already cardio never gets a
  *    second cardio session;
- *  - how often each kind appears follows the priority ranking (extraQuotas): mobility ranked last gets no mobility
- *    sessions (warm-ups still mobilise), ranked first gets one every training day; zone 2 follows conditioning,
- *    fat loss and longevity;
- *  - only effort counts: lift days split work into a midday accessory session, everything else is Zone 2 or
- *    mobility. A day never repeats a kind, and a slot with nothing useful left stays empty. Steps walks and
- *    breathing drills live on rest days, not in training days.
+ *  - how many Zone 2 sessions follows the priority ranking (extraQuotas): zone 2 follows conditioning,
+ *    fat loss and longevity (court sports get at least two for the aerobic base);
+ *  - only effort counts as a session: lift days split work into a midday accessory session, everything else
+ *    is Zone 2. Mobility, breathing and steps never stand alone: they ride inside sessions (warm-ups,
+ *    finishers, ROM-targeted drills) or live on rest days. A day never repeats a kind, and a slot with
+ *    nothing useful left stays empty.
  *  - with a daily time limit, extras share what the main session leaves (fitExtras); accessory days carry their own
  *    cap so later mesocycle weeks still fit the day.
  * Appended after the audit so the lifting checks see only the main sessions.
  */
 const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
 /** Useful minimum and full length (minutes) of each extra session. */
-export const EXTRA_MIN = { zone2: 20, accessory: 10, mobility: 8 };
-const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20, mobility: mobilityMinutes(w) })[k];
+export const EXTRA_MIN = { zone2: 20, accessory: 10 };
+const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20 })[k];
 /** Zone 2 full length with the RPE-driven adjustment applied (WORLD_CLASS_GAPS Objective 6). */
 export const zone2Minutes = (a, w, delta = 0) => clamp(Math.round(extraFull("zone2", a, w) + delta), EXTRA_MIN.zone2, 45);
-/** Extra sessions a week by priority rank (index = rank, 0 = top). */
-const MOBILITY_BY_RANK = [7, 4, 3, 2, 1, 0, 0];
+/** Zone 2 sessions a week by priority rank (index = rank, 0 = top). Mobility has no standalone sessions:
+ *  mobility work lives inside sessions (warm-ups, finishers, ROM-targeted drills) and on rest days. */
 const ZONE2_BY_RANK = { conditioning: [5, 4, 3, 2, 1, 0, 0], fatloss: [4, 3, 3, 2, 1, 0, 0], longevity: [3, 3, 2, 1, 1, 0, 0] };
-export function extraQuotas(a, w = priorityWeights(a.priorities)) {
+export function extraQuotas(a) {
   const r = id => a.priorities.indexOf(id);
-  let mobility = MOBILITY_BY_RANK[r("mobility")] + (r("longevity") <= 2 && r("mobility") <= 4 ? 1 : 0);
-  if (a.age >= 55 || a.injuries.length) mobility = Math.max(mobility, 2); // sore spots and older joints: two short sessions a week at least
   // Court sports need an aerobic base for repeat sprints: at least two Zone 2 sessions a week.
   const zone2 = Math.max(Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)])), a.sport === "court" ? 2 : 0);
-  // Whichever matters more to the player claims the slot first when a day has room for only one.
-  const first = w.conditioning + w.fatloss + 0.5 * w.longevity >= w.mobility + 0.5 * w.longevity ? "zone2" : "mobility";
-  return { mobility, zone2, first };
+  return { zone2 };
 }
-/** Kinds of extra session for each main day: [[kind, ...], ...]. */
+/** Kinds of extra session for each main day: [[kind, ...], ...]. Only effort counts as a session:
+ *  Zone 2 by priority, then the day's own work split into a midday accessory session. */
 export function extrasPlan(days, a, w) {
   const slots = a.sessionsPerDay - 1, plan = days.map(() => []);
   if (slots <= 0) return plan;
@@ -964,10 +964,7 @@ export function extrasPlan(days, a, w) {
     n = Math.min(n, e.length);
     return Array.from({ length: n }, (_, k) => e[Math.floor((k + 0.5) * e.length / n)]);
   };
-  const place = { zone2: () => spread(i => !hasCardio(days[i]), q.zone2), mobility: () => spread(i => days[i].kind !== "mobility", q.mobility) };
-  for (const k of q.first === "zone2" ? ["zone2", "mobility"] : ["mobility", "zone2"]) for (const i of place[k]()) plan[i].push(k);
-  // Every extra session is training that takes effort: lift days split work off into a midday accessory
-  // session (isolation first, compounds if that's all there is). Recovery breathing lives on rest days.
+  for (const i of spread(i => !hasCardio(days[i]), q.zone2)) plan[i].push("zone2");
   for (const i of days.keys()) if (plan[i].length < slots && hasAccessoryMoves(days[i])) plan[i].push("accessory");
   return plan;
 }
@@ -977,24 +974,22 @@ const hasAccessoryMoves = d => {
   if (lifts.filter(it => !SP.isCompound(it.pattern)).length >= 2) return true;
   return lifts.reduce((s, it) => s + SP.duration(it), 0) >= 8;
 };
-/** Minutes for each planned extra inside `room`: full length if it fits, else shortened to its minimum, else swapped
- *  for a shorter kind the day doesn't have yet, else dropped. room = Infinity when there is no daily limit. */
+/** Minutes for each planned extra inside `room`: full length if it fits, else shortened to its minimum,
+ *  else dropped. room = Infinity when there is no daily limit. */
 export function fitExtras(kinds, room, a, w, zone2Full) {
   const out = [];
   let used = 0;
   for (const k of kinds) {
-    const pick = [k, ...["mobility"].filter(x => EXTRA_MIN[x] < EXTRA_MIN[k] && !kinds.includes(x) && !out.some(o => o.kind === x))]
-      .find(x => used + EXTRA_MIN[x] <= room);
-    if (!pick) continue;
-    out.push({ kind: pick, minutes: EXTRA_MIN[pick] }); used += EXTRA_MIN[pick];
+    if (used + EXTRA_MIN[k] > room) continue;
+    out.push({ kind: k, minutes: EXTRA_MIN[k] }); used += EXTRA_MIN[k];
   }
   // Minimums first so every extra that fits gets in; then top each up to full length, in order, with what's left.
   let left = room - used;
   for (const e of out) { const full = e.kind === "zone2" && zone2Full != null ? zone2Full : extraFull(e.kind, a, w); const add = Math.min(full - e.minutes, left); e.minutes += add; left -= add; }
   return out;
 }
-const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon", mobility: "Evening" };
-const DAY_ORDER = ["accessory", "zone2", "mobility"];
+const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon" };
+const DAY_ORDER = ["accessory", "zone2"];
 export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
   const plan = extrasPlan(days, a, w), out = [];
   days.forEach((d, i) => {
@@ -1041,21 +1036,13 @@ function extraSession(kind, minutes, d, a, w, cfg, tier, seed, n) {
   const c = SP.makeCtx({ ...cfg, sessionLength: 30 });
   const tag = TIME_OF_DAY[kind];
   const base = { id: newId(), weekday: d.weekday, day: d.day, intensity: "easy", fatigue: 0, session: n };
-  if (kind === "zone2") {
-    // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20. Afternoon: 6+ hours
-    // after lifting keeps the interference effect on strength gains small.
-    const warm = 5;
-    return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
-  }
-  return { ...base, label: `${tag} · Mobility & Range of Motion`, kind: "mobility", items: within(SP.drills(minutes, tier.balance || w.longevity >= 0.2, true, seed * 3 + 2, c, new Set()), minutes) };
+  // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20. Afternoon: 6+ hours
+  // after lifting keeps the interference effect on strength gains small.
+  const warm = 5;
+  return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
 }
-/** Drill lists come out up to a minute long: drop from the end until they fit their slot (the first item always stays). */
-function within(items, minutes) {
-  while (items.length > 1 && items.reduce((m, it) => m + durationOf(it), 0) > minutes + 1e-9) items.pop();
-  return items;
-}
-/** Mobility sessions grow with how highly the player ranked mobility/longevity (10–20 min). */
-const mobilityMinutes = w => Math.round(clamp(10 + (w.mobility + w.longevity) * 25, 10, 20));
+/** Mobility blocks grow with how highly the player ranked mobility/longevity (5–12 min of the main session). */
+const mobilityMinutes = w => Math.round(clamp(w.mobility * 25, 5, 12));
 
 /** Joint-limit options carried in the saved config (old saves: no joint care unless the answers say so). */
 export const jointOpts = cfg => ({ jointCare: !!cfg.jointCare, strengthFirst: !!cfg.strengthFirst });
