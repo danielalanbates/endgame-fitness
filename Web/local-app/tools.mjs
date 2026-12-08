@@ -54,7 +54,7 @@ export function lastPerformance(key, sessions, excludingId) {
 }
 /** ProgressionEngine.suggestion (double progression). */
 export function suggestion(ex, sessions, { unit = "lb", customRanges = {}, excludingId } = {}) {
-  if (ex.tracking === "timed") return null;
+  if (ex.tracking === "timed" || ex.protocol || ex.kind === "metcon") return null;
   const last = lastPerformance(ex.key, sessions, excludingId);
   if (!last) return null;
   const [lo, hi] = repRange(ex, customRanges);

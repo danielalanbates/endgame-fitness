@@ -86,8 +86,8 @@ export function startScheduled(w) {
       const ex = makeExercise(p);
       if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
       ex.planned = true;
-      if (program && p.kind === "lift") {
-        Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null });
+      if (program && (p.kind === "lift" || p.kind === "metcon")) {
+        Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null, protocol: p.protocol, movements: p.movements, rounds: p.rounds, minutes: p.minutes });
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit() });
         ex.sets = rx.sets; ex.coachNote = rx.note;
       } else ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
@@ -102,6 +102,28 @@ export function startScheduled(w) {
     return openSheet("replaceWorkout", { title: w?.workoutType || "an empty workout" });
   }
   go();
+}
+/** Metcon block card (EMOM / Tabata / AMRAP): rounds you check off, or a scored AMRAP. Same sets pipeline underneath. */
+function metconCard(e, ei) {
+  const moves = e.movements || [];
+  const moveText = moves.map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(" + ");
+  const head = `<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div>
+    <div class="ex-head-actions"><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
+    <div class="ex-meta-row"><span class="chip hint">${esc(moveText)}</span><span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span></div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}`;
+  if (e.protocol === "amrap") {
+    const a = e.amrap || { rounds: 0, extra: 0 };
+    const per = moves.reduce((s, m) => s + (m.reps || 0), 0);
+    const done = e.sets.filter(x => x.completed);
+    return `<section class="card ex">${head}<div class="amrap-score"><span><b>${a.rounds}</b> rounds${a.extra ? ` + ${a.extra} reps` : ""}</span><small>score: ${(a.rounds * per + a.extra).toLocaleString("en-US")} reps${done.length ? " · logged ✓" : ""}</small></div>
+      <div class="row-end"><button class="btn sm" data-act="amrapRound" data-ei="${ei}" data-d="-1">− Round</button><button class="btn sm primary" data-act="amrapRound" data-ei="${ei}" data-d="1">+ Round</button>
+      <label class="inline">+<input inputmode="numeric" value="${a.extra || ""}" placeholder="0" data-ei="${ei}" data-change="amrapExtra" aria-label="Extra reps"> reps</label>
+      <button class="btn primary" data-act="amrapLog" data-ei="${ei}">Log AMRAP</button></div>
+      <p class="caption">As many rounds as possible in ${e.minutes} minutes, then log the score. Each round: ${esc(moveText)}.</p></section>`;
+  }
+  const label = i => e.protocol === "emom" ? `Min ${i + 1}` : e.protocol === "tabata" ? `R${i + 1}` : `Part ${i + 1}`;
+  return `<section class="card ex">${head}<div class="sets metcon"><div class="sethead"><span>SET</span><span>TARGET</span><span>REPS</span><span></span></div>
+    ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${label(si)}</span><span class="prev">${e.protocol === "tabata" ? "20s all-out" : esc(moveText)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? "✓" : ""}</button></div>`).join("")}</div>
+    <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : e.protocol === "tabata" ? "20 seconds all-out, 10 seconds rest. Count your best round's reps." : "Complete in order, for time."}</p></section>`;
 }
 function liveBossHud() {
   const p = ui.party;
@@ -128,6 +150,7 @@ function activeWorkout(a) {
     const timed = e.tracking === "timed";
     if (e.closed) { const n = e.sets.filter(x => x.completed).length;
       return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b>✓ ${esc(e.name)}</b><small>${n} set${n === 1 ? "" : "s"} logged${timed ? "" : n ? ` · ${e.sets.filter(x => x.completed).map(x => `${disp(x.weight)}×${x.reps}`).join(", ")}` : ""}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`; }
+    if (e.kind === "metcon") return metconCard(e, ei);
     if (condensed && timed && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
       const s0 = e.sets[0];
       return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
@@ -137,7 +160,7 @@ function activeWorkout(a) {
     const plates = !timed && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
     return `<section class="card ex"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip : ""}${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
-      <div class="ex-meta-row">${implChips(e, ei)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      <div class="ex-meta-row">${implChips(e, ei)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
@@ -301,6 +324,17 @@ Object.assign(actions, {
   usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }); persist(); render(); },
   deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); },
   addSet(el) { const e = T().active.exercises[Number(el.dataset.ei)]; const last = e.sets.at(-1); e.sets.push(last ? { reps: last.reps, weight: last.weight, durationSecs: last.durationSecs, rir: last.rir, completed: false } : { reps: 0, weight: 0, completed: false }); persist(); render(); },
+  amrapRound(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.rounds = Math.max(0, e.amrap.rounds + Number(el.dataset.d)); persist(); render(); },
+  amrapLog(el) {
+    const e = T().active.exercises[Number(el.dataset.ei)]; if (!e || e.kind !== "metcon") return;
+    const a = e.amrap || { rounds: 0, extra: 0 }, per = (e.movements || []).reduce((s, m) => s + (m.reps || 0), 0);
+    const total = a.rounds * per + (a.extra || 0);
+    if (total <= 0) return note("Log at least one round first.");
+    let s = e.sets.find(x => x.completed);
+    if (s) { s.reps = total; persist(); render(); return; }
+    s = { reps: total, weight: 0, rir: 0, completed: false }; e.sets.push(s);
+    actions.toggleSet({ dataset: { ei: el.dataset.ei, si: e.sets.indexOf(s) } });
+  },
   moveEx(el) { const a = T().active, i = Number(el.dataset.ei), j = i + Number(el.dataset.d); if (j < 0 || j >= a.exercises.length) return; [a.exercises[i], a.exercises[j]] = [a.exercises[j], a.exercises[i]]; persist(); render(); },
   removeEx(el) { T().active.exercises.splice(Number(el.dataset.ei), 1); persist(); render(); },
   howTo(el) { openSheet("howTo", { ei: Number(el.dataset.ei) }); },
@@ -400,6 +434,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
   setRir(el) { const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist(); },
   exEffort(el) { const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); persist(); },
+  amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
   setTime(el) { const [, , s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
