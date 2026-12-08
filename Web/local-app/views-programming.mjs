@@ -76,7 +76,7 @@ function dayCard(t, program, di, week, today, pos) {
     const swaps = PM.swapOptions(program, di, ii).length;
     const imps = PM.implementsFor(p.baseName, program);
     const chips = imps.length > 1 ? `<span class="impl-chips" role="group" aria-label="Implement for ${esc(p.name)}">${imps.map(g => `<button class="ichip ${g === p.implement ? "on" : ""}" data-act="progImpl" data-di="${di}" data-ii="${ii}" data-g="${g}" aria-pressed="${g === p.implement}">${esc(PM.IMPLEMENT_CHIP[g] || g)}</button>`).join("")}</span>` : "";
-    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small>${chips}</span><span class="row-end"><button class="btn sm" data-act="progHowTo" data-di="${di}" data-ii="${ii}" aria-label="How to ${esc(p.name)}">?</button>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</span></li>`;
+    return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.giant ? ` · Giant set ×${p.giant}` : p.superset ? " · superset" : ""}</small>${chips}</span><span class="row-end"><button class="btn sm" data-act="progHowTo" data-di="${di}" data-ii="${ii}" aria-label="How to ${esc(p.name)}">?</button>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</span></li>`;
   }).join("");
   const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
   // Extra sessions belong to this day: each gets its own session card, never shared with another day.

@@ -168,7 +168,8 @@ export function mesoTable(program) {
 // ---------- Workout prescriptions ----------
 /** Rest between sets, in seconds, from the item's job (heavy compound, compound, accessory, core, circuit). */
 export function restFor(it, intensity) {
-  if (it.kind !== "lift") return it.kind === "stability" ? 30 : 0;
+  if (it.protocol === "myo" || it.protocol === "restpause") return 20;
+  if (it.kind !== "lift") return it.kind === "stability" ? 30 : (it.kind === "metcon" ? 60 : 0);
   const compound = SP.isCompound(it.pattern), lo = parseInt(String(it.reps).split("-")[0], 10);
   if (intensity === "circuit") return compound ? 60 : 45;
   if (it.superset) return 60;
@@ -208,8 +209,16 @@ export function dayPlan(program, dayIndex, week) {
   return d.items.map((it, i) => {
     const plan = planFor(PG.itemLine(it), "3x8-12");
     if (it.kind === "lift") { const imp = itemImplement(it, program); Object.assign(plan, { name: displayName(it.name, imp), baseName: it.name, implement: imp }); }
-    if (it.kind === "lift") Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets, superset: !!it.superset });
+    if (it.kind === "lift") {
+      Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
+      if (typeof it.superset === "string" && it.superset) {
+        const group = base.items.filter(x => x.superset === it.superset).length;
+        plan.superset = it.superset;
+        if (group > 2) plan.giant = group;
+      } else plan.superset = !!it.superset;
+    }
     if (it.kind === "stability" && it.sets) plan.restSec = 30;
+    if (it.kind === "metcon") Object.assign(plan, { name: it.name, minutes: it.minutes, rounds: it.rounds, movements: it.movements, restSec: it.restSecs ?? null, sets: it.sets });
     return { ...plan, kind: it.kind };
   });
 }
@@ -264,7 +273,30 @@ export function prescribeSets(ex, program, pos, opts = {}) {
   if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
   return rx;
 }
+/** Metcon + intensifier rows. Metcon rounds stay fixed (no autoregulation: the protocol IS the progression);
+ *  myo/rest-pause lift the SmartCoach/seeded weight of the underlying lift with an intensified rep scheme. */
+function metconSets(ex) {
+  const done = o => ({ ...o, completed: false });
+  if (ex.protocol === "tabata") return { sets: Array.from({ length: ex.rounds || 8 }, () => done({ reps: 0, weight: 0, rir: 0, durationSecs: 20 })), note: "8 rounds: 20 seconds all-out, 10 seconds rest. Count your best round's reps." };
+  if (ex.protocol === "amrap") return { sets: [], note: `As many rounds as possible in ${ex.minutes} minutes. Tap + Round for each finished round, then log the total.` };
+  const rounds = ex.rounds || 10, per = (ex.movements || []).reduce((s, m) => s + (m.reps || 0), 0);
+  return { sets: Array.from({ length: rounds }, () => done({ reps: per, weight: 0, rir: 0, durationSecs: 60 })), note: `Every minute on the minute for ${rounds} rounds. Start each round on the clock.` };
+}
+function intensifierSets(ex, program, pos, opts) {
+  const plain = prescribeSetsRaw({ ...ex, protocol: undefined }, program, pos, opts);
+  const w = plain.sets[0]?.weight ?? 0;
+  const total = ex.targetSets ?? 3;
+  const n = pos?.deload ? Math.max(1, Math.floor((ex.baseSets ?? total) / 2)) : total;
+  const minis = Math.max(1, Math.min(ex.protocol === "restpause" ? 2 : 3, n - 1));
+  const act = ex.activation ?? ex.targetRepMax ?? 8;
+  const miniReps = ex.protocol === "restpause" ? Math.max(3, Math.round(act / 2)) : (ex.miniReps ?? 5);
+  const rows = [{ reps: act, weight: w, rir: 1, completed: false },
+    ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
+  return { sets: rows, note: `${ex.protocol === "myo" ? "Myo-reps" : "Rest-pause"}: activation set, then ${minis} mini-set${minis > 1 ? "s" : ""} to failure with ~20s rests. ${plain.note || ""}`.trim() };
+}
 function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now(), implement = null } = {}) {
+  if (ex.kind === "metcon") return metconSets(ex);
+  if (ex.protocol === "myo" || ex.protocol === "restpause") return intensifierSets(ex, program, pos, { sessions, profile, unit, now, implement });
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
   const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, completed: false })), note });
   if (ex.tracking === "timed") return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, completed: false })), note: null };
