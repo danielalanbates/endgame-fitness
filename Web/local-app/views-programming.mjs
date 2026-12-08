@@ -71,7 +71,7 @@ function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
 function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
   const weekStartMs = pos?.weekStartMs || PM.weekStart(Date.now());
-  const doneThisWeek = label => t.sessions.some(s => new Date(s.date).getTime() >= weekStartMs && s.programName === label);
+  const doneDay = (label, weekday, idx) => PM.dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx });
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
     const imps = PM.implementsFor(p.baseName, program);
@@ -79,17 +79,19 @@ function dayCard(t, program, di, week, today, pos) {
     return `<li><span><b>${esc(p.name)}</b><small>${esc(schemeText(p))} · ${p.rir} in reserve · rest ${restText(p.restSec)}${p.superset ? " · superset" : ""}</small>${chips}</span><span class="row-end"><button class="btn sm" data-act="progHowTo" data-di="${di}" data-ii="${ii}" aria-label="How to ${esc(p.name)}">?</button>${swaps ? `<button class="btn sm" data-act="swapOpen" data-di="${di}" data-ii="${ii}" aria-label="Swap ${esc(p.name)}">Swap</button>` : ""}</span></li>`;
   }).join("");
   const warm = plan.filter(p => p.kind === "warmup"), extra = plan.filter(p => !["lift", "warmup"].includes(p.kind));
-  // Extra sessions (steps walk, zone 2, mobility, recovery) belong to this day: listed inside its card, not as days.
+  // Extra sessions belong to this day: each gets its own session card, never shared with another day.
   const later = [];
   for (let j = di + 1; j < program.days.length && program.days[j].session; j++) later.push(j);
   const mins = j => Math.round(PG.minutesOf(PG.dayForWeek(program, j, week)));
   const total = mins(di) + later.reduce((m, j) => m + mins(j), 0);
-  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${doneThisWeek(d.label) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${mins(di)} min${later.length ? ` · ${total} min with ${later.length === 1 ? "the extra session" : `${later.length} extra sessions`}` : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${di}">Start</button></div>
-  ${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}
-  ${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}
-  ${extra.length ? `<ul class="list">${extra.map(p => `<li><span>${esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}
-  ${later.map(j => { const x = program.days[j];
-    return `<div class="extra-session"><div class="row-between"><div><b>${kindIcon[x.kind] || "•"} ${esc(x.label)}</b>${doneThisWeek(x.label) ? ` <span class="tag green">✓ Done</span>` : ""} <small class="muted">${mins(j)} min</small></div><button class="btn sm" data-act="startProgramDay" data-di="${j}">Start</button></div><p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p></div>`; }).join("")}</section>`;
+  const mainDone = doneDay(d.label, d.weekday, di);
+  const extraDone = later.map(j => doneDay(program.days[j].label, program.days[j].weekday, j));
+  const allDone = mainDone && extraDone.every(Boolean);
+  const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${done ? ` <span class="tag green">✓ Done</span>` : ""}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
+  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${allDone ? ` <span class="tag green">✓ Done</span>` : ""}<small>${total} min across ${later.length + 1} session${later.length ? "s" : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  ${sessionCard(1, "Main", `${mins(di)} min`, `${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}${extra.length ? `<ul class="list">${extra.map(p => `<li><span>${esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}`, di, mainDone)}
+  ${later.map((j, k) => { const x = program.days[j];
+    return sessionCard(k + 2, x.label, `${mins(j)} min`, `<p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>`, j, extraDone[k]); }).join("")}</section>`;
 }
 /** Consecutive weeks of the same phase: [firstWeek, lastWeek, name, deload]. */
 function phaseRuns(rows) {
