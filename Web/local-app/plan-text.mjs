@@ -20,10 +20,10 @@ const parseMoves = s => String(s || "").split(",").map(x => x.trim()).filter(Boo
   return m ? { name: m[1].trim(), reps: +m[2] } : { name: x };
 });
 const PROTOCOL_PATTERNS = [
-  [/^EMOM\s+(\d{1,2})\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "emom", minutes: +m[0], rounds: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
-  [/^AMRAP\s+(\d{1,3})\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "amrap", minutes: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
-  [/^Tabata\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "tabata", minutes: 4, rounds: 8, sets: 8, seconds: 20, movements: parseMoves(m[0]) })],
-  [/^Chipper\s*:\s*(.+)$/i, (m, text) => { const movements = parseMoves(m[0]); const total = movements.reduce((s, x) => s + (x.reps || 0), 0); return { name: text, protocol: "chipper", minutes: Math.max(8, Math.min(30, Math.round(total / 12))), rounds: 1, sets: movements.length, movements }; }],
+  [/^EMOM\s+(\d{1,2})\s*:\s*(.+)$/i, (m, text) => ({ name: text, kind: "metcon", protocol: "emom", minutes: +m[0], rounds: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
+  [/^AMRAP\s+(\d{1,3})\s*:\s*(.+)$/i, (m, text) => ({ name: text, kind: "metcon", protocol: "amrap", minutes: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
+  [/^Tabata\s*:\s*(.+)$/i, (m, text) => ({ name: text, kind: "metcon", protocol: "tabata", minutes: 4, rounds: 8, sets: 8, seconds: 20, movements: parseMoves(m[0]) })],
+  [/^Chipper\s*:\s*(.+)$/i, (m, text) => { const movements = parseMoves(m[0]); const total = movements.reduce((s, x) => s + (x.reps || 0), 0); return { name: text, kind: "metcon", protocol: "chipper", minutes: Math.max(8, Math.min(30, Math.round(total / 12))), rounds: 1, sets: movements.length, movements }; }],
   [/^(.*?)\s+Myo\s+(\d{1,3})\+(\d)x(\d{1,2})$/i, m => ({ name: m[0].trim(), protocol: "myo", activation: +m[1], miniSets: +m[2], miniReps: +m[3], sets: 1 + +m[2] })],
   [/^(.*?)\s+Rest-Pause\s+(\d{1,3})$/i, m => ({ name: m[0].trim(), protocol: "restpause", activation: +m[1], miniSets: 2, sets: 3 })],
 ];

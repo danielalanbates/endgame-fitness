@@ -147,6 +147,7 @@ export function makeExercise(nameOrPlan) {
   const tracking = plan.seconds != null ? "timed" : inferTracking(plan.name, entry);
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
+    kind: plan.kind ?? null,
     targetSets: plan.sets ?? null, targetRepMin: plan.repMin ?? null, targetRepMax: plan.repMax ?? null, targetSeconds: plan.seconds ?? null,
     targetLoadLb: plan.loadLb ?? null, sets: [] };
   if (plan.protocol) Object.assign(ex, { protocol: plan.protocol, minutes: plan.minutes ?? null, rounds: plan.rounds ?? null,
