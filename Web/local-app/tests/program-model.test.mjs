@@ -160,7 +160,9 @@ test("each week's sessions scale sets and carry the week's RIR; the deload halve
   const sets = w => PM.dayPlan(p, 0, w).filter(x => x.kind === "lift").reduce((a, x) => a + x.sets, 0);
   const L1 = p.meso.loadingWeeks, D = p.meso.totalWeeks;
   assert.ok(sets(L1) > sets(1), "volume ramps"); assert.ok(sets(D) < sets(1), "deload has fewer sets");
-  assert.ok(PM.dayPlan(p, 0, 1).filter(x => x.kind === "lift").every(x => x.rir === p.meso.weeks[0].rir && x.restSec >= 45));
+  assert.ok(PM.dayPlan(p, 0, 1).filter(x => x.kind === "lift").every(x => x.rir === p.meso.weeks[0].rir));
+  assert.ok(PM.dayPlan(p, 0, 1).filter(x => x.kind === "lift" && !x.protocol).every(x => x.restSec >= 45));
+  assert.ok(PM.dayPlan(p, 0, 1).filter(x => x.kind === "lift" && x.protocol).every(x => x.restSec === 20), "intensifiers rest 20s");
   assert.ok(PM.dayPlan(p, 0, D).filter(x => x.kind === "lift").every(x => x.rir === 4));
   const table = PM.mesoTable(p);
   assert.equal(table.length, D); assert.ok(table.at(-1).deload);
@@ -375,4 +377,22 @@ test("completion matches the exact program day, never a same-named sibling", () 
   assert.ok(!PM.dayDoneThisWeek(t, wk + 7 * 864e5, { label: "Midday · Accessories", weekday: wd, dayIndex: 5 }), "last week does not count");
   assert.ok(PM.dayDoneThisWeek(t, wk, { label: "Midday · Accessories", weekday: "Day 1", dayIndex: null }), "rolling days fall back to the label");
   assert.ok(!PM.dayDoneThisWeek({ sessions: [] }, wk, { label: "Midday · Accessories", weekday: wd, dayIndex: 5 }));
+});
+
+test("metcon prescriptions: emom rounds, tabata 8x20, amrap logs rounds, myo/rest-pause minis", () => {
+  const ex = kind => ({ name: "Test", kind, tracking: "timed", protocol: kind === "metcon" ? undefined : "myo", targetSets: 3, baseSets: 3 });
+  const em = PM.prescribeSets({ ...ex("metcon"), kind: "metcon", protocol: "emom", rounds: 10, minutes: 10, movements: [{ name: "Pushups", reps: 8 }, { name: "Bodyweight Squats", reps: 12 }] }, null, {}, {});
+  assert.equal(em.sets.length, 10);
+  assert.ok(em.sets.every(s => s.reps === 20 && s.completed === false));
+  assert.match(em.note, /minute/);
+  const tb = PM.prescribeSets({ ...ex("metcon"), protocol: "tabata", rounds: 8, minutes: 4, movements: [{ name: "Burpees" }] }, null, {}, {});
+  assert.equal(tb.sets.length, 8); assert.ok(tb.sets.every(s => s.durationSecs === 20));
+  const am = PM.prescribeSets({ ...ex("metcon"), protocol: "amrap", minutes: 15, rounds: 0, movements: [{ name: "Pushups", reps: 8 }] }, null, {}, {});
+  assert.deepEqual(am.sets, []);
+  const myo = PM.prescribeSets({ name: "Lateral Raises", kind: "lift", tracking: "weighted", protocol: "myo", activation: 10, miniSets: 2, miniReps: 5, targetSets: 3, baseSets: 3, targetRepMin: 10, targetRepMax: 15, targetRir: 2 }, null, { rir: 2 }, { profile: {} });
+  assert.equal(myo.sets.length, 3);
+  assert.equal(myo.sets[0].reps, 10); assert.equal(myo.sets[1].reps, 5); assert.equal(myo.sets[2].reps, 5);
+  assert.ok(myo.sets.every(s => s.completed === false));
+  const rp = PM.prescribeSets({ name: "Dumbbell Curl", kind: "lift", tracking: "weighted", protocol: "restpause", activation: 8, miniSets: 2, targetSets: 3, baseSets: 3, targetRepMin: 6, targetRepMax: 10, targetRir: 2 }, null, { rir: 2 }, { profile: {} });
+  assert.equal(rp.sets.length, 3); assert.ok(rp.sets[0].reps >= rp.sets[1].reps);
 });

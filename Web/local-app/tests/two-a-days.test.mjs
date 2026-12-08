@@ -130,7 +130,7 @@ test("old saves with a fixed main-session length keep it; a daily limit replaces
 });
 
 test("every session has an effort core: mobility, breathing and steps never stand alone", () => {
-  const effort = it => it.kind === "lift" || it.kind === "intervals" ||
+  const effort = it => it.kind === "lift" || it.kind === "intervals" || it.kind === "metcon" ||
     (it.kind === "cardio" && (it.minutes || 0) >= 10) || (it.kind === "stability" && (it.sets || 0) >= 1);
   const P = ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"];
   const rankAt = (id, i) => { const o = P.filter(x => x !== id); o.splice(i, 0, id); return o; };
