@@ -25,6 +25,27 @@ export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
 export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"];
 /** Range-of-motion screen areas (WORLD_CLASS_GAPS Objective 4): restricted areas steer mobility drills. */
 export const ROM_AREAS = [["shoulder", "Shoulders"], ["hip", "Hips"], ["ankle", "Ankles"], ["tspine", "Upper back"]];
+/**
+ * Training styles weighted by the attributes they enhance (0-3). Every style choice the generator makes
+ * is scored against the user's ranked priorities: styleScore(style, priorityWeights) picks the winner.
+ * Metcon flavors share one style; the specific protocol follows the top conditioning-relevant desire.
+ */
+export const STYLE_AFFINITIES = {
+  heavy: { strength: 3, muscle: 2, longevity: 1, sport: 1 },
+  hypertrophy: { muscle: 3, strength: 1, longevity: 1 },
+  power: { strength: 2, sport: 2, muscle: 1, conditioning: 1 },
+  metcon: { conditioning: 3, fatloss: 3, longevity: 1, sport: 1 },
+  zone2: { longevity: 3, conditioning: 2, fatloss: 2 },
+  intervals: { conditioning: 3, fatloss: 2, longevity: 1 },
+  mobility: { mobility: 3, longevity: 2 },
+  skill: { sport: 2, mobility: 2, strength: 1 },
+  recovery: { longevity: 2, mobility: 1 },
+};
+export const styleScore = (style, weights) => Object.entries(STYLE_AFFINITIES[style] || {})
+  .reduce((s, [attr, v]) => s + (weights[attr] || 0) * v, 0);
+/** Metcon finishers rotate bodyweight staples (exact library names); no gear, no excuses. */
+export const METCON_MOVES = ["Pushups", "Bodyweight Squats", "Mountain Climbers", "Bodyweight Walking Lunge", "Superman", "Flutter Kicks"];
+const METCON_REPS = { Pushups: 8, "Bodyweight Squats": 12, "Mountain Climbers": 20, "Bodyweight Walking Lunge": 10, Superman: 10, "Flutter Kicks": 20 };
 /** Sport templates (WORLD_CLASS_GAPS Objective 7): optional specialization of the athleticism work. */
 export const SPORTS = [["court", "Court / field sports"], ["mat", "Mat / grappling sports"]];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
@@ -374,6 +395,102 @@ function plannerConfig(a, w, extra = {}) {
     jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
     strengthFirst: a.priorities[0] === "strength", ...extra }; // 0.14: longevity ranked #3 counts
 }
+/**
+ * Metcon finishers and mains (kind "metcon"): hard conditioning with bodyweight staples, scored against
+ * the user's desires. No barbells, no excuses — the rep targets scale effort, and the volume stays out of
+ * the lift totals exactly like today's intervals finishers.
+ */
+export function metconItem(protocol, { minutes = 10, seed = 0, moves = METCON_MOVES, injuries = [] } = {}) {
+  const pool = moves.filter(name => !injuryFlags(name).some(f => injuries.includes(f)));
+  if (pool.length === 0) return null;
+  const mv = i => { const name = pool[(seed + i) % pool.length]; return { name, reps: METCON_REPS[name] ?? 10 }; };
+  let it;
+  if (protocol === "tabata") it = { kind: "metcon", protocol, sets: 8, reps: "", minutes: 4, seconds: 20, restSecs: 10, rounds: 8, movements: [mv(0)] };
+  else if (protocol === "amrap") { if (pool.length < 2) return null; const cap = Math.max(8, Math.min(24, Math.round(minutes))); it = { kind: "metcon", protocol, sets: 0, reps: "", minutes: cap, seconds: cap * 60, restSecs: 0, rounds: 0, movements: [mv(0), mv(1), mv(2)] }; }
+  else { const rounds = Math.max(6, Math.min(20, Math.round(minutes))); it = { kind: "metcon", protocol: "emom", sets: rounds, reps: "", minutes: rounds, seconds: 60, restSecs: 60, rounds, movements: [mv(0), mv(1)] }; }
+  it.name = itemLine(it);
+  return it;
+}
+/** Metcon flavor follows the top conditioning-relevant desire. */
+export function metconFlavor(a) {
+  const order = ["conditioning", "fatloss", "sport"].map(id => [id, a.priorities.indexOf(id)]).sort((x, y) => x[1] - y[1]);
+  return order[0][0] === "fatloss" ? "amrap" : "emom";
+}
+/** Conditioning finisher, picked by what the user asked for. The old zone-2-vs-intervals default wins
+ *  ties and unmotivated programs; a metcon protocol takes it only when the user's desires clearly favor
+ *  hard conditioning and the time fits. Seed varies the moves across the week; the pick is deterministic. */
+export function pickFinisher(a, w, minutes) {
+  const base = w.conditioning >= w.fatloss ? "zone2" : "intervals";
+  if (!["conditioning", "fatloss", "sport"].some(id => a.priorities.indexOf(id) <= 2)) return base;
+  if (minutes < 4) return base;
+  const s = style => styleScore(style, w);
+  if (s("metcon") <= Math.max(s("zone2"), s("intervals")) + 0.15) return base;
+  const top = ["conditioning", "fatloss", "sport"].map(id => [id, a.priorities.indexOf(id)]).sort((x, y) => x[1] - y[1])[0][0];
+  if (minutes < 8) return "tabata";
+  return top === "fatloss" ? "amrap" : "emom";
+}
+export function buildFinisher(a, w, c, minutes, seed) {
+  const kind = pickFinisher(a, w, minutes);
+  if (kind === "zone2") return SP.zone2(Math.round(minutes), c);
+  if (kind === "intervals") return SP.item({ kind: "intervals", name: "Conditioning Finisher: 30 s hard / 30 s easy (bike, rower or brisk incline walk)", sets: Math.round(minutes), reps: `${Math.round(minutes)}x30s`, minutes: Math.round(minutes), aerobic: Math.round(minutes) * 1.5 });
+  return metconItem(kind, { minutes: Math.round(minutes), seed, injuries: a.injuries || [] }) || SP.zone2(Math.round(minutes), c);
+}
+/**
+ * Desire-weighted specialties, applied after volume/joint regulation so set counts and patterns stay
+ * exactly as validated: a Metcon main for conditioning-first weeks, myo-rep finishers for
+ * hypertrophy-first isolation work, rest-pause for strength-first isolation work, and giant-set
+ * groupings where a muscle-first day holds three free isolation moves. All volume-neutral.
+ */
+export function applyStyleSpecialties(program, a) {
+  metconMain(program, a);
+  intensifyAccessories(program, a);
+  groupGiants(program, a);
+}
+/** Conditioning-first weeks: the last cardio main becomes a metcon session (same minutes, same fatigue slot). */
+function metconMain(program, a) {
+  if (a.priorities[0] !== "conditioning") return;
+  const cardio = program.days.map((d, i) => ({ d, i })).filter(x => !x.d.session && (x.d.kind === "intervals" || x.d.kind === "zone2"));
+  if (!cardio.length) return;
+  const pick = [...cardio].reverse().find(x => x.d.kind === "intervals") || (cardio.length > 1 ? cardio[cardio.length - 1] : null);
+  if (!pick) return;
+  const at = pick.d.items.findIndex(it => it.kind === "intervals" || (it.kind === "cardio" && (it.minutes || 0) >= 10));
+  if (at < 0) return;
+  const minutes = Math.max(8, Math.min(20, Math.round(pick.d.items[at].minutes || 15)));
+  const flavor = metconFlavor(a);
+  const it = metconItem(flavor, { minutes, seed: pick.i, injuries: a.injuries || [] });
+  if (!it) return;
+  pick.d.items.splice(at, 1, it);
+  pick.d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : "Tabata"}`;
+}
+/** Hypertrophy-first final isolation moves become myo-reps; strength-first ones become rest-pause.
+ *  Activation carries the top-end reps, mini-sets fill the remaining volume — same set counts, new stimulus. */
+function intensifyAccessories(program, a) {
+  const kind = a.priorities[0] === "muscle" ? "myo" : a.priorities[0] === "strength" ? "restpause" : null;
+  if (!kind) return;
+  for (const d of program.days) {
+    if (d.session || (d.kind !== "strength" && d.kind !== "mixed")) continue;
+    const iso = d.items.map((it, i) => ({ it, i })).filter(x => x.it.kind === "lift" && !x.it.superset && !x.it.protocol && !SP.isCompound(x.it.pattern) && x.it.pattern !== "core");
+    if (!iso.length) continue;
+    const t = iso[iso.length - 1].it, hi = Math.max(3, parseInt(String(t.reps || "10").split("-").pop(), 10) || 10);
+    const minis = Math.max(1, Math.min(kind === "restpause" ? 2 : 3, (t.sets || 3) - 1));
+    Object.assign(t, kind === "myo"
+      ? { protocol: "myo", activation: hi, miniSets: minis, miniReps: hi >= 10 ? 5 : 3 }
+      : { protocol: "restpause", activation: hi, miniSets: minis, miniReps: Math.max(3, Math.round(hi / 2)) });
+  }
+}
+/** Muscle-first days with three free isolation moves group the last three into a giant set (shared superset
+ *  id, 60-second rests). Grouped moves are skipped by the accessory split, so the giant stays intact. */
+function groupGiants(program, a) {
+  if (a.priorities[0] !== "muscle") return;
+  program.days.forEach((d, di) => {
+    if (d.session || (d.kind !== "strength" && d.kind !== "mixed")) return;
+    const iso = d.items.map((it, i) => ({ it, i }))
+      .filter(x => x.it.kind === "lift" && !x.it.superset && !x.it.protocol && !SP.isCompound(x.it.pattern) && x.it.pattern !== "core");
+    if (iso.length < 3) return;
+    const gid = `g${di}`;
+    iso.slice(-3).forEach(x => { x.it.superset = gid; });
+  });
+}
 /** Sport-template finisher (WORLD_CLASS_GAPS Objective 7): replaces the generic power block when it fits. */
 function sportFinisher(a, gear, room) {
   if (a.sport === "court" && room >= 10) return SP.item({ kind: "power", name: "Repeat Sprints: 15 s sprint / 45 s easy walk, 8 rounds (flat ground, walk the recoveries)", sets: 8, reps: "8x15s", minutes: 10, muscles: {} });
@@ -474,8 +591,7 @@ function buildProgram(a, w, calibration, zone2) {
       if (pow) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, powerBlock(c)); }
       if (sport) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, sport); }
       if (skill) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, SP.item({ kind: "power", name: skill.name, sets: skill.sets, reps: skill.reps, minutes: 4, muscles: {}, skill: skill.skill })); }
-      if (cond) items.push(w.conditioning >= w.fatloss ? SP.zone2(cond, c)
-        : SP.item({ kind: "intervals", name: "Conditioning Finisher: 30 s hard / 30 s easy (bike, rower or brisk incline walk)", sets: cond, reps: `${cond}x30s`, minutes: cond, aerobic: cond * 1.5 }));
+      if (cond) items.push(buildFinisher(a, w, c, cond, i));
       if (mob) items = items.concat(SP.drills(mob, tier.balance || w.longevity >= 0.2, false, spec.variant * 3 + 1, c, used));
     }
     if (sx.isoRepBonus) for (const it of items) if (it.kind === "lift" && !SP.isCompound(it.pattern)) it.reps = bumpReps(it.reps, sx.isoRepBonus);
@@ -492,6 +608,7 @@ function buildProgram(a, w, calibration, zone2) {
   fitVolume(program);
   tidy(program);
   regulateRepeats(program);
+  applyStyleSpecialties(program, a);
   // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
   for (const d of program.days) { fitTime(d, a.sessionLength + slackOf(a), program); if (a.dailyMinutes) d.cap = a.sessionLength; }
   program.meso = buildMesocycle(a, w);
@@ -906,7 +1023,14 @@ const KEYWORD_FLAGS = [
 
 // ---------- Schedule for the app ----------
 /** One item as program text ("Bench Press 3x8-12", "Zone 2 Cardio 20 min"). */
-export const itemLine = it => (it.kind === "power" || it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it));
+export const itemLine = it => {
+  if (it.protocol === "emom") return `EMOM ${it.rounds}: ${(it.movements || []).map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(", ")}`;
+  if (it.protocol === "amrap") return `AMRAP ${it.minutes}: ${(it.movements || []).map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(", ")}`;
+  if (it.protocol === "tabata") return `Tabata: ${(it.movements || []).map(m => m.name).join(", ")}`;
+  if (it.protocol === "myo") return `${it.name} Myo ${it.activation}+${it.miniSets}x${it.miniReps}`;
+  if (it.protocol === "restpause") return `${it.name} Rest-Pause ${it.activation}`;
+  return (it.kind === "power" || it.kind === "other" ? `${it.name} ${it.sets}x${it.reps}` : SP.itemText(it));
+};
 /** Week-1 schedule entries for the dashboard and Workouts list; the logger re-prescribes each day for the current week. */
 export function toSchedule(program) {
   return program.days.map((d, i) => {

@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as SP from "../smart-planner.mjs";
 import * as G from "../program-generator.mjs";
+import * as PM from "../program-model.mjs";
 
 const lifts = g => g.days.flatMap(d => d.items.filter(i => i.kind === "lift"));
 const liftSets = g => lifts(g).reduce((a, i) => a + i.sets, 0);
@@ -238,4 +239,83 @@ test("sport templates specialize the athleticism work", () => {
   const mat = G.generateProgram({ ...base, sport: "mat" });
   assert.ok(finishers(mat).some(n => /Grappling/.test(n)), "mat gets grip/isometric finishers");
   assert.equal(G.normalizeAnswers({ sport: "bogus" }).sport, null);
+});
+
+test("metcon notation parses and round-trips through itemLine", () => {
+  const cases = [
+    ["EMOM 12: Deadlift 5, Push-ups 10", "emom"],
+    ["AMRAP 15: Burpees 8, Squats 12", "amrap"],
+    ["Tabata: Air Squats", "tabata"],
+    ["Lateral Raises Myo 15+2x5", "myo"],
+    ["Bench Press Rest-Pause 8", "restpause"],
+  ];
+  for (const [text, proto] of cases) {
+    const p = G.parseTarget ? G.parseTarget(text) : null;
+    assert.ok(p && p.protocol === proto, `${text} parses as ${proto}`);
+  }
+  const em = G.metconItem("emom", { minutes: 12, seed: 1 });
+  assert.equal(em.protocol, "emom"); assert.equal(em.rounds, 12); assert.equal(em.sets.length, undefined);
+  const back = G.parseTarget(em.name);
+  assert.equal(back.protocol, "emom"); assert.equal(back.rounds, 12); assert.equal(back.movements.length, 2);
+  const tb = G.metconItem("tabata", {});
+  assert.equal(tb.rounds, 8); assert.equal(G.parseTarget(tb.name).protocol, "tabata");
+  const am = G.metconItem("amrap", { minutes: 15, seed: 2 });
+  assert.ok(am.minutes >= 8 && am.movements.length === 3);
+});
+
+test("style scoring follows the user's desires, not a fixed hierarchy", () => {
+  const wMuscle = G.priorityWeights(["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"]);
+  const wCond = G.priorityWeights(["conditioning", "fatloss", "longevity", "mobility", "sport", "muscle", "strength"]);
+  assert.ok(G.styleScore("metcon", wCond) > G.styleScore("zone2", wCond), "conditioning-first favors metcon over zone 2");
+  assert.ok(G.styleScore("zone2", wMuscle) > G.styleScore("metcon", wMuscle), "muscle-first keeps zone 2 over metcon");
+  assert.ok(G.styleScore("hypertrophy", wMuscle) >= G.styleScore("strength", wMuscle), "muscle-first favors hypertrophy style");
+});
+
+test("conditioning-first programs get metcon finishers and a metcon main; muscle-first keeps classics", () => {
+  const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
+  const cond = PG_generate({ ...base, priorities: ["conditioning", "fatloss", "longevity", "mobility", "sport", "muscle", "strength"] });
+  function PG_generate(a) { return G.generateProgram(a); }
+  const kinds = cond.days.flatMap(d => d.items.map(i => i.kind));
+  assert.ok(kinds.includes("metcon"), "conditioning-first gets metcon work");
+  assert.ok(cond.days.some(d => !d.session && d.items.some(i => i.kind === "metcon") && /Metcon/.test(d.label)), "a cardio main becomes a metcon session");
+  const musc = PG_generate({ ...base, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
+  assert.ok(!musc.days.flatMap(d => d.items).some(i => i.kind === "metcon"), "muscle-first keeps classic finishers");
+  assert.ok(musc.days.some(d => !d.session && d.items.some(i => i.protocol === "myo" || (typeof i.superset === "string"))), "muscle-first gets intensifiers or giant sets");
+});
+
+test("metcon respects injuries: flagged moves are filtered, with fallback when nothing fits", () => {
+  assert.ok(G.injuryFlags("Pushups").includes("Wrist"), "push-ups load the wrist");
+  assert.ok(G.injuryFlags("Bodyweight Walking Lunge").includes("Knee"), "lunges load the knee");
+  const it = G.metconItem("amrap", { minutes: 12, injuries: ["Wrist", "Knee"] });
+  for (const m of it.movements) assert.deepEqual(G.injuryFlags(m.name).filter(f => ["Wrist", "Knee"].includes(f)), [], `${m.name} is safe`);
+  assert.ok(!it.movements.some(m => m.name === "Pushups" || m.name === "Bodyweight Walking Lunge"), "flagged moves are out");
+  const empty = G.metconItem("amrap", { minutes: 12, injuries: ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"] });
+  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).length === 0));
+});
+
+test("desire-weighted programming: metcon mains for conditioning-first, myo/rest-pause/giants by top priority", () => {
+  const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
+  const cond = G.generateProgram({ ...base, priorities: ["conditioning", "fatloss", "longevity", "mobility", "sport", "muscle", "strength"] });
+  const metDays = cond.days.filter(d => !d.session && d.items.some(i => i.kind === "metcon"));
+  assert.ok(metDays.length >= 1, "conditioning-first gets metcon work");
+  assert.ok(metDays.every(d => d.items.some(i => i.kind === "metcon" && i.minutes >= 4)), "metcon blocks are real sessions");
+  const musc = G.generateProgram({ ...base, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
+  assert.ok(musc.days.flatMap(d => d.items).some(i => i.protocol === "myo"), "hypertrophy-first gets myo-reps");
+  assert.ok(!musc.days.flatMap(d => d.items).some(i => i.kind === "metcon"), "muscle-first keeps classic finishers");
+  const giantGroups = new Map();
+  for (const d of musc.days.filter(x => !x.session)) for (const it of d.items) {
+    if (typeof it.superset === "string" && it.superset.startsWith("g")) giantGroups.set(it.superset, (giantGroups.get(it.superset) || 0) + 1);
+  }
+  assert.ok([...giantGroups.values()].some(n => n >= 3), "muscle-first groups a giant set");
+  const str = G.generateProgram({ ...base, priorities: ["strength", "muscle", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
+  assert.ok(str.days.flatMap(d => d.items).some(i => i.protocol === "restpause"), "strength-first gets rest-pause");
+  // Giant sets show as a group in the day plan.
+  const gday = musc.days.findIndex(d => !d.session && d.items.some(i => typeof i.superset === "string" && i.superset.startsWith("g")));
+  if (gday >= 0) {
+    const plan = PM.dayPlan(musc, gday, 1);
+    assert.ok(plan.some(p => p.giant >= 3), "day plan tags the giant set");
+  }
+  // Metcon mains keep their minutes and stay inside the daily cap.
+  for (const d of cond.days.filter(x => !x.session)) assert.ok(PG_minutes(d) <= 90, `${d.label} fits the session`);
+  function PG_minutes(dd) { return G.minutesOf(dd); }
 });

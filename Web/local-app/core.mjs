@@ -145,10 +145,14 @@ export function makeExercise(nameOrPlan) {
   const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
   const tracking = plan.seconds != null ? "timed" : inferTracking(plan.name, entry);
-  return { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
+  const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     targetSets: plan.sets ?? null, targetRepMin: plan.repMin ?? null, targetRepMax: plan.repMax ?? null, targetSeconds: plan.seconds ?? null,
     targetLoadLb: plan.loadLb ?? null, sets: [] };
+  if (plan.protocol) Object.assign(ex, { protocol: plan.protocol, minutes: plan.minutes ?? null, rounds: plan.rounds ?? null,
+    movements: plan.movements ? structuredClone(plan.movements) : undefined, activation: plan.activation ?? null,
+    miniSets: plan.miniSets ?? null, miniReps: plan.miniReps ?? null, restSecs: plan.restSecs ?? null, restSec: plan.restSec ?? null });
+  return ex;
 }
 
 /** Sign-in status line: truthful, never "Offline" when the browser is online. */

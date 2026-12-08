@@ -14,8 +14,24 @@ const PATTERNS = [
   [/\s+(\d{1,3})\s*min(?:utes?)?$/i, n => ({ sets: 1, seconds: n[0] * 60 })],
   [/\s+(\d{1,3})\s*[-–]\s*(\d{1,3})$/i, n => ({ repMin: n[0], repMax: n[1] })],
 ];
+/** Metcon + intensifier schemes (prefix or suffixed forms). Names round-trip: emit == parse. */
+const parseMoves = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean).map(x => {
+  const m = x.match(/^(.*?)\s+(\d+)$/);
+  return m ? { name: m[1].trim(), reps: +m[2] } : { name: x };
+});
+const PROTOCOL_PATTERNS = [
+  [/^EMOM\s+(\d{1,2})\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "emom", minutes: +m[0], rounds: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
+  [/^AMRAP\s+(\d{1,3})\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "amrap", minutes: +m[0], seconds: +m[0] * 60, movements: parseMoves(m[1]) })],
+  [/^Tabata\s*:\s*(.+)$/i, (m, text) => ({ name: text, protocol: "tabata", minutes: 4, rounds: 8, sets: 8, seconds: 20, movements: parseMoves(m[0]) })],
+  [/^(.*?)\s+Myo\s+(\d{1,3})\+(\d)x(\d{1,2})$/i, m => ({ name: m[0].trim(), protocol: "myo", activation: +m[1], miniSets: +m[2], miniReps: +m[3], sets: 1 + +m[2] })],
+  [/^(.*?)\s+Rest-Pause\s+(\d{1,3})$/i, m => ({ name: m[0].trim(), protocol: "restpause", activation: +m[1], miniSets: 2, sets: 3 })],
+];
 export function parseTarget(raw) {
   const text = String(raw).trim();
+  for (const [rx, build] of PROTOCOL_PATTERNS) {
+    const m = rx.exec(text);
+    if (m) return build(m.slice(1), text);
+  }
   for (const [rx, build] of PATTERNS) {
     const m = rx.exec(text);
     if (!m) continue;
@@ -28,8 +44,13 @@ export function parseTarget(raw) {
 }
 export const hasTarget = p => p.sets != null || p.repMin != null || p.seconds != null;
 
-/** PlannedExercise.schemeText: "4 × 8–12", "3 × 30s", "10 min". */
+/** PlannedExercise.schemeText: "4 × 8–12", "3 × 30s", "10 min"; metcon/intensifier schemes lead with the protocol. */
 export function schemeText(p) {
+  if (p.protocol === "emom") return `EMOM ${p.rounds || p.minutes}`;
+  if (p.protocol === "amrap") return `AMRAP ${p.minutes}`;
+  if (p.protocol === "tabata") return `Tabata 8×20s`;
+  if (p.protocol === "myo") return `${p.activation} + ${p.miniSets}×${p.miniReps}`;
+  if (p.protocol === "restpause") return `${p.activation} + RP×${p.miniSets ?? 2}`;
   if (p.seconds != null) {
     if ((p.sets ?? 1) <= 1 && p.seconds >= 60 && p.seconds % 60 === 0) return `${p.seconds / 60} min`;
     return `${p.sets ?? 1} × ${p.seconds}s`;
