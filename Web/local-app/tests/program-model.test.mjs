@@ -10,6 +10,7 @@ import * as PM from "../program-model.mjs";
 import * as SP from "../smart-planner.mjs";
 import * as S from "../science.mjs";
 import * as L from "../local-game.mjs";
+import { makeExercise } from "../core.mjs";
 import * as AS from "../account-sync.mjs";
 import { LANDMARKS } from "../smart-coach.mjs";
 import { validateState } from "../../../Server/functions/_lib/endgame-engine.mjs";
@@ -405,7 +406,34 @@ test("chipper prescription: one row per movement, for time", () => {
   assert.match(rx.note, /for time/i);
 });
 
-test("chipper prescription: one row per movement, for time", () => {
+test("audit: makeExercise preserves plan kind so kind-gated logger paths fire", () => {
+  // Regression: makeExercise dropped `kind`, so metconSets, the metcon card, AMRAP logging and
+  // the cardio RPE picker were dead in production while unit tests hand-built kind-bearing objects.
+  const amrap = makeExercise({ kind: "metcon", protocol: "amrap", name: "AMRAP 12: Pushups 10", sets: 0, reps: "", minutes: 12, seconds: 720, restSecs: 0, rounds: 0, movements: [{ name: "Pushups", reps: 10 }] });
+  assert.equal(amrap.kind, "metcon");
+  assert.equal(amrap.tracking, "timed");
+  const arx = PM.prescribeSets(amrap, null, {}, {});
+  assert.deepEqual(arx.sets, []);
+  assert.match(arx.note, /rounds as possible/);
+  const emom = makeExercise({ kind: "metcon", protocol: "emom", name: "EMOM 10: Pushups 8", sets: 10, reps: "", minutes: 10, seconds: 60, restSecs: 60, rounds: 10, movements: [{ name: "Pushups", reps: 8 }] });
+  assert.equal(emom.kind, "metcon");
+  const erx = PM.prescribeSets(emom, null, {}, {});
+  assert.equal(erx.sets.length, 10);
+  assert.match(erx.note, /minute on the minute/);
+  const z2 = makeExercise({ kind: "cardio", name: "Zone 2: Bike", sets: 30, minutes: 30, seconds: 1800 });
+  assert.equal(z2.kind, "cardio");
+  assert.ok(z2.tracking === "timed" && ["cardio", "intervals", "metcon"].includes(z2.kind), "RPE picker gate inputs present");
+  const lift = makeExercise({ kind: "lift", name: "Bench Press", sets: 3, repMin: 8, repMax: 12 });
+  assert.equal(lift.kind, "lift");
+  assert.equal(PM.prescribeSets(lift, null, { rir: 2 }, { profile: {} }).sets.length, 3);
+  // Fallback path: a metcon notation string re-parsed off a schedule must also carry kind.
+  const fb = makeExercise("EMOM 12: Deadlift 5, Push-ups 10");
+  assert.equal(fb.kind, "metcon");
+  assert.deepEqual(fb.movements, [{ name: "Deadlift", reps: 5 }, { name: "Push-ups", reps: 10 }]);
+  assert.equal(PM.prescribeSets(fb, null, {}, {}).sets.length, 12);
+});
+
+test("chipper prescription: three movements scale the row count", () => {
   const rx = PM.prescribeSets({ kind: "metcon", protocol: "chipper", minutes: 15, rounds: 1, restSecs: 60, movements: [{ name: "Pushups", reps: 20 }, { name: "Bodyweight Squats", reps: 30 }, { name: "Mountain Climbers", reps: 20 }] }, null, {}, {});
   assert.equal(rx.sets.length, 3);
   assert.deepEqual(rx.sets.map(s => s.reps), [20, 30, 20]);
