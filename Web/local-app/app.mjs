@@ -1,7 +1,8 @@
 // app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
-import { loadCloud, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog } from "./core.mjs";
+import * as PR from "./pain-rules.mjs";
 import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -501,6 +502,16 @@ Object.assign(actions, {
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
+  logPain(el) { const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (e) openSheet("logPain", { exercise: e.baseName || e.name }); },
+  savePain() {
+    const p = cur(), exercise = ui.sheet?.exercise || "";
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), timing: val("painTiming"), area: val("painArea") || null, note: val("painNote") }); }
+    catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
+    persist(); syncPainLog(p.id); closeSheet();
+    const r = L.painRestrictions(store, p.id)[PR.painKey(exercise)];
+    note(r?.level === "stop" ? "Pain logged. Build Your Program again to take this lift out." : "Pain logged.");
+  },
+  deletePain(el) { L.removePain(store, cur().id, el.dataset.id); persist(); syncPainLog(cur().id); render(); },
   openAccount() { openSheet("account"); },
   openTalents() { openSheet("talents"); },
   talentBranch(el) { ui.sheet.branch = el.value; render(); },
@@ -617,6 +628,7 @@ async function doCheckAuth() {
     }
     if (L.game(store, id).onboarded) {
       syncSocialProfile();
+      syncPainLog(id);
       api("social/challenges").then(r => { (ui.srv ||= {}).challenges = r; render(); }).catch(() => {});
       // achievements first: it persists new unlocks, which social/xp then totals (duels settle inside social/xp).
       api("social/achievements").catch(() => null).then(() => api("social/xp")).then(r => { const c = L.creditSocialXp(store, id, r.xp); if (c.granted) { persist(); note(`+${c.granted} XP from duels & achievements`); } render(); }).catch(() => {});

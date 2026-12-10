@@ -28,5 +28,9 @@ export default [
  {
   "name": "0007_social_moderation.sql",
   "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- Server-backed player blocks and abuse reports for feed, duels and leaderboards.\nCREATE TABLE IF NOT EXISTS ef_blocks (\n blocker TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n blocked TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n created_at INTEGER NOT NULL,\n PRIMARY KEY(blocker, blocked), CHECK(blocker <> blocked)\n);\nCREATE INDEX IF NOT EXISTS ef_blocks_blocked ON ef_blocks(blocked);\nCREATE TABLE IF NOT EXISTS ef_reports (\n id TEXT PRIMARY KEY,\n reporter TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n target_id TEXT REFERENCES ef_accounts(id) ON DELETE SET NULL,\n event_id TEXT,\n reason TEXT NOT NULL,\n detail TEXT NOT NULL DEFAULT '',\n created_at INTEGER NOT NULL\n);\nCREATE INDEX IF NOT EXISTS ef_reports_reporter ON ef_reports(reporter, created_at);\n"
+ },
+ {
+  "name": "0008_pain.sql",
+  "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- Per-exercise pain log: one row per pain report a player enters for one exercise (rules: pain-rules.mjs).\nCREATE TABLE IF NOT EXISTS ef_pain_events (\n id TEXT PRIMARY KEY,\n user_id TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n exercise TEXT NOT NULL CHECK(length(exercise) BETWEEN 1 AND 80),\n exercise_key TEXT NOT NULL,\n area TEXT,\n severity INTEGER NOT NULL CHECK(severity BETWEEN 1 AND 10),\n timing TEXT NOT NULL CHECK(timing IN ('during','after','next-day')),\n note TEXT NOT NULL DEFAULT '',\n occurred_at INTEGER NOT NULL,\n created_at INTEGER NOT NULL\n);\nCREATE INDEX IF NOT EXISTS ef_pain_user_time ON ef_pain_events(user_id, occurred_at);\n"
  }
 ];

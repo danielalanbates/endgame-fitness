@@ -5,6 +5,22 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.7.0] - 2026-12-10: Per-Exercise Pain Log
+
+### Added
+- **Pain log per exercise** (`Web/local-app/views-train.mjs` "Log pain…" sheet and status chip, `local-game.mjs` `logPain`/`removePain`/`painRestrictions`, `core.mjs` `syncPainLog`): area, severity 1–10, when (during / after / next day), optional note; history with delete. Entries sync to the account.
+- **Server history** (`Server/migrations/0008_pain.sql` `ef_pain_events`, `Server/functions/_lib/pain-api.mjs`, `GET/POST /api/endgame/pain`, `POST /api/endgame/pain/delete`). Restrictions are computed on the server from stored entries, never taken from the client.
+- **Shared rules** (`Web/local-app/pain-rules.mjs`, byte-identical copy in `Server/functions/_lib/`): watch = any entry in 14 days; stop = severity 7+ or two entries of 4+ in 28 days; review flag = severity 7+ or three entries of 4+.
+- **Generator honours stop flags**: `generateProgram(..., { avoid })` and the planner's `ranked()` skip flagged movements; swap and substitute suggestions exclude them; the Program view lists flagged lifts still in the program, with Build Your Program to rebuild.
+- Tests: `Server/tests/pain-api.test.mjs`, `Web/local-app/tests/program-pain.test.mjs`.
+
+### Changed
+- Account deletion removes `ef_pain_events` rows.
+
+### Not yet
+- Watch-level entries do not change prescriptions yet (micro-cycle regulation is next).
+- Stop flags apply when the program is rebuilt; the active program is not changed automatically.
+
 ## [7.6.0] - 2026-12-10: Duel & Social Achievement XP Credited to the Hero
 
 ### Added

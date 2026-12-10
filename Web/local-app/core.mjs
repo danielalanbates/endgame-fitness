@@ -28,6 +28,27 @@ export async function loadCloud() {
   catch (e) { ui.cloud = null; ui.cloudError = e.status === 401 ? false : true; }
   return ui.cloud;
 }
+/**
+ * Pain log sync (signed in): pushes this device's unsynced entries and deletions, then adds entries the account has
+ * that this device lacks. Entries are never edited, so the id is the whole merge key.
+ */
+export async function syncPainLog(playerId = store.currentPlayerId) {
+  if (!ui.user || !playerId) return false;
+  const t = L.training(store, playerId);
+  try {
+    for (const e of (t.pain || []).filter(x => !x.synced)) {
+      await api("pain", "POST", { event: { id: e.id, exercise: e.exercise, severity: e.severity, timing: e.timing, area: e.area, note: e.note, at: e.at } });
+      e.synced = true;
+    }
+    for (const id of t.painDeleted || []) await api("pain/delete", "POST", { id });
+    t.painDeleted = [];
+    const { events } = await api("pain");
+    const have = new Set((t.pain || []).map(e => e.id));
+    for (const e of events) if (!have.has(e.id)) (t.pain ||= []).push({ ...e, synced: true });
+    persist();
+    return true;
+  } catch { return false; }
+}
 export async function syncSocialProfile() {
   const p = cur(), t = T();
   if (!ui.user || !p || !(t.profile?.weight > 0)) return false;

@@ -8,6 +8,7 @@ import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
+import * as PR from "./pain-rules.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -65,7 +66,12 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   const calibration = PG.calibrateGroups(t.sessions);
   const zone2 = PG.zone2Adjustment(t.sessions);
-  return installProgram(t, applyLearned(PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null }), t.prefs), now, opts);
+  // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
+  // swap and substitute suggestions respect it too (tests: program-pain.test.mjs).
+  const avoid = PR.avoidKeys(PR.restrictionsByKey(t.pain || [], Math.floor(now / 1000)));
+  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid });
+  built.avoid = avoid;
+  return installProgram(t, applyLearned(built, t.prefs), now, opts);
 }
 /** Re-applies learned swaps (learning.mjs) to a freshly built program, only those the engine still approves. */
 export function applyLearned(program, prefs) {
@@ -515,12 +521,12 @@ export function explainChanges(before, after) {
 export function swapOptions(program, dayIndex, itemIndex) {
   const d = program?.days?.[dayIndex], it = d?.items?.[itemIndex];
   if (!it || it.kind !== "lift" || !it.pattern) return [];
-  const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries;
+  const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries, avoid = program.avoid || [];
   const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
   const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
   const liftDays = program.days.filter(x => x.items.some(y => y.kind === "lift")), use = J.useFrom(liftDays, PG.jointOpts(program.config || {}), { items: d.items.filter(x => x !== it) });
   return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g)) && SP.gearRank(m, ctx) <= rank
-    && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner) && skillOk(m, ctx)
+    && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && !avoid.includes(PR.painKey(m.name)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner) && skillOk(m, ctx)
     && J.allowed(m, use) // weekly joint repeat limits (joints.mjs)
     && Object.keys({ ...m.muscles, ...it.muscles }).every(g => v[g] - (it.muscles[g] || 0) * it.sets + (m.muscles[g] || 0) * it.sets <= program.targets[g].mrv + 1e-9))
     .map(m => m.name);
@@ -534,10 +540,10 @@ const skillOk = (m, ctx) => !m.skill || (ctx.skills ? ctx.skills.includes(m.skil
 export function substituteOptions(program, name, exclude = []) {
   const m = SP.CATALOG.find(x => x.name === name);
   if (!program?.config || !m?.pattern) return [];
-  const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [];
+  const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [], avoid = program.avoid || [];
   const sameGear = x => x.gear.some(g => m.gear.includes(g)) ? 1 : 0;
   return SP.CATALOG.filter(x => x.pattern === m.pattern && x.name !== name && !exclude.includes(x.name) && x.gear.some(g => ctx.gear.includes(g))
-    && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && (!ctx.beginner || x.beginner) && skillOk(x, ctx))
+    && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && !avoid.includes(PR.painKey(x.name)) && (!ctx.beginner || x.beginner) && skillOk(x, ctx))
     .sort((a, b) => sameGear(a) - sameGear(b)).map(x => x.name);
 }
 /** The gear the player has, as the generator sees it (Equipment tab list, or the equipment-level preset). */
