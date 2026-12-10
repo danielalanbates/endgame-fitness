@@ -386,7 +386,7 @@ function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
   return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
-    sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6,
+    sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [],
     maxHR: a.maxHR || null,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
@@ -526,8 +526,9 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  * Builds a custom program from onboarding answers.
  * Returns { answers, weights, primaryGoal, experience, tier, targets, days:[{label, kind, items}], meso, audit }.
  */
-export function generateProgram(answers, { calibration, zone2 } = {}) {
-  const a = normalizeAnswers(answers), w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
+export function generateProgram(answers, { calibration, zone2, avoid = [] } = {}) {
+  // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
+  const a = { ...normalizeAnswers(answers), avoid: [...avoid] }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.

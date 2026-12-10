@@ -1,0 +1,98 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {listPain, logPain, deletePain} from "../functions/_lib/pain-api.mjs";
+
+const NOW = 1_800_000_000, DAY = 86400;
+
+function setup() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT NOT NULL);"
+    + "INSERT INTO ef_accounts VALUES ('a','Ada'),('b','Bea');");
+  sqlite.exec(readFileSync(new URL("../migrations/0008_pain.sql", import.meta.url), "utf8"));
+  function prepare(sql, args = []) {
+    const stmt = sqlite.prepare(sql);
+    return {
+      bind: (...a) => prepare(sql, a),
+      first: () => stmt.get(...args) ?? null,
+      all: () => ({ results: stmt.all(...args) }),
+      run: () => ({ meta: stmt.run(...args) }),
+    };
+  }
+  return { db: { prepare, batch: (stmts) => stmts.map((s) => s.run()) } };
+}
+let seq = 0;
+const event = (over = {}) => ({ id: `pain-${++seq}-abcdef`, exercise: "Barbell Bench Press", severity: 3, timing: "after", area: "Shoulder", note: "", at: NOW - DAY, ...over });
+
+test("a mild entry flags the lift as watch; a severe one stops it and asks for review", async () => {
+  const { db } = setup();
+  let out = await logPain(db, "a", { event: event({ severity: 3 }) }, NOW);
+  assert.equal(out.restrictions["barbell bench press"].level, "watch");
+  out = await logPain(db, "a", { event: event({ exercise: "Back Squat", severity: 8, at: NOW - 2 * DAY }) }, NOW);
+  assert.equal(out.restrictions["back squat"].level, "stop");
+  assert.equal(out.restrictions["back squat"].review, true);
+  assert.equal(out.events.length, 2);
+});
+
+test("two moderate entries in four weeks stop the lift without asking for review", async () => {
+  const { db } = setup();
+  await logPain(db, "a", { event: event({ severity: 5, at: NOW - 3 * DAY }) }, NOW);
+  const out = await logPain(db, "a", { event: event({ severity: 4, at: NOW - 10 * DAY }) }, NOW);
+  assert.equal(out.restrictions["barbell bench press"].level, "stop");
+  assert.equal(out.restrictions["barbell bench press"].review, false);
+});
+
+test("a repeated id is stored once, so a retried request cannot double-count", async () => {
+  const { db } = setup();
+  const ev = event({ id: "retry-same-id-001" });
+  await logPain(db, "a", { event: ev }, NOW);
+  const again = await logPain(db, "a", { event: ev }, NOW);
+  assert.equal(again.events.length, 1);
+});
+
+test("invalid entries are rejected with a 400-style message", async () => {
+  const { db } = setup();
+  await assert.rejects(logPain(db, "a", { event: event({ severity: 11 }) }, NOW), /^Error: Invalid pain event/);
+  await assert.rejects(logPain(db, "a", { event: event({ timing: "sometime" }) }, NOW), /Invalid pain event/);
+  await assert.rejects(logPain(db, "a", { event: event({ area: "Ankle, probably" }) }, NOW), /Invalid pain event/);
+  await assert.rejects(logPain(db, "a", { event: event({ at: NOW + 3 * DAY }) }, NOW), /Invalid pain event/);
+});
+
+test("histories are private per player, and one player cannot delete another's entry", async () => {
+  const { db } = setup();
+  const ev = event({ id: "ada-private-0001" });
+  await logPain(db, "a", { event: ev }, NOW);
+  assert.equal((await listPain(db, "b", NOW)).events.length, 0);
+  const attempt = await deletePain(db, "b", { id: ev.id }, NOW);
+  assert.equal(attempt.events.length, 0);
+  assert.equal((await listPain(db, "a", NOW)).events.length, 1);
+});
+
+test("deleting an entry clears its restriction", async () => {
+  const { db } = setup();
+  const ev = event({ id: "delete-me-0001", severity: 9 });
+  await logPain(db, "a", { event: ev }, NOW);
+  const out = await deletePain(db, "a", { id: ev.id }, NOW);
+  assert.equal(out.events.length, 0);
+  assert.equal(Object.keys(out.restrictions).length, 0);
+});
+
+test("entries older than the 60-day window no longer restrict", async () => {
+  const { db } = setup();
+  const out = await logPain(db, "a", { event: event({ severity: 9, at: NOW - 90 * DAY }) }, NOW);
+  assert.equal(out.restrictions["barbell bench press"], undefined);
+});
+
+test("a player is limited to 100 entries a day", async () => {
+  const { db } = setup();
+  for (let i = 0; i < 100; i++) await logPain(db, "a", { event: event({ id: `bulk-${String(i).padStart(4, "0")}-xyz` }) }, NOW);
+  await assert.rejects(logPain(db, "a", { event: event({ id: "bulk-over-limit-1" }) }, NOW), /Invalid pain event: too many/);
+});
+
+test("the server copy of the shared pain rules is byte-identical to the web copy", () => {
+  const web = readFileSync(new URL("../../Web/local-app/pain-rules.mjs", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../functions/_lib/pain-rules.mjs", import.meta.url), "utf8");
+  assert.equal(server, web);
+});

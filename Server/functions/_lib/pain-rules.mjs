@@ -1,0 +1,66 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+// Per-exercise pain log rules. Pure and shared: Server/functions/_lib/pain-rules.mjs must stay byte-identical
+// (tests enforce it). Heuristics, not medical advice: "stop" removes a movement from new programs and suggests a
+// substitute; "review" points the user to a human (help@batesai.org). Nothing here diagnoses anything.
+export const PAIN_WINDOW_DAYS = 60;
+export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
+export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Other"]);
+const DAY = 86400;
+
+/** Matching key for an exercise: the catalog movement name, case and spacing ignored. */
+export const painKey = name => String(name ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Returns a clean event, or throws Error("Invalid pain event: ...") at the first field that fails. */
+export function validatePainEvent(input, now) {
+  const fail = what => { throw Error(`Invalid pain event: ${what}.`); };
+  if (!input || typeof input !== "object") fail("missing");
+  const id = typeof input.id === "string" && /^[\w-]{8,64}$/.test(input.id) ? input.id : fail("id");
+  const exercise = typeof input.exercise === "string" ? input.exercise.trim().slice(0, 80) : "";
+  if (!exercise) fail("exercise");
+  const severity = Number(input.severity);
+  if (!Number.isInteger(severity) || severity < 1 || severity > 10) fail("severity must be 1 to 10");
+  if (!PAIN_TIMINGS.includes(input.timing)) fail("timing");
+  const area = input.area == null || input.area === "" ? null : input.area;
+  if (area !== null && !PAIN_AREAS.includes(area)) fail("area");
+  const at = Number(input.at);
+  if (!Number.isSafeInteger(at) || at < now - 365 * DAY || at > now + 300) fail("time");
+  const note = typeof input.note === "string" ? input.note.trim().slice(0, 280) : "";
+  return { id, exercise, key: painKey(exercise), area, severity, timing: input.timing, note, at };
+}
+
+/**
+ * Status for one exercise from its own events (any order; other exercises are ignored by the caller).
+ * stop:  a severe entry (7+) in 4 weeks, or two moderate entries (4+) in 4 weeks.
+ * watch: any entry in the last 2 weeks: cut a set and hold load until it settles.
+ * review: a severe entry, or three moderate ones in 4 weeks: get a person to look at it.
+ */
+export function restrictionFor(events, now) {
+  const mine = events.filter(e => now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
+  const within = days => mine.filter(e => now - e.at <= days * DAY);
+  const last4 = within(28), reasons = [];
+  const severe = last4.filter(e => e.severity >= 7), moderate = last4.filter(e => e.severity >= 4);
+  let level = "clear";
+  if (severe.length) { level = "stop"; reasons.push("severe pain in the last 4 weeks"); }
+  if (moderate.length >= 2) { level = "stop"; reasons.push("moderate pain twice in the last 4 weeks"); }
+  if (level === "clear" && within(14).length) { level = "watch"; reasons.push("pain logged in the last 2 weeks"); }
+  return {
+    level, reasons,
+    review: severe.length > 0 || moderate.length >= 3,
+    lastAt: mine.length ? Math.max(...mine.map(e => e.at)) : null,
+    count: mine.length,
+  };
+}
+
+/** key → restriction, for every exercise whose status is not "clear". */
+export function restrictionsByKey(events, now) {
+  const out = {};
+  const keys = new Set(events.map(e => e.key));
+  for (const key of keys) {
+    const r = restrictionFor(events.filter(e => e.key === key), now);
+    if (r.level !== "clear") out[key] = { key, ...r };
+  }
+  return out;
+}
+
+/** Keys of the movements to keep out of new programs (level "stop"). */
+export const avoidKeys = restrictions => Object.values(restrictions).filter(r => r.level === "stop").map(r => r.key);

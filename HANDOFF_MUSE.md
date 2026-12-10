@@ -99,7 +99,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 
 1. `program-generator.mjs` is the only program source. No prebuilt program library or combiner.
 2. These pairs stay byte-identical (`Web/local-app/` ↔ `Server/functions/_lib/`): `engine.mjs` ↔
-   `endgame-engine.mjs`, `social.mjs`, `gym-party.mjs`, `player-card.mjs`, `legacy-movement-ids.mjs`, `science.mjs`.
+   `endgame-engine.mjs`, `social.mjs`, `gym-party.mjs`, `player-card.mjs`, `legacy-movement-ids.mjs`, `science.mjs`, `pain-rules.mjs`.
 3. Every module imported by `app.mjs` is listed in `scripts/build-web.mjs` (`FILES`) and `Web/local-app/sw.js`.
 4. When `style.css` changes, update `?v=css-<8 hex of sha256>` in `index.html` and `sw.js`.
 5. `sw.js` never intercepts `/api/`.
