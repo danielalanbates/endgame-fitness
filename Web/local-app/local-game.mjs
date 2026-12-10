@@ -103,6 +103,19 @@ function grantXP(store, id, xp, { season = true, t = Math.floor(Date.now() / 100
   }
   return { levelUp: g.level > before ? g.level : null };
 }
+/**
+ * Duel + social-achievement XP from the server's running total (GET social/xp). Credits only the increase over what this
+ * device already has, so every device that signs in converges on the same hero XP and nothing is paid twice.
+ */
+export function creditSocialXp(store, id, serverTotal, { t = Math.floor(Date.now() / 1000) } = {}) {
+  const g = game(store, id);
+  const credited = g.socialXpCredited || 0;
+  if (!Number.isSafeInteger(serverTotal) || serverTotal <= credited) return { granted: 0, levelUp: null };
+  const granted = serverTotal - credited;
+  g.socialXpCredited = serverTotal;
+  const { levelUp } = grantXP(store, id, granted, { t });
+  return { granted, levelUp };
+}
 /** Ranked lifetime quests: pays XP and posts to the feed for every new rank. Returns the new ranks. */
 export function checkLifetime(store, id, t = Math.floor(Date.now() / 1000)) {
   const g = game(store, id), ranks = LQ.newRanks(g, LQ.lifetimeStats(g, training(store, id).sessions));

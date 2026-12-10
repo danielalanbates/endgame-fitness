@@ -618,6 +618,8 @@ async function doCheckAuth() {
     if (L.game(store, id).onboarded) {
       syncSocialProfile();
       api("social/challenges").then(r => { (ui.srv ||= {}).challenges = r; render(); }).catch(() => {});
+      // achievements first: it persists new unlocks, which social/xp then totals (duels settle inside social/xp).
+      api("social/achievements").catch(() => null).then(() => api("social/xp")).then(r => { const c = L.creditSocialXp(store, id, r.xp); if (c.granted) { persist(); note(`+${c.granted} XP from duels & achievements`); } render(); }).catch(() => {});
     }
     // Signed in but the account save couldn't be read: offer Retry instead of starting onboarding over.
     ui.restoreFailed = !L.game(store, id).onboarded && !!ui.cloudError;
