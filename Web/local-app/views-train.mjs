@@ -97,7 +97,7 @@ export function startScheduled(w) {
       ex.planned = true;
       if (program && (p.kind === "lift" || p.kind === "metcon")) {
         Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null, protocol: p.protocol, movements: p.movements, rounds: p.rounds, minutes: p.minutes });
-        const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit() });
+        const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
         ex.sets = rx.sets; ex.coachNote = rx.note;
       } else ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
       return ex;
@@ -262,7 +262,9 @@ function exSet(el) { const a = T().active; const e = a.exercises[Number(el.datas
 
 function finishSession(a) {
   const t = T();
-  const exercises = a.exercises.map(e => ({ ...e, sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
+  // planned + the rep range it was planned to: micro-cycle.mjs compares the next week against these (completed sets only are kept).
+  const exercises = a.exercises.map(e => ({ ...e, plannedSets: e.sets.length, targetRepMin: e.targetRepMin ?? null, targetRepMax: e.targetRepMax ?? null,
+    sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
   const lastAt = Math.max(...exercises.flatMap(e => e.sets.map(s => s.completedAt || a.startedAt)));
   const duration = Math.min(6 * 3600, Math.max(60, Math.round((lastAt - a.startedAt) / 1000) + 60));
   const session = { id: a.id, date: new Date(a.startedAt).toISOString(), programName: a.programName || a.name, dayIndex: Number.isInteger(a.dayIndex) ? a.dayIndex : null, exercises, duration, completed: true, clientRev: 1, updatedAt: new Date().toISOString() };
@@ -357,7 +359,7 @@ Object.assign(actions, {
     const base = el.dataset.name, p = T().customProgram, isLift = p && PM.implementsFor(base, p).length, imp = isLift ? PM.implementOf(base, p) : null;
     const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name }, isLift ? { baseName: base, implement: imp } : {});
-    const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit() });
+    const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.coachNote = rx.note;
     a.exercises[ui.sheet.ei] = ex; persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
   },
@@ -375,7 +377,7 @@ Object.assign(actions, {
     const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
     const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets });
-    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit() });
+    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.coachNote = rx.note; a.exercises[ui.sheet.ei] = ex;
     persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.`);
   },
@@ -385,7 +387,7 @@ Object.assign(actions, {
     const ex = makeExercise({ name: PM.displayName(old.baseName, g), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
     const done = old.sets.filter(s => s.completed);
-    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit() });
+    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = [...done, ...rx.sets.slice(done.length)]; ex.coachNote = rx.note;
     a.exercises[Number(el.dataset.ei)] = ex; persist(); render();
   },
