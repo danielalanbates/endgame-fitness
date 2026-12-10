@@ -11,7 +11,7 @@ Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity
 | Level | Trigger (per movement, within the window) | Effect |
 |---|---|---|
 | clear | no entries in 60 days, or only older entries | none |
-| watch | any entry in the last 14 days | chip "Recent pain on this lift" (prescriptions not yet changed) |
+| watch | any entry in the last 14 days | chip "Recent pain on this lift"; next prescription one set fewer, load held (`micro-cycle.mjs`) |
 | stop | severity 7+ in 28 days, or two entries of 4+ in 28 days | kept out of new programs, swap and substitute suggestions; Program view flags it |
 | review | severity 7+ in 28 days, or three entries of 4+ in 28 days | chip and sheet ask for a coach or clinician (help@batesai.org) |
 
@@ -24,8 +24,8 @@ Movements match on `painKey(name)`: lower case, single spaces.
 4. Program: `program-model.mjs` `buildFromAnswers` derives the stop list from `t.pain` and passes it to `program-generator.mjs` `generateProgram(…, { avoid })`, which reaches the planner's `ranked()`. The list is also stored on the program (`customProgram.avoid`) for swap and substitute suggestions. `local-game.mjs` refreshes that list on every log or delete.
 
 ## Not done yet
-- Watch-level entries should hold load or cut a set on the next week's prescription (micro-cycle regulation). This is the next PR.
 - A stop flag does not change the active program until the player rebuilds it (Build Your Program). The Program view says so.
+- Watch-level effects are implemented in 7.8.0 (see `Docs/MICRO_CYCLE.md`).
 
 ## Tests
 - `Server/tests/pain-api.test.mjs`: thresholds, window, idempotent retry, per-player privacy, delete, daily cap, byte-identity with the web copy.

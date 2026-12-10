@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 10, 2026.
 
+## 2026-12-10: week-to-week regulation from reps, sets and pain (7.8.0)
+
+- Each lift's next prescription is adjusted from its last session in the last 14 days (`micro-cycle.mjs`): clean week → +1 set and a load step; missed set or pain → one set fewer; reps under range → load held. SmartCoach still picks the base load. Rules and limits: `Docs/MICRO_CYCLE.md`.
+- Sessions store `plannedSets` and the rep range. Cross-device copies may lack them (fallbacks documented).
+- Tests: `npm test` 281/281 at the time of writing. `npm run build:web` passes (8 migrations, 49 assets).
+
 ## 2026-12-10: per-exercise pain log (7.7.0)
 
 - Players log pain on an exercise (area, severity 1–10, timing, note). Entries sync to `ef_pain_events` (migration 0008) through `/api/endgame/pain`. Restriction levels (clear / watch / stop) and the review flag come from `pain-rules.mjs`, identical on web and server.

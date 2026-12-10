@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.8.0] - 2026-12-10: Week-to-Week Regulation from Reps, Sets and Pain
+
+### Added
+- **Micro-cycle regulation** (`Web/local-app/micro-cycle.mjs`, wired in `program-model.mjs` `prescribeSets`): each lift's next prescription uses its last session. Clean week (every set at the top of the range): +1 set and one load step up. Missed set, or pain flagged on the lift: one set fewer and load held. A set below the rep range: load held. Details: `Docs/MICRO_CYCLE.md`.
+- Sessions record `plannedSets` and the planned rep range per exercise (`views-train.mjs` `finishSession`).
+- Tests: `Web/local-app/tests/micro-cycle.test.mjs` (9).
+
+### Changed
+- Watch-level pain now changes the next prescription (one set fewer, load held) instead of only showing a chip.
+- `sw.js` cache `endgame-local-v2.17.0-css-2a90d122`; `micro-cycle.mjs` added to the build list.
+
 ## [7.7.0] - 2026-12-10: Per-Exercise Pain Log
 
 ### Added
