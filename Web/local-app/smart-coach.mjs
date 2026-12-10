@@ -164,7 +164,9 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
   if (jointSafe && range[0] < 8) range = [8, Math.max(12, range[1])];
   const effortCap = jointSafe ? 7.5 : null;
   const st = state(keyOf(exercise), history, { repRange: range, excluding, now });
-  const model = resolvedModel(ctx, st);
+  // Wave and block schemes (5/3/1-style and 8/5/2 reps, % of training max) are for heavy strength lifts. On an accessory they
+  // ignore the planned range (2-rep sets on leg extensions), so accessories progress through their own range instead.
+  const picked = resolvedModel(ctx, st), model = picked === "waves" && !exercise.heavy ? "double" : picked;
   const unit = ctx.unit;
   const eq = equipment ?? (tracking === "bodyweight" ? "body only" : "barbell");
   const jump = progressionStepLb(isLowerBody(exercise.primaryMuscles), unit);

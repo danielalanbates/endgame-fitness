@@ -241,11 +241,35 @@ export const LOAD_SEEDS = {
   "Neutral-Grip Dumbbell Press": ["bench", 0.35, "dumbbell"], "Dumbbell Floor Press": ["bench", 0.35, "dumbbell"], "Overhead Press": ["bench", 0.62, "barbell"],
   "Dumbbell Shoulder Press": ["bench", 0.25, "dumbbell"], "Barbell Rows": ["bench", 0.7, "barbell"], "One-Arm Dumbbell Rows": ["bench", 0.33, "dumbbell"],
   "Chest-Supported Rows": ["bench", 0.28, "dumbbell"],
-  "Back Squats": ["squat", 1, "barbell"], "Front Squats": ["squat", 0.8, "barbell"], "Barbell Box Squats": ["squat", 0.9, "barbell"],
+  "Back Squats": ["squat", 1, "barbell"], "Front Squats": ["squat", 0.8, "barbell"],
   "Safety Bar Squats": ["squat", 0.88, "barbell"], "Goblet Squats": ["squat", 0.28, "dumbbell"],
   "Deadlifts": ["deadlift", 1, "barbell"], "Trap Bar Deadlifts": ["deadlift", 1, "barbell"], "High-Handle Trap Bar Deadlifts": ["deadlift", 1, "barbell"],
   "Romanian Deadlifts": ["deadlift", 0.6, "barbell"], "Dumbbell Romanian Deadlifts": ["deadlift", 0.25, "dumbbell"], "Barbell Hip Thrusts": ["deadlift", 0.8, "barbell"],
 };
+/** Box squats are programmed as the back squat they are equivalent to: a box squat at W lb is as hard as W / BOX_FACTOR lb back squat. */
+export const BOX_FACTOR = 0.9, BOX_LIFT = "Barbell Box Squats", BACK_LIFT = "Back Squats";
+const isBoxSquat = e => /\bbox squats?\b/i.test(e.name || "") && !/pistol/i.test(e.name || "") && e.tracking !== "bodyweight";
+const isBackSquat = e => /\bback squats?\b/i.test(e.name || "");
+/** Sessions as back-squat exposures: a back squat is itself; a box squat at W counts as W / BOX_FACTOR, unless that session also has a back squat. */
+function backSquatHistory(sessions) {
+  return coachHistory(sessions).map(s => {
+    const exs = s.exercises || [], hasBack = exs.some(isBackSquat);
+    const out = exs.filter(e => isBackSquat(e) || (!hasBack && isBoxSquat(e))).map(e => ({ ...e, key: BACK_LIFT,
+      sets: isBackSquat(e) ? e.sets : (e.sets || []).map(x => ({ ...x, weight: (x.weight || 0) / BOX_FACTOR })) }));
+    return { ...s, exercises: out };
+  });
+}
+/** Box squat sets: the back-squat prescription at this rep target, × BOX_FACTOR, so the box load is always tied to a back squat. */
+function boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps }) {
+  const back = prescribeSetsRaw({ ...ex, name: BACK_LIFT, baseName: BACK_LIFT, key: BACK_LIFT, tracking: "weighted", implement: "barbell", targetSets: n, targetRepMin: reps, protocol: undefined },
+    program, pos, { sessions: backSquatHistory(sessions), profile, unit, now, implement: "barbell" });
+  const top = Math.max(0, ...back.sets.map(s => s.weight || 0));
+  const disp = lb => Math.round((unit === "kg" ? lb / 2.20462 : lb) * 10) / 10;
+  if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, completed: false })), note: "First time: pick a weight that is about 2 more reps than you want to do. Today sets your baseline." };
+  const rows = back.sets.map(s => ({ reps: s.reps, weight: roundToLoadable((s.weight || 0) * BOX_FACTOR, unit, "barbell"), completed: false }));
+  const boxTop = Math.max(...rows.map(r => r.weight));
+  return { sets: rows, note: `Box squats: ${reps} reps at ${disp(boxTop)} ${unit}, as hard as ${disp(top)} ${unit} back squat (box is ${Math.round(BOX_FACTOR * 100)}% of back squat).` };
+}
 const FIVE_RM = { bench: "benchPress5RM", squat: "squat5RM", deadlift: "deadlift5RM" };
 /** Starting weight (lb) for a lift at `reps` with `rir` in reserve from the 5-rep maxes, or null when there is no seed. */
 export function seedLoad(name, profile, reps, rir, unit = "lb") {
@@ -312,12 +336,13 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
   const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, completed: false })), note });
   if (ex.tracking === "timed") return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, completed: false })), note: null };
+  if ((ex.baseName || ex.name) === BOX_LIFT) return boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps });
   const history = coachHistory(sessions);
   const known = history.some(s => s.exercises?.some(e => (e.key || e.exerciseID || e.name) === ex.key && e.sets?.some(x => x.completed !== false && x.reps > 0)));
   if (known && program) {
     const ctx = coachContext({ experience: program.experience, goal: program.primaryGoal, unit, weekInCycle: (pos?.week || 1) - 1,
       cycleWeeks: program.meso.loadingWeeks, deloadEnabled: true });
-    const exIn = { ...ex, targetSets: pos?.deload ? ex.baseSets ?? n : n };
+    const exIn = { ...ex, targetSets: pos?.deload ? ex.baseSets ?? n : n, heavy: !!SP.CATALOG.find(m => m.name === (ex.baseName || ex.name))?.heavy };
     const rx = prescribe(exIn, history, ctx, { now: now / 1000 });
     if (rx?.sets?.length) {
       let rows = rx.sets;
@@ -373,6 +398,7 @@ const PER_HAND = 0.42; // one dumbbell vs the barbell version of the same lift
 /** Best-estimate working weight (lb) for any lift at `reps` × `rir`, or null when it's bodyweight / unknown. */
 export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "lb", implement = null) {
   if (/^skill:/i.test(String(name))) return null; // skill drills are bodyweight practice (gymnastics.mjs)
+  if (name === BOX_LIFT) { const back = estimateLoad(BACK_LIFT, profile, answers, reps, rir, unit, "barbell"); return back == null ? null : roundToLoadable(back * BOX_FACTOR, unit, "barbell"); }
   const cat = SP.CATALOG.find(m => m.name === name);
   if (cat && cat.gear.every(g => g === "bodyweight")) return null; // catalog says the exercise is done without external load
   const seed = LOAD_SEEDS[name];

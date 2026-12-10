@@ -5,6 +5,15 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 10, 2026.
 
+## 2026-12-10: box squats from back-squat equivalence; accessories keep their rep range (7.9.0)
+
+- Box squat load = back-squat prescription × 0.9, shown as "as hard as X lb back squat". Logged box squats count as back squats / 0.9. Assumption: 0.9 (`BOX_FACTOR`).
+- Waves/block schemes only for heavy catalog lifts; accessories on a strength goal use their planned range (was: 2-rep block sets on accessories).
+- Myo-reps (e.g. 15/5) are by design, not a bug.
+- Tests: `npm test` 293/293. `npm run build:web` passes.
+- Not changed: programs store no loads, so no MODEL_VERSION bump is needed; the new numbers appear on next prescription.
+- Correction: the service worker fetches network-first (`no-store`), so a stale cache is not the reason for "not seeing it live". The cause is still open: the live site serves 7.8.1 (verified), so check the browser's app version against it.
+
 ## 2026-12-10: bodyweight skill drills never get a load (7.8.1)
 
 - Symptom: the program showed "Box Pistol Squats" at 8 reps and 135 lb. Cause: the skill drill's "5 each leg" was not read (default 8 reps), and the name matched the squat rule (85% of squat estimate). The same bug loaded "Incline Push-ups" at 130 lb and "Nordic Curl Negatives" at 30 lb.
