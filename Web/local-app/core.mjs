@@ -165,7 +165,8 @@ export function libraryMatch(name) {
 export function makeExercise(nameOrPlan) {
   const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
-  const tracking = plan.seconds != null ? "timed" : inferTracking(plan.name, entry);
+  // Skill drills are bodyweight practice: reps plus an optional added weight, never a barbell estimate.
+  const tracking = plan.seconds != null ? "timed" : String(plan.name).startsWith("Skill:") ? "bodyweight" : inferTracking(plan.name, entry);
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     kind: plan.kind ?? null,

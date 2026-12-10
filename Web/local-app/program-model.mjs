@@ -13,7 +13,7 @@ import * as MC from "./micro-cycle.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 5; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit — saved generated programs rebuild from their answers, mesocycle week kept
+export const MODEL_VERSION = 6; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") — saved generated programs rebuild from their answers, mesocycle week kept
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -354,6 +354,8 @@ export function fiveRMFor(anchor, profile, answers) {
 }
 /** [pattern, anchor, fraction of anchor e1RM, implement]. First match wins; dumbbell fractions are per hand. */
 const LOAD_RULES = [
+  // Bodyweight first: these names also match the loaded rules below (an incline push-up is not an incline press, a pistol squat is not a squat).
+  [/dip|pull-?up|chin-?up|push-?up|pistol|sissy|nordic|skin-the-cat|l-sit|handstand|planche|front lever|back lever|muscle-?up|rope climb|knee-to-elbow|toes-to-bar|wall sit|dead bug|bird dog|plank|bodyweight/, null, 0, "bodyweight"],
   [/kettlebell swing/, "deadlift", 0.18, "kettlebell"], [/goblet/, "squat", 0.25, "dumbbell"], [/leg press/, "squat", 1.6, "machine"],
   [/leg curl|hamstring curl/, "squat", 0.3, "machine"], [/leg extension/, "squat", 0.35, "machine"], [/calf/, "squat", 0.55, "machine"],
   [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
@@ -365,11 +367,14 @@ const LOAD_RULES = [
   [/pulldown|pull-down/, "bench", 0.65, "cable"], [/cable row|seated row|machine row/, "bench", 0.6, "cable"],
   [/dumbbell.*row|one-arm row/, "bench", 0.3, "dumbbell"], [/row/, "bench", 0.65, "barbell"],
   [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"], [/incline/, "bench", 0.82, "barbell"],
-  [/dip|pull-?up|chin-?up|push-?up/, null, 0, "bodyweight"], [/press/, "bench", 0.9, "barbell"],
+  [/press/, "bench", 0.9, "barbell"],
 ];
 const PER_HAND = 0.42; // one dumbbell vs the barbell version of the same lift
 /** Best-estimate working weight (lb) for any lift at `reps` × `rir`, or null when it's bodyweight / unknown. */
 export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "lb", implement = null) {
+  if (/^skill:/i.test(String(name))) return null; // skill drills are bodyweight practice (gymnastics.mjs)
+  const cat = SP.CATALOG.find(m => m.name === name);
+  if (cat && cat.gear.every(g => g === "bodyweight")) return null; // catalog says the exercise is done without external load
   const seed = LOAD_SEEDS[name];
   let anchor, frac, imp;
   if (seed) [anchor, frac, imp] = seed;

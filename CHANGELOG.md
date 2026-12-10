@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.8.1] - 2026-12-10: Bodyweight Skill Drills Never Get a Load
+
+### Fixed
+- Skill drills were given barbell estimates from the name: "Box Pistol Squats" matched the squat rule (135 to 160 lb), "Incline Push-ups" matched the incline-press rule (130 lb), "Nordic Curl Negatives" matched the curl rule (30 lb). Bodyweight names now match first and skill items never get an estimate (`program-model.mjs` `LOAD_RULES`, `estimateLoad`).
+- Skill reps were read as the planner default (8) when the drill said "5 each leg" or "3 (5 s down)". The count is now the rep target; the qualifier is in the name, e.g. "Skill: Box Pistol Squats (each leg)" 3 x 5 (`gymnastics.mjs` `skillDrill`).
+- Skill items use bodyweight tracking (added weight, not a barbell load) (`core.mjs` `makeExercise`).
+- `MODEL_VERSION` 6: saved generated programs rebuild on load with the corrected rules.
+
+### Tests
+- `Web/local-app/tests/skill-loads.test.mjs` (6): no load for bodyweight names, loads kept for barbell lifts, pistol reps and name, tempo negatives, a grid of gear and skill profiles checking every skill item.
+
 ## [7.8.0] - 2026-12-10: Week-to-Week Regulation from Reps, Sets and Pain
 
 ### Added

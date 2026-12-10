@@ -37,5 +37,10 @@ export function skillTargets(skills = [], gear = [], injuries = []) {
 export function skillDrill(skills, gear, injuries, k) {
   const t = skillTargets(skills, gear, injuries); if (!t.length) return null;
   const id = t[k % t.length], [name, sets, reps] = LADDER[id];
-  return { skill: id, name: `Skill: ${name}`, sets, reps };
+  // "5 each leg" and "3 (5 s down)" are a rep count plus a qualifier: the count goes in reps (the planner reads it),
+  // the qualifier goes in the name. Hold times ("15s") and plain counts are unchanged.
+  const q = /^(\d+)\s+(.+)$/.exec(String(reps));
+  if (!q) return { skill: id, name: `Skill: ${name}`, sets, reps };
+  const label = q[2].startsWith("(") ? q[2] : `(${q[2]})`;
+  return { skill: id, name: `Skill: ${name} ${label}`, sets, reps: q[1] };
 }

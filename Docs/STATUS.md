@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 10, 2026.
 
+## 2026-12-10: bodyweight skill drills never get a load (7.8.1)
+
+- Symptom: the program showed "Box Pistol Squats" at 8 reps and 135 lb. Cause: the skill drill's "5 each leg" was not read (default 8 reps), and the name matched the squat rule (85% of squat estimate). The same bug loaded "Incline Push-ups" at 130 lb and "Nordic Curl Negatives" at 30 lb.
+- Fixed in `program-model.mjs` (bodyweight rules first, catalog guard, skill names skipped), `gymnastics.mjs` (count + qualifier), `core.mjs` (bodyweight tracking). `MODEL_VERSION` 6 rebuilds saved programs on load.
+- Tests: `npm test` 287/287. `npm run build:web` passes.
+- Not done yet: box squats are not yet programmed as "as hard as X lb back squat" (next release), and rep schemes still ignore the planned rep range in some blocks (e.g. leg extensions showing 5-rep sets).
+
 ## 2026-12-10: week-to-week regulation from reps, sets and pain (7.8.0)
 
 - Each lift's next prescription is adjusted from its last session in the last 14 days (`micro-cycle.mjs`): clean week → +1 set and a load step; missed set or pain → one set fewer; reps under range → load held. SmartCoach still picks the base load. Rules and limits: `Docs/MICRO_CYCLE.md`.
