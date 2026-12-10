@@ -268,7 +268,8 @@ function boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps 
   if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, completed: false })), note: "First time: pick a weight that is about 2 more reps than you want to do. Today sets your baseline." };
   const rows = back.sets.map(s => ({ reps: s.reps, weight: roundToLoadable((s.weight || 0) * BOX_FACTOR, unit, "barbell"), completed: false }));
   const boxTop = Math.max(...rows.map(r => r.weight));
-  return { sets: rows, note: `Box squats: ${reps} reps at ${disp(boxTop)} ${unit}, as hard as ${disp(top)} ${unit} back squat (box is ${Math.round(BOX_FACTOR * 100)}% of back squat).` };
+  // The reps are the back-squat prescription's reps (the progression may pick a target inside the planned range), so the note reads those.
+  return { sets: rows, note: `Box squats: ${rows[0].reps} reps at ${disp(boxTop)} ${unit}, as hard as ${disp(top)} ${unit} back squat (box is ${Math.round(BOX_FACTOR * 100)}% of back squat).` };
 }
 const FIVE_RM = { bench: "benchPress5RM", squat: "squat5RM", deadlift: "deadlift5RM" };
 /** Starting weight (lb) for a lift at `reps` with `rir` in reserve from the 5-rep maxes, or null when there is no seed. */

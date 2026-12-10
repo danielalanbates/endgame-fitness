@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 10, 2026.
 
+## 2026-12-10: box note shows the prescribed reps (7.9.1)
+
+- The box note said the planned minimum (6) while the rows used the back-squat progression's reps (8). Fixed: the note uses the rows' reps.
+- Found while checking the live bundle with the app's exercise shape (`makeExercise` + `baseName`). The repro scripts that read `dayPlan` items directly were not testing the app's rep path; the box test now builds the app shape.
+
 ## 2026-12-10: box squats from back-squat equivalence; accessories keep their rep range (7.9.0)
 
 - Box squat load = back-squat prescription × 0.9, shown as "as hard as X lb back squat". Logged box squats count as back squats / 0.9. Assumption: 0.9 (`BOX_FACTOR`).

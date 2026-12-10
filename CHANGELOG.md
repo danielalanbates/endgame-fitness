@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.9.1] - 2026-12-10: Box Squat Note Shows the Reps It Prescribes
+
+### Fixed
+- The box squat note gave the planned minimum reps (6) while the rows prescribed the back-squat progression's reps (8). The note now states the reps the rows prescribe (`program-model.mjs` `boxSquatSets`).
+
+### Tests
+- `tests/box-squat.test.mjs` now builds exercises the way the app does (`targetRepMin` from `repMin`, `baseName` copied on) and checks that the note's reps match the rows and that the box load is the note's back-squat figure × 0.9.
+
 ## [7.9.0] - 2026-12-10: Box Squats From Back Squat Equivalence; Accessories Keep Their Rep Range
 
 ### Changed
