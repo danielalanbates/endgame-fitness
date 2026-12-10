@@ -5,7 +5,7 @@ import { byId } from "./endgame-engine.mjs";
 import {
   KUDOS, CHALLENGE_METRICS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
   weekStart, weeklyScores, rankBoard, resolveChallenge, feedEvents,
-  auditSessions, dotsCoefficient, achievementProgress, weeklyQuests, DEFAULT_BODYWEIGHT_KG,
+  auditSessions, dotsCoefficient, achievementProgress, weeklyQuests, DEFAULT_BODYWEIGHT_KG, ACHIEVEMENTS,
 } from "./social.mjs";
 import { weekStart as raidWeek } from "./raid-rules.mjs";
 
@@ -262,6 +262,18 @@ export async function achievements(db, user, epoch) {
   const ws = person ? scoresFor(person, epoch) : { days: 0, prs: 0, relVolume: 0 };
   const quests = weeklyQuests(epoch, { days: ws.days, prs: ws.prs, relVolume: ws.relVolume, kudosGiven: c.weekKudos, raidDamage: c.weekRaid, challenges: c.weekChallenges });
   return { achievements: list, quests, facts, xp: list.filter((a) => a.unlocked).reduce((n, a) => n + a.xp, 0) };
+}
+
+// Duel and social-achievement XP for the hero (client: local-game.mjs creditSocialXp). Both sources are persisted
+// once settled, so the total only grows. Finished duels are settled first, as listChallenges does.
+export async function socialXp(db, user, epoch) {
+  await listChallenges(db, user, epoch);
+  const { results: duels } = await q(db, "SELECT winner FROM ef_challenges WHERE status='done' AND (challenger=? OR opponent=?)", user, user).all();
+  const challengeXp = duels.reduce((n, c) => n + CHALLENGE_REWARD_XP[c.winner === "tie" ? "tie" : c.winner === user ? "win" : "loss"], 0);
+  const xpById = new Map(ACHIEVEMENTS.map((a) => [a.id, a.xp]));
+  const { results: unlocked } = await q(db, "SELECT achievement FROM ef_achievements WHERE user_id=?", user).all();
+  const achievementXp = unlocked.reduce((n, r) => n + (xpById.get(r.achievement) || 0), 0);
+  return { xp: challengeXp + achievementXp, challengeXp, achievementXp };
 }
 
 // ------------------------------------------------------------ guild raid breakdown

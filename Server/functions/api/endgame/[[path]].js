@@ -295,6 +295,7 @@ export async function onRequest({ request, env, params }) {
     if (path === "social/challenges" && request.method === "POST") return reply(await Social.createChallenge(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/challenges/respond" && request.method === "POST") return reply(await Social.respondChallenge(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/achievements" && request.method === "GET") return reply(await Social.achievements(env.DB,user.id,now()));
+    if (path === "social/xp" && request.method === "GET") return reply(await Social.socialXp(env.DB,user.id,now()));
     if (path === "social/block" && request.method === "POST") return reply(await Social.setBlock(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
