@@ -6,6 +6,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { LANDMARKS } from "./smart-coach.mjs";
 import * as J from "./joints.mjs";
+import { painKey } from "./pain-rules.mjs";
 
 export const VERSION = 3;
 export const COMPOUND = new Set(["squat", "hinge", "lunge", "hPush", "vPush", "hPull", "vPull"]);
@@ -189,6 +190,7 @@ export function makeCtx(config) {
     compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
     isoSets: beginner ? 2 : 3,
     weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
+    avoid: Array.isArray(c.avoid) ? c.avoid : [], // painKey()s of movements with a pain "stop" flag (pain-rules.mjs)
   };
 }
 const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
@@ -255,7 +257,7 @@ export function gearRank(m, ctx) {
   return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
-  let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries));
+  let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked

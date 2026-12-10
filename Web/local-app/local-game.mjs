@@ -4,6 +4,7 @@
 import * as G from "./game-rules.mjs";
 import * as LQ from "./lifetime-quests.mjs";
 import { seasonAt, tierForXp, rewardFor } from "./seasons.mjs";
+import { validatePainEvent, restrictionsByKey, avoidKeys } from "./pain-rules.mjs";
 
 export const STORE_KEY = "endgamefitness.mac-port.v1";
 export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🐇", "🐢", "🐾", "☀️"];
@@ -115,6 +116,33 @@ export function creditSocialXp(store, id, serverTotal, { t = Math.floor(Date.now
   g.socialXpCredited = serverTotal;
   const { levelUp } = grantXP(store, id, granted, { t });
   return { granted, levelUp };
+}
+
+// ---------- Pain log (per exercise; rules in pain-rules.mjs, history also kept on the account) ----------
+const newPainId = () => globalThis.crypto?.randomUUID?.() || `pain-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+/** Records one pain entry for the player. Entries keep a client id so a later sync can't duplicate them. */
+export function logPain(store, id, input, now = Math.floor(Date.now() / 1000)) {
+  const t = training(store, id);
+  const ev = validatePainEvent({ ...input, id: input.id || newPainId(), at: input.at ?? now }, now);
+  t.pain ||= [];
+  if (!t.pain.some(e => e.id === ev.id)) t.pain.push({ ...ev, synced: false });
+  refreshPainAvoid(t, now);
+  return ev;
+}
+/** Deletes one of the player's entries; the deletion is queued so the account drops it too. */
+export function removePain(store, id, eventId, now = Math.floor(Date.now() / 1000)) {
+  const t = training(store, id);
+  t.pain = (t.pain || []).filter(e => e.id !== eventId);
+  t.painDeleted = [...new Set([...(t.painDeleted || []), eventId])].slice(-500);
+  refreshPainAvoid(t, now);
+}
+/** Keeps the current program's avoid list (swap and substitute suggestions read it) in step with the pain log. */
+function refreshPainAvoid(t, now) {
+  if (t.customProgram) t.customProgram.avoid = avoidKeys(restrictionsByKey(t.pain || [], now));
+}
+/** exercise key → restriction (stop / watch / review) for this player, as of now. */
+export function painRestrictions(store, id, now = Math.floor(Date.now() / 1000)) {
+  return restrictionsByKey(training(store, id).pain || [], now);
 }
 /** Ranked lifetime quests: pays XP and posts to the feed for every new rank. Returns the new ranks. */
 export function checkLifetime(store, id, t = Math.floor(Date.now() / 1000)) {

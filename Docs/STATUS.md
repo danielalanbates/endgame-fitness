@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 10, 2026.
 
+## 2026-12-10: per-exercise pain log (7.7.0)
+
+- Players log pain on an exercise (area, severity 1–10, timing, note). Entries sync to `ef_pain_events` (migration 0008) through `/api/endgame/pain`. Restriction levels (clear / watch / stop) and the review flag come from `pain-rules.mjs`, identical on web and server.
+- A stop-level lift is kept out of rebuilds and swap or substitute suggestions. Watch-level entries show a chip but do not change prescriptions yet. Details: `Docs/PAIN_LOG.md`.
+- Tests: `npm test` 272/272 at the time of writing. `npm run build:web` passes (8 migrations, 48 assets).
+
 ## 2026-12-10: duel and social-achievement XP credited to the hero (7.6.0)
 
 - `GET /api/endgame/social/xp` totals settled duels (win 150 / tie 75 / loss 25) and unlocked social achievements. The web app credits only the increase on sign-in (`creditSocialXp`), so devices converge and nothing pays twice.
