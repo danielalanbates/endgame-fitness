@@ -12,13 +12,15 @@ const NOW = Date.parse("2026-12-10T12:00:00Z");
 const profile = { benchPress5RM: 185, squat5RM: 225, deadlift5RM: 275 };
 const answers = { ...PG.defaultAnswers(), gear: ["barbell", "dumbbell", "bodyweight"], goal: "Get Stronger" };
 
+// The exercise shape views-train builds: makeExercise maps repMin/repMax/sets, then baseName and implement are copied on.
+const appShape = p => ({ ...p, targetSets: p.sets ?? null, targetRepMin: p.repMin ?? null, targetRepMax: p.repMax ?? null, tracking: "weighted", key: p.baseName ?? p.name });
 function programWithBoxSquat() {
   const t = L.training(L.freshStore(), "hero");
   PM.buildFromAnswers(t, answers, NOW);
   const p = t.customProgram;
   for (let di = 0; di < p.days.length; di++) {
     const ex = PM.dayPlan(p, di, 1).find(e => e.baseName === PM.BOX_LIFT);
-    if (ex) return { p, ex };
+    if (ex) return { p, ex: appShape(ex) };
   }
   return { p, ex: null };
 }
@@ -32,12 +34,14 @@ test("box squat estimate is the back squat estimate × BOX_FACTOR, rounded to lo
 test("a programmed box squat with no history is 90% of the back squat it is equivalent to, and says so", () => {
   const { p, ex } = programWithBoxSquat();
   assert.ok(ex, "the generated program includes barbell box squats");
-  const reps = ex.targetRepMin ?? 8;
+  const reps = ex.targetRepMin;
+  assert.ok(reps > 0, "the box squat has a planned rep range");
   const rx = PM.prescribeSets(ex, p, { week: 1 }, { sessions: [], profile, now: NOW });
   const expected = roundToLoadable(PM.seedLoad(PM.BACK_LIFT, profile, reps, 2) * PM.BOX_FACTOR, "lb", "barbell");
   assert.equal(Math.max(...rx.sets.map(s => s.weight)), expected);
   assert.match(rx.note, /as hard as \d+(\.\d)? lb back squat/);
   assert.ok(rx.sets.every(s => s.reps === reps), "box sets keep the planned rep target");
+  assert.ok(rx.note.startsWith(`Box squats: ${rx.sets[0].reps} reps `), "the note states the reps the rows prescribe");
 });
 
 test("a logged box squat counts as a back squat at weight / BOX_FACTOR for the next prescription", () => {
@@ -46,9 +50,11 @@ test("a logged box squat counts as a back squat at weight / BOX_FACTOR for the n
     sets: [{ reps: 5, weight: 200, rir: 2, completed: true }, { reps: 5, weight: 200, rir: 2, completed: true }] }] }];
   const rx = PM.prescribeSets(ex, p, { week: 1 }, { sessions, profile, now: NOW });
   const top = Math.max(...rx.sets.map(s => s.weight));
-  // 200 lb box = 222 lb back squat equivalent; the next box load is ~90% of a back squat at or just above it.
-  assert.ok(top >= 195 && top <= 215, `box top ${top} should sit near 90% of the ~222 lb back-squat equivalent`);
-  assert.match(rx.note, /as hard as \d+(\.\d)? lb back squat/);
+  // The note's back-squat figure is what the box load is computed from: box = roundToLoadable(X × 0.9). A 200 lb box is a 222 lb back-squat equivalent, so X should be in that neighbourhood.
+  const x = Number(/as hard as (\d+(?:\.\d)?) lb back squat/.exec(rx.note)?.[1]);
+  assert.ok(x >= 180 && x <= 240, `back-squat figure ${x} should be near the 222 lb equivalent`);
+  assert.equal(top, roundToLoadable(x * PM.BOX_FACTOR, "lb", "barbell"));
+  assert.ok(rx.note.includes(`Box squats: ${rx.sets[0].reps} reps `));
 });
 
 test("box squat history is not mixed into the back squat when the same session also has a back squat", () => {
@@ -57,6 +63,7 @@ test("box squat history is not mixed into the back squat when the same session a
     { name: "Back Squats", tracking: "weighted", sets: [{ reps: 5, weight: 225, rir: 2, completed: true }] },
     { name: "Barbell Box Squats", tracking: "weighted", sets: [{ reps: 5, weight: 100, rir: 2, completed: true }] }] }];
   const rx = PM.prescribeSets(ex, p, { week: 1 }, { sessions: both, profile, now: NOW });
-  const top = Math.max(...rx.sets.map(s => s.weight));
-  assert.ok(top >= 180, `the 100 lb box set must not pull the back-squat equivalent down (box top ${top})`);
+  // The back-squat figure in the note comes from the mapped history only. The 100 lb box set would give ~111 lb if it were used.
+  const x = Number(/as hard as (\d+(?:\.\d)?) lb back squat/.exec(rx.note)?.[1]);
+  assert.ok(x >= 180, `back-squat figure ${x} must come from the 225 lb back squat, not the 100 lb box set`);
 });
