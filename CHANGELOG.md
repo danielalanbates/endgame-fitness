@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.9.0] - 2026-12-10: Box Squats From Back Squat Equivalence; Accessories Keep Their Rep Range
+
+### Changed
+- Barbell box squats are programmed as the back squat they are equivalent to. The box load is the back-squat prescription × 0.9 (`BOX_FACTOR`), rounded to loadable plates, and the note reads "as hard as X lb back squat". A logged box squat at W lb counts as a back squat at W / 0.9 for the next prescription; a session with both a back squat and a box squat uses the back squat only. Assumption: box squat ≈ 90% of back squat; it is a single constant, change it if your box squats run differently.
+- Wave and block schemes (5/3/1-style and 8/5/2 reps, % of training max) apply only to heavy strength lifts (`heavy` in the catalog). Before this, a Get Stronger goal put accessories on those schemes, which ignore the planned rep range (2-rep sets on leg extensions). Accessories now progress through their own range (`smart-coach.mjs` `prescribe`).
+
+### Notes
+- Myo-reps and rest-pause sets (e.g. "15/5" on calves and the pec deck) are intentional: an activation set at the top of the range, then 5-rep mini-sets. They are not rep-range errors.
+
+### Tests
+- `tests/box-squat.test.mjs` (4): box estimate = back estimate × 0.9, programmed box load with "as hard as" note, logged box squats counted as back squats / 0.9, same-session back squat takes precedence.
+- `tests/accessory-schemes.test.mjs` (2): accessory stays in 8-12 during a block week; heavy lift keeps the block reps.
+
 ## [7.8.1] - 2026-12-10: Bodyweight Skill Drills Never Get a Load
 
 ### Fixed
