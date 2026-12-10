@@ -9,6 +9,7 @@ import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
+import * as MC from "./micro-cycle.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -275,7 +276,11 @@ export function implementOf(name, program) {
   return m.gear.find(g => own.includes(g)) || m.gear[0] || null;
 }
 export function prescribeSets(ex, program, pos, opts = {}) {
-  const imp = ex.implement || implementOf(ex.baseName || ex.name, program), rx = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
+  const imp = ex.implement || implementOf(ex.baseName || ex.name, program), raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
+  // Week-to-week regulation from this lift's last session (micro-cycle.mjs), before the load is snapped to owned weights.
+  const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";
+  const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
+    unit: opts.unit || "lb", equipment: imp || "barbell" });
   if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
   return rx;
 }
