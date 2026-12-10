@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.6.0] - 2026-12-10: Duel & Social Achievement XP Credited to the Hero
+
+### Added
+- **Duel and social-achievement XP reach the hero (`Server/functions/_lib/social-api.mjs` `socialXp`, `GET /api/endgame/social/xp`, `Web/local-app/local-game.mjs` `creditSocialXp`)**: win 150 / tie 75 / loss 25 per settled duel, plus each unlocked social achievement's listed XP. The server total only grows; each device credits just the increase on sign-in, so nothing is paid twice and every device converges. Previously these amounts were shown but never added to XP.
+- Tests: `Server/tests/social-xp.test.mjs`, `Web/local-app/tests/social-xp-credit.test.mjs`.
+
+### Known limits
+- XP is credited on sign-in (or app open while signed in). A duel that ends while the app stays open is credited the next time the app signs in, not mid-session.
+
 ## [7.5.0] - 2026-12-03: World-Class Social Game, Cloud Workout Sync, 188 Exercise Guides & Muse Phone Handoff
 
 ### Added

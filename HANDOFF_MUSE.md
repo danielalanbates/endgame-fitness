@@ -130,7 +130,7 @@ batesai.org/endgamefitness and open on GitHub.
 
 ## 8. Next pathways
 
-1. Credit server-granted challenge and social achievement XP to the hero across devices (like `raidRewards`).
+1. (Done 7.6.0) Duel and social-achievement XP credited to the hero: `GET social/xp` + client `creditSocialXp` (credits only the increase on sign-in). Next: credit it mid-session too, and season XP if wanted.
 2. First-session weight calibration for lifts without a 5RM; scale the next mesocycle from logged RIR.
 3. Block and report controls and rate limits before wider social promotion.
 4. Scheduled cleanup of expired `ef_native_codes` and idle `ef_parties`.

@@ -3,7 +3,13 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 4, 2026.
+Updated December 10, 2026.
+
+## 2026-12-10: duel and social-achievement XP credited to the hero (7.6.0)
+
+- `GET /api/endgame/social/xp` totals settled duels (win 150 / tie 75 / loss 25) and unlocked social achievements. The web app credits only the increase on sign-in (`creditSocialXp`), so devices converge and nothing pays twice.
+- Tests: `Server/tests/social-xp.test.mjs`, `Web/local-app/tests/social-xp-credit.test.mjs`. `npm test` 258/258, `npm run build:web` ok. Browser e2e not run for this change.
+- Not verified on a real phone or with two real accounts. Mid-session crediting is not done (sign-in only).
 
 ## 2026-12-04: releases need no Mac and no Cloudflare login
 
