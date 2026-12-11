@@ -132,7 +132,7 @@ batesai.org/endgamefitness and open on GitHub.
 
 1. (Done 7.6.0) Duel and social-achievement XP credited to the hero: `GET social/xp` + client `creditSocialXp` (credits only the increase on sign-in). Next: credit it mid-session too, and season XP if wanted.
 2. First-session weight calibration for lifts without a 5RM; scale the next mesocycle from logged RIR.
-3. Block and report controls and rate limits before wider social promotion.
+3. (Done 7.9.2) Block, report, rate limits and quarantine exist; quarantine counts only reporters at least 7 days old. Reports are reviewed by hand (`Docs/MODERATION.md`). Next: an appeal path, if Daniel wants one.
 4. Scheduled cleanup of expired `ef_native_codes` and idle `ef_parties`.
 5. Mac parity for web 7.3 to 7.5 (only on a Mac).
 

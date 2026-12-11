@@ -15,6 +15,9 @@ const fail = (msg) => { throw Error("Invalid " + msg); };
 const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
 export const REPORT_REASONS = ["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"];
 const REPORTS_PER_DAY = 20, CHALLENGES_PER_WEEK = 10, FLAG_REPORTERS = 3, FLAG_DAYS = 30;
+// A report only counts toward quarantine from an account at least this old, so a handful of
+// throwaway sign-ins cannot hide someone from feeds and boards.
+export const MIN_REPORTER_AGE_DAYS = 7;
 
 export async function friendIds(db, user) {
   const { results } = await q(db, "SELECT CASE WHEN requester=? THEN recipient ELSE requester END AS id FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)", user, user, user).all();
@@ -33,9 +36,9 @@ async function blockedByIds(db, user) {
 async function blockedPair(db, a, b) {
   return !!(await q(db, "SELECT 1 AS x FROM ef_blocks WHERE (blocker=? AND blocked=?) OR (blocker=? AND blocked=?)", a, b, b, a).first());
 }
-/** Abuse-flagged accounts: reported by 3+ distinct players in the last 30 days. Quarantined from feeds and boards. */
+/** Abuse-flagged accounts: reported by 3+ distinct players (accounts at least MIN_REPORTER_AGE_DAYS old) in the last 30 days. Quarantined from feeds and boards. */
 export async function flaggedIds(db, epoch) {
-  const { results } = await q(db, "SELECT target_id AS id FROM ef_reports WHERE target_id IS NOT NULL AND created_at>? GROUP BY target_id HAVING COUNT(DISTINCT reporter)>=?", epoch - FLAG_DAYS * 86400, FLAG_REPORTERS).all();
+  const { results } = await q(db, "SELECT r.target_id AS id FROM ef_reports r JOIN ef_accounts a ON a.id=r.reporter WHERE r.target_id IS NOT NULL AND r.created_at>? AND a.created_at<=? GROUP BY r.target_id HAVING COUNT(DISTINCT r.reporter)>=?", epoch - FLAG_DAYS * 86400, epoch - MIN_REPORTER_AGE_DAYS * 86400, FLAG_REPORTERS).all();
   return new Set(results.map((r) => r.id));
 }
 async function accountExists(db, id) {

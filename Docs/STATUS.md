@@ -3,7 +3,14 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 10, 2026.
+Updated December 11, 2026.
+
+## 2026-12-11: quarantine counts only reporters at least a week old (7.9.2)
+
+- Three reports now quarantine an account only if each reporter's account is at least 7 days old (`MIN_REPORTER_AGE_DAYS`). Three brand-new sign-ins no longer hide anyone.
+- The report sheet no longer says reports "go to the Endgame team"; they are saved, and review is by hand. Queries and open decisions: `Docs/MODERATION.md`.
+- Closes Objective 10 in `Docs/WORLD_CLASS_GAPS.md`. Block, report, and the kudos/duel/report limits were already live; this release adds the sybil rule and makes the copy true.
+- Tests: `npm test` 294/294. `npm run build:web` passes (8 migrations, 49 assets). Not tested: a real two-account report flow on the live site.
 
 ## 2026-12-10: box note shows the prescribed reps (7.9.1)
 
