@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.12.0] - 2026-12-11: Quarantine Pauses Social Actions; Moderation Digest
+
+### Changed
+- A quarantined account's workouts stay hidden from other players and now also refuse kudos, new duels to or from it, and acceptance of pending duels. The refusals use the same generic wording as blocks, so the other player can't tell the account is under review (`social-api.mjs`).
+- Only the account holder sees its status: `GET social/profile` returns `quarantined`, and the Community tab shows a notice with help@batesai.org. Other players never receive the flag.
+- `FLAG_REPORTERS` and `FLAG_DAYS` are exported so the digest uses the server's thresholds.
+
+### Added
+- `npm run moderation:digest` (`scripts/moderation-digest.mjs`): read-only aggregate digest from production D1 with decisions and suggested changes for help@batesai.org. It selects counts and 8-character ids only, never names, emails or report text. It runs on demand, not on a schedule.
+
+### Tests
+- `Server/tests/social.test.mjs`: quarantine pauses kudos and duels both ways; the flag is visible only to the account; the existing profile assertions include the flag.
+- `Server/tests/moderation-digest.test.mjs` (7): thresholds, decision lines, no names or report text in the digest or its queries, quiet period, proposals only.
+
 ## [7.11.0] - 2026-12-10: Automatic Injury Accommodation
 
 ### Added
