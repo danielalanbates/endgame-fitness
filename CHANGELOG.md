@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.9.2] - 2026-12-11: Quarantine Counts Only Established Reporters
+
+### Changed
+- An account is quarantined from feeds and leaderboards only when three distinct reporters report it within 30 days and each reporter's account is at least 7 days old (`MIN_REPORTER_AGE_DAYS`, `social-api.mjs` `flaggedIds`). Before this, three brand-new sign-ins could hide anyone.
+- The report sheet now says reports are saved for the Endgame team to review, and states the 7-day rule. It no longer implies a review inbox exists. Review is by hand: see `Docs/MODERATION.md`.
+
+### Tests
+- `Server/tests/social.test.mjs`: a fresh reporter does not count; the same three reports quarantine once that account is a week old.
+
 ## [7.9.1] - 2026-12-10: Box Squat Note Shows the Reps It Prescribes
 
 ### Fixed

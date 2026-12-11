@@ -85,14 +85,15 @@ order; check the box when the criteria (including tests) pass on `main` and live
   (Objective 6), daily weigh-ins feed the adaptive nutrition loop (Objective 3). No background or
   OAuth wearable sync exists by design.
 
-## Objective 10 — Social safety before broad promotion [DONE]
+## Objective 10 — Social safety before broad promotion [DONE, 7.9.2]
 
-- Gap: friend codes are self-reported; no block/report flows or rate limits (see `HANDOFF_MUSE.md` §5
-  and prior gap lists). Growth without this risks the community the game layer depends on.
-- Files: `Server/functions/_lib/social*.mjs`, `views-community.mjs`, `Server/migrations/`.
-- Close when: block + report controls exist on feed/challenges/guilds, server-enforced rate limits guard
-  kudos/challenge creation, an abuse-flagged account is quarantined from leaderboards — all covered by
-  server unit tests on the in-memory DB. (Deliberately deprioritized behind training outcomes.)
+- Gap (2026-12-07): friend codes are self-reported; no block/report flows or rate limits.
+- Closed by: block and report controls on feed, friends, guilds, duels and boards (`views-community.mjs`);
+  server limits of 20 reports/day, 200 kudos/day and 10 duels/week (`social-api.mjs`); quarantine from feeds
+  and boards after 3 distinct reporters within 30 days, each at least 7 days old (`flaggedIds`, 7.9.2).
+  Tests: `Server/tests/social.test.mjs`.
+- Still open, not blocking: reports are saved but reviewed only by hand (`Docs/MODERATION.md`); no appeal
+  path; sign-in is the only sybil barrier; quarantine does not hide duels.
 
 ## Standing rules for this list
 
