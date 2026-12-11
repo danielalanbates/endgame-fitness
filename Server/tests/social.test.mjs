@@ -179,6 +179,20 @@ test("reports validate, rate-limit, and quarantine at three distinct reporters",
   for (let i = 0; i < 19; i++) await call(DB, a, "social/report", "POST", { targetId: c.id, reason: "Spam" });
   assert.equal((await call(DB, a, "social/report", "POST", { targetId: c.id, reason: "Spam" })).status, 400); // 20/day
 });
+test("a report from a sign-in under a week old does not quarantine until that account ages", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy"), d = await member(DB, "Dee");
+  friends(DB, a, b); friends(DB, a, c); friends(DB, a, d);
+  saveState(DB, b, [S("b1", [[60, 5]])]);
+  const nowSec = Math.floor(Date.now() / 1000);
+  DB.raw.prepare("UPDATE ef_accounts SET created_at=? WHERE id=?").run(nowSec, d.id); // brand-new sign-in
+  for (const who of [a, c, d]) assert.equal((await call(DB, who, "social/report", "POST", { targetId: b.id, reason: "Spam" })).status, 200);
+  let board = (await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body;
+  assert.ok(board.entries.some(e => e.id === b.id), "two old reporters and one fresh one do not quarantine");
+  DB.raw.prepare("UPDATE ef_accounts SET created_at=? WHERE id=?").run(nowSec - 8 * 86400, d.id);
+  board = (await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body;
+  assert.ok(!board.entries.some(e => e.id === b.id), "the same three reports quarantine once the third account is a week old");
+  assert.equal((await call(DB, b, "social/leaderboard?scope=friends&metric=days")).body.quarantined, true);
+});
 test("duel creation is capped at ten per week", async () => {
   const DB = db(), a = await member(DB, "Ada"), rivals = [];
   for (let i = 0; i < 11; i++) { const r = await member(DB, "R" + i); rivals.push(r); friends(DB, a, r); }
