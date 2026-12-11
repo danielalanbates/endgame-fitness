@@ -14,7 +14,8 @@ const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const fail = (msg) => { throw Error("Invalid " + msg); };
 const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
 export const REPORT_REASONS = ["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"];
-const REPORTS_PER_DAY = 20, CHALLENGES_PER_WEEK = 10, FLAG_REPORTERS = 3, FLAG_DAYS = 30;
+const REPORTS_PER_DAY = 20, CHALLENGES_PER_WEEK = 10;
+export const FLAG_REPORTERS = 3, FLAG_DAYS = 30;
 // A report only counts toward quarantine from an account at least this old, so a handful of
 // throwaway sign-ins cannot hide someone from feeds and boards.
 export const MIN_REPORTER_AGE_DAYS = 7;
@@ -91,9 +92,10 @@ const scoresFor = (person, epoch) => person.player
   : { week: weekStart(epoch), normalized: false, dots: 0, relVolume: 0, days: 0, volumeKg: 0, sets: 0, prs: 0, flagged: 0 };
 
 // ------------------------------------------------------------ profile
-export async function getProfile(db, user) {
+export async function getProfile(db, user, epoch) {
   const row = await q(db, "SELECT bodyweight_kg,sex FROM ef_social_profiles WHERE user_id=?", user).first();
-  return { bodyweightKg: row?.bodyweight_kg ?? null, sex: row?.sex || "m" };
+  // Only the account holder sees this flag; other players never learn it.
+  return { bodyweightKg: row?.bodyweight_kg ?? null, sex: row?.sex || "m", quarantined: (await flaggedIds(db, epoch)).has(user) };
 }
 export async function setProfile(db, user, body, epoch) {
   const bw = body.bodyweightKg == null ? null : Number(body.bodyweightKg);
@@ -135,6 +137,9 @@ export async function kudos(db, user, body, epoch) {
   if (sep < 1 || eventId.length > 200) fail("event.");
   const owner = eventId.slice(0, sep), sessionId = eventId.slice(sep + 1);
   if (owner === user) fail("event: you cannot react to your own workout.");
+  const flagged = await flaggedIds(db, epoch);
+  if (flagged.has(user)) fail("reaction: social actions are paused on your account while reports are reviewed.");
+  if (flagged.has(owner)) fail("event: this workout is no longer available.");
   const allowed = new Set([...(await friendIds(db, user)), ...(await guildIds(db, user))]);
   if (!allowed.has(owner)) fail("event: only friends and guildmates can react.");
   if (await blockedPair(db, user, owner)) fail("event: only friends and guildmates can react.");
@@ -174,6 +179,9 @@ export async function createChallenge(db, user, body, epoch) {
   if (!CHALLENGE_METRICS.includes(metric)) fail("challenge metric.");
   if (!(await friendIds(db, user)).includes(opponent)) fail("challenge: you can only challenge accepted friends.");
   if (await blockedPair(db, user, opponent)) fail("challenge: you cannot challenge this player right now.");
+  const flagged = await flaggedIds(db, epoch);
+  if (flagged.has(user)) fail("challenge: social actions are paused on your account while reports are reviewed.");
+  if (flagged.has(opponent)) fail("challenge: you cannot challenge this player right now.");
   const week = await q(db, "SELECT count(*) AS n FROM ef_challenges WHERE challenger=? AND week=?", user, weekStart(epoch)).first();
   if (week.n >= CHALLENGES_PER_WEEK) fail("challenge: too many duels this week (10 max).");
   const id = crypto.randomUUID();
@@ -184,6 +192,11 @@ export async function createChallenge(db, user, body, epoch) {
 }
 export async function respondChallenge(db, user, body, epoch) {
   if (typeof body.id !== "string" || typeof body.accept !== "boolean") fail("challenge response.");
+  const pair = await q(db, "SELECT challenger,opponent FROM ef_challenges WHERE id=?", body.id).first();
+  if (pair) {
+    const flagged = await flaggedIds(db, epoch);
+    if (flagged.has(pair.challenger) || flagged.has(pair.opponent)) fail("challenge: not found or no longer pending.");
+  }
   const r = await q(db, "UPDATE ef_challenges SET status=? WHERE id=? AND opponent=? AND status='pending' AND week=?",
     body.accept ? "active" : "declined", body.id, user, weekStart(epoch)).run();
   if (!r.meta.changes) fail("challenge: not found or no longer pending.");

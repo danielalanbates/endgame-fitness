@@ -3,20 +3,44 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Support: help@batesai.org
 
-## What the app does (7.9.2)
+## What the app does (7.12.0)
 
 | Control | Where | Limit / rule |
 |---|---|---|
 | Block a player | feed, friends, guilds, duels, boards (`social/block`) | Both directions hidden: feed, kudos, duels, boards. Unblock in Community. |
 | Report a player or post | `social/report` (`ef_reports`, migration 0007) | 6 reasons; 20 reports per account per day; detail ≤ 500 chars. |
-| Quarantine | `flaggedIds()` in `social-api.mjs` | 3 distinct reporters within 30 days, each reporter's account ≥ 7 days old. Hides the account from feeds and leaderboards. Duels are not hidden by quarantine (blocks still apply). |
+| Quarantine | `flaggedIds()` in `social-api.mjs` | 3 distinct reporters within 30 days, each reporter's account ≥ 7 days old. |
+| What quarantine does | feed, leaderboards, kudos, duels | Hidden from other players' feeds and boards. Kudos on its workouts refused. No new duels to or from it; a pending duel can't be accepted. |
+| What the account holder sees | Community banner, `social/profile` `quarantined: true` | Only its own holder sees the flag. Other players never learn it. Its own workouts still show to it. |
 | Kudos limit | `social/kudos` | 200 per account per day. |
 | Duel limit | `social/challenges` | 10 new duels per account per week. |
 
 Reports are **kept, not acted on automatically**. Nothing emails anyone and no admin screen exists.
 The API holds only the `DB` binding (invariant 10), so review happens in D1 by Daniel.
 
-## Reviewing reports (Daniel, with Cloudflare login)
+A quarantined account's kudos and duel refusals use the same generic wording as blocks, so the other
+player can't tell that the account is under review.
+
+## Digest for help@batesai.org (7.12.0)
+
+One command reads aggregate counts from production D1 and writes a digest with decisions and suggested changes:
+
+```sh
+npm run moderation:digest                      # prints the digest
+node scripts/moderation-digest.mjs --out FILE  # also saves it
+```
+
+- Needs the signed-in `wrangler` (Daniel's Cloudflare login). Read-only: it runs SELECTs only.
+- Contains counts, reasons, 8-character account ids and suggested actions. It never selects names, emails,
+  or report text. Free text is only counted.
+- Rules: a harassment or hate report is HIGH; an account at the threshold is DECIDE; a reporter with 10+
+  reports in 7 days is DECIDE (possible report abuse); name, fake-workout and "Other" themes become CHANGE
+  suggestions. Nothing is applied. Each line is a question for a person.
+- It is run on demand. It is not scheduled: a daily job needs Daniel's approval (the Mac runs no
+  background daemons by default), and Cloudflare Pages has no cron.
+- Sending the digest is a person's job. Create a draft, read it, then send it from Gmail.
+
+## Reviewing one account (Daniel, with Cloudflare login)
 
 Reports contain personal text. Do not paste them into commits, issues, PRs or this public repository.
 
@@ -67,12 +91,12 @@ GROUP BY r.target_id HAVING eligible_reporters >= 3;
 
 - **Clearing a false positive** means deleting that account's rows from `ef_reports`. It is irreversible: ask first.
 - **Banning or deleting an account** is not implemented and is not a code change. Decide it by hand.
-- **Appeals** do not exist. The help address is the only route.
-- Changing the 7-day age rule or the 3-reporter threshold is a one-line change in `social-api.mjs`
+- **Appeals** do not exist as a feature. The notice gives help@batesai.org as the route; replies are manual.
+- Changing the 7-day age rule or the 3-reporter threshold is a constant change in `social-api.mjs`
   (`MIN_REPORTER_AGE_DAYS`, `FLAG_REPORTERS`) plus its test. Bump the version when you do.
 
 ## Known gaps
 
-- Reports are write-only until someone runs the queries above.
 - Sign-in is the only sybil barrier. The 7-day rule raises the cost of brigading; it does not stop a determined person.
-- A quarantined player is told only by the leaderboard's `quarantined` flag, not by a notice.
+- The quarantine notice is shown on the Community tab only, not as a push or email.
+- Duels already active when an account is quarantined keep running until they end.

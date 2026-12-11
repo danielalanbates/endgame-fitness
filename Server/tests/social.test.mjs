@@ -48,10 +48,10 @@ test("social endpoints reject anonymous users", async () => {
 });
 test("profile validates bodyweight", async () => {
   const DB = db(), a = await member(DB, "Ada");
-  assert.deepEqual((await call(DB, a, "social/profile")).body, { bodyweightKg: null, sex: "m" });
+  assert.deepEqual((await call(DB, a, "social/profile")).body, { bodyweightKg: null, sex: "m", quarantined: false });
   assert.equal((await call(DB, a, "social/profile", "PUT", { bodyweightKg: 12 })).status, 400);
   assert.equal((await call(DB, a, "social/profile", "PUT", { bodyweightKg: 61.25, sex: "f" })).body.profile.bodyweightKg, 61.3);
-  assert.deepEqual((await call(DB, a, "social/profile")).body, { bodyweightKg: 61.3, sex: "f" });
+  assert.deepEqual((await call(DB, a, "social/profile")).body, { bodyweightKg: 61.3, sex: "f", quarantined: false });
 });
 test("feed shows friends, hides strangers; kudos rules and toggling", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy");
@@ -192,6 +192,26 @@ test("a report from a sign-in under a week old does not quarantine until that ac
   board = (await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body;
   assert.ok(!board.entries.some(e => e.id === b.id), "the same three reports quarantine once the third account is a week old");
   assert.equal((await call(DB, b, "social/leaderboard?scope=friends&metric=days")).body.quarantined, true);
+});
+test("quarantine pauses kudos and duels both ways; only the account itself sees its flag", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy"), d = await member(DB, "Dee");
+  friends(DB, a, b); friends(DB, a, c); friends(DB, a, d);
+  saveState(DB, a, [S("a1", [[50, 5]])]);
+  saveState(DB, b, [S("b1", [[60, 5]])]);
+  assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 200);
+  const duel = await call(DB, a, "social/challenges", "POST", { opponentId: b.id });
+  assert.equal(duel.status, 200);
+  for (const who of [a, c, d]) assert.equal((await call(DB, who, "social/report", "POST", { targetId: b.id, reason: "Spam" })).status, 200);
+  assert.equal((await call(DB, b, "social/profile")).body.quarantined, true);
+  assert.equal((await call(DB, a, "social/profile")).body.quarantined, false);
+  assert.equal((await call(DB, c, "social/profile")).body.quarantined, false);
+  assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 400, "no kudos on a quarantined workout");
+  assert.equal((await call(DB, b, "social/kudos", "POST", { eventId: a.id + ":a1", emoji: "🔥" })).status, 400, "a quarantined account cannot react");
+  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id })).status, 400, "no new duel with a quarantined account");
+  assert.equal((await call(DB, b, "social/challenges", "POST", { opponentId: c.id })).status, 400, "a quarantined account cannot start a duel");
+  assert.equal((await call(DB, b, "social/challenges/respond", "POST", { id: duel.body.id, accept: true })).status, 400, "pending duel cannot be accepted");
+  assert.ok((await call(DB, b, "social/feed")).body.events.some(e => e.id === b.id + ":b1"), "the account still sees its own workouts");
+  assert.ok(!(await call(DB, a, "social/feed")).body.events.some(e => e.id.startsWith(b.id + ":")), "others do not see them");
 });
 test("duel creation is capped at ten per week", async () => {
   const DB = db(), a = await member(DB, "Ada"), rivals = [];

@@ -317,10 +317,15 @@ function questsPane() {
 function sharePane() {
   return `<section class="card"><h3>Share to Messages, Instagram, Facebook…</h3><p class="muted">Share a card with your level, streak and this week's training.</p><button class="btn primary" data-act="shareSession">Share Card</button></section>`;
 }
+/** Shown only to the account under review (the server returns the flag to its holder alone). */
+function quarantineNote() {
+  if (!ui.user || !srv("profile", "social/profile")?.quarantined) return "";
+  return `<div class="banner"><div><b>Your workouts and scores are hidden while reports are reviewed</b><small>Other players can't see them in feeds or leaderboards, and kudos and new duels are paused. Your data is unchanged. Questions or an appeal: <a href="mailto:help@batesai.org">help@batesai.org</a>.</small></div></div>`;
+}
 export function communityView() {
   if (!cur()) return `<div class="page"><p>Pick a player first.</p></div>`;
   const panes = { feed: feedPane, leaderboard: leaderboardPane, friends: friendsPane, rivals: rivalsPane, party: partyPane, guild: guildPane, season: seasonPane, challenges: challengesPane, quests: questsPane, share: sharePane };
-  return `<div class="page">${title("Community")}${header()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${ui.community === id ? "on" : ""}" data-act="community" data-s="${id}">${i} ${l}</button>`).join("")}</nav>${(panes[ui.community] || feedPane)()}</div>`;
+  return `<div class="page">${title("Community")}${header()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${ui.community === id ? "on" : ""}" data-act="community" data-s="${id}">${i} ${l}</button>`).join("")}</nav>${(panes[ui.community] || feedPane)()}</div>`;
 }
 
 export function communitySheets(s) {
@@ -343,7 +348,7 @@ export function communitySheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.name || "post")}</h2><button class="x" data-act="closeSheet">✕</button></header>
     ${["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"].map((r, i) => `<label class="check"><input type="radio" name="oreportReason" value="${esc(r)}" ${i === 0 ? "checked" : ""}> ${esc(r)}</label>`).join("")}
     <label class="field">Details (optional)<textarea name="oreportDetail" maxlength="500" rows="3"></textarea></label><label class="toggle"><span>Also block ${esc(s.name || "them")}</span><input type="checkbox" name="oreportBlock" checked></label>
-    <p class="caption">Reports are saved for the Endgame team to review. Three reports from accounts at least 7 days old hide an account from feeds and leaderboards.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;
+    <p class="caption">Reports are saved for the Endgame team to review. Three reports from accounts at least 7 days old hide an account from feeds and leaderboards, and pause its kudos and duels.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;
   }
   if (s.name === "newOnlineChallenge") {
     const friends = ui.social?.friends || [];
