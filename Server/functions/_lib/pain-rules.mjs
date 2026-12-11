@@ -64,3 +64,16 @@ export function restrictionsByKey(events, now) {
 
 /** Keys of the movements to keep out of new programs (level "stop"). */
 export const avoidKeys = restrictions => Object.values(restrictions).filter(r => r.level === "stop").map(r => r.key);
+
+/**
+ * Areas with a "stop"-level signal, same thresholds as restrictionFor: a severe entry (7+) in 4 weeks, or
+ * two moderate entries (4+) in 4 weeks, naming that area. The area is what the player said hurt, not the
+ * lift: every movement that loads it is routed around, not just the one named lift.
+ */
+export function stopAreas(events, now) {
+  const mine = (events || []).filter(e => e.area && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
+  return [...new Set(mine.map(e => e.area))].filter(area => {
+    const last4 = mine.filter(e => e.area === area && now - e.at <= 28 * DAY);
+    return last4.some(e => e.severity >= 7) || last4.filter(e => e.severity >= 4).length >= 2;
+  });
+}
