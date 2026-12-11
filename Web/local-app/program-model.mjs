@@ -4,6 +4,7 @@
 // prescriptions (sets, target RIR, rest, starting loads), plain-words explanations and engine-approved swaps.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as PG from "./program-generator.mjs";
+import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
@@ -437,6 +438,7 @@ const lifts = p => p.days.flatMap(d => d.items.filter(it => it.kind === "lift"))
 /** Why the program looks the way it does, one plain line per answer. */
 export function explainProgram(program, profile = null) {
   const a = program.answers, out = [];
+  if (a.pursuitGoal) out.push(["Pursuit goal", GL.goalDirectionText(a.pursuitGoal)]);
   const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
   const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
   const top = a.priorities.slice(0, 3);
@@ -522,8 +524,8 @@ export function dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex }) {
     return WEEKDAY_NAMES[new Date(s.date).getDay()] === weekday;
   });
 }
-const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days" };
-const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "injuries" ? (v.length ? v.join(", ") : "none")
+const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days", pursuitGoal: "Pursuit goal" };
+const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "pursuitGoal" ? (v ? GL.goalName(v.id) + (v.marathonTimeSecs ? ` (${GL.formatGoalTime(v.marathonTimeSecs)})` : "") : "none") : k === "injuries" ? (v.length ? v.join(", ") : "none")
   : k === "sessionLength" ? `${v} min` : k === "dailyMinutes" ? (v > 0 ? `${v} min` : "no limit") : k === "scheduleMode" ? (v === "rolling" ? "days on / days off" : "same days each week") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
   : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : String(v);
 /** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */

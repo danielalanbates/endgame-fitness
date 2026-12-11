@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.10.0] - 2026-12-10: Goals Section — Pursue a Goal, the App Guides You There
+
+### Added
+- New Goals section (sidebar + Train group on phones): pick a pursuit goal — CrossFit Games athlete, CrossFit Regionals athlete, HYROX Nationals athlete, Marathon runner, or Marathon runner with a goal time — and the app measures where you stand against what the goal demands, then trains you toward it.
+- Picking a goal re-derives the program and mesocycle automatically from the goal (its top priorities first, your other priorities kept after them in your order); the mesocycle week is kept, the new direction applies from today. Switching goals re-derives; clearing a goal keeps your ranking and drops the goal. No coach chat, no manual mesocycle controls (`goals.mjs`, `views-goals.mjs`).
+- Assessment from data the app already has: 5RMs and logged sets (estimated 1RMs), best single-set reps, bodyweight skills ticked on the Equipment tab, weekly Zone 2 minutes, longest session and metcon sessions per week. Benchmarks with no data say "Not measured yet" and what to log — nothing is invented, and population estimates are never presented as your own numbers.
+- Milestones (Build the base → Get competitive → Ready to peak) that re-measure every time you log training, plus a plain-words "What your goal changed" line on the Program page (`program-model.mjs` `explainProgram` / `explainChanges`).
+- Marathon goal-time math: required pace from the goal time (exact: 26.21875 mi / 42.195 km), weekly mileage by goal time (55 mi ≤3:00, 45 ≤3:30, 40 ≤4:00, 35 ≤4:30, 30 slower) converted to weekly running minutes at easy pace (goal pace + 75 s/mi).
+- The goal lives in the Build Your Program answers (`pursuitGoal`), so it syncs with the rest of the answers and needs no migration.
+
+### Notes
+- Benchmarks are the app's own training targets, NOT official qualifying standards. CrossFit Games and HYROX spots are earned through their actual qualifiers — the section says so in plain words in the UI and in `goals.mjs`. Strength targets scale with bodyweight and sex (e.g. Games back squat 2.0× bodyweight for men, 1.6× for women).
+- The app doesn't track run distances yet, so run pace is always "Not measured yet" — log runs as Zone 2 sessions and the weekly volume still counts.
+- To add a goal: add one entry to `PURSUIT_GOALS` in `goals.mjs` (id, name, icon, blurb, priorities, benchmarks). Nothing else needs to change.
+- Version note: PR #66 (automatic injury accommodation, unmerged) also bumped to 7.10.0 from the same base. Whichever merges second needs its version rebased (7.11.0).
+
+### Tests
+- `tests/goals.test.mjs` (11): catalog, goal validation, marathon pace/mileage/minutes (exact numbers), priority derivation per goal, program direction per goal, switch/clear, assessment gap math from 5RMs/logged sets/skills/cardio, sex-scaled targets, missing-data handling, milestone re-measurement, mesocycle week kept on goal pick (and restarted without the flag), pursuit goal named in explanations and change lists.
+
 ## [7.9.1] - 2026-12-10: Box Squat Note Shows the Reps It Prescribes
 
 ### Fixed
