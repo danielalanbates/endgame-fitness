@@ -20,7 +20,7 @@ import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./ap
 export function painChip(e) {
   const r = L.painRestrictions(store, cur().id)[PR.painKey(e.baseName || e.name)];
   if (!r) return "";
-  const text = r.level === "stop" ? "⛔ Pain: rebuild to remove this lift" : "⚠️ Recent pain on this lift";
+  const text = r.level === "stop" ? "⛔ Pain: removed from your program" : "⚠️ Recent pain on this lift";
   return `<span class="chip pain-${r.level}" title="${esc(r.reasons.join("; "))}">${text}${r.review ? " · see a coach (help@batesai.org)" : ""}</span>`;
 }
 
@@ -595,8 +595,8 @@ export function trainSheets(s) {
     const key = PR.painKey(s.exercise || ""), r = L.painRestrictions(store, cur().id)[key];
     const mine = (T().pain || []).filter(x => x.key === key).sort((a, b) => b.at - a.at).slice(0, 8);
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-      ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift. Rebuild Your Program to take it out." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Please have a coach or clinician look at it before you train it again: help@batesai.org." : ""}</p>` : ""}
-      <p class="caption">Repeated or severe pain flags a lift to stop; new programs leave it out. This is not medical advice.</p>
+      ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Please have a coach or clinician look at it before you train it again: help@batesai.org." : ""}</p>` : ""}
+      <p class="caption">Repeated or severe pain flags a lift to stop; your program swaps it out automatically. This is not medical advice.</p>
       <label class="field">Where<select name="painArea"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option>${esc(a)}</option>`).join("")}</select></label>
       <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 2 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
       <label class="field">When<select name="painTiming"><option value="during">During the set</option><option value="after" selected>After the session</option><option value="next-day">Next day</option></select></label>
