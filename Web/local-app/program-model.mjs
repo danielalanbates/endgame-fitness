@@ -63,16 +63,82 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
   delete t.programUpdateNotice;
   return program;
 }
+/** Pain "stop" keys for a rebuild: the flagged movements, plus every catalog lift that loads a stop-level
+ *  area (pain-rules.mjs stopAreas): a hurt shoulder routes around every shoulder-loading lift, not just the
+ *  one named lift. The list travels with the program so swap and substitute suggestions respect it too. */
+export function painAvoidKeys(pain, nowSec = Math.floor(Date.now() / 1000)) {
+  const avoid = PR.avoidKeys(PR.restrictionsByKey(pain || [], nowSec));
+  for (const area of PR.stopAreas(pain || [], nowSec))
+    for (const m of SP.CATALOG)
+      if (PG.injuryFlags(m.name).includes(area)) avoid.push(PR.painKey(m.name));
+  return [...new Set(avoid)];
+}
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   const calibration = PG.calibrateGroups(t.sessions);
   const zone2 = PG.zone2Adjustment(t.sessions);
   // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
   // swap and substitute suggestions respect it too (tests: program-pain.test.mjs).
-  const avoid = PR.avoidKeys(PR.restrictionsByKey(t.pain || [], Math.floor(now / 1000)));
+  const avoid = painAvoidKeys(t.pain, Math.floor(now / 1000));
   const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid });
   built.avoid = avoid;
   return installProgram(t, applyLearned(built, t.prefs), now, opts);
+}
+/** Plain-words lines for what a pain accommodation changed, for the "What your program learned" log.
+ *  Only pain-driven changes are blamed on pain: a lift goes out because its own reports stopped it, or
+ *  because it loads a stop-level area; anything else that moved is a training change, and says so. */
+function accommodationNotes(before, after, pain, nowSec) {
+  const was = new Set(lifts(before).map(it => it.name)), is = new Set(lifts(after).map(it => it.name));
+  const removed = [...was].filter(n => !is.has(n)), added = [...is].filter(n => !was.has(n));
+  const areas = PR.stopAreas(pain || [], nowSec);
+  const latestArea = key => { const evs = (pain || []).filter(e => e.key === key && e.area); return evs.length ? evs.sort((a, b) => b.at - a.at)[0].area : null; };
+  const patternOf = n => SP.CATALOG.find(m => m.name === n)?.pattern;
+  const pool = [...added], out = [];
+  // Lifts that are back because the pain that kept them out cleared: they come first, and the stand-in
+  // that held their slot steps aside without its own note (the "What changed" card lists it).
+  for (const name of [...pool]) {
+    if (!(before.avoid || []).includes(PR.painKey(name))) continue;
+    out.push(`${name} is back in your program — the pain reports that kept it out have cleared.`);
+    pool.splice(pool.indexOf(name), 1);
+    const standIn = removed.findIndex(r => patternOf(r) && patternOf(r) === patternOf(name));
+    if (standIn >= 0) removed.splice(standIn, 1);
+  }
+  for (const name of removed) {
+    const pi = pool.findIndex(a => patternOf(a) && patternOf(a) === patternOf(name));
+    const replacement = pi >= 0 ? pool.splice(pi, 1)[0] : null;
+    const area = latestArea(PR.painKey(name)) || PG.injuryFlags(name).filter(f => areas.includes(f))[0];
+    const ownStop = (before.avoid || []).includes(PR.painKey(name));
+    const why = area ? `it loads your ${area.toLowerCase()}`
+      : ownStop ? "pain reports on it"
+      : "your logged training changed the prescription";
+    out.push(replacement
+      ? `${name} removed (${why}) — replaced with ${replacement}.`
+      : `${name} removed (${why}) — no safe replacement fit, so that day has one fewer lift.`);
+  }
+  if (!out.length) out.push("Your program adjusted for the latest pain reports.");
+  return out;
+}
+/**
+ * Automatic injury accommodation: rebuilds the generated program from everything the engine already knows
+ * (questionnaire answers, pain history, logged sessions and progression, equipment, schedule) whenever the
+ * pain log changed what the program should contain — no rebuild button, no questions, no coach. The current
+ * mesocycle week is kept (continueMeso), so the meso follows the swapped lifts instead of restarting.
+ * Watch-level pain needs no rebuild: prescribeSets already eases those lifts (one set fewer, load held)
+ * at prescription time. Returns { changed, notes }: notes are plain-words lines for the program-learned log.
+ */
+export function accommodatePain(t, now = Date.now()) {
+  const before = t.customProgram;
+  if (!before || before.source !== "generated" || !t.programming) return { changed: false, notes: [] };
+  const beforeNames = before.days.map(d => d.items.filter(i => i.kind === "lift").map(i => i.name).join("|")).join(";");
+  const after = buildFromAnswers(t, t.programming, now, { continueMeso: true });
+  const afterNames = after.days.map(d => d.items.filter(i => i.kind === "lift").map(i => i.name).join("|")).join(";");
+  if (beforeNames === afterNames) return { changed: false, notes: [] };
+  const notes = accommodationNotes(before, after, t.pain || [], Math.floor(now / 1000));
+  t.prefs ||= {}; t.prefs.log ||= [];
+  for (const text of notes) t.prefs.log.unshift({ at: now, kind: "pain", text });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  return { changed: true, notes };
 }
 /** Re-applies learned swaps (learning.mjs) to a freshly built program, only those the engine still approves. */
 export function applyLearned(program, prefs) {

@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.10.0] - 2026-12-10: Automatic Injury Accommodation
+
+### Added
+- Logging pain mid-workout now adjusts the program itself — no rebuild button, no questions, no coach. A stop-flagged lift is swapped out for a safe substitute, pain naming an area (e.g. Shoulder) routes around every lift loading that area, and deleting the pain entries lets the lift back in (`program-model.mjs` `accommodatePain`, `pain-rules.mjs` `stopAreas`). The mesocycle keeps its week, and what changed is recorded in "What your program learned" and the Program page's "What changed" card.
+- Pain that arrives from another device (account sync) accommodates the program the same way a local entry does (`core.mjs` `syncPainLog`).
+
+### Changed
+- Watch-level pain still leaves the lift in the program; it is eased at prescription time (one set fewer, load held) by the existing `prescribeSets` / `micro-cycle.mjs` regulation.
+- The Train view no longer tells the player to rebuild after logging pain: the pain chip reads "removed from your program" and the Log pain sheet says the program swaps the lift out automatically.
+
+### Tests
+- `tests/auto-accommodation.test.mjs` (8): stop flag auto-swaps on save, mid-cycle mesocycle week kept, area-based routing, watch flag eases without changing the program, mild entries change nothing, deleting entries lets the lift back in automatically, no-op without a generated program, `stopAreas` thresholds.
+
 ## [7.9.1] - 2026-12-10: Box Squat Note Shows the Reps It Prescribes
 
 ### Fixed
