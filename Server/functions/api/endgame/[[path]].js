@@ -284,7 +284,7 @@ export async function onRequest({ request, env, params }) {
       return reply({ reply: text, summary });
     }
     if (path === "raid/contributors" && request.method === "GET") return reply(await Social.raidContributors(env.DB,user.id,now()));
-    if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id));
+    if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/feed" && request.method === "GET") return reply(await Social.feed(env.DB,user.id,now()));
     if (path === "social/kudos" && request.method === "POST") return reply(await Social.kudos(env.DB,user.id,await boundedJSON(request),now()));

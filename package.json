@@ -1,6 +1,6 @@
 {
   "name": "endgame-fitness",
-  "version": "7.11.0",
+  "version": "7.12.0",
   "private": true,
   "type": "module",
   "description": "Endgame Fitness — super-customized adaptive strength programming + live social game layer (Web PWA, Cloudflare Pages + D1).",
@@ -16,7 +16,8 @@
     "preview": "node Web/local-app/tests/e2e/serve.mjs Web/local-app",
     "verify": "bash scripts/verify-all.sh",
     "dev": "node scripts/dev-server.mjs",
-    "check:live": "node scripts/check-live.mjs"
+    "check:live": "node scripts/check-live.mjs",
+    "moderation:digest": "node scripts/moderation-digest.mjs"
   },
   "engines": {
     "node": ">=22.13"

@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 11, 2026.
 
+## 2026-12-11: quarantine pauses social actions; moderation digest (7.12.0)
+
+- Quarantine now also refuses kudos on the account's workouts, new duels to or from it, and acceptance of pending duels. The refusals are generic, so other players can't see the flag.
+- The account holder sees a notice on Community (`social/profile` `quarantined`). Other players never receive it.
+- `npm run moderation:digest` reads aggregates from production D1 and writes decisions and suggested changes. It runs on demand, sends nothing, and never selects names or report text.
+- Tests: `npm test` passes (see the PR). Not tested: a live two-account quarantine; the Community banner on a real phone.
+
 ## 2026-12-11: quarantine counts only reporters at least a week old (7.9.2)
 
 - Three reports now quarantine an account only if each reporter's account is at least 7 days old (`MIN_REPORTER_AGE_DAYS`). Three brand-new sign-ins no longer hide anyone.
