@@ -507,11 +507,19 @@ Object.assign(actions, {
     const p = cur(), exercise = ui.sheet?.exercise || "";
     try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), timing: val("painTiming"), area: val("painArea") || null, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
-    persist(); syncPainLog(p.id); closeSheet();
+    const acc = PM.accommodatePain(T(), Date.now());
+    persist(); syncPainLog(p.id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
+    closeSheet();
+    if (acc.changed) return note(`Pain logged. ${acc.notes[0]}`);
     const r = L.painRestrictions(store, p.id)[PR.painKey(exercise)];
-    note(r?.level === "stop" ? "Pain logged. Build Your Program again to take this lift out." : "Pain logged.");
+    note(r?.level === "stop" ? "Pain logged. That lift is already out of your program." : r?.level === "watch" ? "Pain logged. That lift is eased until it settles." : "Pain logged.");
   },
-  deletePain(el) { L.removePain(store, cur().id, el.dataset.id); persist(); syncPainLog(cur().id); render(); },
+  deletePain(el) {
+    L.removePain(store, cur().id, el.dataset.id);
+    const acc = PM.accommodatePain(T(), Date.now());
+    persist(); syncPainLog(cur().id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
+    render(); if (acc.changed) note(acc.notes[0]);
+  },
   openAccount() { openSheet("account"); },
   openTalents() { openSheet("talents"); },
   talentBranch(el) { ui.sheet.branch = el.value; render(); },
