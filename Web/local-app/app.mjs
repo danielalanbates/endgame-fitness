@@ -16,6 +16,7 @@ import { workoutsView, progressView, toolsView, trainSheets, startScheduled } fr
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { prioritiesStep, profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
+import { goalsView } from "./views-goals.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -27,6 +28,7 @@ const QUOTES = ["The only bad workout is the one that didn't happen.", "Success 
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
   ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["goals", "Goals", "Goals", "🏆", "var(--amber)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["coach", "Coach", "Coach", "💬", "var(--teal)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
@@ -35,7 +37,7 @@ export const TABS = [
 // with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
 export const PHONE_GROUPS = [
   ["home", "Home", "🏋️", "var(--red)", ["dashboard"]],
-  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "equipment", "coach", "tools"]],
+  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
   ["progress", "Progress", "📈", "var(--green)", ["progress", "quests", "achievements"]],
   ["community", "Community", "👥", "var(--purple)", ["community"]],
   ["settings", "Settings", "⚙️", "var(--gray)", ["settings"]],
@@ -170,6 +172,7 @@ function content() {
   switch (ui.tab) {
     case "workouts": return workoutsView();
     case "programs": return programView(title);
+    case "goals": return goalsView();
     case "equipment": return equipmentView(title);
     case "quests": return questsView();
     case "achievements": return achievementsView();
