@@ -44,7 +44,11 @@ export async function syncPainLog(playerId = store.currentPlayerId) {
     t.painDeleted = [];
     const { events } = await api("pain");
     const have = new Set((t.pain || []).map(e => e.id));
-    for (const e of events) if (!have.has(e.id)) (t.pain ||= []).push({ ...e, synced: true });
+    let fresh = 0;
+    for (const e of events) if (!have.has(e.id)) { (t.pain ||= []).push({ ...e, synced: true }); fresh++; }
+    // Pain that arrived from another device accommodates the program the same way a local entry does.
+    // The program itself is derived (answers + pain + sessions), so no account push is needed for it.
+    if (fresh) PM.accommodatePain(t, Date.now());
     persist();
     return true;
   } catch { return false; }
