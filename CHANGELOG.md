@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.13.0] - 2026-12-11: Timed Sets Count Down
+
+### Added
+- Every timed set (planks and holds, cardio, mobility, timed warm-ups) has a **▶ Start** button. Start counts the set's time down on its own. Pause/Resume and Stop sit beside the countdown. At zero the set is logged automatically, with the vibration and tone from Settings.
+- `timed-set.mjs`: the countdown math, on wall-clock time, so a phone that throttles its timers in the background still ends on time.
+
+### Changed
+- The end-of-timer tone (rest and timed sets) plays at 15% gain instead of full scale.
+- The TIME column on timed rows is wider to fit the Start button.
+- Logging a timed set by hand stops its countdown; finishing, closing or discarding the workout stops it too.
+
+### Not covered
+- EMOM and Tabata metcon rounds have no countdown yet.
+
+### Tests
+- `Web/local-app/tests/timed-set.test.mjs` (6): countdown, pause and resume, rounding of m:ss, no negative time.
+- Headless Chromium against the dev server: countdown ticks, pause holds, resume continues, stop clears it, a 3-second set auto-logs. Phone (390 px), desktop and condensed layouts show no overflow.
+
 ## [7.12.0] - 2026-12-11: Quarantine Pauses Social Actions; Moderation Digest
 
 ### Changed

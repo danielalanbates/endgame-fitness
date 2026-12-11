@@ -14,6 +14,7 @@ import * as SCI from "./science.mjs";
 import * as AS from "./account-sync.mjs";
 import * as X from "./tools.mjs";
 import * as PR from "./pain-rules.mjs";
+import * as TS from "./timed-set.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
@@ -165,7 +166,7 @@ function activeWorkout(a) {
     if (e.kind === "metcon") return metconCard(e, ei);
     if (condensed && timed && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
       const s0 = e.sets[0];
-      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
+      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}">${timedCell(s0, ei, 0)}<button class="check" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
     }
     const targetChip = e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : "";
     const sugChip = sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
@@ -175,7 +176,7 @@ function activeWorkout(a) {
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
-        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
+        ${timed ? timedCell(s, ei, si)
         : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">
         <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
         <button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
@@ -218,11 +219,35 @@ function startRest(e) {
     const el = document.getElementById("restLeft"); if (el) el.textContent = ui.rest.left;
     if (ui.rest.left <= 0) {
       clearInterval(ui.restTimer); ui.rest = null;
-      if (s.vibration) navigator.vibrate?.(200);
-      if (s.restSound) try { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.2); } catch {}
+      alertDone(s);
       render();
     }
   }, 1000);
+}
+/** End-of-timer cue (rest or a timed set): vibration and a quiet 0.2 s tone, both from the settings. */
+function alertDone(s) {
+  if (s.vibration) navigator.vibrate?.(200);
+  if (s.restSound) try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.15; o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.2); } catch {}
+}
+// ---- Timed-set countdown: Start runs the set's time down on its own. One run per page; it ends in a log or a stop. ----
+let timerTick = null;
+function stopTimer() { clearInterval(timerTick); timerTick = null; ui.timer = null; }
+function tickTimer() {
+  const a = T().active, run = ui.timer;
+  if (!run || !a || a.id !== run.wid) return stopTimer();
+  const now = Date.now();
+  if (!TS.isDone(run, now)) { const el = document.getElementById("timerLeft"); if (el) el.textContent = TS.fmtLeft(TS.remainingMs(run, now)); return; }
+  stopTimer();
+  const s = a.exercises[run.ei]?.sets[run.si];
+  alertDone(T().settings);
+  if (s && !s.completed) actions.toggleSet({ dataset: { ei: run.ei, si: run.si } }); // logs the set and renders
+  else render();
+}
+/** TIME cell of a timed set: the typed time with Start, or while running the countdown with Pause/Resume and Stop. */
+function timedCell(s, ei, si) {
+  const run = ui.timer, running = run && run.wid === T().active?.id && run.ei === ei && run.si === si;
+  if (running) return `<span class="timed-cell running"><b id="timerLeft" class="countdown">${TS.fmtLeft(TS.remainingMs(run, Date.now()))}</b><button type="button" class="btn sm timer-btn" data-act="timerPause" aria-label="${run.at == null ? "Resume" : "Pause"} countdown" title="${run.at == null ? "Resume" : "Pause"}">${run.at == null ? "▶" : "❚❚"}</button><button type="button" class="btn sm timer-btn" data-act="timerStop" aria-label="Stop countdown" title="Stop">■</button></span>`;
+  return `<span class="timed-cell"><input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time"><button type="button" class="btn sm timer-btn" data-act="timerStart" data-ei="${ei}" data-si="${si}" ${s.durationSecs > 0 ? "" : "disabled"} aria-label="Start countdown" title="${s.durationSecs > 0 ? "Count down this time" : "Enter a time first"}">▶ Start</button></span>`;
 }
 /** Safety gear bar: chips for what's on, "+ Safety gear" opens a quick pick list. Pre-filled from last time for this lift. */
 function safetyBar(e, ei) {
@@ -276,7 +301,7 @@ function finishSession(a) {
     t.prefs = lr.prefs; res.learned = lr.notes;
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
-  t.active = null; ui.rest = null;
+  t.active = null; ui.rest = null; stopTimer();
   persist();
   saveAnswersToAccount({ edited: false, reason: "workouts" });
   syncSocialProfile();
@@ -308,7 +333,7 @@ Object.assign(actions, {
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
   startSteps() { startScheduled({ workoutType: "Steps Walk", exercises: ["Easy Walk 20 min"], estimatedDuration: 20 }); },
-  closeWorkout() { ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume any time."); },
+  closeWorkout() { ui.workoutClosed = true; ui.rest = null; stopTimer(); persist(); render(); note("Workout kept open. Resume any time."); },
   resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); },
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
@@ -318,10 +343,21 @@ Object.assign(actions, {
     e.sets.forEach((s, si) => { if (!s.completed && (s.reps > 0 || s.durationSecs > 0)) actions.toggleSet({ dataset: { ei, si }, _quiet: true }); });
     e.closed = true; persist(); render();
   },
+  timerStart(el) {
+    const a = T().active, ei = Number(el.dataset.ei), si = Number(el.dataset.si), s = a?.exercises[ei]?.sets[si];
+    if (!s || !(s.durationSecs > 0)) return note("Enter a time first.");
+    stopTimer();
+    ui.timer = TS.startRun({ wid: a.id, ei, si, seconds: s.durationSecs, now: Date.now() });
+    timerTick = setInterval(tickTimer, 250);
+    render();
+  },
+  timerPause() { if (!ui.timer) return; ui.timer = TS.togglePause(ui.timer, Date.now()); render(); },
+  timerStop() { stopTimer(); render(); },
   reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
     s.completed = !s.completed;
+    if (s.completed && ui.timer?.wid === a.id && ui.timer.ei === Number(el.dataset.ei) && ui.timer.si === Number(el.dataset.si)) stopTimer(); // logged by hand: stop its countdown
     if (s.completed) {
       s.completedAt = Date.now();
       const target = e.sets.find(x => !x.completed)?.reps || e.targetRepMin || s.reps;
@@ -404,7 +440,7 @@ Object.assign(actions, {
   },
   discardWorkout() {
     const n = T().active.exercises.reduce((c, e) => c + e.sets.filter(s => s.completed).length, 0);
-    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { T().active = null; ui.rest = null; persist(); render(); }
+    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { T().active = null; ui.rest = null; stopTimer(); persist(); render(); }
   },
   finishWorkout() {
     const a = T().active;

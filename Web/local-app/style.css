@@ -215,7 +215,16 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
   .today { grid-template-columns: 1fr 1fr; } .today .tile { grid-column: span 2; }
 }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 8px; } .stepper output { min-width: 56px; }
-.sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 28px 1fr 1fr 44px 28px; }
+.sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 28px minmax(52px, .8fr) minmax(138px, 1.2fr) 44px 28px; }
+.timed-cell { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.timed-cell input { flex: 1 1 0; min-width: 0; }
+.timed-cell .timer-btn { flex: none; min-height: 44px; margin: 0; padding: 4px 8px; font-size: .8rem; white-space: nowrap; }
+.timed-cell.running { gap: 6px; }
+.timed-cell.running .timer-btn { min-width: 40px; padding: 4px 0; }
+.countdown { font-size: 1.15rem; font-variant-numeric: tabular-nums; min-width: 3.2ch; color: var(--purple); }
+.workout.condensed .inline-sets .timed-cell .timer-btn { min-height: 26px; height: 26px; padding: 2px 6px; font-size: .76rem; }
+.workout.condensed .inline-sets .timed-cell input { width: 64px; flex: none; }
+.workout.condensed .inline-sets .countdown { font-size: 1.05rem; }
 .sets.metcon .sethead, .sets.metcon .setrow { grid-template-columns: 44px 1fr 84px 44px; }
 .amrap-score { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 2px; }
 .amrap-score b { font-size: 1.6rem; }

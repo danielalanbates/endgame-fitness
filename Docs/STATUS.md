@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 11, 2026.
 
+## 2026-12-11: timed sets count down (7.13.0)
+
+- Every timed set has a Start button. The countdown runs by itself, Pause/Resume and Stop sit beside it, and the set logs at zero (`views-train.mjs` `timerStart` / `tickTimer`; math in `timed-set.mjs`).
+- Not covered: EMOM and Tabata rounds in metcon cards.
+- Tests: `npm run test:web` 246/246 (6 new). Headless Chromium on the dev server: countdown, pause, resume, stop, auto-log; no overflow at 390 px or in condensed desktop.
+- Not tested: a real phone's background throttling and sound/vibration on device. Branch `timed-start-countdown` is a PR, not merged to `main` (merge = release).
+
 ## 2026-12-11: quarantine pauses social actions; moderation digest (7.12.0)
 
 - Quarantine now also refuses kudos on the account's workouts, new duels to or from it, and acceptance of pending duels. The refusals are generic, so other players can't see the flag.
