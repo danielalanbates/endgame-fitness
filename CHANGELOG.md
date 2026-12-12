@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.19.0] - 2026-12-12: Injuries instead of body movements; clearer shortfalls; ⋯ menus stay on screen
+
+Daniel: "Replace body movements with Injuries. What does trade offs the engine could not avoid it mean. When I click the ... next to the ?, it goes off screen on mobile."
+
+### Changed
+- **Body movements ("Any stiff joints?") removed** from onboarding (injuries are now the last question), Build Your Program and the goal confirm sheet, which has an **Injuries** section. Archived with restore steps in `Docs/archive/BODY_MOVEMENTS.md`. Saved range-of-motion answers still count in the engine; new players just have none.
+- **"Trade-offs the engine could not avoid" → "Where this program falls short"**, with a plain sentence: the builder aims for enough weekly sets per muscle, balanced push/pull and nothing that loads an injured area; with your days, time and equipment it couldn't hit the listed targets; more days, time or equipment usually closes them.
+
+### Fixed
+- The **⋯ exercise menu** opened partly off the left edge on the first (warm-up) row and below the bottom on short phones. It now opens inside the screen (shifted, flipped upward, or scrolling if tall) (`keepMenuOnScreen`). New browser test covers 390×844 and 360×640.
+
 ## [7.18.1] - 2026-12-12: No launch splash, no dragon blink
 
 Daniel: "Remove the dragon blink completely".

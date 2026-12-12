@@ -169,7 +169,7 @@ function setupDraft(t, u) {
   return { metric, age: String(p.age || answers.age || ""), weight: Number(p.weight || p.initialWeight) > 0 ? String(round1(toDisplay(Number(p.weight || p.initialWeight), u))) : "",
     cm: inches ? String(Math.round(inches * 2.54)) : "", ft: inches ? String(Math.floor(inches / 12)) : "", inch: inches ? String(Math.round(inches % 12)) : "",
     lifts: Object.fromEntries(need.lifts.map(l => [l.field, Number(p[l.field]) > 0 ? String(Math.round(toDisplay(Number(p[l.field]), u))) : ""])),
-    skills: [...answers.skills], rom: { ...answers.rom }, equipment: answers.equipment, days: String(answers.daysPerWeek), injuries: [...answers.injuries] };
+    skills: [...answers.skills], equipment: answers.equipment, days: String(answers.daysPerWeek), injuries: [...answers.injuries] };
 }
 export function goalSetupSheet(s) {
   const t = T(), goal = currentGoal(t);
@@ -185,19 +185,16 @@ export function goalSetupSheet(s) {
   ${need.lifts.length ? `<h3>Strength numbers</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: logging the lift measures it.</p>
   ${need.lifts.map(l => `<label class="field">${esc(l.label)} 5-rep max (${u})<input data-input="gsLift" data-k="${l.field}" inputmode="decimal" placeholder="Not sure" value="${esc(d.lifts[l.field])}"></label>`).join("")}` : ""}
   ${need.skills.length ? `<h3>Bodyweight skills</h3><p class="caption">Tick what you can do now.</p>${skillChips(need.skills, d.skills, "gsSkill")}` : ""}
-  <h3>Body movements</h3><p class="caption">Tick any area that feels stiff or restricted. Mobility work targets those first. Leave empty if everything moves well.</p>
-  <div class="chips" role="group" aria-label="Restricted areas">${PG.ROM_AREAS.map(([id, label]) => `<button type="button" class="chip ${d.rom[id] === "fail" ? "on" : ""}" data-act="gsRom" data-k="${id}" aria-pressed="${d.rom[id] === "fail"}">${esc(label)}</button>`).join("")}</div>
   <h3>Training setup</h3>
   <p class="caption">Equipment you can use</p><div class="chips" role="group" aria-label="Equipment">${["Full Gym", "Home Gym", "Minimal", "Bodyweight"].map(e => `<button type="button" class="chip ${d.equipment === e ? "on" : ""}" data-act="gsEquip" data-v="${e}" aria-pressed="${d.equipment === e}">${e}</button>`).join("")}</div>
   <label class="field">Days per week you can train<select data-input="gsVal" data-k="days">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${String(n) === String(d.days) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-  <p class="caption">Any injuries or sore spots?</p><div class="chips" role="group" aria-label="Injuries">${PG.INJURY_AREAS.map(x => `<button type="button" class="chip ${d.injuries.includes(x) ? "on" : ""}" data-act="gsInjury" data-v="${x}" aria-pressed="${d.injuries.includes(x)}">${esc(x)}</button>`).join("")}</div>
+  <h3>Injuries</h3><p class="caption">Tick any injury or sore spot. Nothing in your program will load a marked area. Leave empty if you have none.</p><div class="chips" role="group" aria-label="Injuries">${PG.INJURY_AREAS.map(x => `<button type="button" class="chip ${d.injuries.includes(x) ? "on" : ""}" data-act="gsInjury" data-v="${x}" aria-pressed="${d.injuries.includes(x)}">${esc(x)}</button>`).join("")}</div>
   <p class="caption">Confirming rebuilds your program with these, keeping your mesocycle week. Until you confirm, a reminder stays on your dashboard.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Later</button><button class="btn primary" data-act="gsSave">Confirm</button></footer></div></div>`;
 }
 Object.assign(actions, {
   goalSetupOpen() { const t = T(); if (!currentGoal(t)) return; openSheet("goalSetup", { d: setupDraft(t, unit()) }); },
   gsSkill(el) { const d = ui.sheet.d, s = new Set(d.skills); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); d.skills = [...s]; render(); },
-  gsRom(el) { const d = ui.sheet.d, k = el.dataset.k; d.rom = { ...d.rom, [k]: d.rom[k] === "fail" ? null : "fail" }; render(); },
   gsEquip(el) { ui.sheet.d.equipment = el.dataset.v; render(); },
   gsInjury(el) { const d = ui.sheet.d, s = new Set(d.injuries); s.has(el.dataset.v) ? s.delete(el.dataset.v) : s.add(el.dataset.v); d.injuries = [...s]; render(); },
   gsSave() {
@@ -216,7 +213,7 @@ Object.assign(actions, {
       lifts[f] = fromDisplay(v, u);
     }
     const need = GL.goalNeeds(goal.id, goal.level);
-    const out = GL.applyGoalSetup({ profile: t.profile, answers: t.programming }, { age, weightLb: fromDisplay(weight, u), heightIn: height, lifts, skills: need.skills.length ? d.skills : undefined, rom: d.rom, equipment: d.equipment, daysPerWeek: Number(d.days) || undefined, injuries: d.injuries });
+    const out = GL.applyGoalSetup({ profile: t.profile, answers: t.programming }, { age, weightLb: fromDisplay(weight, u), heightIn: height, lifts, skills: need.skills.length ? d.skills : undefined, equipment: d.equipment, daysPerWeek: Number(d.days) || undefined, injuries: d.injuries });
     t.profile = out.profile;
     Object.assign(g, { bodyWeight: out.profile.weight, heightInches: out.profile.height });
     const before = t.customProgram;
