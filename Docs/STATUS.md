@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: goal levels on the profile (7.17.0)
+
+- `answers.goalLevels` = best level per goal (`GL.mergeGoalLevels`, applied in `normalizeAnswers`). Profile sheet lists them (`goalLevelsSection`); the player card has `gl` when the profile is public (`cardGoalLevels`), shown on the Rivals board (`cardGoalChips`). Tests 345 unit, 29 browser. No server change: the card is signed on the device.
+
 ## 2026-12-12: earn your level (7.16.0)
 
 - Every goal starts at level 1. Meeting every benchmark of a level levels the player up with a celebration; the program steps up when the next mesocycle starts (`programLevel` holds the old level until then). One level per mesocycle.

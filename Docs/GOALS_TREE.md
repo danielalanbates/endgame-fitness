@@ -85,6 +85,10 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## Level status on the profile (7.17.0)
+
+`answers.goalLevels` keeps the best level reached per goal (merged in `normalizeAnswers`, so every save path records it). The Profile sheet lists them all; the player card carries `gl` only while "Public profile" is on.
+
 ## Earn your level (7.16.0)
 
 Daniel: start everyone at level 1; hitting benchmarks levels them up, with a celebration; the program advances at the end

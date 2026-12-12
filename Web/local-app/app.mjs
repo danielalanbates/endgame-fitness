@@ -16,8 +16,9 @@ import { workoutsView, progressView, toolsView, trainSheets, startScheduled } fr
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
-import { goalsView } from "./views-goals.mjs";
+import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
+import * as PG from "./program-generator.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
@@ -355,6 +356,7 @@ function accountSheet() {
   <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
   <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
   <p class="caption">Titles and auras come from levels, achievements, raids and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
+  ${goalLevelsSection(PG.normalizeAnswers(T().programming || {}), g.isPublic)}
   <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
   <section class="form"><h3>Safety and help</h3><a href="mailto:help@batesai.org">help@batesai.org</a></section>
   <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;

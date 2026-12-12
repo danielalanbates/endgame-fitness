@@ -459,3 +459,27 @@ test("earnedLevel with maxSteps: one level per check, so a strong newcomer climb
   assert.equal(GL.earnedLevel({ id: "crossfit", level: "intermediate" }, { ...ctx, maxSteps: 1 }), "advanced");
   assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, { ...ctx, maxSteps: 2 }), "advanced");
 });
+
+// ---------- Level status for every goal (profile + public card) ----------
+test("goalLevels remembers the best level in every goal, even after switching goals", () => {
+  let a = GL.applyGoalToAnswers({}, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 });
+  a = GL.applyGoalToAnswers(a, { id: "general-strength", level: "beginner" });
+  a = GL.applyGoalToAnswers(a, { id: "marathon", level: "beginner", goalTimeSecs: 12600 }); // lower level never lowers the record
+  assert.deepEqual(a.goalLevels, { marathon: "intermediate", "general-strength": "beginner" });
+  const list = GL.goalLevelList(a);
+  assert.equal(list[0].id, "marathon"); assert.equal(list[0].current, true);
+  assert.equal(list.find(g => g.id === "general-strength").levelNumber, 1);
+  assert.equal(list.find(g => g.id === "marathon").levelNumber, 2);
+});
+test("goalLevels drops unknown goals and levels", () => {
+  const a = G.normalizeAnswers({ goalLevels: { nope: "beginner", marathon: "legend", "general-strength": "advanced" } });
+  assert.deepEqual(a.goalLevels, { "general-strength": "advanced" });
+});
+test("player card carries goal levels only when the profile is public", async () => {
+  const { cardGoalLevels, cardGoalChips } = await import("../views-goals.mjs").catch(() => ({}));
+  if (!cardGoalLevels) return; // views need a browser; covered by the browser test
+  const a = GL.applyGoalToAnswers({}, { id: "general-strength", level: "advanced" });
+  assert.deepEqual(cardGoalLevels(a, true), [["general-strength", 3]]);
+  assert.equal(cardGoalLevels(a, false), undefined);
+  assert.equal(cardGoalChips([["nope", 2], "junk", ["general-strength", 9]]).length, 0);
+});

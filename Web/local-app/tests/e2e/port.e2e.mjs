@@ -1007,7 +1007,7 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await phone.addInitScript(() => {
     if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
-    const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, affinity: {} };
+    const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
     localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
       training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
       household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
@@ -1030,6 +1030,17 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
   assert.deepEqual(await read(), { goal: { id: "general-strength", level: "intermediate", programLevel: "beginner" }, exp: "Beginner" }, "targets move up now; the program waits for the next mesocycle");
   await click(pg, '[data-act="goalLevelUpDone"]');
   await pg.getByText("Level 2 of 4").first().waitFor();
+  // Level status for every goal shows on the profile and, when public, on the shareable player card.
+  await pg.evaluate(async () => (await import("./core.mjs")).actions.openAccount());
+  await pg.waitForSelector("[data-goal-levels]");
+  assert.match(await pg.locator("[data-goal-levels]").innerText(), /General strength[\s\S]*\(current\)[\s\S]*Level 2 of 4 · Intermediate[\s\S]*Shown on your public profile/);
+  const card = async () => pg.evaluate(async () => { const { myCardCode } = await import("./views-community.mjs"), { decodeCard } = await import("./player-card.mjs"); return (await decodeCard(await myCardCode())).gl; });
+  assert.deepEqual(await card(), [["general-strength", 2]]);
+  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.games[s.currentPlayerId].isPublic = false; localStorage.setItem(k, JSON.stringify(s)); }, K);
+  await pg.reload(); await pg.waitForSelector(".shell");
+  assert.equal(await card(), undefined, "a private profile leaves goal levels off the card");
+  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.games[s.currentPlayerId].isPublic = true; localStorage.setItem(k, JSON.stringify(s)); }, K);
+  await pg.reload(); await pg.waitForSelector(".shell");
   // A new mesocycle begins.
   await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId]; t.cycleStartDay -= t.customProgram.meso.weeks.length * 7 * 864e5; localStorage.setItem(k, JSON.stringify(s)); }, K);
   await pg.reload(); await pg.waitForSelector(".shell");

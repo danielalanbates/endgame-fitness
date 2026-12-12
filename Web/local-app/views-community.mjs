@@ -10,6 +10,8 @@ import { encodeCard, decodeCard, cardLink } from "./player-card.mjs";
 import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs";
 import { badge, title, questRow, stepper } from "./app.mjs";
 import qrcode from "./qrcode.mjs";
+import * as PG from "./program-generator.mjs";
+import { cardGoalLevels, cardGoalChips } from "./views-goals.mjs";
 
 const SECTIONS = [["feed", "Feed", "⚡"], ["leaderboard", "Leaderboard", "🏆"], ["friends", "Friends", "👥"], ["rivals", "Rivals", "🤝"], ["party", "Gym Party", "📡"], ["guild", "Guild", "🏰"], ["season", "Season", "🗓️"], ["challenges", "Challenges", "⚔️"], ["quests", "Quests", "✅"], ["share", "Share", "📤"]];
 
@@ -21,7 +23,7 @@ export async function myCardCode() {
   const raid = L.currentRaid(store, p.id, t);
   return encodeCard({ v: 1, id: p.id, n: p.name, sy: L.SYMBOLS[p.symbol % 16], ci: p.colorIndex, l: g.level, xp: g.xp, c: L.heroClassFor(g), ti: g.title || undefined,
     wk: R.weekKey(t), wv: week.reduce((v, s) => v + s.exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? x.reps * x.weight : 0), 0), 0), 0), ww: week.length,
-    s: g.streak.current, ls: g.streak.longest, tw: g.totalWorkouts, rd: raid.damage[p.id] || 0, pr: prs, t });
+    s: g.streak.current, ls: g.streak.longest, tw: g.totalWorkouts, rd: raid.damage[p.id] || 0, pr: prs, gl: cardGoalLevels(PG.normalizeAnswers(T().programming || {}), g.isPublic), t });
 }
 function addRival(card, source) {
   const i = store.rivals.findIndex(r => r.card.id === card.id);
@@ -224,7 +226,7 @@ function blockPane() {
 }
 function rivalsPane() {
   return `<section class="card"><div class="row-end"><button class="btn" data-act="myCard">My player card</button><button class="btn" data-act="addRivalSheet">Add rival</button></div>
-  <h3>Rivals board</h3>${store.rivals.length ? store.rivals.map(r => `<div class="row-between"><span>${esc(r.card.sy)} ${esc(r.card.n)}</span><small>Lv ${r.card.l} · ${fmt(r.card.wv)} lb this week · 🔥${r.card.s}</small><button class="btn sm" data-act="removeRival" data-id="${esc(r.card.id)}" aria-label="Remove">×</button></div>`).join("")
+  <h3>Rivals board</h3>${store.rivals.length ? store.rivals.map(r => `<div class="row-between"><span>${esc(r.card.sy)} ${esc(r.card.n)}</span><small>Lv ${r.card.l} · ${fmt(r.card.wv)} lb this week · 🔥${r.card.s}</small>${cardGoalChips(r.card.gl).length ? `<small class="goal-chips">${cardGoalChips(r.card.gl).join(" · ")}</small>` : ""}<button class="btn sm" data-act="removeRival" data-id="${esc(r.card.id)}" aria-label="Remove">×</button></div>`).join("")
     : `<p class="muted">No rivals yet. Share your player card, scan a friend's QR code, or join a Gym Party.</p>`}
   <p class="caption">Rival cards are snapshots: ask friends to re-share to update them.</p></section>`;
 }
@@ -329,7 +331,7 @@ export function communityView() {
 }
 
 export function communitySheets(s) {
-  if (s.name === "myCard") return `<div class="sheet-wrap"><div class="sheet small"><header><h2>My player card</h2><button class="x" data-act="closeSheet">✕</button></header>${s.code ? `<div class="qr big" data-qr="${esc(cardLink(s.code))}"></div><p class="caption">Friends scan this, open the link, or paste the code in Add rival.</p><button class="btn" data-act="shareCardLink">Share link</button><textarea readonly rows="3">${esc(s.code)}</textarea><p class="caption">Shares your name, level, class, this week's volume, top 5 lifts and streak. Nothing else.</p>` : `<p><span class="spinner"></span></p>`}</div></div>`;
+  if (s.name === "myCard") return `<div class="sheet-wrap"><div class="sheet small"><header><h2>My player card</h2><button class="x" data-act="closeSheet">✕</button></header>${s.code ? `<div class="qr big" data-qr="${esc(cardLink(s.code))}"></div><p class="caption">Friends scan this, open the link, or paste the code in Add rival.</p><button class="btn" data-act="shareCardLink">Share link</button><textarea readonly rows="3">${esc(s.code)}</textarea><p class="caption">Shares your name, level, class, this week's volume, top 5 lifts, streak and your level in each goal (left out if your profile is private). Nothing else.</p>` : `<p><span class="spinner"></span></p>`}</div></div>`;
   if (s.name === "addRival") return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Add rival</h2><button class="x" data-act="closeSheet">✕</button></header><textarea name="rivalCode" rows="4" placeholder="EGF1.… or https://batesai.org/endgamefitness/#card=…">${esc(s.prefill || "")}</textarea>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}<div class="row-end"><button class="btn" data-act="pasteRival">Paste</button><button class="btn primary" data-act="saveRival">Add rival</button></div></div></div>`;
   if (s.name === "comments") {
     const f = store.household.feed.find(x => x.id === s.id); if (!f) return "";
