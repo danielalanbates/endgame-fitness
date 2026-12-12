@@ -35,7 +35,7 @@ function assessmentHtml(a) {
   ${a.benchmarks.map(b => `<tr><th scope="row">${esc(b.label)}</th><td>${b.target == null ? "—" : esc(b.targetText || fmtValue(b, b.target))}</td><td>${b.current == null ? "—" : esc(b.currentText ?? fmtValue(b, b.current))}</td><td>${statusChip(b)}</td></tr>${b.note ? `<tr><td colspan="4"><small class="muted">${esc(b.note)}</small></td></tr>` : ""}`).join("")}
   </tbody></table></div></section>
   <section class="card"><h3>🗺️ The path</h3>
-  ${a.milestones.map(m => `<p>${m.done ? "✅" : "○"} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">Next: ${esc(m.next)}</small>` : ""}</p>`).join("")}
+  ${a.milestones.map(m => `<p>${m.done ? "✅" : "○"} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">${m.more} more to go, closest first: ${esc(m.next)}</small>` : ""}</p>`).join("")}
   <p class="caption">Milestones re-measure every time you log training. Hit a benchmark and the next one lights up; the program keeps adapting as you do.</p></section>`;
 }
 
@@ -105,7 +105,7 @@ function currentCard(goal, pos) {
   return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}Your pursuit goal${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
   <p class="muted">${esc(g.blurb)}</p>${g.levelNotes?.[goal.level] ? `<p class="caption">${esc(g.levelNotes[goal.level])}</p>` : ""}
   ${g.time ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
-  <div class="row-end"><button class="btn" data-act="goalBrowse" data-mode="level">Change level</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
+  <div class="row-end"><button class="btn" data-act="goalSetupOpen">Review my details</button><button class="btn" data-act="goalBrowse" data-mode="level">Change level</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
 }
 /** `top` is extra html shown above the current goal (the "finish setting up" card from views-goal-setup.mjs). */
 export function goalsView(top = "") {
@@ -159,8 +159,9 @@ Object.assign(actions, {
     if (tm.error) return note(tm.error);
     if (tm.secs) goal.goalTimeSecs = tm.secs;
     const pos = applyGoal(t, goal);
-    const more = GL.missingForGoal(goal, { profile: t.profile, answers: PG.normalizeAnswers(t.programming || {}), sessions: t.sessions }).any;
-    note(`Goal set: ${g.name}, ${lvl.name}. Your program now trains toward it; mesocycle continues at week ${pos?.week ?? 1}.${more ? " Fill in the details below so we can measure it." : ""}`);
+    // The follow-up questions (views-goal-setup.mjs) open pre-filled with what we already know; they say the goal is set.
+    if (actions.goalSetupOpen) actions.goalSetupOpen();
+    else note(`Goal set: ${g.name}, ${lvl.name}. Your program now trains toward it; mesocycle continues at week ${pos?.week ?? 1}.`);
   },
   goalClear() {
     const t = T();

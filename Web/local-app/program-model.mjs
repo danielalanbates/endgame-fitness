@@ -438,7 +438,7 @@ const ANCHOR_SCALE = { bench: 1, squat: 1.3, deadlift: 1.55 };
 export function fiveRMFor(anchor, profile, answers) {
   const own = Number(profile?.[FIVE_RM[anchor]]);
   if (own > 0) return own;
-  const a = answers || {}, exp = PG.experienceFor(Number(a.trainingYears ?? 1));
+  const a = answers || {}, exp = PG.experienceFor(a.pursuitGoal ? PG.yearsOf(a) : Number(a.trainingYears ?? 1));
   const sex = a.sex || profile?.sex, sx = sex === "female" ? 0.55 : sex === "male" ? 1 : 0.8;
   const bw = Number(profile?.bodyWeight || profile?.initialWeight) || 0, ref = sex === "female" ? 145 : 180;
   const bwF = bw > 60 && bw < 500 ? Math.min(1.3, Math.max(0.7, (bw / ref) ** 0.67)) : 1;
@@ -515,10 +515,11 @@ export function explainProgram(program, profile = null) {
     : `Age ${a.age}: full volume and up to 6 loading weeks before a deload.`]);
   out.push(["Sex", a.sex === "female" ? "Female: up to 10% more weekly volume and 2 more reps on isolation lifts." : a.sex === "male" ? "Male: standard volume and rep ranges."
     : "Not specified: standard rep ranges, with weekly volume caps halfway between the male and female settings."]);
-  const exp = PG.experienceFor(a.trainingYears);
-  out.push(["Experience", exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
+  const exp = PG.experienceFor(PG.yearsOf(a));
+  const byGoal = a.pursuitGoal ? `Set by your goal level (${{ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.level]}). ` : "";
+  out.push(["Experience", byGoal + (exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
     : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
-    : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`]);
+    : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`)]);
   { const care = !!program.config?.jointCare;
     out.push(["Joint load", `Every exercise has a joint-stress score (shoulder, elbow, wrist, knee, hip, low back). The same exercise repeats only as often as its most-stressed joint allows (1–3 days a week), and the week rotates variations so the same angle isn't loaded every session.${care ? " Joint care is on (longevity ranked high, age or an injury): stressful exercises get one fewer day, and single-joint isolation patterns like lateral raises get at most 2 days." : ""}`]); }
   { const main = program.days.filter(d => !d.session), extras = program.days.filter(d => d.session);

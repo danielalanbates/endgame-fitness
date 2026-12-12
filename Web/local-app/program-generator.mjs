@@ -156,7 +156,7 @@ export function mainCeiling(a) {
   const cap = a.dailyMinutes;
   // No limit: lifting-first goals may grow to the experience maximum; other goals stay within 10 minutes of the estimate
   // (a mobility- or conditioning-first week shouldn't stretch into 90-minute lifting sessions to chase set counts).
-  if (!cap) return ["muscle", "strength", "sport"].includes(a.priorities[0]) ? MAX_MAIN[experienceFor(Number(a.trainingYears) || 0)] : autoSessionLength(a) + 10;
+  if (!cap) return ["muscle", "strength", "sport"].includes(a.priorities[0]) ? MAX_MAIN[experienceFor(yearsOf(a))] : autoSessionLength(a) + 10;
   // The main session never drops under 30 minutes (or the whole limit, if smaller) to make room for extras.
   const floor = Math.max(Math.min(cap, 30), Math.round(cap * MAIN_SHARE[a.priorities[0]]));
   return clamp(cap - sum(extrasReserve(a, cap - floor)), Math.min(20, cap), 120);
@@ -176,7 +176,7 @@ function extrasReserve(a, room) {
 }
 /** Main-session minutes that fit the work: experience sets the volume per session; fewer days pack more into each. */
 export function autoSessionLength(a) {
-  const exp = experienceFor(Number(a.trainingYears) || 0);
+  const exp = experienceFor(yearsOf(a));
   let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Expert: 75 }[exp];
   if (a.daysPerWeek <= 3) m += 15; else if (a.daysPerWeek >= 6) m -= 10;
   if (Number(a.age) >= 55) m -= 5;
@@ -194,6 +194,12 @@ export function priorityWeights(order) {
 export function experienceFor(years) {
   return years < 1 ? "Beginner" : years < 3 ? "Intermediate" : years < 6 ? "Advanced" : "Expert";
 }
+/** Years of training each pursuit-goal level stands for (Beginner / Intermediate / Advanced / Competitor → 0 / 1 / 3 / 6). */
+export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 6 };
+/** The years of training the program is built for. A pursuit goal's level decides it automatically: the level you pick
+ *  IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no
+ *  goal, the "how long have you trained" answer is used. */
+export const yearsOf = a => LEVEL_YEARS[a?.pursuitGoal?.level] ?? (Number(a?.trainingYears) || 0);
 /** Age tiers: recovery/volume factor, MRV factor, loading weeks before a deload, joint-safe selection. */
 export function ageTier(age) {
   if (age >= 55) return { id: "55+", volume: 0.8, mrv: 0.8, maxLoadingWeeks: 3, jointSafe: true, preferLongevity: true, minRir: 2, balance: true };
@@ -210,7 +216,7 @@ export function sexFactors(sex) {
 // ---------- Weekly targets ----------
 /** Blended weekly set range per group: Σ weight × SmartPlanner.targetRange(goal), then age/sex, capped at the adjusted MRV. */
 export function volumeTargets(answers, weights = priorityWeights(answers.priorities), cal) {
-  const a = normalizeAnswers(answers), exp = experienceFor(a.trainingYears), tier = ageTier(a.age), sx = sexFactors(a.sex);
+  const a = normalizeAnswers(answers), exp = experienceFor(yearsOf(a)), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const covered = coveredGroups(a.priorities[0]);
   const out = {};
   for (const lm of LANDMARKS) {
@@ -387,7 +393,7 @@ export const trainingDays = a => (a.weekdays?.length === a.daysPerWeek ? a.weekd
 function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
-  return { goal: primary, experience: experienceFor(a.trainingYears), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
+  return { goal: primary, experience: experienceFor(yearsOf(a)), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [],
     maxHR: a.maxHR || null,
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
@@ -875,7 +881,7 @@ export function phaseSplit(goal, weeks) {
 }
 /** One mesocycle: loading weeks with a volume ramp and falling RIR, then a deload. */
 export function buildMesocycle(answers, w = priorityWeights(answers.priorities)) {
-  const a = normalizeAnswers(answers), tier = ageTier(a.age), exp = experienceFor(a.trainingYears);
+  const a = normalizeAnswers(answers), tier = ageTier(a.age), exp = experienceFor(yearsOf(a));
   let loading = Math.round(PRIORITY_IDS.reduce((s, id) => s + w[id] * LOADING_BASE[id], 0));
   if (exp === "Beginner") loading += 1;
   loading = clamp(loading, 3, tier.maxLoadingWeeks);
@@ -1074,7 +1080,7 @@ export { parseTarget };
 const CARDIO_KINDS = new Set(["zone2", "intervals", "conditioning", "cardio"]);
 /** Useful minimum and full length (minutes) of each extra session. */
 export const EXTRA_MIN = { zone2: 20, accessory: 10 };
-const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || a.trainingYears < 1 ? 20 : 30, accessory: 20 })[k];
+const extraFull = (k, a, w) => ({ zone2: a.age >= 55 || yearsOf(a) < 1 ? 20 : 30, accessory: 20 })[k];
 /** Zone 2 full length with the RPE-driven adjustment applied (WORLD_CLASS_GAPS Objective 6). */
 export const zone2Minutes = (a, w, delta = 0) => clamp(Math.round(extraFull("zone2", a, w) + delta), EXTRA_MIN.zone2, 45);
 /** Zone 2 sessions a week by priority rank (index = rank, 0 = top). Mobility has no standalone sessions:

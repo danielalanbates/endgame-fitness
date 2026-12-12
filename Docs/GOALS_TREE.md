@@ -85,6 +85,14 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## After a goal pick: the follow-up sheet (7.15.0)
+
+Existing players never see onboarding, so picking a goal on the Goals page opens `goalSetup` (`views-goal-setup.mjs`),
+pre-filled from the profile and answers: age, weight, height, the goal's lifts (`goalNeeds`), its skills, and stiff joints.
+`applyGoalSetup` (pure, `goals.mjs`) writes only what was given, in pounds and inches; the sheet then rebuilds with the
+mesocycle week kept. "Review my details" on the current-goal card reopens it. Schedule, equipment, injuries and the
+priority order stay in Build Your Program (Settings on a phone; also the Program tab).
+
 ## Old goals (7.10.0) still work
 
 `LEGACY_GOALS` maps stored pre-tree ids: `crossfit-games` → CrossFit Competitor, `crossfit-regionals` → CrossFit
@@ -95,8 +103,10 @@ a little lower than before. A valid `level` always wins over the old-id mapping 
 ## Known limits and next paths
 
 1. Real-device check of the picker (phone) is still needed; only desktop and an iPhone-sized emulation were looked at.
-2. Level-specific program changes: today the level changes the **targets**; the program direction (priorities) comes
-   from the goal. A next step is to let level shape volume or intensity (e.g. gentler progression for Beginner).
+2. Level-shaped programs (7.15.0): the level sets the **experience** the generator builds for (`PG.yearsOf`,
+   `LEVEL_YEARS` 0/1/3/6): exercises per session, sets, session length, volume and progression. Still to do: derive
+   endurance volume (running or cycling minutes) from the goal's weekly benchmark, and auto-promote the level when every
+   scored benchmark is met (today moving up a level is one tap on the Goals page).
 3. Distance and pace tracking would let running goals be measured properly; it needs a logging design first.
 4. Per-sport detail (position, weight class, event) could become another branch level; the tree already allows any depth.
 5. Have a coach or sport-science reviewer check the tables, especially strength multiples for sport goals.

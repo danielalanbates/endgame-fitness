@@ -179,7 +179,8 @@ test("assessment: gap math from 5RMs, logged sets, skills and cardio", () => {
   assert.equal(byKey.metcon.current, 1);
   assert.equal(a.progress, 0.51); // mean over the 9 measured benchmarks
   assert.equal(a.milestones[0].done, false);
-  assert.equal(a.milestones[0].next, "Back squat 1RM");
+  assert.ok(a.milestones[0].more >= 1 && a.milestones[0].todo.length === a.milestones[0].more);
+  assert.match(a.milestones[0].next, /Back squat 1RM/); // the squat is the closest unmet benchmark here, so it leads
 });
 
 test("assessment: sex scales strength targets; missing data is unmeasured, not invented", () => {
@@ -366,4 +367,60 @@ test("goal-first answers (what onboarding builds): the goal leads the ranking, t
   const skipped = GL.applyGoalToAnswers({ ...base, priorities: [...G.PRIORITY_IDS] }, null);
   assert.equal(skipped.pursuitGoal, null);
   assert.deepEqual(skipped.priorities, G.PRIORITY_IDS);
+});
+
+test("milestones don't repeat: each stage says how many more it needs and the closest ones first", () => {
+  const b = (label, status, pct) => ({ key: label, label, status, pct });
+  const m = GL.milestonesFor([b("A", "met", 1), b("B", "progress", 0.9), b("C", "progress", 0.4), b("D", "unmeasured", 0), b("E", "progress", 0.7), b("F", "met", 1)]);
+  assert.deepEqual(m.map(x => x.more), [1, 3, 4]); // 6 benchmarks, 2 met: 3, 5 and 6 are needed
+  assert.deepEqual(m.map(x => x.next), ["B", "B, E, C", "B, E, C, D"]);
+  assert.equal(new Set(m.map(x => x.next)).size, 3, "three different lines");
+  const done = GL.milestonesFor([b("A", "met", 1), b("B", "met", 1)]);
+  assert.ok(done.every(x => x.done && x.more === 0 && x.next === null));
+  assert.deepEqual(GL.milestonesFor([]).map(x => x.done), [true, true, true]);
+});
+
+test("the goal's level sets the experience the program is built for, automatically", () => {
+  // Same player, same answers: only the level changes. The explicit trainingYears answer is ignored once a goal is set.
+  const at = level => ({ ...base, trainingYears: 3, pursuitGoal: { id: "general-strength", level } });
+  assert.deepEqual(GL.LEVEL_IDS.map(l => G.yearsOf(at(l))), [0, 1, 3, 6]);
+  assert.equal(G.yearsOf({ ...base, trainingYears: 4 }), 4, "no goal: the player's own answer");
+  assert.equal(G.yearsOf({ ...base, trainingYears: 4, pursuitGoal: { id: "nope", level: "bogus" } }), 4);
+  for (const l of GL.LEVEL_IDS) {
+    assert.equal(G.LEVEL_YEARS[l], PM.yearsFor(GL.EXPERIENCE_FOR_LEVEL[l]), l);
+    assert.equal(G.generateProgram(at(l)).experience, GL.EXPERIENCE_FOR_LEVEL[l], l);
+  }
+  const sets = p => p.days.filter(d => !d.session).reduce((n, d) => n + d.items.length, 0);
+  const beginner = G.generateProgram(at("beginner")), competitor = G.generateProgram(at("competitor"));
+  assert.ok(sets(competitor) > sets(beginner), `competitor ${sets(competitor)} exercises vs beginner ${sets(beginner)}`);
+  assert.ok(competitor.answers.sessionLength >= beginner.answers.sessionLength);
+  // The "why this program" text says where the experience came from.
+  const exp = prog => Object.fromEntries(PM.explainProgram(prog)).Experience;
+  assert.match(exp(competitor), /^Set by your goal level \(Competitor\)\. 6\+ years/);
+  assert.match(exp(beginner), /^Set by your goal level \(Beginner\)\. Under 1 year/);
+  assert.doesNotMatch(exp(G.generateProgram({ ...base, trainingYears: 2 })), /Set by your goal/);
+});
+
+test("goal follow-up: applyGoalSetup writes only what was given, in pounds and inches", () => {
+  const out = GL.applyGoalSetup({ profile: { name: "Dana", age: 30, weight: 170, squat5RM: 200, benchPress5RM: 150 }, answers: { ...base, skills: [], skillsAnswered: false, rom: {}, romAnswered: false } },
+    { age: 31, weightLb: 175.46, heightIn: 70, lifts: { squat5RM: 225.4, deadlift5RM: 0, bogus5RM: 99 }, skills: ["pistol", "nope"], rom: { hip: "fail" } });
+  assert.deepEqual([out.profile.age, out.profile.weight, out.profile.height, out.profile.squat5RM, out.profile.benchPress5RM], [31, 175.5, 70, 225, 150]);
+  assert.equal(out.profile.deadlift5RM, undefined, "an empty lift leaves the profile alone");
+  assert.equal(out.profile.bogus5RM, undefined, "only the three lifts the profile keeps");
+  assert.equal(out.profile.name, "Dana");
+  assert.equal(out.answers.age, 31);
+  assert.deepEqual(out.answers.skills, ["pistol"]);
+  assert.equal(out.answers.skillsAnswered, true);
+  assert.equal(out.answers.rom.hip, "fail");
+  assert.equal(out.answers.romAnswered, true);
+  // Nothing given: nothing changes (and bad numbers are ignored).
+  const same = GL.applyGoalSetup({ profile: { age: 30, weight: 170 }, answers: base }, { age: 5, weightLb: -1, heightIn: 0 });
+  assert.deepEqual([same.profile.age, same.profile.weight], [30, 170]);
+  assert.equal(same.answers.skillsAnswered, false);
+});
+
+test("a player's logged-in weight sets the targets (weight, not only the first weight ever entered)", () => {
+  const sq = prof => GL.assessGoal("general-strength", { level: "beginner", profile: prof, sessions: [], answers: { ...base }, now: NOW }).benchmarks.find(b => b.key === "squat").target;
+  assert.equal(sq({ weight: 200, initialWeight: 150 }), sq({ bodyWeight: 200 }));
+  assert.notEqual(sq({ weight: 200, initialWeight: 150 }), sq({ initialWeight: 150 }));
 });

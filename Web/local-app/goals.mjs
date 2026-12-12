@@ -178,6 +178,20 @@ export function primaryGoalsFor(goal) {
   return out.length ? out : ["General Fitness"];
 }
 
+/** Apply the goal follow-up (what a player confirms right after picking a goal): about-you numbers, the goal's lifts,
+ *  skills and stiff joints. Canonical units: pounds and inches. Anything not given is left as it was.
+ *  Returns the new { profile, answers }; the caller rebuilds the program. */
+export function applyGoalSetup({ profile, answers }, { age, weightLb, heightIn, lifts = {}, skills, rom } = {}) {
+  const p = { ...(profile || {}) }, a = normalizeAnswers(answers || {});
+  if (age >= 13 && age <= 100) { p.age = Math.round(age); a.age = p.age; }
+  if (weightLb > 0) p.weight = Math.round(weightLb * 10) / 10;
+  if (heightIn > 0) p.height = Math.round(heightIn * 10) / 10;
+  for (const [field, lb] of Object.entries(lifts)) if (FIVE_RM.some(f => f.field === field) && lb > 0) p[field] = Math.round(lb);
+  if (Array.isArray(skills)) { a.skills = skills; a.skillsAnswered = true; }
+  if (rom && typeof rom === "object") { a.rom = { ...rom }; a.romAnswered = true; }
+  return { profile: p, answers: normalizeAnswers(a) };
+}
+
 // ---------- Assessment ----------
 // Where the athlete stands, measured from data the app already has. Nothing is invented: a benchmark
 // with no data behind it reports current: null ("not measured yet") and counts as 0% — the section says
@@ -240,7 +254,7 @@ function conditioningFrom(sessions, nowMs) {
 }
 /** The athlete's context for targets: bodyweight (lb) and sex. */
 function assessCtx(profile, answers, goal) {
-  return { bw: Number(profile?.bodyWeight || profile?.initialWeight) || 180,
+  return { bw: Number(profile?.bodyWeight || profile?.weight || profile?.initialWeight) || 180,
     sex: ["male", "female"].includes(answers?.sex) ? answers.sex : "unspecified",
     goalTimeSecs: goal?.goalTimeSecs || null };
 }
@@ -290,18 +304,21 @@ function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
   }
   return { ...b, target, current: null, status: "unmeasured", pct: 0, note: "Not measured yet." };
 }
-/** Milestone stages for an assessment: met-fraction thresholds with what's still short. */
+/** Milestone stages for an assessment. Each stage says how many more benchmarks it needs and which ones to go for
+ *  first (the closest to done), so the three stages read differently instead of repeating the same line. */
 export function milestonesFor(benchmarks) {
   const met = benchmarks.filter(b => b.status === "met").length, total = benchmarks.length;
-  const frac = total ? met / total : 0;
-  const short = benchmarks.filter(b => b.status !== "met");
+  const short = benchmarks.filter(b => b.status !== "met").sort((x, y) => (y.pct || 0) - (x.pct || 0));
   const stages = [
     { name: "Build the base", at: 0.5, blurb: "Half the benchmarks met — the foundation is in." },
     { name: "Get competitive", at: 0.75, blurb: "Three quarters met — you're in the mix." },
     { name: "Ready to peak", at: 1, blurb: "Every benchmark met — time to peak for it." },
   ];
-  return stages.map(s => ({ ...s, done: frac >= s.at, met, total,
-    next: !s.done && short.length ? short[0].label : null }));
+  return stages.map(s => {
+    const need = Math.ceil(s.at * total - 1e-9), more = Math.max(0, need - met);
+    const todo = short.slice(0, more).map(b => b.label);
+    return { ...s, done: more === 0, met, total, need, more, todo, next: todo.length ? todo.join(", ") : null };
+  });
 }
 /** Full assessment for a goal at a level: { goal, level, benchmarks (all, measured), scored (those that count
  *  toward progress and milestones — pace is shown but can't be measured, so it never blocks "Ready to peak"),
