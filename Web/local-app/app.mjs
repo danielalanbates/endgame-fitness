@@ -22,9 +22,6 @@ import * as PG from "./program-generator.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
-const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
-  "Don't limit your challenges. Challenge your limits.", "Great things never come from comfort zones.", "Don't stop when you're tired. Stop when you're done.",
-  "Wake up with determination. Go to bed with satisfaction.", "Strong roots, strong future."];
 
 // Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
@@ -77,10 +74,6 @@ export const stepper = (name, value, min, max, step = 1, label = v => v) => `<di
 export const segmented = (name, options, value) => `<div class="seg" role="radiogroup">${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`; }).join("")}</div>`;
 
 // ---------- Launch flow ----------
-function splash() {
-  ui.quote ||= QUOTES[Math.floor(Math.random() * QUOTES.length)];
-  return `<div class="splash" data-act="dismissSplash"><div class="splash-inner"><div class="splash-icon"><img src="./dragon-logo.webp" alt="" width="160" height="160" style="width:min(160px,42vw);height:auto"></div><h1>Endgame Fitness</h1><p>${esc(ui.quote)}</p></div></div>`;
-}
 function signIn() {
   const back = encodeURIComponent("/endgamefitness/" + (ui.pendingParty ? "?party=" + ui.pendingParty : "") + location.hash);
   const err = new URLSearchParams(location.search).get("auth_error");
@@ -412,7 +405,6 @@ function restoreFailed() {
 
 // ---------- Routing ----------
 function route() {
-  if (ui.stage === "splash") return render();
   const p = cur();
   if (!p) ui.stage = "picker";
   else if (!L.game(store, p.id).onboarded) ui.stage = ui.restoreFailed ? "restorefail" : "onboarding";
@@ -436,13 +428,11 @@ function doRender() {
 }
 function paint() {
   const root = document.getElementById("app");
-  // The launch screens (splash, "restoring your session") never change once shown. Background calls that finish
-  // meanwhile (challenges, XP, notices) all call render(); rebuilding the splash restarts its fade-in and swaps the
-  // logo image, which flashed the dragon several times on phones. Leave it as it is until the stage moves on.
-  if ((ui.stage === "splash" || ui.stage === "start") && ui.paintedStage === ui.stage && root.firstElementChild) return;
+  // The launch screen (a plain "loading" line, no logo: the dragon never flashes while the app starts) never changes once
+  // shown. Background calls that finish meanwhile all call render(); leave it as it is until the stage moves on.
+  if (ui.stage === "start" && ui.paintedStage === ui.stage && root.firstElementChild) return;
   let html;
-  if (ui.stage === "splash") html = splash();
-  else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(140)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
+  if (ui.stage === "start") html = `<main class="center-card"><p class="muted launch"><span class="spinner"></span> Loading…</p></main>`;
   else if (ui.stage === "signin") html = signIn();
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
@@ -460,7 +450,6 @@ setRender(doRender);
 
 // ---------- Actions ----------
 Object.assign(actions, {
-  dismissSplash() { ui.stage = "start"; afterSplash(); },
   deviceOnly() { store.deviceOnly = true; persist(); route(); },
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
@@ -665,7 +654,7 @@ async function doCheckAuth() {
   }
   ui.authChecked = true;
 }
-async function afterSplash() {
+async function afterLaunch() {
   if (!ui.authChecked) await checkAuth();
   if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
   route(); handleDeepLinks();
@@ -681,10 +670,9 @@ function boot() {
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } }); }
   checkAuth().then(() => { if (ui.stage === "signin") route(); });
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   handleDeepLinks(); // captures ?party= before any sign-in screen so it survives the OAuth round-trip
   render();
-  setTimeout(() => { if (ui.stage === "splash") actions.dismissSplash(); }, reduce ? 300 : 1500);
+  afterLaunch(); // no splash screen: go straight to sign-in, the player picker or the app
 }
 if (typeof document !== "undefined") boot();
 
