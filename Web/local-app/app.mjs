@@ -76,7 +76,7 @@ export const segmented = (name, options, value) => `<div class="seg" role="radio
 // ---------- Launch flow ----------
 function splash() {
   ui.quote ||= QUOTES[Math.floor(Math.random() * QUOTES.length)];
-  return `<div class="splash" data-act="dismissSplash"><div class="splash-inner"><div class="splash-icon">🏋️</div><h1>Endgame Fitness</h1><p>${esc(ui.quote)}</p></div></div>`;
+  return `<div class="splash" data-act="dismissSplash"><div class="splash-inner"><div class="splash-icon"><img src="./dragon-logo.webp" alt="" width="160" height="160" style="width:min(160px,42vw);height:auto"></div><h1>Endgame Fitness</h1><p>${esc(ui.quote)}</p></div></div>`;
 }
 function signIn() {
   const back = encodeURIComponent("/endgamefitness/" + (ui.pendingParty ? "?party=" + ui.pendingParty : "") + location.hash);
