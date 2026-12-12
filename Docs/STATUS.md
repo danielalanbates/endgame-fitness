@@ -5,6 +5,14 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: the level builds the program; follow-up after a goal pick; splash fix (7.15.0)
+
+- The goal's level now sets the experience the generator builds for (Beginner/Intermediate/Advanced/Competitor = 0/1/3/6 years). It replaces the "how long have you trained" answer whenever a goal is set. This is the "level change is automated" Daniel asked for. Limit: it shapes exercise count, sets, session length, volume and progression; it does not yet set endurance volume (running minutes) from the goal's weekly target.
+- After picking a goal on the Goals page, a pre-filled follow-up sheet opens (age, weight, height, the goal's lifts and skills, stiff joints). Reopen it with "Review my details".
+- Milestone lines now differ ("N more to go, closest first: …").
+- Dragon flashing fixed: the launch splash was rebuilt by each background call on signed-in phones; now it is built once.
+- Tests: `npm test` 339/339 plus the new ones; browser suite run by hand against `build/web`. Not tested: a real phone (the flashing was reproduced and fixed in a phone-sized emulation with a simulated signed-in account); automatic level-up when every benchmark is met (not built; asked Daniel).
+
 ## 2026-12-12: goal first (7.14.0)
 
 - Onboarding now starts with the goal tree and replaces the old goals, experience and priorities questions. After the goal it asks for age/height/weight, then only the strength numbers and skills that goal measures, then equipment, schedule/injuries and stiff joints. Skipping the goal is allowed.

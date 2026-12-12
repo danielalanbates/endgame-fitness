@@ -1,13 +1,14 @@
 // views-goal-setup.mjs — goal first. The goal is the first real question in onboarding; the questions that
 // follow ask only for what that goal measures (the lifts it uses, the bodyweight skills it names), and the
-// dashboard keeps asking until a goal is picked and its details are filled in. The tree widgets come from
+// dashboard keeps asking until a goal is picked and its details are filled in. Existing players get the same questions
+// as a pre-filled sheet right after they pick a goal on the Goals page. The tree widgets come from
 // views-goals.mjs; what a goal needs comes from goals.mjs (goalNeeds / missingForGoal).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { saveAnswersToAccount, ui, persist, T, esc, note, actions, render, unit, val } from "./core.mjs";
+import { saveAnswersToAccount, ui, persist, T, G, esc, note, actions, render, unit, val, openSheet, closeSheet } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
-import { fromDisplay } from "./tools.mjs";
+import { fromDisplay, toDisplay } from "./tools.mjs";
 import { pathNodes, crumbs, nodeCards, levelCards, raceField, readGoalTime } from "./views-goals.mjs";
 
 const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
@@ -147,4 +148,72 @@ Object.assign(actions, {
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   needVal(el) { (ui.needVals ||= {})[el.dataset.field] = el.value; },
+});
+
+// ---------- After picking a goal: the follow-up, pre-filled ----------
+// Existing players already gave most of these answers, so nothing is asked from scratch: the sheet opens right after
+// a goal is picked with what we know filled in, and asks them to confirm or fix it. New players meet the same
+// questions inside onboarding. Reopen it any time from "Review my details" on the Goals page.
+const round1 = v => Math.round(v * 10) / 10;
+function setupDraft(t, u) {
+  const goal = currentGoal(t), answers = PG.normalizeAnswers(t.programming || {}), p = t.profile || {};
+  const need = GL.goalNeeds(goal.id, goal.level), inches = Number(p.height) || 0, metric = u === "kg";
+  return { metric, age: String(p.age || answers.age || ""), weight: Number(p.weight || p.initialWeight) > 0 ? String(round1(toDisplay(Number(p.weight || p.initialWeight), u))) : "",
+    cm: inches ? String(Math.round(inches * 2.54)) : "", ft: inches ? String(Math.floor(inches / 12)) : "", inch: inches ? String(Math.round(inches % 12)) : "",
+    lifts: Object.fromEntries(need.lifts.map(l => [l.field, Number(p[l.field]) > 0 ? String(Math.round(toDisplay(Number(p[l.field]), u))) : ""])),
+    skills: [...answers.skills], rom: { ...answers.rom } };
+}
+export function goalSetupSheet(s) {
+  const t = T(), goal = currentGoal(t);
+  if (!goal) return "";
+  const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level), need = GL.goalNeeds(goal.id, goal.level), d = s.d, u = unit();
+  const field = (k, label, extra = "") => `<label class="field">${label}<input data-input="gsVal" data-k="${k}" inputmode="decimal" value="${esc(d[k])}" ${extra}></label>`;
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(g.icon)} Set up for ${esc(g.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  <p class="muted">Your goal is set (${esc(lvl.name)}) and the program is built around it. Check these so we can measure it and fit the training to you. Anything you don't change stays as it was.</p>
+  <h3>About you</h3>
+  ${field("age", "Age", 'maxlength="3"')}
+  ${field("weight", `Weight (${u})`)}
+  ${d.metric ? field("cm", "Height (cm)") : `<div class="row2">${field("ft", "Height (ft)")}${field("inch", "(in)")}</div>`}
+  ${need.lifts.length ? `<h3>Strength numbers</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: logging the lift measures it.</p>
+  ${need.lifts.map(l => `<label class="field">${esc(l.label)} 5-rep max (${u})<input data-input="gsLift" data-k="${l.field}" inputmode="decimal" placeholder="Not sure" value="${esc(d.lifts[l.field])}"></label>`).join("")}` : ""}
+  ${need.skills.length ? `<h3>Bodyweight skills</h3><p class="caption">Tick what you can do now.</p>${skillChips(need.skills, d.skills, "gsSkill")}` : ""}
+  <h3>Body movements</h3><p class="caption">Tick any area that feels stiff or restricted. Mobility work targets those first. Leave empty if everything moves well.</p>
+  <div class="chips" role="group" aria-label="Restricted areas">${PG.ROM_AREAS.map(([id, label]) => `<button type="button" class="chip ${d.rom[id] === "fail" ? "on" : ""}" data-act="gsRom" data-k="${id}" aria-pressed="${d.rom[id] === "fail"}">${esc(label)}</button>`).join("")}</div>
+  <p class="caption">Saving rebuilds your program with these, keeping your mesocycle week. Schedule, equipment and injuries are in Build Your Program (Settings).</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Skip for now</button><button class="btn primary" data-act="gsSave">Save</button></footer></div></div>`;
+}
+Object.assign(actions, {
+  goalSetupOpen() { const t = T(); if (!currentGoal(t)) return; openSheet("goalSetup", { d: setupDraft(t, unit()) }); },
+  gsSkill(el) { const d = ui.sheet.d, s = new Set(d.skills); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); d.skills = [...s]; render(); },
+  gsRom(el) { const d = ui.sheet.d, k = el.dataset.k; d.rom = { ...d.rom, [k]: d.rom[k] === "fail" ? null : "fail" }; render(); },
+  gsSave() {
+    const t = T(), g = G(), goal = currentGoal(t), d = ui.sheet?.d, u = unit();
+    if (!goal || !d) return;
+    const num = v => Number(String(v).trim());
+    const age = num(d.age), weight = num(d.weight), height = d.metric ? num(d.cm) / 2.54 : num(d.ft) * 12 + (num(d.inch) || 0);
+    if (!(age >= 13 && age <= 100)) return note("Enter your age (13 to 100).");
+    if (!(weight > 0 && weight < 700)) return note("Enter your weight.");
+    if (!(height >= 36 && height <= 96)) return note(d.metric ? "Enter your height in centimetres." : "Enter your height in feet and inches.");
+    const lifts = {};
+    for (const [f, raw] of Object.entries(d.lifts)) {
+      if (!String(raw).trim()) continue;
+      const v = num(raw);
+      if (!(v > 0 && v < 2000)) return note("Enter a weight for each strength number, or leave it empty.");
+      lifts[f] = fromDisplay(v, u);
+    }
+    const need = GL.goalNeeds(goal.id, goal.level);
+    const out = GL.applyGoalSetup({ profile: t.profile, answers: t.programming }, { age, weightLb: fromDisplay(weight, u), heightIn: height, lifts, skills: need.skills.length ? d.skills : undefined, rom: d.rom });
+    t.profile = out.profile;
+    Object.assign(g, { bodyWeight: out.profile.weight, heightInches: out.profile.height });
+    const before = t.customProgram;
+    const program = PM.buildFromAnswers(t, out.answers, Date.now(), { continueMeso: true });
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    ui.needVals = null; ui.needSkills = undefined;
+    persist(); saveAnswersToAccount(); closeSheet();
+    note("Saved. Your program is rebuilt around your goal and your details.");
+  },
+});
+globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
+  gsVal(el) { ui.sheet.d[el.dataset.k] = el.value; },
+  gsLift(el) { ui.sheet.d.lifts[el.dataset.k] = el.value; },
 });

@@ -5,6 +5,22 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.15.0] - 2026-12-12: The Level Builds the Program, a Follow-Up After Every Goal Pick, No More Flashing Dragon
+
+Daniel, 2026-12-12: the three milestone lines repeated "Next: Back squat 1RM"; "the level change should be all automated. It should take what the user selects and then build the program around it"; he still saw no questionnaire after choosing a goal; and the dragon flashed about four times on a phone.
+
+### Changed
+- **The goal's level now sets the program's experience automatically.** Beginner, Intermediate, Advanced and Competitor stand for 0, 1, 3 and 6 years of training (`program-generator.mjs` `LEVEL_YEARS`, `yearsOf`). Exercise count per session, sets, session length, weekly volume targets, progression and the first-session load estimates all follow it. The "how long have you trained" answer is used only when no goal is set; Build Your Program shows "set by your goal level" instead of the question. The Program page's "why" text says so too.
+- Picking a goal on the Goals page now opens a **follow-up sheet** straight away, pre-filled from what the app already knows: age, weight, height, the lifts and skills that goal measures, and stiff joints ("body movements"). Save rebuilds the program (mesocycle week kept); "Skip for now" keeps the goal. "Review my details" on the current-goal card reopens it. New players still meet the same questions inside onboarding.
+- Milestones no longer repeat. Each stage says how many more benchmarks it needs and names the closest ones first ("2 more to go, closest first: Deadlift 1RM, Bench press 1RM"), so the three lines differ (`goals.mjs` `milestonesFor`).
+- Targets use the current body weight (`profile.weight`) before the first weight ever entered.
+
+### Fixed
+- The launch dragon flashed several times on phones for signed-in players. While the splash (or the "restoring your session" screen) was up, each background call that finished (challenges, XP, notices) re-rendered the page, which rebuilt the splash and restarted its fade-in. Those two launch screens are no longer rebuilt while they are showing (`app.mjs` `paint`). Measured: the splash was created 3 times in a signed-in simulation, now once.
+
+### Added
+- `goals.mjs` `applyGoalSetup` (pure: what the follow-up writes). New tests for level-shaped programs, milestones, the follow-up and the explanation text. Browser tests: the goal follow-up flow, and "the splash is built once" when signed in.
+
 ## [7.14.0] - 2026-12-12: Goal First
 
 Daniel, 2026-12-12: "it needs to replace the questionnaire because goals should take priority over preferences… after the user selects a goal it can follow up with any missing data like age, height, strength numbers, body movements etc. the goal should come first. It should go in the dashboard if the user hasn't selected one yet."

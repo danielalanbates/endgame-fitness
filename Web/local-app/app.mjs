@@ -18,7 +18,7 @@ import { profileStep, romStep, programmingDefaults, applyAnswers, programmingCar
 import { coachView } from "./views-coach.mjs";
 import { goalsView } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
-import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard } from "./views-goal-setup.mjs";
+import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -199,6 +199,7 @@ function sheets() {
   if (s.name === "avatar") return avatarSheet(s);
   if (s.name === "pin") return pinSheet(s);
   if (s.name === "managePlayers") return managePlayers();
+  if (s.name === "goalSetup") return goalSetupSheet(s);
   return progSheets(s) || trainSheets(s) || communitySheets(s) || "";
 }
 
@@ -431,6 +432,10 @@ function doRender() {
 }
 function paint() {
   const root = document.getElementById("app");
+  // The launch screens (splash, "restoring your session") never change once shown. Background calls that finish
+  // meanwhile (challenges, XP, notices) all call render(); rebuilding the splash restarts its fade-in and swaps the
+  // logo image, which flashed the dragon several times on phones. Leave it as it is until the stage moves on.
+  if ((ui.stage === "splash" || ui.stage === "start") && ui.paintedStage === ui.stage && root.firstElementChild) return;
   let html;
   if (ui.stage === "splash") html = splash();
   else if (ui.stage === "start") html = `<main class="center-card"><section class="card signin">${dragon(140)}<p class="muted"><span class="spinner"></span> Restoring your session…</p></section></main>`;
@@ -442,7 +447,7 @@ function paint() {
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
-  root.innerHTML = html;
+  root.innerHTML = html; ui.paintedStage = ui.stage;
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
   runAfterRender();
