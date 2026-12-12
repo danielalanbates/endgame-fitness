@@ -196,10 +196,11 @@ export function experienceFor(years) {
 }
 /** Years of training each pursuit-goal level stands for (Beginner / Intermediate / Advanced / Competitor → 0 / 1 / 3 / 6). */
 export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 6 };
-/** The years of training the program is built for. A pursuit goal's level decides it automatically: the level you pick
- *  IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no
+/** The years of training the program is built for. A pursuit goal's level decides it automatically: players start at
+ *  level 1 and earn each level by meeting its benchmarks (a level-up reaches the program at the next mesocycle, so
+ *  `programLevel` holds the level the program was built at until then); the level IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no
  *  goal, the "how long have you trained" answer is used. */
-export const yearsOf = a => LEVEL_YEARS[a?.pursuitGoal?.level] ?? (Number(a?.trainingYears) || 0);
+export const yearsOf = a => LEVEL_YEARS[a?.pursuitGoal?.programLevel ?? a?.pursuitGoal?.level] ?? (Number(a?.trainingYears) || 0);
 /** Age tiers: recovery/volume factor, MRV factor, loading weeks before a deload, joint-safe selection. */
 export function ageTier(age) {
   if (age >= 55) return { id: "55+", volume: 0.8, mrv: 0.8, maxLoadingWeeks: 3, jointSafe: true, preferLongevity: true, minRir: 2, balance: true };

@@ -5,6 +5,23 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.16.0] - 2026-12-12: Earn Your Level
+
+Daniel, 2026-12-12: "Instead of picking experience level before starting the program, it starts everyone out at level 1 for that goal. Then when the user hits benchmarks, it boosts them up to level 2 and has a celebration pop up. Then the program advances to the next one. Maybe at the end of a meso."
+
+### Changed
+- No more picking a level. Every goal starts at level 1 (Beginner), in onboarding and on the Goals page. The level cards are gone; the current-goal card shows "Level N of 4" and what levels you up. Goals saved at a higher level keep it.
+- Meet **every** benchmark for your level and you level up: a celebration pops up ("LEVEL UP: Intermediate"), and the Goals page switches to the new level's targets at once. One level at a time: the next is earned only after the program has stepped up.
+- The program steps up at the **end of the mesocycle**. Until then it stays built for the old level (`pursuitGoal.programLevel`); when a new mesocycle begins (checked when the app opens and after a workout is saved) it is rebuilt at the new level, keeping the mesocycle position.
+- Nothing is earned on a guess: a benchmark with no data is "not measured yet", never met. The pace row stays guide-only.
+
+### Added
+- `goals.mjs` `earnedLevel(goal, ctx, maxSteps)`; `programLevel` in the stored goal; `views-goal-setup.mjs` `goalProgressCheck` and the level-up popup (`goalLevelUp` sheet).
+- Tests: earning levels, the one-level cap, `programLevel` handling; browser test for the whole story (start at level 1 → hit benchmarks → popup → new mesocycle → program steps up).
+
+### Fixed
+- The level-up popup's big level name ran off the edge of a phone screen; it now scales to fit.
+
 ## [7.15.0] - 2026-12-12: The Level Builds the Program, a Follow-Up After Every Goal Pick, No More Flashing Dragon
 
 Daniel, 2026-12-12: the three milestone lines repeated "Next: Back squat 1RM"; "the level change should be all automated. It should take what the user selects and then build the program around it"; he still saw no questionnaire after choosing a goal; and the dragon flashed about four times on a phone.

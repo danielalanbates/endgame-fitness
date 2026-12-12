@@ -153,6 +153,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .x { border: 0; background: none; min-width: 44px; min-height: 44px; font-size: 1.1rem; }
 @media (max-width: 759px) { .sheet-wrap { padding: 0; place-items: stretch; } .sheet, .sheet.small { max-width: none; max-height: none; height: 100%; border-radius: 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 .alert { background: var(--panel); border-radius: 14px; padding: 20px; max-width: 380px; width: 100%; display: grid; gap: 6px; text-align: center; }
+.levelup .lv.word { font-size: clamp(26px, 9vw, 48px); max-width: 100%; overflow-wrap: anywhere; } /* a level name ("Intermediate") is a word, not a number */
 .levelup .lv { font-size: 64px; font-weight: 800; background: var(--title); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .dots5 { display: flex; gap: 6px; } .dots5 span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .dots5 .on { background: var(--purple); }
 .radios { display: grid; gap: 6px; } .radio { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; min-height: 44px; }

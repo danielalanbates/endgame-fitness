@@ -414,7 +414,7 @@ Object.assign(actions, {
     finishSession(a);
     if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
-  summaryDone() { const lv = ui.sheet?.res?.levelUp; closeSheet(); if (lv) openSheet("levelup", { level: lv }); },
+  summaryDone() { const lv = ui.sheet?.res?.levelUp; closeSheet(); if (lv) openSheet("levelup", { level: lv }); else actions.goalProgressCheck?.(); },
   sessionDetail(el) { openSheet("session", { id: el.dataset.id }); },
   editSession(el) { const ses = T().sessions.find(x => x.id === el.dataset.id); if (ses) openSheet("editSession", { draft: structuredClone(ses), original: JSON.stringify(ses) }); },
   edAddSet(el) { const d = syncDraft(), e = d.exercises[el.dataset.ei], last = e.sets[e.sets.length - 1]; e.sets.push({ ...(last || { weight: 0, reps: 0, durationSecs: 0 }), id: crypto.randomUUID(), completed: true }); render(); },

@@ -12,6 +12,8 @@ import * as GL from "./goals.mjs";
 import { toDisplay } from "./tools.mjs";
 
 const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
+/** How levels work, in plain words (shown wherever a goal is started). */
+export const LEVEL_RULE = "Everyone starts at level 1 (Beginner). Meet every benchmark for your level and you level up: a celebration pops up, and your program steps up at the end of your current mesocycle.";
 const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
 const fmtLb = lb => `${Math.round(toDisplay(lb, unit()))} ${unit()}`;
 function fmtValue(b, v) {
@@ -88,24 +90,25 @@ function pickPanel(t, goal, level) {
   <p class="muted">${esc(goal.blurb)}</p>
   ${race ? raceField(goal, time) : ""}
   ${assessmentHtml(a)}
-  <p class="card soft caption"><b>What picking this changes:</b> your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction. Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
-  <button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : "Pick this goal"}</button></section>`;
+  <p class="card soft caption"><b>What starting this changes:</b> your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction. Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
+  <button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button></section>`;
 }
 function browseHtml(t, current) {
   const nodes = pathNodes(), last = nodes[nodes.length - 1];
   const crumb = nodes.length ? crumbs(nodes) : "";
   if (!last) return `<section class="card"><h2>Choose a goal</h2><p class="muted">Start with what you want to get good at.</p>${nodeCards(null, current)}</section>`;
   if (GL.isBranch(last)) return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p>${nodeCards(last.id, current)}</section>`;
-  return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p><h3>Pick your level</h3>${levelCards(last, current, ui.goalLevel)}</section>
-  ${ui.goalLevel ? pickPanel(t, last, ui.goalLevel) : `<p class="muted">Tap a level to see where you stand against it, and what picking it would change.</p>`}`;
+  if (current?.id === last.id) return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">This is your current goal.</p><div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div></section>`;
+  return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p><p class="caption">${esc(LEVEL_RULE)}</p></section>${pickPanel(t, last, "beginner")}`;
 }
 function currentCard(goal, pos) {
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
   const where = GL.pathTo(goal.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
   return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}Your pursuit goal${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
   <p class="muted">${esc(g.blurb)}</p>${g.levelNotes?.[goal.level] ? `<p class="caption">${esc(g.levelNotes[goal.level])}</p>` : ""}
+  <p class="caption"><b>Level ${GL.LEVEL_IDS.indexOf(goal.level) + 1} of ${GL.LEVELS.length}.</b> ${goal.level === "competitor" ? "That's the top level." : "Meet every benchmark below and you level up, with a celebration."}${goal.programLevel ? ` Your program steps up to ${esc(lvl.name)} when this mesocycle ends.` : ""}</p>
   ${g.time ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
-  <div class="row-end"><button class="btn" data-act="goalSetupOpen">Review my details</button><button class="btn" data-act="goalBrowse" data-mode="level">Change level</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
+  <div class="row-end"><button class="btn" data-act="goalSetupOpen">Review my details</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
 }
 /** `top` is extra html shown above the current goal (the "finish setting up" card from views-goal-setup.mjs). */
 export function goalsView(top = "") {
@@ -138,7 +141,7 @@ function open(id) {
   ui.goalPath = GL.pathTo(id).map(x => x.id);
   ui.goalLevel = null; ui.goalTime = undefined;
   const cur = currentGoal(T());
-  if (!GL.isBranch(n) && cur?.id === id) { ui.goalLevel = cur.level; ui.goalTime = cur.goalTimeSecs ? GL.formatGoalTime(cur.goalTimeSecs) : undefined; }
+  if (!GL.isBranch(n) && cur?.id === id) ui.goalTime = cur.goalTimeSecs ? GL.formatGoalTime(cur.goalTimeSecs) : undefined;
 }
 Object.assign(actions, {
   goalOpen(el) { open(el.dataset.id); render(); },
@@ -154,6 +157,7 @@ Object.assign(actions, {
   goalPick(el) {
     const t = T(), g = GL.goalById(el.dataset.id), lvl = GL.levelById(el.dataset.level);
     if (!g || !lvl) return;
+    if (lvl.id !== GL.LEVEL_IDS[0] && currentGoal(t)?.id !== g.id) return; // every new goal starts at level 1
     clearTimeout(goalTimer);
     const goal = { id: g.id, level: lvl.id }, tm = readGoalTime(g);
     if (tm.error) return note(tm.error);

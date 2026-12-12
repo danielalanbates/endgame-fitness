@@ -74,6 +74,8 @@ export function normalizePursuitGoal(v) {
   const g = goalById(id);
   if (!g || !LEVEL_IDS.includes(level)) return null;
   const out = { id: g.id, level };
+  // programLevel: the level the program was last built at, while a level-up waits for the next mesocycle. Always below level.
+  if (LEVEL_IDS.indexOf(v.programLevel) >= 0 && LEVEL_IDS.indexOf(v.programLevel) < LEVEL_IDS.indexOf(level)) out.programLevel = v.programLevel;
   if (g.time) {
     const t = Number(v.goalTimeSecs ?? v.marathonTimeSecs), r = RACES[g.time];
     if (Number.isInteger(t) && t >= r.min && t <= r.max) out.goalTimeSecs = t;
@@ -319,6 +321,20 @@ export function milestonesFor(benchmarks) {
     const todo = short.slice(0, more).map(b => b.label);
     return { ...s, done: more === 0, met, total, need, more, todo, next: todo.length ? todo.join(", ") : null };
   });
+}
+/** The level a player has earned: starting from their current level, every level whose scored benchmarks are ALL met
+ *  moves them up one (`maxSteps` caps how many in one check). null if they haven't earned a higher level.
+ *  Benchmarks with no data are "not measured yet", never met, so nothing is ever earned on a guess. */
+export function earnedLevel(goal, { profile, sessions, answers, now = Date.now(), maxSteps = Infinity } = {}) {
+  const g = normalizePursuitGoal(goal);
+  if (!g) return null;
+  let level = g.level, steps = 0;
+  while (level !== LEVEL_IDS[LEVEL_IDS.length - 1] && steps < maxSteps) {
+    const a = assessGoal(g.id, { level, profile, sessions, answers: { ...(answers || {}), pursuitGoal: g }, now, goalTimeSecs: g.goalTimeSecs ?? null });
+    if (!a?.scored.length || !a.scored.every(b => b.status === "met")) break;
+    level = LEVEL_IDS[LEVEL_IDS.indexOf(level) + 1]; steps++;
+  }
+  return level === g.level ? null : level;
 }
 /** Full assessment for a goal at a level: { goal, level, benchmarks (all, measured), scored (those that count
  *  toward progress and milestones — pace is shown but can't be measured, so it never blocks "Ready to peak"),

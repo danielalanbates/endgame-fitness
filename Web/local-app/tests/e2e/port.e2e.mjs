@@ -69,10 +69,10 @@ async function onboard(page, name = "Dana") {
   await page.waitForSelector('[data-act="obNext"]');
   await page.check('[data-ob="waiver"]'); await click(page, '[data-act="obNext"]');
   await page.getByText("Smart Progression").waitFor(); await click(page, '[data-act="obNext"]');
-  // Goal first: Strength → General strength → Intermediate. Its level sets the experience; it puts Get stronger on top.
+  // Goal first: Strength → General strength. Everyone starts at level 1 (Beginner); the goal puts Get stronger on top.
   await click(page, '[data-act="goalOpen"][data-id="strength"]');
   await click(page, '[data-act="goalOpen"][data-id="general-strength"]');
-  await click(page, '[data-act="goalLevel"][data-level="intermediate"]');
+  assert.equal(await page.locator('[data-act="goalLevel"]').count(), 0, "no level to pick: it starts at level 1");
   await click(page, '[data-act="obGoalPick"]');
   await page.getByText("⚕️ Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
   await click(page, '[data-act="obNext"]');
@@ -941,7 +941,7 @@ test("signed in on a new phone while the account save can't be read → Try agai
 });
 
 // ---------- Goal first: an existing player picks a goal and is asked the follow-up ----------
-test("existing player picks a goal → the follow-up sheet opens pre-filled → Save rebuilds the program around the goal level", async () => {
+test("existing player starts a goal at level 1 → the follow-up sheet opens pre-filled → Save rebuilds the program around it", async () => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await phone.addInitScript(() => {
     if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
@@ -956,7 +956,7 @@ test("existing player picks a goal → the follow-up sheet opens pre-filled → 
   await pg.getByText("Pick your goal").first().waitFor();
   await pg.locator('.goal-prompt [data-act="tab"]').tap();
   await click(pg, '[data-act="goalOpen"][data-id="strength"]'); await click(pg, '[data-act="goalOpen"][data-id="general-strength"]');
-  await click(pg, '[data-act="goalLevel"][data-level="competitor"]'); await click(pg, '[data-act="goalPick"]');
+  await click(pg, '[data-act="goalPick"]');
   await pg.waitForSelector(".sheet h2");
   assert.match(await pg.locator(".sheet h2").innerText(), /Set up for General strength/);
   const filled = await pg.locator(".sheet input").evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.k, e.value])));
@@ -967,9 +967,9 @@ test("existing player picks a goal → the follow-up sheet opens pre-filled → 
   await pg.waitForFunction(() => !document.querySelector(".sheet"));
   const st = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")), t = s.training[s.currentPlayerId];
     return { goal: t.programming.pursuitGoal, squat: t.profile.squat5RM, hip: t.programming.rom.hip, exp: t.customProgram.experience }; });
-  assert.deepEqual(st.goal, { id: "general-strength", level: "competitor" });
+  assert.deepEqual(st.goal, { id: "general-strength", level: "beginner" });
   assert.equal(st.squat, 315); assert.equal(st.hip, "fail");
-  assert.equal(st.exp, "Expert", "the Competitor level sets the program's experience");
+  assert.equal(st.exp, "Beginner", "a new goal starts at level 1, which sets the program's experience");
   // The three milestone lines say different things.
   const lines = await pg.locator("text=more to go").allInnerTexts();
   assert.equal(new Set(lines).size, lines.length, `milestone lines differ: ${lines.join(" | ")}`);
@@ -1001,4 +1001,40 @@ test("signed in: the launch splash is built once, not rebuilt by each background
   await P.page.waitForSelector(".shell", { timeout: 15000 });
   assert.equal(await P.page.evaluate(() => window.__splash), 1, "the splash element is created once");
   await ctx.close();
+});
+
+test("hit every level-1 benchmark → level-up celebration; the program steps up when the next mesocycle starts", async () => {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await phone.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
+    const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, affinity: {} };
+    localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
+      training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
+      household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+  });
+  const { page: pg, errors: errs } = await newPage(phone);
+  const K = "endgamefitness.mac-port.v1";
+  const read = () => pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId]; return { goal: t.programming.pursuitGoal, exp: t.customProgram.experience }; }, K);
+  await pg.goto(BASE); await pg.waitForSelector(".shell", { timeout: 15000 });
+  await pg.locator('.goal-prompt [data-act="tab"]').tap();
+  await click(pg, '[data-act="goalOpen"][data-id="strength"]'); await click(pg, '[data-act="goalOpen"][data-id="general-strength"]');
+  await click(pg, '[data-act="goalPick"]'); await pg.waitForSelector(".sheet h2"); await click(pg, '.sheet [data-act="closeSheet"]');
+  assert.deepEqual(await read(), { goal: { id: "general-strength", level: "beginner" }, exp: "Beginner" });
+  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId];
+    const ex = (name, w) => ({ name, kind: "lift", sets: [{ weight: w, reps: 5, completed: true }] });
+    t.sessions = [1, 2, 3, 4, 5].map(d => ({ id: "s" + d, date: new Date(Date.now() - d * 864e5).toISOString(), programName: "Test", exercises: [ex("Barbell Back Squats", 300), ex("Deadlifts", 350), ex("Barbell Bench Press", 250), ex("Overhead Press", 150), ex("Barbell Rows", 200)] }));
+    localStorage.setItem(k, JSON.stringify(s)); }, K);
+  await pg.reload(); await pg.waitForSelector(".alert.levelup", { timeout: 10000 });
+  assert.match(await pg.locator(".alert.levelup").innerText(), /LEVEL UP[\s\S]*Intermediate[\s\S]*steps up to Intermediate when this mesocycle ends/);
+  await noOverflow(pg, "level-up popup@390");
+  assert.deepEqual(await read(), { goal: { id: "general-strength", level: "intermediate", programLevel: "beginner" }, exp: "Beginner" }, "targets move up now; the program waits for the next mesocycle");
+  await click(pg, '[data-act="goalLevelUpDone"]');
+  await pg.getByText("Level 2 of 4").first().waitFor();
+  // A new mesocycle begins.
+  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId]; t.cycleStartDay -= t.customProgram.meso.weeks.length * 7 * 864e5; localStorage.setItem(k, JSON.stringify(s)); }, K);
+  await pg.reload(); await pg.waitForSelector(".shell");
+  await pg.waitForFunction(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId]; return t.customProgram.experience === "Intermediate"; }, K, { timeout: 8000 });
+  assert.deepEqual((await read()).goal, { id: "general-strength", level: "intermediate" });
+  assert.deepEqual(errs.filter(e => !/401|404/.test(e)), []);
+  await phone.close();
 });

@@ -9,7 +9,7 @@ import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
 import { fromDisplay, toDisplay } from "./tools.mjs";
-import { pathNodes, crumbs, nodeCards, levelCards, raceField, readGoalTime } from "./views-goals.mjs";
+import { pathNodes, crumbs, nodeCards, raceField, readGoalTime, LEVEL_RULE } from "./views-goals.mjs";
 
 const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
 /** Onboarding keeps the three 5-rep maxes under short keys (they're typed in the player's own units). */
@@ -18,28 +18,28 @@ const skillChips = (list, picked, act) => `<div class="weights skills" role="gro
 const resetTree = () => { ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; };
 
 // ---------- Onboarding: the goal ----------
-function levelPanel(goal, level) {
-  const lvl = GL.levelById(level), measured = GL.benchmarksFor(goal.id, level).filter(b => !b.informational);
-  return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · ${esc(lvl.name)}</h3>
-  <p class="muted">${esc(goal.blurb)}</p>${goal.levelNotes?.[level] ? `<p class="caption">${esc(goal.levelNotes[level])}</p>` : ""}
+function levelPanel(goal) {
+  const level = GL.LEVEL_IDS[0], lvl = GL.levelById(level), measured = GL.benchmarksFor(goal.id, level).filter(b => !b.informational);
+  return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · starts at level 1 (${esc(lvl.name)})</h3>
+  <p class="muted">${esc(goal.blurb)}</p><p class="caption">${esc(LEVEL_RULE)}</p>
   ${goal.time ? raceField(goal, ui.goalTime ?? "") : ""}
-  <p class="caption"><b>We'll measure:</b> ${measured.map(b => esc(b.label)).join(", ")}. The numbers to hit show on the Goals page once we know your bodyweight.</p>
+  <p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. The numbers to hit show on the Goals page once we know your bodyweight.</p>
   <button class="btn primary wide" data-act="obGoalPick" data-id="${goal.id}" data-level="${level}">Choose this goal</button></section>`;
 }
 /** Onboarding step: pick a goal and a level (or skip and pick later from the dashboard). */
 export function onboardingGoalStep(o) {
-  const head = `<h2>🎯 What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at, then a level. We'll only ask for the details that goal needs.</p>`;
+  const head = `<h2>🎯 What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs.</p>`;
   if (o.pursuit) {
     const g = GL.goalById(o.pursuit.id), lvl = GL.levelById(o.pursuit.level);
     const where = GL.pathTo(g.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
-    return `${head}<section class="card soft"><h3>✓ ${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h3>
+    return `${head}<section class="card soft"><h3>✓ ${esc(g.icon)} ${esc(g.name)} · level 1 (${esc(lvl.name)})</h3>
     <p class="caption">${where ? `${where} · ` : ""}${o.pursuit.goalTimeSecs ? `goal time ${GL.formatGoalTime(o.pursuit.goalTimeSecs)} · ` : ""}${esc(g.blurb)}</p>
     <div class="row-end"><button class="btn" data-act="obGoalChange">Change goal</button></div></section>`;
   }
   const nodes = pathNodes(), last = nodes[nodes.length - 1], crumb = nodes.length ? crumbs(nodes) : "";
   const body = !last ? nodeCards(null, null)
     : GL.isBranch(last) ? `${crumb}<h3>${esc(last.icon)} ${esc(last.name)}</h3><p class="muted">${esc(last.blurb)}</p>${nodeCards(last.id, null)}`
-    : `${crumb}<h3>${esc(last.icon)} ${esc(last.name)}</h3><p class="muted">${esc(last.blurb)}</p><h3>Pick your level</h3>${levelCards(last, null, ui.goalLevel)}${ui.goalLevel ? levelPanel(last, ui.goalLevel) : ""}`;
+    : `${crumb}${levelPanel(last)}`;
   return `${head}${body}<p class="caption"><button class="btn link" data-act="obGoalSkip">Not sure yet? Skip this: you can pick a goal any time from the dashboard.</button></p>`;
 }
 
@@ -144,6 +144,7 @@ Object.assign(actions, {
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); render();
     note("Saved. Your program now uses these.");
+    goalProgressCheck();
   },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
@@ -211,9 +212,57 @@ Object.assign(actions, {
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); closeSheet();
     note("Saved. Your program is rebuilt around your goal and your details.");
+    goalProgressCheck(); // new numbers may complete the level
   },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   gsVal(el) { ui.sheet.d[el.dataset.k] = el.value; },
   gsLift(el) { ui.sheet.d.lifts[el.dataset.k] = el.value; },
+});
+
+// ---------- Levelling up: earned by meeting every benchmark, celebrated, applied to the program at the next mesocycle ----------
+const LEVEL_NAME = id => GL.levelById(id)?.name || id;
+/** Check the player's goal: (1) every benchmark of the current level met → level up now, with a celebration; (2) a level-up
+ *  waiting for the program and a new mesocycle has started → rebuild the program at the new level. Runs when the app opens,
+ *  after a workout is saved and after goal details are saved. Never during a workout in progress. */
+export function goalProgressCheck() {
+  const t = T();
+  if (t.active || !t.programming) return;
+  const a = PG.normalizeAnswers(t.programming), goal = a.pursuitGoal;
+  if (!goal) return;
+  let celebrate = null, advanced = false;
+  // One level at a time: the next is earned only after the program has stepped up to the last one (the end of a mesocycle).
+  const to = goal.programLevel ? null : GL.earnedLevel(goal, { profile: t.profile, sessions: t.sessions, answers: a, maxSteps: 1 });
+  if (to) {
+    a.pursuitGoal = GL.normalizePursuitGoal({ ...goal, level: to, programLevel: goal.programLevel || goal.level });
+    t.programming = a; t.goalLevelCycle = PM.mesoPosition(t)?.cycle ?? 0;
+    celebrate = { goalId: goal.id, from: goal.level, to };
+  }
+  const g = a.pursuitGoal;
+  if (g.programLevel) {
+    const pos = PM.mesoPosition(t);
+    if (!pos || pos.cycle > (t.goalLevelCycle ?? 0)) { // a new mesocycle has begun since the level-up
+      a.pursuitGoal = GL.normalizePursuitGoal({ ...g, programLevel: undefined });
+      const before = t.customProgram, program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+      t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+      advanced = true;
+    }
+  }
+  if (!celebrate && !advanced) return;
+  persist(); saveAnswersToAccount();
+  if (celebrate && !ui.sheet) openSheet("goalLevelUp", { ...celebrate, pending: !!a.pursuitGoal.programLevel, pos: PM.mesoPosition(T()) });
+  else if (advanced) note(`New mesocycle: your program stepped up to ${LEVEL_NAME(a.pursuitGoal.level)}.`);
+  else render();
+}
+export function goalLevelUpSheet(s) {
+  const g = GL.goalById(s.goalId);
+  if (!g) return "";
+  const when = s.pending ? `Your program steps up to ${esc(LEVEL_NAME(s.to))} when this mesocycle ends${s.pos ? ` (week ${s.pos.week} of ${s.pos.total})` : ""}, so you finish this block as planned.` : "Your program has stepped up too.";
+  return `<div class="alert-wrap"><div class="alert levelup"><small>🏆 LEVEL UP</small><div class="lv word">${esc(LEVEL_NAME(s.to))}</div>
+  <p><b>${esc(g.icon)} ${esc(g.name)}</b>: you met every ${esc(LEVEL_NAME(s.from))} benchmark.</p><p class="caption">${when} Your new targets are on the Goals page.</p>
+  <button class="btn primary" data-act="goalLevelUpDone">Let's go</button></div></div>`;
+}
+Object.assign(actions, {
+  goalLevelUpDone() { closeSheet(); actions.tab?.({ dataset: { tab: "goals" } }); },
+  goalProgressCheck() { goalProgressCheck(); },
 });

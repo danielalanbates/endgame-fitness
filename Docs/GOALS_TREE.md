@@ -85,6 +85,24 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## Earn your level (7.16.0)
+
+Daniel: start everyone at level 1; hitting benchmarks levels them up, with a celebration; the program advances at the end
+of a mesocycle.
+
+- **Start**: every goal starts at `beginner`. There is no level picker in onboarding or on the Goals page. A goal saved at
+  a higher level (older versions) keeps it.
+- **Level up**: `earnedLevel(goal, ctx, maxSteps)` (`goals.mjs`) steps up while every scored benchmark of the level is met.
+  The app uses `maxSteps: 1` and checks only when no level-up is waiting for the program, so it is one level per mesocycle.
+  `goalProgressCheck` (`views-goal-setup.mjs`) runs when the app opens (`app.mjs` `route`), after a workout summary is
+  closed (`views-train.mjs` `summaryDone`) and after goal details are saved. It never runs during a workout.
+- **Two levels in the stored goal**: `level` (the earned level: targets and the Goals page switch at once) and optional
+  `programLevel` (the level the program was built at; the generator reads `programLevel ?? level` via `PG.yearsOf`).
+  `t.goalLevelCycle` records the mesocycle number at the level-up; when `mesoPosition(t).cycle` is higher, the program is
+  rebuilt at the new level (`continueMeso`) and `programLevel` is dropped.
+- **Popup**: the `goalLevelUp` sheet (`LEVEL UP`, the level name, when the program steps up).
+- **Honesty**: a benchmark with no data is never met, so nothing is earned on a guess.
+
 ## After a goal pick: the follow-up sheet (7.15.0)
 
 Existing players never see onboarding, so picking a goal on the Goals page opens `goalSetup` (`views-goal-setup.mjs`),
