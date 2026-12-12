@@ -98,7 +98,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {} };
+  return { priorities: [...PRIORITY_IDS], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -123,6 +123,7 @@ export function normalizeAnswers(a = {}) {
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
+  o.goalConfirmed = typeof a?.goalConfirmed === "string" ? a.goalConfirmed : null; // goal id whose questionnaire answers the player confirmed
   o.goalLevels = mergeGoalLevels(a?.goalLevels, o.pursuitGoal); // best level reached in each goal, shown on the profile
   o.maxHR = finite(Number(a?.maxHR)) && a.maxHR >= 120 && a.maxHR <= 220 ? Math.round(a.maxHR) : null;
   o.sport = SPORTS.some(([id]) => id === a?.sport) ? a.sport : null;

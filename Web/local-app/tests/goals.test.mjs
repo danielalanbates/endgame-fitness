@@ -483,3 +483,15 @@ test("player card carries goal levels only when the profile is public", async ()
   assert.equal(cardGoalLevels(a, false), undefined);
   assert.equal(cardGoalChips([["nope", 2], "junk", ["general-strength", 9]]).length, 0);
 });
+
+// ---------- Confirm your details after picking a goal ----------
+test("a newly picked goal is unconfirmed until the player confirms; a level-up keeps it confirmed", () => {
+  let a = GL.applyGoalToAnswers({ equipment: "Home Gym", daysPerWeek: 3, injuries: ["Knee"] }, { id: "general-strength", level: "beginner" });
+  assert.equal(a.goalConfirmed, null);
+  assert.equal(a.equipment, "Home Gym", "stored answers survive picking a goal (they pre-fill the confirm sheet)");
+  const out = GL.applyGoalSetup({ profile: {}, answers: a }, { age: 40, equipment: "Full Gym", daysPerWeek: 5, injuries: ["Shoulder"] });
+  assert.equal(out.answers.goalConfirmed, "general-strength");
+  assert.deepEqual([out.answers.equipment, out.answers.daysPerWeek, out.answers.injuries], ["Full Gym", 5, ["Shoulder"]]);
+  assert.equal(GL.applyGoalToAnswers(out.answers, { id: "general-strength", level: "intermediate" }).goalConfirmed, "general-strength");
+  assert.equal(GL.applyGoalToAnswers(out.answers, { id: "marathon", level: "beginner" }).goalConfirmed, null, "a different goal is confirmed afresh");
+});

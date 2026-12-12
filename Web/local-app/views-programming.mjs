@@ -18,13 +18,6 @@ const label = id => PG.PRIORITIES.find(p => p.id === id);
 const SHORT = d => (d || "").slice(0, 3);
 
 // ---------- Build Your Program questions ----------
-export function prioritiesStep(a) {
-  return `<h2>🎯 What matters most?</h2><p class="muted">Drag the ⠿ handle or use the arrows to rank. <b>Your top 3 shape your program most</b>: exercise choice, reps, weekly sets and the mesocycle.</p>
-  <ol class="rank-list" data-rank-list aria-label="Priorities, most important first">${a.priorities.map((id, i) => { const p = label(id); return `<li class="rank-item ${i < 3 ? "top" : ""}" data-rank="${i}" data-id="${id}">
-    <button type="button" class="rank-handle" data-rank-handle="${i}" aria-label="Reorder ${esc(p.label)}, position ${i + 1} of ${a.priorities.length}. Drag, or press the up and down arrow keys.">⠿</button>
-    <span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${p.icon}</span><b>${esc(p.label)}</b>
-    <span class="rank-btns"><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(p.label)} up">▲</button><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="1" ${i === a.priorities.length - 1 ? "disabled" : ""} aria-label="Move ${esc(p.label)} down">▼</button></span></li>`; }).join("")}</ol>`;
-}
 const sel = (key, value, opts) => `<select name="${key}" data-change="pf">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 /** Profile questions. Onboarding asks age, experience and equipment on their own steps; the rebuild sheet asks everything. */
 export function profileStep(a, { all = false } = {}) {
@@ -121,7 +114,7 @@ export function programView(title) {
   const t = T(), program = t.customProgram;
   if (!program) {
     return `<div class="page">${title("Program")}<section class="card center build-card"><div class="big-icon">🧭</div><h2>Build Your Program</h2>
-    <p class="muted">Answer a few questions: what matters most to you, your age, experience, schedule, equipment and any injuries. The engine builds one program and a mesocycle around them.</p>
+    <p class="muted">Answer a few questions: your age, schedule, equipment and any injuries. Your goal decides what the program prioritises. The engine builds one program and a mesocycle around them.</p>
     <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
   const pos = PM.mesoPosition(t), week = pos?.week || 1, a = program.answers;
@@ -164,7 +157,7 @@ function builderSheet(s) {
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-  ${prioritiesStep(s.a)}${profileStep(s.a, { all: true })}${romStep(s.a)}${strengthFields(s.a)}
+  ${profileStep(s.a, { all: true })}${romStep(s.a)}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
   <label class="field">Sport template (optional)<select name="sport" data-change="pf">${[["", "General athleticism"], ...PG.SPORTS].map(([v, l]) => `<option value="${v}" ${String(s.a.sport || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -194,10 +187,8 @@ export function progSheets(s) {
   return "";
 }
 
-function move(arr, from, to) { if (to < 0 || to >= arr.length || from === to) return; const [x] = arr.splice(from, 1); arr.splice(to, 0, x); }
 const FIVE = [["bench5", "benchPress5RM"], ["squat5", "squat5RM"], ["dead5", "deadlift5RM"]];
 Object.assign(actions, {
-  pfRank(el) { const a = form(); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); a.ranked = true; render(); },
   pfInjury(el) { const a = form(), v = el.dataset.v; a.injuries = a.injuries.includes(v) ? a.injuries.filter(x => x !== v) : [...a.injuries, v]; render(); },
   pfRom(el) { const a = form(), k = el.dataset.k; a.rom = { ...(a.rom || {}) }; a.rom[k] = a.rom[k] === "fail" ? null : "fail"; a.romAnswered = true; render(); },
   pfWeekday(el) {
@@ -263,49 +254,6 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
   pf5(el) { const a = form(); a[el.name] = el.value.trim(); },
 });
-
-// ---------- Drag-to-rank: pointer events (mouse, pen and touch) on the ⠿ handle, plus arrow keys ----------
-if (globalThis.document && !globalThis.__rankDrag) {
-  globalThis.__rankDrag = true;
-  let drag = null;
-  const commit = () => {
-    const order = [...drag.list.querySelectorAll("[data-rank]")].map(x => x.dataset.id), moved = drag.moved;
-    drag.li.classList.remove("dragging"); drag = null;
-    const a = form();
-    if (moved && a) { a.priorities = order; a.ranked = true; }
-    render();
-  };
-  document.addEventListener("pointerdown", e => {
-    const h = e.target.closest?.("[data-rank-handle]");
-    if (!h || e.button > 0) return;
-    const li = h.closest("[data-rank]");
-    e.preventDefault();
-    drag = { li, list: li.parentElement, id: e.pointerId, moved: false };
-    li.classList.add("dragging");
-    try { h.setPointerCapture(e.pointerId); } catch {}
-  });
-  document.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    e.preventDefault();
-    const over = [...drag.list.querySelectorAll("[data-rank]")].find(x => { if (x === drag.li) return false; const r = x.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
-    if (!over) return;
-    const r = over.getBoundingClientRect(), ref = e.clientY > r.top + r.height / 2 ? over.nextElementSibling : over;
-    if (ref !== drag.li && ref !== drag.li.nextElementSibling) { drag.list.insertBefore(drag.li, ref); drag.moved = true; }
-    else if (ref === null && drag.list.lastElementChild !== drag.li) { drag.list.appendChild(drag.li); drag.moved = true; }
-  }, { passive: false });
-  const end = e => { if (drag && e.pointerId === drag.id) commit(); };
-  document.addEventListener("pointerup", end);
-  document.addEventListener("pointercancel", end);
-  document.addEventListener("keydown", e => {
-    const h = e.target.closest?.("[data-rank-handle]");
-    if (!h || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    const a = form(), i = Number(h.dataset.rankHandle), j = i + (e.key === "ArrowUp" ? -1 : 1);
-    if (!a || j < 0 || j >= a.priorities.length) return;
-    move(a.priorities, i, j); a.ranked = true; render();
-    document.querySelector(`[data-rank-handle="${j}"]`)?.focus();
-  });
-}
 
 
 // ---------- Equipment tab: tick what you have (and which weights); the program only uses those ----------

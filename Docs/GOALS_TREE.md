@@ -85,6 +85,10 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## Confirm your details (7.18.0)
+
+After a goal is picked the setup sheet opens pre-filled from the stored answers (including equipment, days per week and injuries) and asks the player to confirm. `answers.goalConfirmed` records which goal's answers were confirmed; until then a dashboard/Goals card nags. Build Your Program no longer has the priorities ranking (archived).
+
 ## Level status on the profile (7.17.0)
 
 `answers.goalLevels` keeps the best level reached per goal (merged in `normalizeAnswers`, so every save path records it). The Profile sheet lists them all; the player card carries `gl` only while "Public profile" is on.

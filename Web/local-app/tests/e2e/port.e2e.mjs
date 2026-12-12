@@ -343,24 +343,23 @@ async function rebuildFromProfile(page, tweak) {
   await page.waitForSelector(".sheet", { state: "detached" });
 }
 
-test("program differs for priority order, age and injuries (Program → Build Your Program → Rebuild)", async () => {
+test("program differs for injuries and age (Program → Build Your Program → Rebuild)", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   const base = await progPrint(page); // onboarding: 1. Get stronger, 2. Build muscle, age 34, Knee
   assert.ok(base.lifts.length > 0);
-  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfRank"][data-i="1"][data-d="-1"]')); // Build muscle back on top
+  assert.equal(await page.locator(".rank-list").count(), 0, "the 'What matters most' ranking is gone");
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]')); // add a shoulder injury
   const reordered = await progPrint(page);
-  assert.notDeepEqual(reordered.lifts, base.lifts, "priority order changes the program");
-  assert.match(await page.locator(".content .changes").innerText(), /Priorities: Get stronger > Build muscle/);
+  assert.notDeepEqual(reordered.lifts, base.lifts, "injuries change the program");
   await rebuildFromProfile(page, () => page.fill('.sheet input[name="age"]', "65").then(() => page.dispatchEvent('.sheet input[name="age"]', "change")));
   const older = await progPrint(page);
   assert.ok(older.loading <= 3, `55+ caps loading weeks at 3 (got ${older.loading})`);
   assert.ok(older.minRir >= 2, `55+ never closer than 2 RIR (got ${older.minRir})`);
   assert.notDeepEqual(older.lifts, reordered.lifts, "age changes the program");
-  await rebuildFromProfile(page, async () => { await page.fill('.sheet input[name="age"]', "34"); await page.dispatchEvent('.sheet input[name="age"]', "change"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); await click(page, '.sheet [data-act="pfInjury"][data-v="Shoulder"]'); });
-  const shoulder = await progPrint(page);
-  assert.notDeepEqual(shoulder.lifts, reordered.lifts, "injuries change the program");
-  assert.ok(!shoulder.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + shoulder.lifts.join("; "));
-  assert.match(await page.locator(".content").innerText(), /Shoulder/);
+  await rebuildFromProfile(page, async () => { await page.fill('.sheet input[name="age"]', "34"); await page.dispatchEvent('.sheet input[name="age"]', "change"); await click(page, '.sheet [data-act="pfInjury"][data-v="Knee"]'); });
+  const kneeFree = await progPrint(page);
+  assert.notDeepEqual(kneeFree.lifts, older.lifts, "age and the knee flag change the program");
+  assert.ok(!reordered.lifts.some(l => /Overhead Press|Behind.the.Neck|Upright Row/i.test(l)), "shoulder-flagged lifts removed: " + reordered.lifts.join("; "));
   await page.screenshot({ path: SHOTS + "08-program-rebuilt-390.png", fullPage: true });
   assert.deepEqual(errors, []);
 });
@@ -414,17 +413,7 @@ test("Program page: week-by-week mesocycle, engine-approved swap, repeat a week;
   assert.deepEqual(errors, []);
 });
 
-/** Touch drag through CDP (real touch events → pointer events), from one element's centre to another's. */
-async function touchDrag(page, from, to) {
-  const cdp = await page.context().newCDPSession(page);
-  const a = await page.locator(from).boundingBox(), b = await page.locator(to).boundingBox();
-  const x = a.x + a.width / 2, y0 = a.y + a.height / 2, y1 = b.y + b.height * 0.75;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0 }] });
-  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y0 + (y1 - y0) * i / 8 }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
-}
-test("onboarding → Program → touch-drag the priorities → Rebuild → the program changes (390, touch)", async () => {
+test("onboarding → Program → Build Your Program has no ranking question → Rebuild → the program changes (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const P = await newPage(ctx), pg = P.page;
   await pg.goto(BASE);
@@ -438,25 +427,15 @@ test("onboarding → Program → touch-drag the priorities → Rebuild → the p
   const before = await progPrint(pg);
   await click(pg, '.content [data-act="pfEdit"]');
   await pg.locator(".sheet").getByRole("heading", { name: "Build Your Program" }).waitFor();
-  const order = () => pg.locator(".sheet .rank-item b").allInnerTexts();
-  assert.deepEqual((await order()).slice(0, 2), ["Get stronger", "Build muscle"]);
-  // Touch: drag #1 (Get stronger) down onto #4.
-  await touchDrag(pg, '.sheet [data-rank-handle="0"]', '.sheet [data-rank="3"]');
-  const dragged = await order();
-  assert.notEqual(dragged[0], "Get stronger", `touch drag reordered: ${dragged.join(", ")}`);
-  assert.ok(dragged.indexOf("Get stronger") >= 2, `Get stronger moved down: ${dragged.join(", ")}`);
-  // Keyboard: focus a handle and press ArrowUp.
-  await pg.locator('.sheet [data-rank-handle="2"]').focus();
-  const third = (await order())[2];
-  await pg.keyboard.press("ArrowUp");
-  assert.equal((await order())[1], third, "ArrowUp on the handle moves the item up");
+  assert.equal(await pg.locator(".sheet .rank-list, .sheet [data-rank-handle]").count(), 0, "no 'What matters most' ranking in Build Your Program");
+  assert.ok(!/What matters most/.test(await pg.locator(".sheet").innerText()));
+  await click(pg, '.sheet [data-act="pfInjury"][data-v="Shoulder"]');
   await pg.screenshot({ path: SHOTS + "11-build-your-program-390.png" });
   await noOverflow(pg, "builder@390");
   await click(pg, '[data-act="pfRebuild"]');
   await pg.waitForSelector(".sheet", { state: "detached" });
   const after = await progPrint(pg);
-  assert.notDeepEqual(after.lifts, before.lifts, "new priority order → new program");
-  assert.match(await pg.locator(".content .changes").innerText(), /Priorities: Get stronger > Build muscle/);
+  assert.notDeepEqual(after.lifts, before.lifts, "a new injury → a new program");
   const txt = await pg.locator(".content").innerText();
   for (const f of FORBIDDEN) assert.ok(!txt.includes(f), `Program tab shows "${f}"`);
   await pg.screenshot({ path: SHOTS + "12-program-after-rebuild-390.png", fullPage: true });
@@ -1018,8 +997,16 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
   await pg.goto(BASE); await pg.waitForSelector(".shell", { timeout: 15000 });
   await pg.locator('.goal-prompt [data-act="tab"]').tap();
   await click(pg, '[data-act="goalOpen"][data-id="strength"]'); await click(pg, '[data-act="goalOpen"][data-id="general-strength"]');
-  await click(pg, '[data-act="goalPick"]'); await pg.waitForSelector(".sheet h2"); await click(pg, '.sheet [data-act="closeSheet"]');
+  await click(pg, '[data-act="goalPick"]'); await pg.waitForSelector(".sheet h2");
+  assert.match(await pg.locator(".sheet").innerText(), /Check each answer and tap Confirm/);
+  assert.equal(await pg.locator('.sheet [data-act="gsEquip"][data-v="Full Gym"]').getAttribute("aria-pressed"), "true", "equipment is pre-filled from the stored answers");
+  assert.equal(await pg.locator('.sheet [data-input="gsVal"][data-k="age"]').inputValue(), "34", "age is pre-filled");
+  await click(pg, '.sheet [data-act="closeSheet"]'); // Later: the goal is set but not yet confirmed
+  await pg.locator(".goal-confirm").waitFor();
   assert.deepEqual(await read(), { goal: { id: "general-strength", level: "beginner" }, exp: "Beginner" });
+  await click(pg, '.goal-confirm [data-act="goalSetupOpen"]'); await click(pg, '.sheet [data-act="gsSave"]');
+  await pg.waitForFunction(() => !document.querySelector(".goal-confirm") && !document.querySelector(".sheet"));
+  assert.equal(await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); return s.training[s.currentPlayerId].programming.goalConfirmed; }, K), "general-strength", "confirmation is saved with the answers");
   await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId];
     const ex = (name, w) => ({ name, kind: "lift", sets: [{ weight: w, reps: 5, completed: true }] });
     t.sessions = [1, 2, 3, 4, 5].map(d => ({ id: "s" + d, date: new Date(Date.now() - d * 864e5).toISOString(), programName: "Test", exercises: [ex("Barbell Back Squats", 300), ex("Deadlifts", 350), ex("Barbell Bench Press", 250), ex("Overhead Press", 150), ex("Barbell Rows", 200)] }));

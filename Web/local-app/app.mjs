@@ -151,7 +151,7 @@ function finishOnboarding() {
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal)); // the goal puts its priorities first
+  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }

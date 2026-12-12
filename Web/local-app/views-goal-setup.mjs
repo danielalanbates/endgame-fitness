@@ -73,9 +73,16 @@ export function onboardingNeedsStep(o, experienceOptions) {
 }
 
 // ---------- Dashboard / Goals page: pick a goal, then finish what it needs ----------
+/** A goal whose answers the player hasn't confirmed yet (just picked): the sheet opens pre-filled from what we have. */
+export const needsConfirm = t => { const a = PG.normalizeAnswers(t.programming || {}); return !!a.pursuitGoal && a.goalConfirmed !== a.pursuitGoal.id; };
+function confirmCard(t) {
+  const g = GL.goalById(currentGoal(t).id);
+  return `<section class="card banner goal-confirm"><div><b>✅ Confirm your details for ${esc(g.name)}</b><small>We filled in your earlier answers. Check them and confirm so the program fits you.</small></div><button class="btn primary sm" data-act="goalSetupOpen">Review and confirm</button></section>`;
+}
 function needsCard(t, { dismissable }) {
   const goal = currentGoal(t);
   if (!goal) return "";
+  if (needsConfirm(t)) return confirmCard(t);
   const answers = PG.normalizeAnswers(t.programming || {});
   const m = GL.missingForGoal(goal, { profile: t.profile, answers, sessions: t.sessions });
   if (!m.any || (dismissable && t.needsDismissed === `${goal.id}:${goal.level}`)) return "";
@@ -162,7 +169,7 @@ function setupDraft(t, u) {
   return { metric, age: String(p.age || answers.age || ""), weight: Number(p.weight || p.initialWeight) > 0 ? String(round1(toDisplay(Number(p.weight || p.initialWeight), u))) : "",
     cm: inches ? String(Math.round(inches * 2.54)) : "", ft: inches ? String(Math.floor(inches / 12)) : "", inch: inches ? String(Math.round(inches % 12)) : "",
     lifts: Object.fromEntries(need.lifts.map(l => [l.field, Number(p[l.field]) > 0 ? String(Math.round(toDisplay(Number(p[l.field]), u))) : ""])),
-    skills: [...answers.skills], rom: { ...answers.rom } };
+    skills: [...answers.skills], rom: { ...answers.rom }, equipment: answers.equipment, days: String(answers.daysPerWeek), injuries: [...answers.injuries] };
 }
 export function goalSetupSheet(s) {
   const t = T(), goal = currentGoal(t);
@@ -170,7 +177,7 @@ export function goalSetupSheet(s) {
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level), need = GL.goalNeeds(goal.id, goal.level), d = s.d, u = unit();
   const field = (k, label, extra = "") => `<label class="field">${label}<input data-input="gsVal" data-k="${k}" inputmode="decimal" value="${esc(d[k])}" ${extra}></label>`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(g.icon)} Set up for ${esc(g.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-  <p class="muted">Your goal is set (${esc(lvl.name)}) and the program is built around it. Check these so we can measure it and fit the training to you. Anything you don't change stays as it was.</p>
+  <p class="muted">Your goal is set (${esc(lvl.name)}) and the program is built around it. We filled in what you told us before. <b>Check each answer and tap Confirm</b>, changing anything that's out of date.</p>
   <h3>About you</h3>
   ${field("age", "Age", 'maxlength="3"')}
   ${field("weight", `Weight (${u})`)}
@@ -180,13 +187,19 @@ export function goalSetupSheet(s) {
   ${need.skills.length ? `<h3>Bodyweight skills</h3><p class="caption">Tick what you can do now.</p>${skillChips(need.skills, d.skills, "gsSkill")}` : ""}
   <h3>Body movements</h3><p class="caption">Tick any area that feels stiff or restricted. Mobility work targets those first. Leave empty if everything moves well.</p>
   <div class="chips" role="group" aria-label="Restricted areas">${PG.ROM_AREAS.map(([id, label]) => `<button type="button" class="chip ${d.rom[id] === "fail" ? "on" : ""}" data-act="gsRom" data-k="${id}" aria-pressed="${d.rom[id] === "fail"}">${esc(label)}</button>`).join("")}</div>
-  <p class="caption">Saving rebuilds your program with these, keeping your mesocycle week. Schedule, equipment and injuries are in Build Your Program (Settings).</p>
-  <footer class="row-end"><button class="btn" data-act="closeSheet">Skip for now</button><button class="btn primary" data-act="gsSave">Save</button></footer></div></div>`;
+  <h3>Training setup</h3>
+  <p class="caption">Equipment you can use</p><div class="chips" role="group" aria-label="Equipment">${["Full Gym", "Home Gym", "Minimal", "Bodyweight"].map(e => `<button type="button" class="chip ${d.equipment === e ? "on" : ""}" data-act="gsEquip" data-v="${e}" aria-pressed="${d.equipment === e}">${e}</button>`).join("")}</div>
+  <label class="field">Days per week you can train<select data-input="gsVal" data-k="days">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${String(n) === String(d.days) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+  <p class="caption">Any injuries or sore spots?</p><div class="chips" role="group" aria-label="Injuries">${PG.INJURY_AREAS.map(x => `<button type="button" class="chip ${d.injuries.includes(x) ? "on" : ""}" data-act="gsInjury" data-v="${x}" aria-pressed="${d.injuries.includes(x)}">${esc(x)}</button>`).join("")}</div>
+  <p class="caption">Confirming rebuilds your program with these, keeping your mesocycle week. Until you confirm, a reminder stays on your dashboard.</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Later</button><button class="btn primary" data-act="gsSave">Confirm</button></footer></div></div>`;
 }
 Object.assign(actions, {
   goalSetupOpen() { const t = T(); if (!currentGoal(t)) return; openSheet("goalSetup", { d: setupDraft(t, unit()) }); },
   gsSkill(el) { const d = ui.sheet.d, s = new Set(d.skills); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); d.skills = [...s]; render(); },
   gsRom(el) { const d = ui.sheet.d, k = el.dataset.k; d.rom = { ...d.rom, [k]: d.rom[k] === "fail" ? null : "fail" }; render(); },
+  gsEquip(el) { ui.sheet.d.equipment = el.dataset.v; render(); },
+  gsInjury(el) { const d = ui.sheet.d, s = new Set(d.injuries); s.has(el.dataset.v) ? s.delete(el.dataset.v) : s.add(el.dataset.v); d.injuries = [...s]; render(); },
   gsSave() {
     const t = T(), g = G(), goal = currentGoal(t), d = ui.sheet?.d, u = unit();
     if (!goal || !d) return;
@@ -203,7 +216,7 @@ Object.assign(actions, {
       lifts[f] = fromDisplay(v, u);
     }
     const need = GL.goalNeeds(goal.id, goal.level);
-    const out = GL.applyGoalSetup({ profile: t.profile, answers: t.programming }, { age, weightLb: fromDisplay(weight, u), heightIn: height, lifts, skills: need.skills.length ? d.skills : undefined, rom: d.rom });
+    const out = GL.applyGoalSetup({ profile: t.profile, answers: t.programming }, { age, weightLb: fromDisplay(weight, u), heightIn: height, lifts, skills: need.skills.length ? d.skills : undefined, rom: d.rom, equipment: d.equipment, daysPerWeek: Number(d.days) || undefined, injuries: d.injuries });
     t.profile = out.profile;
     Object.assign(g, { bodyWeight: out.profile.weight, heightInches: out.profile.height });
     const before = t.customProgram;
@@ -211,7 +224,7 @@ Object.assign(actions, {
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); closeSheet();
-    note("Saved. Your program is rebuilt around your goal and your details.");
+    note("Confirmed. Your program is rebuilt around your goal and your details.");
     goalProgressCheck(); // new numbers may complete the level
   },
 });

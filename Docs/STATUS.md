@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: confirm details, priorities retired (7.18.0)
+
+- `answers.goalConfirmed` (goal id). Set by `GL.applyGoalSetup` (the Confirm button) and onboarding; cleared when a different goal is picked. `views-goal-setup.mjs` `needsConfirm`/`confirmCard`.
+- "What matters most" ranking removed from Build Your Program; archived in `Docs/archive/WHAT_MATTERS_MOST.md`.
+- Phone width: could not reproduce; CSS hardening only. Real-phone check needed.
+
 ## 2026-12-12: goal levels on the profile (7.17.0)
 
 - `answers.goalLevels` = best level per goal (`GL.mergeGoalLevels`, applied in `normalizeAnswers`). Profile sheet lists them (`goalLevelsSection`); the player card has `gl` when the profile is public (`cardGoalLevels`), shown on the Rivals board (`cardGoalChips`). Tests 345 unit, 29 browser. No server change: the card is signed on the device.
