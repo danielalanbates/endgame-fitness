@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.17.0] - 2026-12-12: Goal levels on the profile
+
+Daniel, 2026-12-12: "level status for every goal should be listed under profile and be publicly viewable".
+
+### Added
+- **Goal levels** section in the Profile sheet: every goal you have pursued, current first, with "Level N of 4 · Name". The best level in each goal is remembered (`answers.goalLevels`), so switching goals never loses progress and a lower re-pick never lowers it.
+- **Public**: the shareable player card carries your goal levels (`gl`: `[[goalId, 1-4], ...]`); rivals' goals show under their name on the Rivals board. They follow the existing **Public profile** switch: private profiles leave goal levels off the card. The profile section says which applies.
+- Tests: recording/merging/cleaning of `goalLevels`, card field, and a browser check (profile list, card contents, private case).
+
+### Notes
+- The card is a snapshot, as before: friends see levels as of the last share.
+- Goals pursued before this version are recorded from the current goal only; earlier ones can't be recovered.
+
 ## [7.16.0] - 2026-12-12: Earn Your Level
 
 Daniel, 2026-12-12: "Instead of picking experience level before starting the program, it starts everyone out at level 1 for that goal. Then when the user hits benchmarks, it boosts them up to level 2 and has a celebration pop up. Then the program advances to the next one. Maybe at the end of a meso."

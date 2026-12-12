@@ -179,3 +179,22 @@ let goalTimer = 0;
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   goalTime(el) { ui.goalTime = el.value; clearTimeout(goalTimer); goalTimer = setTimeout(render, 400); },
 });
+
+/** Level status for every goal the player has pursued (profile sheet, and the public card via `cardGoalLevels`). */
+export function goalLevelsSection(answers, isPublic) {
+  const list = GL.goalLevelList(answers);
+  if (!list.length) return `<section class="form"><h3>Goal levels</h3><p class="caption">No goal yet. Pick one on the Goals tab and your level in it shows here.</p></section>`;
+  return `<section class="form" data-goal-levels><h3>Goal levels</h3>
+  ${list.map(g => `<div class="row-between"><span>${esc(g.icon)} <b>${esc(g.name)}</b>${g.current ? " <small>(current)</small>" : ""}</span><span>Level ${g.levelNumber} of 4 · ${esc(g.levelName)}</span></div>`).join("")}
+  <p class="caption">${isPublic ? "Shown on your public profile and player card." : "Hidden: your profile is private, so your player card leaves these out."} Change that under Privacy below.</p></section>`;
+}
+/** [[goalId, level 1-4], ...] for the public player card, or undefined when the profile is private. */
+export function cardGoalLevels(answers, isPublic) {
+  if (!isPublic) return undefined;
+  const list = GL.goalLevelList(answers);
+  return list.length ? list.map(g => [g.id, g.levelNumber]) : undefined;
+}
+/** Goals from someone else's card: "Marathon L2 · Back squat L1". Unknown ids are skipped. */
+export function cardGoalChips(gl) {
+  return (Array.isArray(gl) ? gl.filter(Array.isArray).slice(0, 40) : []).map(([id, n]) => { const g = GL.goalById(id), lv = GL.LEVELS?.[Number(n) - 1]; return g && lv ? `${esc(g.icon)} ${esc(g.name)} L${Number(n)} (${esc(lv.name)})` : ""; }).filter(Boolean);
+}

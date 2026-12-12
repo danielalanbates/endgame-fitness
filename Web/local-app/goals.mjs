@@ -82,6 +82,27 @@ export function normalizePursuitGoal(v) {
   }
   return out;
 }
+/** Best level reached in every goal the player has pursued: { [goalId]: level }. Stored in the answers, so it syncs and
+ *  survives switching goals. `current` (the stored pursuit goal) is folded in, so nothing is lost if it is higher. */
+export function mergeGoalLevels(stored, current) {
+  const out = {};
+  const take = (id, level) => {
+    if (!goalById(id) || !LEVEL_IDS.includes(level)) return;
+    if (!out[id] || LEVEL_IDS.indexOf(level) > LEVEL_IDS.indexOf(out[id])) out[id] = level;
+  };
+  if (stored && typeof stored === "object") for (const [id, level] of Object.entries(stored)) take(id, level);
+  if (current) take(current.id, current.level);
+  return out;
+}
+/** Every goal the player has pursued, current first: [{ id, name, icon, level, levelName, levelNumber, current }]. */
+export function goalLevelList(answers) {
+  const a = answers || {}, cur = a.pursuitGoal?.id;
+  const map = mergeGoalLevels(a.goalLevels, a.pursuitGoal);
+  return Object.entries(map).map(([id, level]) => {
+    const g = goalById(id);
+    return { id, name: g.name, icon: g.icon, level, levelName: levelById(level)?.name || level, levelNumber: LEVEL_IDS.indexOf(level) + 1, current: id === cur };
+  }).sort((x, y) => (y.current - x.current) || (y.levelNumber - x.levelNumber) || x.name.localeCompare(y.name));
+}
 /** "3:30:00", "3:30" (hours:minutes) or, for short races, "25:00" (minutes:seconds) → seconds, or null if
  *  it isn't a time inside the race's allowed range. Defaults to the marathon's range. */
 export function parseGoalTime(text, race = RACES.marathon) {
