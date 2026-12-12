@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The stored goal is now `{ id, level, goalTimeSecs? }`. Goals saved by 7.10.0 are read as a tree goal at a level (CrossFit Games → CrossFit Competitor, Regionals → Advanced, HYROX Nationals → HYROX Competitor, Marathon → Intermediate, Marathon with a goal time → Advanced). CrossFit and HYROX targets are unchanged at those levels; Marathon strength targets are slightly lower.
 - Goal times now work for the 5K, 10K, half marathon and marathon, and are optional. Short races read two parts as minutes:seconds.
 
+### Changed (splash)
+- The launch splash shows the main dragon logo (`dragon-logo.webp`) instead of the lifter emoji (`app.mjs` `splash()`), sized `min(160px, 42vw)` so it fits phones (PR #72).
+
 ### Added
 - New measurements: training days in the last 7 days, and mobility sessions in the last 7 days.
 - `Docs/GOALS_TREE.md`: how the tree works, how to add a goal, honesty rules and next paths.
@@ -22,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The pace row can never be measured (the app doesn't track distance), so it used to stop a marathon goal from ever reaching "Ready to peak". It is now shown as guide-only and does not count.
 
 ### Tests
+- `Web/local-app/tests/splash-logo.test.mjs`: the splash uses the dragon logo, has no lifter emoji, and the logo is precached.
 - `tests/goals.test.mjs` rewritten for the tree: unique ids, four-value tables that never decrease, legacy mapping, new measurements, every goal's program direction, short-race times, the pace rule.
 
 ## [7.12.0] - 2026-12-11: Quarantine Pauses Social Actions; Moderation Digest
