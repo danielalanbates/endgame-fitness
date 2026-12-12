@@ -17,28 +17,73 @@ const session = (daysAgo, exercises) => ({ date: new Date(NOW - daysAgo * DAY).t
 const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
 const profile = { bodyWeight: 180, benchPress5RM: 225, squat5RM: 275, deadlift5RM: 315 };
 
-test("catalog: exactly the five launch goals, each with benchmarks and a direction", () => {
-  assert.deepEqual(GL.PURSUIT_GOALS.map(g => g.id),
-    ["crossfit-games", "crossfit-regionals", "hyrox-nationals", "marathon", "marathon-time"]);
-  for (const g of GL.PURSUIT_GOALS) {
-    assert.ok(g.benchmarks.length >= 3, g.id);
-    assert.ok(g.priorities.length >= 3, g.id);
-    assert.ok(g.blurb.length > 20, g.id);
-  }
-  assert.equal(GL.goalById("marathon-time").needsTime, true);
-  assert.equal(GL.goalById("marathon").needsTime, undefined);
+test("tree: categories → branches → goals, unique ids, every goal has four-level benchmarks and a direction", () => {
+  const ids = new Set();
+  const walk = list => { for (const n of list) { assert.ok(!ids.has(n.id), `duplicate ${n.id}`); ids.add(n.id); assert.ok(n.name && n.icon && n.blurb.length > 20, n.id); if (n.children) { assert.ok(n.children.length >= 2, n.id); walk(n.children); } } };
+  walk(GL.GOAL_TREE);
+  assert.ok(GL.PURSUIT_GOALS.length >= 60, "broad coverage");
+  assert.deepEqual(GL.LEVELS.map(l => l.id), ["beginner", "intermediate", "advanced", "competitor"]);
+  const top = Object.fromEntries(GL.GOAL_TREE.map(n => [n.id, n]));
+  for (const c of ["running", "strength", "physique", "bodycomp", "functional", "endurance", "combat", "sports", "outdoors", "mobility", "health", "tactical"]) assert.ok(top[c], c);
+  // Running splits into distance and short-track running, each with several goals.
+  assert.deepEqual(top.running.children.map(n => n.id).slice(0, 2), ["distance", "short-track"]);
+  assert.ok(GL.goalById("marathon") && GL.goalById("run-5k") && GL.goalById("sprints") && GL.goalById("hyrox"));
+  assert.deepEqual(GL.pathTo("marathon").map(n => n.id), ["running", "distance", "marathon"]);
+  assert.equal(GL.goalById("running"), null, "a branch is not a goal");
   assert.equal(GL.goalById("nope"), null);
+  assert.ok(GL.goalCount("running") >= 10);
+  for (const g of GL.PURSUIT_GOALS) {
+    assert.ok(g.priorities.length >= 2 && g.priorities.every(p => G.PRIORITY_IDS.includes(p)), g.id);
+    for (const level of GL.LEVEL_IDS) assert.ok(GL.benchmarksFor(g.id, level).filter(b => !b.informational).length >= 2, `${g.id} ${level}`);
+  }
 });
 
-test("normalizePursuitGoal: bad ids and bad times are dropped, good ones kept", () => {
+test("levels: every table has four values that never decrease, and higher levels demand at least as much", () => {
+  for (const g of GL.PURSUIT_GOALS) for (const b of g.benchmarks) {
+    const tables = b.rel ? b.rel : b.sexBy ? b.sexBy : [b.by];
+    for (const t of tables) {
+      assert.equal(t.length, 4, `${g.id}/${b.key}`);
+      for (let i = 1; i < 4; i++) assert.ok(t[i] >= t[i - 1], `${g.id}/${b.key} drops at level ${i}`);
+    }
+    assert.ok(b.from === undefined || (b.from >= 0 && b.from <= 3), `${g.id}/${b.key} from`);
+  }
+  const ctx = { bw: 180, sex: "male" };
+  const sq = level => GL.benchmarksFor("general-strength", level).find(b => b.key === "squat").target(ctx);
+  assert.equal(sq("beginner"), 135); assert.equal(sq("intermediate"), 225); assert.equal(sq("advanced"), 315); assert.equal(sq("competitor"), 405);
+  // Advanced skills only appear at the levels that can reach them.
+  const keys = level => GL.benchmarksFor("calisthenics", level).map(b => b.key);
+  assert.ok(!keys("beginner").includes("muscleup") && keys("advanced").includes("muscleup") && keys("competitor").includes("planche"));
+  assert.ok(!GL.benchmarksFor("crossfit", "beginner").some(b => b.key === "cleanjerk"));
+});
+
+test("normalizePursuitGoal: bad ids, levels and times are dropped, good ones kept", () => {
   assert.equal(GL.normalizePursuitGoal(null), null);
-  assert.equal(GL.normalizePursuitGoal({ id: "nope" }), null);
-  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit-games" }), { id: "crossfit-games" });
-  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit-games", marathonTimeSecs: 12600 }), { id: "crossfit-games" });
-  assert.equal(GL.normalizePursuitGoal({ id: "marathon-time" }), null);
-  assert.equal(GL.normalizePursuitGoal({ id: "marathon-time", marathonTimeSecs: 7199 }), null);
-  assert.equal(GL.normalizePursuitGoal({ id: "marathon-time", marathonTimeSecs: 21601 }), null);
-  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon-time", marathonTimeSecs: 12600 }), { id: "marathon-time", marathonTimeSecs: 12600 });
+  assert.equal(GL.normalizePursuitGoal({ id: "nope", level: "beginner" }), null);
+  assert.equal(GL.normalizePursuitGoal({ id: "running", level: "beginner" }), null, "a branch can't be a goal");
+  assert.equal(GL.normalizePursuitGoal({ id: "run-5k" }), null, "level is required");
+  assert.equal(GL.normalizePursuitGoal({ id: "run-5k", level: "pro" }), null);
+  // A valid level wins over the old-id mapping: `marathon` was a pre-tree id and is a goal now.
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon", level: "competitor" }), { id: "marathon", level: "competitor" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon", level: "beginner" }), { id: "marathon", level: "beginner" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit", level: "advanced", goalTimeSecs: 12600 }), { id: "crossfit", level: "advanced" }, "no race, no time");
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon", level: "advanced", goalTimeSecs: 12600 }), { id: "marathon", level: "advanced", goalTimeSecs: 12600 });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon", level: "advanced", goalTimeSecs: 7199 }), { id: "marathon", level: "advanced" }, "out-of-range time dropped, goal kept");
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "run-5k", level: "advanced", goalTimeSecs: 1500 }), { id: "run-5k", level: "advanced", goalTimeSecs: 1500 });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "run-5k", level: "advanced", goalTimeSecs: 12600 }), { id: "run-5k", level: "advanced" });
+});
+
+test("goals saved before the tree (7.10.0) are read as a tree goal at a level", () => {
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit-games" }), { id: "crossfit", level: "competitor" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit-regionals" }), { id: "crossfit", level: "advanced" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "hyrox-nationals" }), { id: "hyrox", level: "competitor" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon" }), { id: "marathon", level: "intermediate" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon-time", marathonTimeSecs: 12600 }), { id: "marathon", level: "advanced", goalTimeSecs: 12600 });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "marathon-time" }), { id: "marathon", level: "advanced" });
+  // The old numbers are preserved at the mapped level (CrossFit Games = Competitor, Regionals = Advanced).
+  const t = (id, level, key, ctx) => GL.benchmarksFor(id, level).find(b => b.key === key).target(ctx);
+  assert.equal(t("crossfit", "competitor", "squat", { bw: 180, sex: "male" }), 360);
+  assert.equal(t("crossfit", "advanced", "squat", { bw: 180, sex: "male" }), 305);
+  assert.equal(t("hyrox", "competitor", "deadlift", { bw: 180, sex: "male" }), 405);
 });
 
 test("marathon math is exact: pace, mileage table, weekly minutes", () => {
@@ -49,6 +94,11 @@ test("marathon math is exact: pace, mileage table, weekly minutes", () => {
   assert.equal(GL.parseGoalTime("1:30:00"), null);
   assert.equal(GL.parseGoalTime("abc"), null);
   assert.equal(GL.parseGoalTime("3:60:00"), null);
+  assert.equal(GL.parseGoalTime("25:00", GL.RACES["5k"]), 1500); // short races read two parts as minutes:seconds
+  assert.equal(GL.parseGoalTime("1:45", GL.RACES.half), 6300);   // longer ones as hours:minutes
+  assert.equal(GL.parseGoalTime("9:59", GL.RACES["5k"]), null);
+  assert.equal(GL.formatGoalTime(1500), "25:00");
+  assert.equal(GL.paceFor(1500, GL.RACES["5k"]).perKmText, "5:00/km");
   assert.equal(GL.formatGoalTime(12600), "3:30:00");
   const pace = GL.marathonPace(12600);
   assert.equal(pace.perMileText, "8:01/mi");
@@ -65,42 +115,42 @@ test("marathon math is exact: pace, mileage table, weekly minutes", () => {
 });
 
 test("picking a goal steers priorities (top first, the rest keep the player's order)", () => {
-  const games = GL.applyGoalToAnswers(base, { id: "crossfit-games" });
-  assert.deepEqual(games.priorities, ["sport", "conditioning", "strength", "muscle", "longevity", "mobility", "fatloss"]);
-  assert.deepEqual(games.pursuitGoal, { id: "crossfit-games" });
-  const regional = GL.applyGoalToAnswers(base, { id: "crossfit-regionals" });
+  const games = GL.applyGoalToAnswers(base, { id: "crossfit", level: "competitor" });
+  assert.deepEqual(games.priorities, ["sport", "strength", "conditioning", "muscle", "longevity", "mobility", "fatloss"]);
+  assert.deepEqual(games.pursuitGoal, { id: "crossfit", level: "competitor" });
+  const regional = GL.applyGoalToAnswers(base, { id: "crossfit", level: "advanced" });
   assert.deepEqual(regional.priorities.slice(0, 3), ["sport", "strength", "conditioning"]);
-  const hyrox = GL.applyGoalToAnswers(base, { id: "hyrox-nationals" });
+  const hyrox = GL.applyGoalToAnswers(base, { id: "hyrox", level: "competitor" });
   assert.deepEqual(hyrox.priorities.slice(0, 3), ["conditioning", "strength", "sport"]);
-  const marathon = GL.applyGoalToAnswers(base, { id: "marathon" });
-  assert.deepEqual(marathon.priorities.slice(0, 3), ["conditioning", "longevity", "muscle"]);
+  const marathon = GL.applyGoalToAnswers(base, { id: "marathon", level: "intermediate" });
+  assert.deepEqual(marathon.priorities.slice(0, 3), ["conditioning", "longevity", "strength"]);
   // Nothing else in the answers moves.
   assert.equal(marathon.age, 30); assert.equal(marathon.daysPerWeek, 4); assert.equal(marathon.equipment, "Full Gym");
 });
 
 test("each goal derives the expected program direction (template + content)", () => {
-  const games = G.generateProgram(GL.applyGoalToAnswers(base, { id: "crossfit-games" }));
+  const games = G.generateProgram(GL.applyGoalToAnswers(base, { id: "crossfit", level: "competitor" }));
   assert.equal(games.primaryGoal, "General Fitness");
   assert.equal(games.meso.templateGoal, "Athletic");
   assert.ok(games.days.some(d => d.items.some(i => i.kind === "power")), "sport-first adds a power block");
-  const marathon = G.generateProgram(GL.applyGoalToAnswers(base, { id: "marathon" }));
+  const marathon = G.generateProgram(GL.applyGoalToAnswers(base, { id: "marathon", level: "intermediate" }));
   assert.equal(marathon.primaryGoal, "Improve Endurance");
   assert.equal(marathon.meso.templateGoal, "Athletic");
   assert.ok(marathon.days.some(d => d.kind === "zone2" || d.kind === "intervals"), "conditioning-first has cardio days");
-  const hyrox = G.generateProgram(GL.applyGoalToAnswers(base, { id: "hyrox-nationals" }));
+  const hyrox = G.generateProgram(GL.applyGoalToAnswers(base, { id: "hyrox", level: "competitor" }));
   assert.equal(hyrox.primaryGoal, "Improve Endurance");
 });
 
 test("switching goals re-derives; clearing keeps the ranking and drops the goal", () => {
-  const games = GL.applyGoalToAnswers(base, { id: "crossfit-games" });
-  const marathon = GL.applyGoalToAnswers(games, { id: "marathon" });
-  assert.deepEqual(marathon.priorities.slice(0, 3), ["conditioning", "longevity", "muscle"]);
-  assert.deepEqual(marathon.pursuitGoal, { id: "marathon" });
+  const games = GL.applyGoalToAnswers(base, { id: "crossfit", level: "competitor" });
+  const marathon = GL.applyGoalToAnswers(games, { id: "marathon", level: "intermediate" });
+  assert.deepEqual(marathon.priorities.slice(0, 3), ["conditioning", "longevity", "strength"]);
+  assert.deepEqual(marathon.pursuitGoal, { id: "marathon", level: "intermediate" });
   const cleared = GL.applyGoalToAnswers(marathon, null);
   assert.equal(cleared.pursuitGoal, null);
   assert.deepEqual(cleared.priorities, marathon.priorities); // the player's order is never rewritten for them
-  const timed = GL.applyGoalToAnswers(base, { id: "marathon-time", marathonTimeSecs: 12600 });
-  assert.deepEqual(timed.pursuitGoal, { id: "marathon-time", marathonTimeSecs: 12600 });
+  const timed = GL.applyGoalToAnswers(base, { id: "marathon", level: "advanced", goalTimeSecs: 12600 });
+  assert.deepEqual(timed.pursuitGoal, { id: "marathon", level: "advanced", goalTimeSecs: 12600 });
 });
 
 test("assessment: gap math from 5RMs, logged sets, skills and cardio", () => {
@@ -108,7 +158,7 @@ test("assessment: gap math from 5RMs, logged sets, skills and cardio", () => {
     session(2, [liftEx("Barbell Back Squats", [liftSet(300, 5)]), liftEx("Pull-ups", [liftSet(0, 12)])]),
     session(5, [cardioEx("Zone 2 Cardio", 45), metconEx("EMOM 10: Pushups, Bodyweight Squats")]),
   ];
-  const a = GL.assessGoal("crossfit-games", { profile, sessions, answers: { ...base, skills: ["muscleUp"] }, now: NOW });
+  const a = GL.assessGoal("crossfit", { level: "competitor", profile, sessions, answers: { ...base, skills: ["muscleUp"] }, now: NOW });
   const byKey = Object.fromEntries(a.benchmarks.map(b => [b.key, b]));
   assert.equal(byKey.squat.target, 360); // 180 lb × 2.0
   assert.equal(byKey.squat.current, 343.8); // logged 300×5 → e1RM 343.8, beats the 275 5RM seed (315.1)
@@ -132,7 +182,7 @@ test("assessment: gap math from 5RMs, logged sets, skills and cardio", () => {
 });
 
 test("assessment: sex scales strength targets; missing data is unmeasured, not invented", () => {
-  const a = GL.assessGoal("crossfit-games", { profile: { bodyWeight: 140 }, sessions: [], answers: { ...base, sex: "female" }, now: NOW });
+  const a = GL.assessGoal("crossfit", { level: "competitor", profile: { bodyWeight: 140 }, sessions: [], answers: { ...base, sex: "female" }, now: NOW });
   const byKey = Object.fromEntries(a.benchmarks.map(b => [b.key, b]));
   assert.equal(byKey.squat.target, 225); // 140 lb × 1.6, rounded to 5
   assert.equal(byKey.squat.status, "unmeasured"); // no 5RM, no logged sets: no number is invented
@@ -141,11 +191,11 @@ test("assessment: sex scales strength targets; missing data is unmeasured, not i
   assert.equal(byKey.zone2.status, "progress");
   assert.equal(a.progress, 0);
   // A goal-time marathon with no time has no pace/volume targets yet.
-  const m = GL.assessGoal("marathon-time", { profile, sessions: [], answers: base, now: NOW });
+  const m = GL.assessGoal("marathon", { level: "advanced", profile, sessions: [], answers: base, now: NOW });
   assert.equal(m.benchmarks.find(b => b.key === "pace").target, null);
   assert.match(m.benchmarks.find(b => b.key === "pace").note, /Enter a goal time/);
-  assert.equal(m.benchmarks.find(b => b.key === "weekly").target, null);
-  const timed = GL.assessGoal("marathon-time", { profile, sessions: [], answers: base, now: NOW, goalTimeSecs: 12600 });
+  assert.equal(m.benchmarks.find(b => b.key === "weekly").target, 300); // no time yet: the level's own target
+  const timed = GL.assessGoal("marathon", { level: "advanced", profile, sessions: [], answers: base, now: NOW, goalTimeSecs: 12600 });
   assert.equal(timed.benchmarks.find(b => b.key === "pace").targetText, "8:01/mi (4:59/km)");
   assert.equal(timed.benchmarks.find(b => b.key === "weekly").target, 415);
 });
@@ -158,7 +208,7 @@ test("milestones re-measure: a strong athlete has every benchmark met", () => {
     session(3, [cardioEx("Zone 2 Cardio", 120), metconEx("AMRAP 12: Pushups, Bodyweight Squats")]),
     session(5, [cardioEx("Zone 2 Cardio", 80), metconEx("EMOM 10: Pushups, Bodyweight Squats")]),
   ];
-  const a = GL.assessGoal("crossfit-games", { profile, sessions, answers: { ...base, skills: ["muscleUp", "hspu", "pistol"] }, now: NOW });
+  const a = GL.assessGoal("crossfit", { level: "competitor", profile, sessions, answers: { ...base, skills: ["muscleUp", "hspu", "pistol"] }, now: NOW });
   assert.ok(a.benchmarks.every(b => b.status === "met"), a.benchmarks.filter(b => b.status !== "met").map(b => b.key).join(","));
   assert.equal(a.progress, 1);
   assert.ok(a.milestones.every(m => m.done));
@@ -171,12 +221,13 @@ test("goal pick keeps the mesocycle week; a restart does not", () => {
   t.cycleStartDay = PM.weekStart(NOW - 14 * DAY); // two weeks into the cycle
   const before = PM.mesoPosition(t, NOW);
   assert.equal(before.week, 3);
-  const goalAnswers = GL.applyGoalToAnswers(t.programming, { id: "crossfit-games" });
+  const goalAnswers = GL.applyGoalToAnswers(t.programming, { id: "crossfit", level: "competitor" });
   PM.buildFromAnswers(t, goalAnswers, NOW, { continueMeso: true });
   const kept = PM.mesoPosition(t, NOW);
   assert.equal(kept.week, 3);
   assert.equal(t.cycleStartDay, PM.weekStart(NOW - 14 * DAY));
-  assert.equal(t.customProgram.answers.pursuitGoal.id, "crossfit-games");
+  assert.equal(t.customProgram.answers.pursuitGoal.id, "crossfit");
+  assert.equal(t.customProgram.answers.pursuitGoal.level, "competitor");
   assert.equal(t.customProgram.primaryGoal, "General Fitness");
   PM.buildFromAnswers(t, goalAnswers, NOW, { continueMeso: false });
   assert.equal(PM.mesoPosition(t, NOW).week, 1);
@@ -185,11 +236,65 @@ test("goal pick keeps the mesocycle week; a restart does not", () => {
 test("explainProgram and explainChanges name the pursuit goal", () => {
   const t = { sessions: [], programming: { ...base }, prefs: {}, pain: [] };
   const before = PM.buildFromAnswers(t, { ...base }, NOW);
-  const after = PM.buildFromAnswers(t, GL.applyGoalToAnswers(base, { id: "crossfit-games" }), NOW, { continueMeso: true });
+  const after = PM.buildFromAnswers(t, GL.applyGoalToAnswers(base, { id: "crossfit", level: "competitor" }), NOW, { continueMeso: true });
   const why = PM.explainProgram(after, profile);
-  assert.ok(why.some(([k, v]) => k === "Pursuit goal" && /CrossFit Games athlete/.test(v)));
+  assert.ok(why.some(([k, v]) => k === "Pursuit goal" && /CrossFit, Competitor level/.test(v)));
   const changes = PM.explainChanges(before, after);
-  assert.ok(changes.some(c => c === "Pursuit goal: none → CrossFit Games athlete."), changes.join(" | "));
+  assert.ok(changes.some(c => c === "Pursuit goal: none → CrossFit · Competitor."), changes.join(" | "));
   const cleared = PM.buildFromAnswers(t, GL.applyGoalToAnswers(after.answers, null), NOW, { continueMeso: true });
-  assert.ok(PM.explainChanges(after, cleared).some(c => /Pursuit goal: CrossFit Games athlete → none/.test(c)));
+  assert.ok(PM.explainChanges(after, cleared).some(c => /Pursuit goal: CrossFit · Competitor → none/.test(c)));
+});
+
+test("level changes the targets and the program direction text", () => {
+  const ctx = { profile: { bodyWeight: 180 }, sessions: [], answers: { ...base }, now: NOW };
+  const sq = level => GL.assessGoal("general-strength", { level, ...ctx }).benchmarks.find(b => b.key === "squat").target;
+  assert.ok(sq("beginner") < sq("intermediate") && sq("intermediate") < sq("advanced") && sq("advanced") < sq("competitor"));
+  assert.match(GL.goalDirectionText({ id: "crossfit", level: "advanced" }), /CrossFit, Advanced level\. Regionals \/ Semifinal level numbers\./);
+  assert.equal(GL.goalLabel({ id: "run-5k", level: "beginner", goalTimeSecs: 1740 }), "5K · Beginner (29:00)");
+  assert.equal(GL.goalLabel(null), "none");
+});
+
+test("short races: a 5K goal time gives a pace; no time still gives the level's targets", () => {
+  const ctx = { profile: { bodyWeight: 180 }, sessions: [], answers: { ...base }, now: NOW };
+  const timed = GL.assessGoal("run-5k", { level: "intermediate", ...ctx, goalTimeSecs: 1500 });
+  assert.equal(timed.benchmarks.find(b => b.key === "pace").targetText, "8:03/mi (5:00/km)");
+  const open = GL.assessGoal("run-5k", { level: "intermediate", ...ctx });
+  assert.equal(open.benchmarks.find(b => b.key === "weekly").target, 100);
+  assert.equal(open.benchmarks.find(b => b.key === "pace").target, null);
+});
+
+test("pace is shown but never counts: a runner who meets every measurable benchmark is Ready to peak", () => {
+  const sessions = [
+    session(1, [cardioEx("Zone 2 Run", 150)]), session(2, [cardioEx("Zone 2 Run", 50)]),
+    session(3, [liftEx("Barbell Back Squats", [liftSet(250, 5)]), liftEx("Deadlifts", [liftSet(300, 5)])]),
+    session(4, [cardioEx("Zone 2 Run", 30)]), session(5, [cardioEx("Zone 2 Run", 30)]), session(6, [cardioEx("Zone 2 Run", 30)]),
+  ];
+  const a = GL.assessGoal("marathon", { level: "beginner", profile, sessions, answers: { ...base }, now: NOW });
+  assert.ok(a.benchmarks.some(b => b.key === "pace" && b.informational));
+  assert.ok(!a.scored.some(b => b.key === "pace"));
+  assert.ok(a.scored.every(b => b.status === "met"), a.scored.filter(b => b.status !== "met").map(b => b.key).join(","));
+  assert.ok(a.milestones.every(m => m.done));
+});
+
+test("training days and mobility sessions are measured from logged sessions", () => {
+  const mobEx = name => ({ name, kind: "mobility", sets: [], minutes: 15 });
+  const sessions = [session(0, [liftEx("Deadlifts", [liftSet(200, 5)])]), session(0, [cardioEx("Zone 2 Cardio", 30)]), session(2, [mobEx("Hip mobility flow")]), session(3, [mobEx("Yoga flow")]), session(20, [mobEx("Old yoga")])];
+  const a = GL.assessGoal("general-mobility", { level: "beginner", profile, sessions, answers: { ...base }, now: NOW });
+  const by = Object.fromEntries(a.benchmarks.map(b => [b.key, b]));
+  assert.equal(by.mobility.current, 2); // last 7 days only
+  assert.equal(by.mobility.target, 2); assert.equal(by.mobility.status, "met");
+  assert.equal(by.days.current, 3); // today (two sessions), 2 and 3 days ago
+  const f = GL.assessGoal("fat-loss", { level: "beginner", profile, sessions, answers: { ...base }, now: NOW });
+  assert.equal(f.benchmarks.find(b => b.key === "days").current, 3);
+});
+
+test("a goal's program direction works for every goal and level", () => {
+  for (const g of GL.PURSUIT_GOALS) {
+    const a = GL.applyGoalToAnswers(base, { id: g.id, level: "advanced" });
+    assert.deepEqual(a.pursuitGoal, { id: g.id, level: "advanced" }, g.id);
+    assert.deepEqual(a.priorities.slice(0, g.priorities.length), g.priorities, g.id);
+    assert.equal(new Set(a.priorities).size, G.PRIORITY_IDS.length, g.id);
+  }
+  const prog = G.generateProgram(GL.applyGoalToAnswers(base, { id: "powerlifting", level: "competitor" }));
+  assert.ok(prog.days.length > 0);
 });

@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 11, 2026.
 
+## 2026-12-12: Goals are a tree with four levels (7.13.0)
+
+- Goals tab: category → branch → goal → level (Beginner, Intermediate, Advanced, Competitor). 12 categories, 80 goals. How it works and how to add to it: `Docs/GOALS_TREE.md`.
+- Pre-tree goals still load (mapped to a goal + level). Targets are the app's own rough numbers and have not been reviewed by a coach.
+- Tests: `npm test` 328/328. Looked at in a desktop and an iPhone-sized emulated browser (walkthrough Running → Marathon → Intermediate → pick). Not tested: a real phone, a real signed-in sync of the new stored shape.
+
 ## 2026-12-11: quarantine pauses social actions; moderation digest (7.12.0)
 
 - Quarantine now also refuses kudos on the account's workouts, new duels to or from it, and acceptance of pending duels. The refusals are generic, so other players can't see the flag.
