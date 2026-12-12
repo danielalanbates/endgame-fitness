@@ -18,7 +18,7 @@ import { profileStep, romStep, programmingDefaults, applyAnswers, programmingCar
 import { coachView } from "./views-coach.mjs";
 import { goalsView } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
-import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet } from "./views-goal-setup.mjs";
+import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -200,6 +200,7 @@ function sheets() {
   if (s.name === "pin") return pinSheet(s);
   if (s.name === "managePlayers") return managePlayers();
   if (s.name === "goalSetup") return goalSetupSheet(s);
+  if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
   return progSheets(s) || trainSheets(s) || communitySheets(s) || "";
 }
 
@@ -415,6 +416,7 @@ function route() {
   else if (!L.game(store, p.id).onboarded) ui.stage = ui.restoreFailed ? "restorefail" : "onboarding";
   else ui.stage = "app";
   render();
+  if (ui.stage === "app" && !ui.goalChecked) { ui.goalChecked = true; goalProgressCheck(); } // once per launch: level-up earned? new mesocycle to step up into?
 }
 export function selectPlayer(id) {
   store.currentPlayerId = id;

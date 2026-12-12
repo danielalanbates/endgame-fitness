@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: earn your level (7.16.0)
+
+- Every goal starts at level 1. Meeting every benchmark of a level levels the player up with a celebration; the program steps up when the next mesocycle starts (`programLevel` holds the old level until then). One level per mesocycle.
+- Replaces picking a level. Design and file map: `Docs/GOALS_TREE.md` ("Earn your level").
+- Tests: `npm test` 342/342; browser suite 29/29 (new: the whole level-up story). Not tested: a real phone; a real signed-in sync of the new `programLevel` field (it is inside the existing goal object, so the saved shape only gains an optional key).
+- Known limits: the program only reads the level as experience (exercise count, sets, volume, progression), not endurance minutes; a strong newcomer still starts at level 1 and climbs one level per mesocycle.
+
 ## 2026-12-12: the level builds the program; follow-up after a goal pick; splash fix (7.15.0)
 
 - The goal's level now sets the experience the generator builds for (Beginner/Intermediate/Advanced/Competitor = 0/1/3/6 years). It replaces the "how long have you trained" answer whenever a goal is set. This is the "level change is automated" Daniel asked for. Limit: it shapes exercise count, sets, session length, volume and progression; it does not yet set endurance volume (running minutes) from the goal's weekly target.

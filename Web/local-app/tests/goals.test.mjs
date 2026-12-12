@@ -424,3 +424,38 @@ test("a player's logged-in weight sets the targets (weight, not only the first w
   assert.equal(sq({ weight: 200, initialWeight: 150 }), sq({ bodyWeight: 200 }));
   assert.notEqual(sq({ weight: 200, initialWeight: 150 }), sq({ initialWeight: 150 }));
 });
+
+// ---------- Earn your level: start at level 1, level up by meeting every benchmark ----------
+const strongSessions = () => [
+  session(1, [liftEx("Barbell Back Squats", [liftSet(365, 5)]), liftEx("Deadlifts", [liftSet(500, 1)]),
+    liftEx("Clean and Jerk", [liftSet(300, 1)]), liftEx("Power Snatch", [liftSet(225, 1)]), liftEx("Pull-ups", [liftSet(0, 22)])]),
+  session(3, [cardioEx("Zone 2 Cardio", 120), metconEx("AMRAP 12: Pushups, Bodyweight Squats")]),
+  session(5, [cardioEx("Zone 2 Cardio", 80), metconEx("EMOM 10: Pushups, Bodyweight Squats")]),
+];
+test("earnedLevel: nothing is earned on a guess; every level whose benchmarks are all met moves you up", () => {
+  const ctx = { profile, sessions: strongSessions(), answers: { ...base, skills: ["muscleUp", "hspu", "pistol"] }, now: NOW };
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, ctx), "competitor", "a strong athlete climbs every level at once");
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "competitor" }, ctx), null, "nowhere higher to go");
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, { profile: { bodyWeight: 180 }, sessions: [], answers: { ...base }, now: NOW }), null, "no data: not measured, never met");
+  // Without the pistol squat the Intermediate benchmarks aren't all met, so the climb stops there.
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, { ...ctx, answers: { ...base, skills: [] } }), "intermediate");
+  assert.equal(GL.earnedLevel(null, ctx), null);
+  assert.equal(GL.earnedLevel({ id: "nope", level: "beginner" }, ctx), null);
+});
+
+test("programLevel: the program keeps its old level until the next mesocycle; the stored goal stays valid", () => {
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit", level: "advanced", programLevel: "beginner" }), { id: "crossfit", level: "advanced", programLevel: "beginner" });
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit", level: "advanced", programLevel: "competitor" }), { id: "crossfit", level: "advanced" }, "never above the earned level");
+  assert.deepEqual(GL.normalizePursuitGoal({ id: "crossfit", level: "advanced", programLevel: "advanced" }), { id: "crossfit", level: "advanced" });
+  const a = G.normalizeAnswers({ ...base, pursuitGoal: { id: "crossfit", level: "advanced", programLevel: "beginner" } });
+  assert.equal(G.yearsOf(a), 0, "the program is still built for Beginner");
+  assert.equal(G.generateProgram(a).experience, "Beginner");
+  assert.equal(G.yearsOf({ pursuitGoal: { id: "crossfit", level: "advanced" } }), 3, "once it catches up, Advanced");
+});
+
+test("earnedLevel with maxSteps: one level per check, so a strong newcomer climbs one block at a time", () => {
+  const ctx = { profile, sessions: strongSessions(), answers: { ...base, skills: ["muscleUp", "hspu", "pistol"] }, now: NOW };
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, { ...ctx, maxSteps: 1 }), "intermediate");
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "intermediate" }, { ...ctx, maxSteps: 1 }), "advanced");
+  assert.equal(GL.earnedLevel({ id: "crossfit", level: "beginner" }, { ...ctx, maxSteps: 2 }), "advanced");
+});

@@ -516,7 +516,7 @@ export function explainProgram(program, profile = null) {
   out.push(["Sex", a.sex === "female" ? "Female: up to 10% more weekly volume and 2 more reps on isolation lifts." : a.sex === "male" ? "Male: standard volume and rep ranges."
     : "Not specified: standard rep ranges, with weekly volume caps halfway between the male and female settings."]);
   const exp = PG.experienceFor(PG.yearsOf(a));
-  const byGoal = a.pursuitGoal ? `Set by your goal level (${{ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.level]}). ` : "";
+  const byGoal = a.pursuitGoal ? `Set by your goal level (${{ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.programLevel || a.pursuitGoal.level]}). ` : "";
   out.push(["Experience", byGoal + (exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
     : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
     : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`)]);
