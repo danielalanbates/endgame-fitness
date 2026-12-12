@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.13.0] - 2026-12-12: Goals Are a Tree, With Four Levels
+
+### Changed
+- Goals is now a tree: category → branch → goal → level. Running splits into Distance running (5K, 10K, half marathon, marathon, ultra), Short track running (sprints, 400m, middle distance, hurdles, steeplechase) and Trail & obstacle racing. 12 categories and 80 goals cover running, strength sports, physique, fat loss, CrossFit and fitness racing, cycling/swimming/rowing/triathlon, combat sports, team and racquet sports, outdoor and adventure, mobility, health and longevity, and military/police/fire (`goal-catalog.mjs`).
+- Every goal has four levels: Beginner, Intermediate, Advanced, Competitor. The level sets the benchmark targets; benchmarks that only make sense higher up (a muscle-up, a front lever) appear from the level that can reach them.
+- The stored goal is now `{ id, level, goalTimeSecs? }`. Goals saved by 7.10.0 are read as a tree goal at a level (CrossFit Games → CrossFit Competitor, Regionals → Advanced, HYROX Nationals → HYROX Competitor, Marathon → Intermediate, Marathon with a goal time → Advanced). CrossFit and HYROX targets are unchanged at those levels; Marathon strength targets are slightly lower.
+- Goal times now work for the 5K, 10K, half marathon and marathon, and are optional. Short races read two parts as minutes:seconds.
+
+### Added
+- New measurements: training days in the last 7 days, and mobility sessions in the last 7 days.
+- `Docs/GOALS_TREE.md`: how the tree works, how to add a goal, honesty rules and next paths.
+
+### Fixed
+- Typing a goal time and tapping "Pick this goal" lost the tap, because the field's change re-rendered the page before the button was pressed. The re-render is now deferred.
+- The pace row can never be measured (the app doesn't track distance), so it used to stop a marathon goal from ever reaching "Ready to peak". It is now shown as guide-only and does not count.
+
+### Tests
+- `tests/goals.test.mjs` rewritten for the tree: unique ids, four-value tables that never decrease, legacy mapping, new measurements, every goal's program direction, short-race times, the pace rule.
+
 ## [7.12.0] - 2026-12-11: Quarantine Pauses Social Actions; Moderation Digest
 
 ### Changed
