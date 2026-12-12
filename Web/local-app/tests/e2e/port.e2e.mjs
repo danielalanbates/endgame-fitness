@@ -31,12 +31,12 @@ test.after(() => browser.close());
 const SIZES = [[1280, 860], [390, 844], [360, 740], [932, 430]]; // last: big phone in landscape (wide but short → bottom bar)
 const sidebarSize = (w, h) => w >= 900 && h >= 560;
 // Phones: five bottom tabs grouping the ten sections (2026-12-02); a group with several shows a sub-tab strip.
-const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", equipment: "train", coach: "train", tools: "train", progress: "progress", quests: "progress",
+const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", goals: "train", equipment: "train", coach: "train", tools: "train", progress: "progress", quests: "progress",
   achievements: "progress", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"], ["goals", "Goals"],
   ["tools", "Tools"], ["coach", "Coach"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/,
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
   tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
@@ -69,19 +69,21 @@ async function onboard(page, name = "Dana") {
   await page.waitForSelector('[data-act="obNext"]');
   await page.check('[data-ob="waiver"]'); await click(page, '[data-act="obNext"]');
   await page.getByText("Smart Progression").waitFor(); await click(page, '[data-act="obNext"]');
-  await page.fill('[data-ob="name"]', name); await page.fill('[data-ob="age"]', "34"); await page.fill('[data-ob="weight"]', "180");
-  await click(page, '[data-act="obNext"]');
-  await click(page, '[data-act="obGoal"][data-v="Build Muscle"]');
+  // Goal first: Strength → General strength → Intermediate. Its level sets the experience; it puts Get stronger on top.
+  await click(page, '[data-act="goalOpen"][data-id="strength"]');
+  await click(page, '[data-act="goalOpen"][data-id="general-strength"]');
+  await click(page, '[data-act="goalLevel"][data-level="intermediate"]');
+  await click(page, '[data-act="obGoalPick"]');
   await page.getByText("⚕️ Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
   await click(page, '[data-act="obNext"]');
-  await click(page, '[data-act="obExperience"][data-v="Intermediate"]'); await click(page, '[data-act="obNext"]');
+  await page.fill('[data-ob="name"]', name); await page.fill('[data-ob="age"]', "34"); await page.fill('[data-ob="weight"]', "180");
+  await click(page, '[data-act="obNext"]');
+  // Only the lifts the goal measures are asked for; they're optional (deadlift left empty).
+  await page.getByText("Details for your goal").waitFor();
+  await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225");
+  await click(page, '[data-act="obNext"]');
   await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
-  await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225"); // deadlift left empty: the 5RMs are optional
-  await click(page, '[data-act="obNext"]');
-  await page.getByText("What matters most?").waitFor();
-  await click(page, '[data-act="pfRank"][data-i="1"][data-d="-1"]'); // Get stronger above Build muscle
-  await click(page, '[data-act="obNext"]');
-  await click(page, '[data-act="pfInjury"][data-v="Knee"]');
+  await click(page, '[data-act="pfInjury"][data-v="Knee"]'); await click(page, '[data-act="obNext"]');
   await page.getByRole("button", { name: "✓ Get Started" }).click();
 }
 async function gotoTab(page, id) {

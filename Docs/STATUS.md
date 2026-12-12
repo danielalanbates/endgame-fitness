@@ -3,7 +3,14 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 11, 2026.
+Updated December 12, 2026.
+
+## 2026-12-12: goal first (7.14.0)
+
+- Onboarding now starts with the goal tree and replaces the old goals, experience and priorities questions. After the goal it asks for age/height/weight, then only the strength numbers and skills that goal measures, then equipment, schedule/injuries and stiff joints. Skipping the goal is allowed.
+- Dashboard shows "Pick your goal" until one is chosen, then "Finish setting up" if the goal still needs lifts or skills. Same card on the Goals page.
+- Why: Daniel said goals should take priority over preferences. Design and file map: `Docs/GOALS_TREE.md` ("Goal first").
+- Tests: `npm test` 335/335. Browser suite (`tests/e2e/port.e2e.mjs`, run by hand against `build/web`) 26/26 after updating its onboarding and nav list. Looked at in desktop and iPhone-sized emulation: goal, level, race time, needs step, skip path, dashboard card. Not tested: a real phone, a real signed-in account (the stored shape is unchanged from 7.13.0).
 
 ## 2026-12-12: Goals are a tree with four levels (7.13.0)
 

@@ -18,6 +18,7 @@ A breadcrumb lets them go back up. Picking re-derives the program and mesocycle 
 | `Web/local-app/goal-catalog.mjs` | **All the content**: `GOAL_TREE`, `LEVELS`, `RACES`, `LEGACY_GOALS`. Pure data and tiny builders. |
 | `Web/local-app/goals.mjs` | Logic: tree lookups (`nodeById`, `pathTo`, `childrenOf`, `goalById`), `benchmarksFor(goalId, level)`, `normalizePursuitGoal`, `applyGoalToAnswers`, `assessGoal`, goal-time and pace math. |
 | `Web/local-app/views-goals.mjs` | The UI: breadcrumb, branch cards, level cards, pick panel, current-goal card. State: `ui.goalPath`, `ui.goalLevel`, `ui.goalTime`. |
+| `Web/local-app/views-goal-setup.mjs` | Goal first (7.14.0): the onboarding goal step, the "what the goal needs" step, the dashboard "Pick your goal" / "Finish setting up" cards and their actions. |
 | `Web/local-app/tests/goals.test.mjs` | Tree shape, level monotonicity, legacy mapping, measurement, program direction for every goal. |
 
 Stored value (in the Build Your Program answers, so it syncs): `pursuitGoal: { id, level, goalTimeSecs? }`.
@@ -55,6 +56,34 @@ the training (days, cardio, strength), not the scale.
 - Levels are guides. Do not describe them as certifications.
 - Targets are judgement calls (bodyweight-multiple tables in the style of public strength standards, and weekly
   volume ranges). They have not been reviewed by a coach. Daniel should tune them; the tables are in one file.
+
+## Goal first (7.14.0)
+
+Daniel: "goals should take priority over preferences". The goal is now the first real onboarding question and the
+questionnaire is built around it.
+
+- **Onboarding order** (`app.mjs` `stepIds`): waiver, intro, goal, about you, what the goal needs, equipment,
+  training profile, stiff joints. Steps are named, not numbered; the "needs" step is dropped when the goal asks for
+  nothing (`onboardingNeedsAnything`), and the progress bar follows the list.
+- **What replaced what**: the goal replaces the old goals cards, the experience question and the priorities ranking.
+  `finishOnboarding` applies the goal with `applyGoalToAnswers` (its priorities lead), sets experience from the level
+  (`EXPERIENCE_FOR_LEVEL`) and writes `profile.primaryGoals` from `primaryGoalsFor` (the old "Get Stronger"-style
+  labels other code still reads).
+- **What it asks next** (`goals.mjs`): `goalNeeds(id, level)` lists the lifts that have a profile 5-rep-max field
+  (squat, deadlift, bench) and the skills the goal's benchmarks name. `missingForGoal` is what is still absent: no 5RM
+  and no logged set of that lift, and skills the player hasn't answered (`skillsAnswered`; an empty answer counts).
+  Onboarding, the dashboard and the Goals page all read these two functions, so they agree.
+- **Skipping**: "Not sure yet? Skip this" leaves `pursuitGoal` null. The old experience question and all three lifts
+  appear instead, and the dashboard shows "Pick your goal" until a goal is chosen.
+- **Dashboard**: `views-goal-setup.mjs` `goalPromptCard()` shows "Pick your goal", or "Finish setting up" when a goal
+  is set but lifts/skills are missing. Saving writes the 5RMs to `profile` (lb) and the skills to the answers, then
+  rebuilds with the mesocycle week kept. "Not now" stores `t.needsDismissed` (`goalId:level`) and hides it on the
+  dashboard only.
+- **Not asked in onboarding for a goal**: lifts without a profile field (overhead press, row, clean and jerk…). They
+  are measured from logged sets only. Adding a profile field for them is a future step.
+- **Where the pieces live**: `views-goal-setup.mjs` (onboarding goal and needs steps, dashboard cards, their actions),
+  `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
+  `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
 ## Old goals (7.10.0) still work
 

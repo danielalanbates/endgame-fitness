@@ -14,9 +14,11 @@ import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
-import { prioritiesStep, profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
 import { goalsView } from "./views-goals.mjs";
+import * as GL from "./goals.mjs";
+import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 const QUOTES = ["The only bad workout is the one that didn't happen.", "Success is the sum of small efforts repeated day in and day out.",
@@ -98,41 +100,40 @@ function picker() {
   ${store.players.length ? `<p class="caption">Long-press or right-click a player to edit or delete. <button class="btn link" data-act="managePlayers">Edit players</button></p>` : ""}</section></main>`;
 }
 
-// ---------- Onboarding (10 steps: Mac app's 7 + priorities + training profile + ROM screen) ----------
-const GOAL_CARDS = [["Build Muscle", "💪", "Add size with hypertrophy work", "var(--purple)"], ["Get Stronger", "🏋️", "Push your big-lift numbers up", "var(--blue)"], ["Lose Weight", "🔥", "Burn fat, keep your muscle", "var(--orange)"], ["Improve Endurance", "🏃", "Build stamina and work capacity", "var(--green)"], ["Increase Flexibility", "🤸", "Move better, stretch further", "var(--yellow)"], ["General Fitness", "⭐", "A balanced all-round program", "var(--gray)"], ["Longevity", "🌱", "Train to stay strong, mobile and healthy for decades", "var(--green)"]];
-const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, goals: [], experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
+// ---------- Onboarding: goal first ----------
+// Waiver → intro → GOAL → about you → what the goal needs (lifts, skills; skipped if it needs none) → equipment →
+// training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
+// only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
+const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile", "rom"];
 function canContinue(o) {
-  switch (o.step) {
-    case 0: return o.waiver;
-    case 2: return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
-    case 3: return o.goals.length > 0;
-    case 6: return [o.bench, o.squat, o.deadlift].every(v => v === "" || Number(v) > 0);
+  switch (stepIds(o)[o.step]) {
+    case "waiver": return o.waiver;
+    case "goal": return !!o.pursuit || o.goalSkipped;
+    case "about": return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
+    case "needs": return [o.bench, o.squat, o.deadlift].every(v => v === "" || Number(v) > 0);
     default: return true;
   }
 }
 function onboarding() {
-  const o = ob(), metric = o.units === "metric";
-  const bar = `<div class="segbar">${Array.from({ length: 10 }, (_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
+  const o = ob(), metric = o.units === "metric", ids = stepIds(o), id = ids[o.step];
+  const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
-  if (o.step === 0) body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
-  if (o.step === 1) body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built from your answers: what matters most, age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
-  if (o.step === 2) body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
+  if (id === "waiver") body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
+  if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (id === "goal") body = onboardingGoalStep(o);
+  if (id === "about") body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
     <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
     <label class="field">Name<input data-ob="name" placeholder="Your name" value="${esc(o.name)}" autocomplete="given-name"></label>
     <label class="field">Age<input data-ob="age" placeholder="34" inputmode="numeric" maxlength="3" value="${esc(o.age)}"></label>
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
     ${metric ? `<label class="field">Height (cm)<select data-ob="cm">${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
       : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft">${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch">${Array.from({ length: 12 }, (_, i) => i).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
-  if (o.step === 3) body = `<h2>What Are Your Goals?</h2><p class="muted">Select all that apply. Your picks start at the top of your priority ranking, which you can fine-tune in a moment.</p><div class="cards2">${GOAL_CARDS.map(([g, i, d, c]) => `<button class="goal ${o.goals.includes(g) ? "on" : ""}" style="--c:${c}" data-act="obGoal" data-v="${g}"><span>${i}</span><b>${g}</b><small>${d}</small></button>`).join("")}</div>`;
-  if (o.step === 4) body = `<h2>💡 Experience Level</h2><p class="muted">How long have you trained consistently? This sets exercise count, sets per exercise and how hard the program pushes.</p><div class="cards2">${PM.EXPERIENCE_OPTIONS.map(([v, , years, i], k) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)"][k]}" data-act="obExperience" data-v="${v}"><span>${i}</span><b>${v}</b><small>${years}</small></button>`).join("")}</div>`;
-  if (o.step === 5) body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
-  if (o.step === 6) body = `<h2>💪 Strength Assessment</h2><p class="muted">Optional: sets your first working weights</p><p><b>What weight can you lift for 5 reps?</b></p>
-    ${[["bench", "Bench Press (5RM)", 185, 84], ["squat", "Squat (5RM)", 225, 102], ["deadlift", "Deadlift (5RM)", 275, 125]].map(([k, l, lb, kg]) => `<label class="field">${l}<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${kg})` : `Weight in lbs (e.g., ${lb})`}" value="${esc(o[k])}"></label>`).join("")}
-    <p class="hint">💡 Not sure? Leave any of them empty: your first session of that lift sets the baseline, and every weight after that comes from what you log.</p>`;
-  if (o.step === 7) body = prioritiesStep(o);
-  if (o.step === 8) body = profileStep(o);
-  if (o.step === 9) body = romStep(o);
-  const last = o.step === 9;
+  if (id === "equipment") body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
+  if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
+  if (id === "profile") body = profileStep(o);
+  if (id === "rom") body = romStep(o);
+  const last = id === "rom";
   return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
@@ -143,12 +144,15 @@ function finishOnboarding() {
   if (!(weight > 0) || !(height > 0) || !(Number(o.age) > 0)) { alert("Error\n\nPlease enter valid numbers for all fields"); return; }
   const t = T(), g = G(), p = cur();
   const five = v => (Number(v) > 0 ? toLb(v) : 0); // optional: 0 = not given
-  t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: o.experience, primaryGoals: [...o.goals], availableEquipment: o.equipment,
+  const goal = GL.normalizePursuitGoal(o.pursuit);
+  const experience = goal ? GL.EXPERIENCE_FOR_LEVEL[goal.level] : o.experience; // a goal's level says how experienced you are in it
+  const primaryGoals = GL.primaryGoalsFor(goal);
+  t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
-  Object.assign(g, { onboarded: true, trainingGoal: o.goals[0], experienceLevel: o.experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(o.experience) });
+  Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
+  applyAnswers(t, GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal)); // the goal puts its priorities first
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
+  ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
 }
 
 // ---------- Shell ----------
@@ -172,7 +176,7 @@ function content() {
   switch (ui.tab) {
     case "workouts": return workoutsView();
     case "programs": return programView(title);
-    case "goals": return goalsView();
+    case "goals": return goalsView(goalNeedsCard(T()));
     case "equipment": return equipmentView(title);
     case "quests": return questsView();
     case "achievements": return achievementsView();
@@ -205,7 +209,7 @@ function dashboardView() {
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}
+    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${goalPromptCard()}
     ${hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
   }
@@ -228,7 +232,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}
+  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
   ${!t.schedule.length ? hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <section class="card soft"><h3>Community</h3><div class="today">
@@ -487,14 +491,15 @@ Object.assign(actions, {
     L.deletePlayer(store, p.id); persist(); ui.sheet = null; route();
   },
   switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
-  obGoal(el) { const o = ob(), g = el.dataset.v; const first = !o.goals.length; o.goals = o.goals.includes(g) ? o.goals.filter(x => x !== g) : [...o.goals, g]; if (first && !o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; } render(); },
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
   obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obNext() {
-    const o = ob(); if (!canContinue(o)) return; if (o.step === 9) return finishOnboarding();
-    if (o.step === 3 && !o.ranked) o.priorities = PM.prioritiesFromGoals(o.goals); // goals pre-order the ranking until the user re-ranks
-    if (o.step === 5) o.equipment = o.equipment || "Full Gym";
+    const o = ob(); if (!canContinue(o)) return;
+    const id = stepIds(o)[o.step];
+    if (id === "rom") return finishOnboarding();
+    if (id === "needs" && o.pursuit && GL.goalNeeds(o.pursuit.id, o.pursuit.level).skills.length) o.skillsAnswered = true; // they were asked: none ticked means none yet
+    if (id === "equipment") o.equipment = o.equipment || "Full Gym";
     o.step++; render();
   },
   avatarStart() { openSheet("avatar", { step: 0, draft: AV.decodeAvatar(G().avatar), back: "account" }); },

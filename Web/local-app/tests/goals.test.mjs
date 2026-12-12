@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import * as GL from "../goals.mjs";
 import * as G from "../program-generator.mjs";
 import * as PM from "../program-model.mjs";
+import { e1RM } from "../smart-coach.mjs";
 
 const NOW = 1_800_000_000_000; // fixed "now" (unix ms)
 const DAY = 864e5;
@@ -297,4 +298,72 @@ test("a goal's program direction works for every goal and level", () => {
   }
   const prog = G.generateProgram(GL.applyGoalToAnswers(base, { id: "powerlifting", level: "competitor" }));
   assert.ok(prog.days.length > 0);
+});
+
+// ---------- Goal first: what a goal needs, and what's still missing ----------
+test("goalNeeds: only the lifts with a profile 5RM field and the skills a goal's benchmarks use", () => {
+  const n = GL.goalNeeds("marathon", "intermediate");
+  assert.deepEqual(n.lifts.map(l => l.field), ["squat5RM"]);
+  assert.deepEqual(n.skills, []);
+  assert.equal(n.race, "marathon");
+  assert.deepEqual(GL.goalNeeds("general-strength", "advanced").lifts.map(l => l.field).sort(), ["benchPress5RM", "deadlift5RM", "squat5RM"]);
+  // A levels-only benchmark is asked about only from its level up: no clean & jerk lift is a profile field anyway.
+  const cal = GL.goalNeeds("calisthenics", "competitor");
+  assert.deepEqual(cal.lifts, []);
+  assert.ok(cal.skills.some(s => s.id === "planche") && cal.skills.every(s => G.normalizeAnswers({ skills: [s.id] }).skills.includes(s.id)), "skill ids are ones the generator knows");
+  assert.ok(!GL.goalNeeds("calisthenics", "beginner").skills.some(s => s.id === "planche"), "planche is a competitor-level ask only");
+  assert.deepEqual(GL.goalNeeds("nope", "beginner"), { lifts: [], skills: [], race: null });
+  for (const g of GL.PURSUIT_GOALS) for (const level of GL.LEVEL_IDS) {
+    const need = GL.goalNeeds(g.id, level);
+    for (const l of need.lifts) assert.ok(["squat5RM", "deadlift5RM", "benchPress5RM"].includes(l.field), `${g.id} ${level} ${l.field}`);
+  }
+});
+
+test("missingForGoal: asks only for what's absent, and stops asking once it's given or logged", () => {
+  const goal = { id: "general-strength", level: "intermediate" };
+  const none = GL.missingForGoal(goal, { profile: {}, answers: {}, sessions: [] });
+  assert.deepEqual(none.lifts.map(l => l.field), ["squat5RM", "deadlift5RM", "benchPress5RM"]);
+  assert.equal(none.any, true);
+  // A given 5RM counts; a logged set counts too.
+  const some = GL.missingForGoal(goal, { profile: { squat5RM: 225 }, answers: {}, sessions: [session(3, [liftEx("Deadlifts", [liftSet(300, 3)])])] });
+  assert.deepEqual(some.lifts.map(l => l.field), ["benchPress5RM"]);
+  assert.equal(GL.missingForGoal(goal, { profile: { squat5RM: 225, deadlift5RM: 300, benchPress5RM: 185 }, answers: {}, sessions: [] }).any, false);
+  // Skills: unanswered until the player has told us (an empty answer is an answer).
+  const cal = { id: "calisthenics", level: "advanced" };
+  assert.ok(GL.missingForGoal(cal, { profile: {}, answers: { skillsAnswered: false }, sessions: [] }).skills.length > 0);
+  assert.equal(GL.missingForGoal(cal, { profile: {}, answers: { skillsAnswered: true, skills: [] }, sessions: [] }).any, false);
+  // No goal (or an unknown one): nothing to ask.
+  assert.deepEqual(GL.missingForGoal(null, {}), { lifts: [], skills: [], any: false });
+  assert.equal(GL.missingForGoal({ id: "nope", level: "beginner" }, {}).any, false);
+});
+
+test("a bench 5RM seeds the bench benchmark the same way squat and deadlift do", () => {
+  const a = GL.assessGoal("general-strength", { level: "beginner", profile: { bodyWeight: 180, benchPress5RM: 225 }, sessions: [], answers: { ...base }, now: NOW });
+  const bench = a.benchmarks.find(b => b.key === "bench");
+  assert.equal(bench.current, Math.round(e1RM(225, 5) * 10) / 10);
+  assert.notEqual(bench.status, "unmeasured");
+  assert.equal(a.benchmarks.find(b => b.key === "squat").status, "unmeasured", "no squat number given: still not measured");
+});
+
+test("a goal's level implies the experience level, and its priorities give the profile's goal labels", () => {
+  const years = Object.fromEntries(PM.EXPERIENCE_OPTIONS.map(o => [o[0], o[1]]));
+  for (const level of GL.LEVEL_IDS) assert.ok(GL.EXPERIENCE_FOR_LEVEL[level] in years, level);
+  assert.deepEqual(GL.LEVEL_IDS.map(l => years[GL.EXPERIENCE_FOR_LEVEL[l]]), [0, 1, 3, 6], "beginner → 0 years … competitor → 6");
+  assert.deepEqual(GL.primaryGoalsFor({ id: "marathon", level: "beginner" }), ["Improve Endurance", "Longevity"]);
+  assert.deepEqual(GL.primaryGoalsFor({ id: "general-strength", level: "advanced" }), ["Get Stronger", "Build Muscle"]);
+  assert.deepEqual(GL.primaryGoalsFor(null), ["General Fitness"]);
+  for (const g of GL.PURSUIT_GOALS) assert.ok(GL.primaryGoalsFor({ id: g.id, level: "beginner" }).length >= 1, g.id);
+});
+
+test("goal-first answers (what onboarding builds): the goal leads the ranking, the rest keeps its order, and a program generates", () => {
+  const onboarding = { ...base, priorities: [...G.PRIORITY_IDS], skills: ["pistol"], skillsAnswered: true, step: 6, pursuit: { id: "marathon", level: "intermediate" } };
+  const a = GL.applyGoalToAnswers({ ...onboarding, trainingYears: PM.yearsFor("Intermediate") }, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 });
+  assert.deepEqual(a.pursuitGoal, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 });
+  assert.deepEqual(a.priorities.slice(0, 3), GL.goalById("marathon").priorities);
+  assert.deepEqual(a.skills, ["pistol"]);
+  assert.ok(G.generateProgram(a).days.length > 0);
+  // Skipped goal: the answers keep the default balanced order and carry no goal.
+  const skipped = GL.applyGoalToAnswers({ ...base, priorities: [...G.PRIORITY_IDS] }, null);
+  assert.equal(skipped.pursuitGoal, null);
+  assert.deepEqual(skipped.priorities, G.PRIORITY_IDS);
 });
