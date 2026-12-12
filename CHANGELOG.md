@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The launch splash shows the main dragon logo (`dragon-logo.webp`) instead of the lifter emoji (`app.mjs` `splash()`), sized `min(160px, 42vw)` so it fits phones.
+
+### Tests
+- `Web/local-app/tests/splash-logo.test.mjs`: the splash uses the dragon logo, has no lifter emoji, and the logo is precached.
+
 ## [7.12.0] - 2026-12-11: Quarantine Pauses Social Actions; Moderation Digest
 
 ### Changed
