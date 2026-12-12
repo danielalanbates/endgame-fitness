@@ -137,5 +137,6 @@ batesai.org/endgamefitness and open on GitHub.
 5. Mac parity for web 7.3 to 7.5 (only on a Mac).
 
 6. (Done 7.13.0) Goals are a tree with four levels: `Docs/GOALS_TREE.md`. Next: level-shaped programming, distance/pace logging, a coach review of the target tables.
+7. (Done 7.14.0) Goal first: onboarding starts with the goal tree and asks only what that goal needs; the dashboard asks for a goal and for missing details. See "Goal first" in `Docs/GOALS_TREE.md`. Next: let the dashboard card also ask for age/height if ever missing (today only onboarding does), and decide whether to ask equipment before the goal.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

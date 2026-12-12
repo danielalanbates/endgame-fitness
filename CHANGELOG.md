@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.14.0] - 2026-12-12: Goal First
+
+Daniel, 2026-12-12: "it needs to replace the questionnaire because goals should take priority over preferences… after the user selects a goal it can follow up with any missing data like age, height, strength numbers, body movements etc. the goal should come first. It should go in the dashboard if the user hasn't selected one yet."
+
+### Changed
+- Onboarding now starts with the goal. New order: waiver → intro → **goal tree** (category → branch → goal → level, with a goal time for races) → about you (name, age, weight, height) → **what the goal needs** → equipment → training profile → stiff joints. 7 or 8 steps (the "what the goal needs" step is skipped when the goal asks for nothing, so the progress bar adapts).
+- The goal replaces the old goals, experience and priorities-ranking questions. The goal's top priorities lead the ranking (the ranking is still editable in Build Your Program), and the goal's level sets the experience level (Beginner/Intermediate/Advanced; Competitor reads as Expert).
+- "What the goal needs" asks only for what that goal measures: the squat, deadlift and bench 5-rep maxes the goal's benchmarks use (all optional), and the bodyweight skills it names (tick what you can do; none ticked means none yet). A marathon asks for a squat; calisthenics asks for skills; a goal that needs neither skips the step.
+- "Not sure yet? Skip this" is on the goal step. A skipped goal falls back to the old experience question and all three lifts, with a balanced default ranking.
+- A bench press 5-rep max now seeds the bench benchmark, the same way squat and deadlift already did.
+
+### Added
+- Dashboard: **Pick your goal** card until a goal is chosen (also on the new-player welcome screen). Once a goal is set, a **Finish setting up** card asks for any lifts and skills it still needs; saving rebuilds the program (mesocycle week kept). "Not now" hides it on the dashboard; it stays on the Goals page.
+- Goals page: the same "Finish setting up" card under the current goal, and picking a goal tells you if details are missing.
+- `goals.mjs`: `goalNeeds`, `missingForGoal`, `primaryGoalsFor`, `EXPERIENCE_FOR_LEVEL`. New module `views-goal-setup.mjs` (onboarding goal step, the needs step, dashboard cards).
+
+### Fixed
+- The browser test (`tests/e2e/port.e2e.mjs`) listed the nav without the Goals tab and walked the old onboarding; both updated. (It still reports a `version.json` 404 on a plain dev server because that file only exists in a real deploy.)
+
 ## [7.13.0] - 2026-12-12: Goals Are a Tree, With Four Levels
 
 ### Changed

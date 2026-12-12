@@ -6,7 +6,7 @@
 // Pure (no DOM): tree lookups, goal+level → benchmarks, goal → answers derivation and the assessment from
 // the data the app already has (5RMs, logged sessions, skills, schedule). No coach chat involved.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { normalizeAnswers, PRIORITY_IDS } from "./program-generator.mjs";
+import { normalizeAnswers, PRIORITY_IDS, PRIORITIES } from "./program-generator.mjs";
 import { e1RM } from "./smart-coach.mjs";
 import { GOAL_TREE, LEVELS, LEVEL_IDS, LEGACY_GOALS, RACES } from "./goal-catalog.mjs";
 
@@ -144,6 +144,40 @@ export function goalDirectionText(goal) {
   return `Pursuit goal: ${g.name}, ${lvl.name} level.${note} The program leads with ${top.join(" > ")} and the mesocycle follows that direction.${time} Your schedule, equipment and injuries are unchanged.`;
 }
 
+// ---------- What a goal needs from you ----------
+// Goal first, questions second: once a goal and level are picked, only ask for the numbers that goal's
+// benchmarks actually use — the lifts that keep a 5-rep max in the profile, and the bodyweight skills it
+// names. Onboarding, the dashboard and the Goals page all read this, so they always agree.
+/** The level of experience a goal level implies (the generator reads it as training years). */
+export const EXPERIENCE_FOR_LEVEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Expert" };
+/** { lifts: [{field, label}], skills: [{id, label}], race } the goal at this level measures. */
+export function goalNeeds(goalId, level) {
+  const g = goalById(goalId), lifts = [], skills = [];
+  for (const b of benchmarksFor(goalId, level)) {
+    const f = b.kind === "lift" ? FIVE_RM.find(x => x.match === b.match[0]) : null;
+    if (f && !lifts.some(l => l.field === f.field)) lifts.push({ field: f.field, label: f.label });
+    if (b.kind === "skill" && !skills.some(s => s.id === b.skill)) skills.push({ id: b.skill, label: b.label });
+  }
+  return { lifts, skills, race: g?.time || null };
+}
+/** What the goal needs that we don't have yet: lifts with neither a 5RM nor a logged set, and skills the
+ *  player hasn't answered yet. `any` is true when there's something to ask. */
+export function missingForGoal(goal, { profile, answers, sessions } = {}) {
+  const g = normalizePursuitGoal(goal);
+  if (!g) return { lifts: [], skills: [], any: false };
+  const need = goalNeeds(g.id, g.level);
+  const lifts = need.lifts.filter(l => !(Number(profile?.[l.field]) > 0) && bestE1RM(sessions, [FIVE_RM.find(f => f.field === l.field).match]) == null);
+  const skills = answers?.skillsAnswered ? [] : need.skills;
+  return { lifts, skills, any: lifts.length + skills.length > 0 };
+}
+/** The profile's old-style goal labels ("Get Stronger"…) for a goal: its top two priorities. */
+export function primaryGoalsFor(goal) {
+  const g = normalizePursuitGoal(goal);
+  if (!g) return ["General Fitness"];
+  const out = [...new Set(goalById(g.id).priorities.slice(0, 2).map(id => PRIORITIES.find(p => p.id === id)?.goal).filter(Boolean))];
+  return out.length ? out : ["General Fitness"];
+}
+
 // ---------- Assessment ----------
 // Where the athlete stands, measured from data the app already has. Nothing is invented: a benchmark
 // with no data behind it reports current: null ("not measured yet") and counts as 0% — the section says
@@ -154,6 +188,12 @@ const toMs = d => (typeof d === "number" ? (d > 1e12 ? d : d * 1000) : Date.pars
 const IMPL_WORDS = /^(barbell|dumbbell|kettlebell|cable|band|bodyweight|suspension|medicine ball|slam ball|stability ball)\s+/i;
 const normName = n => String(n || "").toLowerCase().replace(IMPL_WORDS, "").replace(/[^a-z0-9]+/g, " ").trim();
 const matchNames = (name, match) => match.some(m => normName(name) === normName(m));
+/** The three lifts the profile keeps a 5-rep max for (lb). A goal benchmark on one of them is seeded from it. */
+const FIVE_RM = [
+  { match: "Back Squats", field: "squat5RM", label: "Squat" },
+  { match: "Deadlifts", field: "deadlift5RM", label: "Deadlift" },
+  { match: "Barbell Bench Press", field: "benchPress5RM", label: "Bench press" },
+];
 /** Best estimated 1RM (lb) for a lift across logged sessions (completed sets only), or null. */
 function bestE1RM(sessions, match) {
   let best = 0;
@@ -213,7 +253,7 @@ function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
   const target = b.target(ctx);
   if (b.kind === "lift") {
     const logged = bestE1RM(sessions, b.match);
-    const anchor = { "Back Squats": "squat5RM", Deadlifts: "deadlift5RM" }[b.match[0]];
+    const anchor = FIVE_RM.find(f => f.match === b.match[0])?.field;
     const seed = anchor && Number(profile?.[anchor]) > 0 ? Math.round(e1RM(Number(profile[anchor]), 5) * 10) / 10 : null;
     const current = Math.max(logged || 0, seed || 0) || null;
     return { ...b, target, current, status: current == null ? "unmeasured" : current >= target ? "met" : "progress",
