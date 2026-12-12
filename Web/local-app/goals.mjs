@@ -150,6 +150,7 @@ export function goalLabel(goal) {
 export function applyGoalToAnswers(answers, goal) {
   const a = normalizeAnswers(answers || {});
   const g = normalizePursuitGoal(goal);
+  if (g?.id !== a.pursuitGoal?.id) a.goalConfirmed = null; // a different goal: its answers are confirmed afresh
   a.pursuitGoal = g;
   if (!g) return a;
   const top = goalById(g.id).priorities;
@@ -204,7 +205,7 @@ export function primaryGoalsFor(goal) {
 /** Apply the goal follow-up (what a player confirms right after picking a goal): about-you numbers, the goal's lifts,
  *  skills and stiff joints. Canonical units: pounds and inches. Anything not given is left as it was.
  *  Returns the new { profile, answers }; the caller rebuilds the program. */
-export function applyGoalSetup({ profile, answers }, { age, weightLb, heightIn, lifts = {}, skills, rom } = {}) {
+export function applyGoalSetup({ profile, answers }, { age, weightLb, heightIn, lifts = {}, skills, rom, equipment, daysPerWeek, injuries } = {}) {
   const p = { ...(profile || {}) }, a = normalizeAnswers(answers || {});
   if (age >= 13 && age <= 100) { p.age = Math.round(age); a.age = p.age; }
   if (weightLb > 0) p.weight = Math.round(weightLb * 10) / 10;
@@ -212,6 +213,10 @@ export function applyGoalSetup({ profile, answers }, { age, weightLb, heightIn, 
   for (const [field, lb] of Object.entries(lifts)) if (FIVE_RM.some(f => f.field === field) && lb > 0) p[field] = Math.round(lb);
   if (Array.isArray(skills)) { a.skills = skills; a.skillsAnswered = true; }
   if (rom && typeof rom === "object") { a.rom = { ...rom }; a.romAnswered = true; }
+  if (equipment) a.equipment = equipment;
+  if (daysPerWeek) a.daysPerWeek = daysPerWeek;
+  if (Array.isArray(injuries)) a.injuries = injuries;
+  if (a.pursuitGoal) a.goalConfirmed = a.pursuitGoal.id; // the player checked these answers for this goal
   return { profile: p, answers: normalizeAnswers(a) };
 }
 

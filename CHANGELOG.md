@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.18.0] - 2026-12-12: Confirm your details; "What matters most" retired
+
+Daniel, 2026-12-12: "When the user selects a goal it should autofill the questionnaire answers if it already had something stored. But it should still make the user confirm those choices. Build your program no longer needs the what matters most functions. You can archive that. The browser is defaulting to a little too wide on my phone."
+
+### Changed
+- **Confirm after picking a goal.** The follow-up sheet is now "check each answer and tap Confirm". Everything already stored is pre-filled (age, weight, height, strength numbers, skills, restricted areas, **equipment, days per week, injuries**). A new goal stays "unconfirmed" (`answers.goalConfirmed`, synced with the answers) and a **Confirm your details** card stays on the dashboard and Goals page until the player confirms. Onboarding counts as confirmed. Picking a different goal asks again; levelling up does not.
+- **"What matters most?" is gone** from Build Your Program (the goal decides the priorities). Archived with code and CSS and how to restore it in `Docs/archive/WHAT_MATTERS_MOST.md`. `answers.priorities` still drives the engine.
+- Phone width hardening: the page can no longer be made wider than the screen by an off-screen element (`html { overflow-x: clip }`, body capped at the viewport). I could not reproduce a wide page in a phone-sized browser (no element past the edge on any tab or step), so this is precautionary: say if it still looks wide.
+
+### Tests
+- Confirm flow (unit + browser), ranking UI absent, 346 unit / 29 browser.
+
 ## [7.17.0] - 2026-12-12: Goal levels on the profile
 
 Daniel, 2026-12-12: "level status for every goal should be listed under profile and be publicly viewable".
