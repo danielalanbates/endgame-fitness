@@ -1,0 +1,73 @@
+# Goals tree
+
+Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
+
+Added in 7.13.0 (Daniel, 2026-12-12: "Goals should be a tree format… 4 different choices: beginner, intermediate,
+advanced and competitor… as many branches as necessary").
+
+## What the player sees
+
+Goals tab → category (Running) → branch (Distance running, Short track running…) → goal (Marathon) → level
+(Beginner, Intermediate, Advanced, Competitor) → "Where you stand" against that goal at that level → Pick.
+A breadcrumb lets them go back up. Picking re-derives the program and mesocycle (mesocycle week kept).
+
+## Files
+
+| File | Role |
+|---|---|
+| `Web/local-app/goal-catalog.mjs` | **All the content**: `GOAL_TREE`, `LEVELS`, `RACES`, `LEGACY_GOALS`. Pure data and tiny builders. |
+| `Web/local-app/goals.mjs` | Logic: tree lookups (`nodeById`, `pathTo`, `childrenOf`, `goalById`), `benchmarksFor(goalId, level)`, `normalizePursuitGoal`, `applyGoalToAnswers`, `assessGoal`, goal-time and pace math. |
+| `Web/local-app/views-goals.mjs` | The UI: breadcrumb, branch cards, level cards, pick panel, current-goal card. State: `ui.goalPath`, `ui.goalLevel`, `ui.goalTime`. |
+| `Web/local-app/tests/goals.test.mjs` | Tree shape, level monotonicity, legacy mapping, measurement, program direction for every goal. |
+
+Stored value (in the Build Your Program answers, so it syncs): `pursuitGoal: { id, level, goalTimeSecs? }`.
+No server or migration change: the answers are opaque JSON to the API.
+
+## Add a goal, branch or category
+
+1. Open `goal-catalog.mjs`. A goal is `goal(id, name, icon, blurb, priorities, benchmarks, extra?)`; a branch is
+   `branch(id, name, icon, blurb, children)`. Ids are unique across the whole tree (the module throws on a duplicate).
+2. `priorities` is a string of letters in order: M muscle, S strength, L longevity, B mobility, F fat loss,
+   C conditioning, P sport. The first ones lead the program.
+3. Benchmarks take **four values, one per level** (or a `[male, female]` pair of four bodyweight multiples for
+   lifts). Use the builders: `squat dead bench press row hip pull push cj snatch` (lifts and reps), `wk lg z2 mc dy mb`
+   (minutes per week, longest session, Zone 2, metcon sessions, training days, mobility sessions), `skill`, `pace`.
+   `from` (0–3) makes a benchmark appear only from that level up (advanced skills are not asked of beginners).
+4. Endurance goals: `ENDURANCE(id, name, icon, blurb, weeklyMinutes[4], longestMinutes[4], { time: "5k" })`.
+   `time` names a key of `RACES`; the player may then enter an optional goal time and get a pace.
+5. `npm test`. The tests fail if a table is not four values, ever decreases with level, or an id repeats.
+
+## Measuring (what the app can and cannot see)
+
+Measured from data the app already has: lift e1RM from logged sets and 5RMs, best reps in a set, ticked bodyweight
+skills, cardio minutes per week and longest session, metcon sessions, distinct training days in the last 7 days, and
+mobility sessions in the last 7 days.
+
+**Not measured:** run, ride and swim distance or pace. Endurance goals use logged cardio minutes only. The `pace`
+benchmark is shown as "Guide only" (`informational: true`) and never counts toward progress or milestones, so it
+cannot block "Ready to peak". Fat-loss and body-composition goals have **no weight targets on purpose**: they measure
+the training (days, cardio, strength), not the scale.
+
+## Honesty rules (keep them)
+
+- Every number is the app's own rough target, not an official standard or qualifying mark. `GOAL_HONESTY` says so in
+  the UI. Competing and qualifying are earned at real events; Competitor means "training to compete", not "you will".
+- Levels are guides. Do not describe them as certifications.
+- Targets are judgement calls (bodyweight-multiple tables in the style of public strength standards, and weekly
+  volume ranges). They have not been reviewed by a coach. Daniel should tune them; the tables are in one file.
+
+## Old goals (7.10.0) still work
+
+`LEGACY_GOALS` maps stored pre-tree ids: `crossfit-games` → CrossFit Competitor, `crossfit-regionals` → CrossFit
+Advanced, `hyrox-nationals` → HYROX Competitor, `marathon` → Marathon Intermediate, `marathon-time` → Marathon
+Advanced with its goal time. CrossFit and HYROX numbers are unchanged at those levels. Marathon strength targets are
+a little lower than before. A valid `level` always wins over the old-id mapping (`marathon` is both).
+
+## Known limits and next paths
+
+1. Real-device check of the picker (phone) is still needed; only desktop and an iPhone-sized emulation were looked at.
+2. Level-specific program changes: today the level changes the **targets**; the program direction (priorities) comes
+   from the goal. A next step is to let level shape volume or intensity (e.g. gentler progression for Beginner).
+3. Distance and pace tracking would let running goals be measured properly; it needs a logging design first.
+4. Per-sport detail (position, weight class, event) could become another branch level; the tree already allows any depth.
+5. Have a coach or sport-science reviewer check the tables, especially strength multiples for sport goals.

@@ -1,7 +1,9 @@
-// views-goals.mjs — the Goals section: pick a pursuit goal and the app guides you from where you are
-// now to that goal. Picking a goal re-derives the program and mesocycle from the goal (goals.mjs);
-// the mesocycle week is kept — the new direction applies from today. No coach chat, no manual
-// mesocycle controls. Assessment re-measures from logged data on every render.
+// views-goals.mjs — the Goals section: a tree. Pick a category (Running), then a branch (Distance running,
+// Short track running…), then a goal (Marathon), then one of four levels (Beginner, Intermediate, Advanced,
+// Competitor). The app measures where you are now against what that goal at that level demands and trains
+// you toward it. Picking re-derives the program and mesocycle from the goal (goals.mjs); the mesocycle week
+// is kept — the new direction applies from today. No coach chat, no manual mesocycle controls. The
+// assessment re-measures from logged data on every render. The tree itself lives in goal-catalog.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { saveAnswersToAccount, ui, persist, T, esc, note, actions, render, unit, val } from "./core.mjs";
 import * as PM from "./program-model.mjs";
@@ -20,14 +22,15 @@ function fmtValue(b, v) {
   return `${v} ${b.unit}`;
 }
 function statusChip(b) {
-  return b.status === "met" ? `<span class="tag green">✓ Met</span>`
+  return b.informational ? `<span class="tag">Guide only</span>`
+    : b.status === "met" ? `<span class="tag green">✓ Met</span>`
     : b.status === "progress" ? `<span class="tag">In progress</span>` : `<span class="tag">Not measured yet</span>`;
 }
 function assessmentHtml(a) {
   if (!a) return "";
-  const met = a.benchmarks.filter(b => b.status === "met").length;
+  const met = a.scored.filter(b => b.status === "met").length;
   return `<section class="card"><h3>📍 Where you stand</h3>
-  <p class="muted">${met} of ${a.benchmarks.length} benchmarks met · ${Math.round(a.progress * 100)}% of the way on the ones we can measure.</p>
+  <p class="muted">${met} of ${a.scored.length} benchmarks met · ${Math.round(a.progress * 100)}% of the way on the ones we can measure.</p>
   <div class="table-wrap"><table class="meso-table"><thead><tr><th scope="col">Benchmark</th><th scope="col">Target</th><th scope="col">You</th><th scope="col"></th></tr></thead><tbody>
   ${a.benchmarks.map(b => `<tr><th scope="row">${esc(b.label)}</th><td>${b.target == null ? "—" : esc(b.targetText || fmtValue(b, b.target))}</td><td>${b.current == null ? "—" : esc(b.currentText ?? fmtValue(b, b.current))}</td><td>${statusChip(b)}</td></tr>${b.note ? `<tr><td colspan="4"><small class="muted">${esc(b.note)}</small></td></tr>` : ""}`).join("")}
   </tbody></table></div></section>
@@ -35,40 +38,74 @@ function assessmentHtml(a) {
   ${a.milestones.map(m => `<p>${m.done ? "✅" : "○"} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">Next: ${esc(m.next)}</small>` : ""}</p>`).join("")}
   <p class="caption">Milestones re-measure every time you log training. Hit a benchmark and the next one lights up; the program keeps adapting as you do.</p></section>`;
 }
-function goalCards(currentId, previewId) {
-  return `<div class="cards2">${GL.PURSUIT_GOALS.map(g => `<button class="goal ${previewId === g.id ? "on" : ""}" style="--c:var(--amber)" data-act="goalPreview" data-id="${g.id}"><span>${g.icon}</span><b>${g.name}</b><small>${esc(g.blurb)}</small>${currentId === g.id ? `<small><b>Current goal</b></small>` : ""}</button>`).join("")}</div>`;
+
+// ---------- The tree: breadcrumb, branch cards, level cards ----------
+const pathNodes = () => (ui.goalPath || []).map(GL.nodeById).filter(Boolean);
+function crumbs(nodes) {
+  const parts = [`<button class="btn link" data-act="goalGo" data-i="-1">All goals</button>`];
+  nodes.forEach((n, i) => parts.push(i === nodes.length - 1 ? `<b>${esc(n.icon)} ${esc(n.name)}</b>` : `<button class="btn link" data-act="goalGo" data-i="${i}">${esc(n.icon)} ${esc(n.name)}</button>`));
+  return `<nav class="caption" aria-label="Goal path">${parts.join(" › ")}</nav>`;
 }
-function pickPanel(t, id) {
-  const g = GL.goalById(id);
-  if (!g) return "";
-  const time = g.needsTime ? (ui.goalTime ?? (currentGoal(t)?.id === id ? GL.formatGoalTime(currentGoal(t).marathonTimeSecs) : "")) : null;
-  const secs = g.needsTime ? GL.parseGoalTime(time || "") : null;
-  const a = GL.assessGoal(id, { profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: secs });
-  const derived = GL.applyGoalToAnswers(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), { id, ...(secs ? { marathonTimeSecs: secs } : {}) });
+function nodeCards(parentId, current) {
+  return `<div class="cards2">${GL.childrenOf(parentId).map(n => {
+    const leaf = !GL.isBranch(n), isCurrent = leaf && current?.id === n.id;
+    const meta = leaf ? "Choose a level ›" : `${GL.goalCount(n.id)} goals ›`;
+    return `<button class="goal" style="--c:var(--amber)" data-act="goalOpen" data-id="${n.id}"><span>${esc(n.icon)}</span><b>${esc(n.name)}</b><small>${esc(n.blurb)}</small>${isCurrent ? `<small><b>Current goal · ${esc(GL.levelById(current.level)?.name || "")}</b></small>` : `<small class="muted">${meta}</small>`}</button>`;
+  }).join("")}</div>`;
+}
+function levelCards(goal, current, chosen) {
+  return `<div class="cards2">${GL.LEVELS.map(l => {
+    const isCurrent = current?.id === goal.id && current.level === l.id;
+    return `<button class="goal ${chosen === l.id ? "on" : ""}" style="--c:var(--amber)" data-act="goalLevel" data-level="${l.id}"><span>${l.icon}</span><b>${esc(l.name)}</b><small>${esc(l.blurb)}</small>${goal.levelNotes?.[l.id] ? `<small>${esc(goal.levelNotes[l.id])}</small>` : ""}<small class="muted">${GL.benchmarksFor(goal.id, l.id).filter(b => !b.informational).length} benchmarks</small>${isCurrent ? `<small><b>Current level</b></small>` : ""}</button>`;
+  }).join("")}</div>`;
+}
+function pickPanel(t, goal, level) {
+  const lvl = GL.levelById(level);
+  if (!goal || !lvl) return "";
+  const cur = currentGoal(t), race = goal.time ? GL.RACES[goal.time] : null;
+  const time = race ? (ui.goalTime ?? (cur?.id === goal.id && cur.goalTimeSecs ? GL.formatGoalTime(cur.goalTimeSecs) : "")) : null;
+  const secs = race ? GL.parseGoalTime(time || "", race) : null;
+  const answers = PG.normalizeAnswers(t.programming || {});
+  const a = GL.assessGoal(goal.id, { level, profile: t.profile, sessions: t.sessions, answers, goalTimeSecs: secs });
+  const derived = GL.applyGoalToAnswers(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), { id: goal.id, level, ...(secs ? { goalTimeSecs: secs } : {}) });
   const top = derived.priorities.slice(0, 3).map(p => PG.PRIORITIES.find(x => x.id === p)?.label || p);
-  return `<section class="card"><div class="row-between"><h3>${g.icon} ${esc(g.name)}</h3><button class="btn sm" data-act="goalBrowseOff">Close</button></div>
-  <p class="muted">${esc(g.blurb)}</p>
-  ${g.needsTime ? `<label class="field">Goal time (h:mm:ss)<input name="goalTime" value="${esc(time || "")}" placeholder="3:30:00" data-change="goalTime" inputmode="numeric" aria-label="Marathon goal time"></label>
-  <p class="caption">Between 2:00:00 and 6:00:00. The required pace and weekly volume are worked out from it${secs ? `: ${GL.marathonPace(secs).perMileText} (${GL.marathonPace(secs).perKmText}), about ${GL.marathonWeeklyMinutes(secs)} running minutes a week.` : "."}</p>` : ""}
+  const pace = race && secs ? GL.paceFor(secs, race) : null;
+  const same = cur?.id === goal.id && cur.level === level;
+  return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · ${esc(lvl.name)}</h3>
+  <p class="muted">${esc(goal.blurb)}</p>
+  ${race ? `<label class="field">Goal time for the ${esc(race.label)} (optional)<input name="goalTime" value="${esc(time || "")}" placeholder="${esc(race.example)}" data-change="goalTime" inputmode="numeric" aria-label="${esc(race.label)} goal time"></label>
+  <p class="caption">${race.parts === "ms" ? "Minutes:seconds, like 25:00." : "Hours:minutes:seconds, like 3:30:00."} Between ${GL.formatGoalTime(race.min)} and ${GL.formatGoalTime(race.max)}.${pace ? ` Required pace ${pace.perMileText} (${pace.perKmText}).` : " Leave it empty to train toward the level without a time."}${goal.time === "marathon" && secs ? ` Your weekly volume target comes from it: about ${GL.marathonWeeklyMinutes(secs)} running minutes a week.` : ""}</p>` : ""}
   ${assessmentHtml(a)}
   <p class="card soft caption"><b>What picking this changes:</b> your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction. Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
-  <button class="btn primary wide" data-act="goalPick" data-id="${g.id}">${currentGoal(t)?.id === id ? "Keep this goal" : "Pick this goal"}</button></section>`;
+  <button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : "Pick this goal"}</button></section>`;
+}
+function browseHtml(t, current) {
+  const nodes = pathNodes(), last = nodes[nodes.length - 1];
+  const crumb = nodes.length ? crumbs(nodes) : "";
+  if (!last) return `<section class="card"><h2>Choose a goal</h2><p class="muted">Start with what you want to get good at.</p>${nodeCards(null, current)}</section>`;
+  if (GL.isBranch(last)) return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p>${nodeCards(last.id, current)}</section>`;
+  return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p><h3>Pick your level</h3>${levelCards(last, current, ui.goalLevel)}</section>
+  ${ui.goalLevel ? pickPanel(t, last, ui.goalLevel) : `<p class="muted">Tap a level to see where you stand against it, and what picking it would change.</p>`}`;
+}
+function currentCard(goal, pos) {
+  const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
+  const where = GL.pathTo(goal.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
+  return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}Your pursuit goal${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
+  <p class="muted">${esc(g.blurb)}</p>${g.levelNotes?.[goal.level] ? `<p class="caption">${esc(g.levelNotes[goal.level])}</p>` : ""}
+  ${g.time ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
+  <div class="row-end"><button class="btn" data-act="goalBrowse" data-mode="level">Change level</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
 }
 export function goalsView() {
   const t = T(), goal = currentGoal(t);
   const pos = PM.mesoPosition(t);
   const browse = !goal || ui.goalBrowse;
   return `<div class="page">${title("Goals")}
-  <p class="muted">Pick a goal to pursue. The app measures where you are now against what it demands, then trains you toward it — the program and mesocycle re-derive automatically, and re-measure as you log training.</p>
+  <p class="muted">Pick a goal to pursue, at your level. The app measures where you are now against what it demands, then trains you toward it — the program and mesocycle re-derive automatically, and re-measure as you log training.</p>
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p>
-  ${goal && !browse ? `<section class="card"><div class="row-between"><div><h2>${esc(GL.goalById(goal.id)?.icon || "🎯")} ${esc(GL.goalName(goal.id))}</h2><small class="muted">Your pursuit goal${goal.marathonTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.marathonTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.total}` : ""}</small></div></div>
-  <p class="muted">${esc(GL.goalById(goal.id)?.blurb || "")}</p>
-  ${goal.id.startsWith("marathon") ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
-  <div class="row-end"><button class="btn" data-act="goalBrowse">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>
-  ${assessmentHtml(GL.assessGoal(goal.id, { profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.marathonTimeSecs || null }))}
+  ${goal && !browse ? `${currentCard(goal, pos)}
+  ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
   <section class="card"><h3>🧭 What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
-  : `<section class="card"><h2>Choose a goal</h2>${goalCards(goal?.id, ui.goalPreview)}</section>
-  ${ui.goalPreview ? pickPanel(t, ui.goalPreview) : `<p class="muted">Tap a goal to see where you stand against it, and what picking it would change.</p>`}`}
+  : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
   </div>`;
 }
 function applyGoal(t, goal) {
@@ -76,26 +113,46 @@ function applyGoal(t, goal) {
   const a = PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers);
   const program = PM.buildFromAnswers(t, GL.applyGoalToAnswers(a, goal), Date.now(), { continueMeso: true });
   t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
-  ui.goalBrowse = false; ui.goalPreview = null; ui.goalTime = "";
+  ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined;
   persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
   const pos = PM.mesoPosition(t);
   return pos;
 }
+/** Open a node: the browse path becomes the path to it. Opening your current goal shows its level and time. */
+function open(id) {
+  const n = GL.nodeById(id);
+  if (!n) return;
+  ui.goalPath = GL.pathTo(id).map(x => x.id);
+  ui.goalLevel = null; ui.goalTime = undefined;
+  const cur = currentGoal(T());
+  if (!GL.isBranch(n) && cur?.id === id) { ui.goalLevel = cur.level; ui.goalTime = cur.goalTimeSecs ? GL.formatGoalTime(cur.goalTimeSecs) : undefined; }
+}
 Object.assign(actions, {
-  goalPreview(el) { ui.goalPreview = el.dataset.id; if (ui.goalPreview === "marathon-time" && !ui.goalTime) { const g = currentGoal(T()); if (g?.id === "marathon-time") ui.goalTime = GL.formatGoalTime(g.marathonTimeSecs); } render(); },
-  goalBrowse() { ui.goalBrowse = true; render(); },
-  goalBrowseOff() { ui.goalPreview = null; render(); },
+  goalOpen(el) { open(el.dataset.id); render(); },
+  goalGo(el) { const i = Number(el.dataset.i); ui.goalPath = i < 0 ? [] : (ui.goalPath || []).slice(0, i + 1); ui.goalLevel = null; ui.goalTime = undefined; render(); },
+  goalLevel(el) { ui.goalLevel = GL.levelById(el.dataset.level)?.id || null; render(); },
+  goalBrowse(el) {
+    const cur = currentGoal(T());
+    ui.goalBrowse = true;
+    if (el?.dataset?.mode === "level" && cur) open(cur.id); else { ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; }
+    render();
+  },
+  goalBrowseOff() { ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; render(); },
   goalPick(el) {
-    const t = T(), g = GL.goalById(el.dataset.id);
-    if (!g) return;
-    const goal = { id: g.id };
-    if (g.needsTime) {
-      const secs = GL.parseGoalTime(val("goalTime") || ui.goalTime || "");
-      if (!secs) return note("Enter a goal time like 3:30:00 (between 2:00:00 and 6:00:00).");
-      goal.marathonTimeSecs = secs;
+    const t = T(), g = GL.goalById(el.dataset.id), lvl = GL.levelById(el.dataset.level);
+    if (!g || !lvl) return;
+    clearTimeout(goalTimer);
+    const goal = { id: g.id, level: lvl.id };
+    if (g.time) {
+      const race = GL.RACES[g.time], text = String(val("goalTime") || ui.goalTime || "").trim();
+      if (text) {
+        const secs = GL.parseGoalTime(text, race);
+        if (!secs) return note(`Enter a goal time like ${race.example} (between ${GL.formatGoalTime(race.min)} and ${GL.formatGoalTime(race.max)}), or leave it empty.`);
+        goal.goalTimeSecs = secs;
+      }
     }
     const pos = applyGoal(t, goal);
-    note(`Goal set: ${g.name}. Your program now trains toward it; mesocycle continues at week ${pos?.week ?? 1}.`);
+    note(`Goal set: ${g.name}, ${lvl.name}. Your program now trains toward it; mesocycle continues at week ${pos?.week ?? 1}.`);
   },
   goalClear() {
     const t = T();
@@ -103,6 +160,9 @@ Object.assign(actions, {
     note(`Pursuit goal cleared. Your program keeps its current priorities; mesocycle continues at week ${pos?.week ?? 1}.`);
   },
 });
+// Committing the goal-time field (blur) must not re-render at once: if the player went straight from the field
+// to "Pick this goal", the re-render would replace the button before the tap lands and the tap would be lost.
+let goalTimer = 0;
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-  goalTime(el) { ui.goalTime = el.value; render(); },
+  goalTime(el) { ui.goalTime = el.value; clearTimeout(goalTimer); goalTimer = setTimeout(render, 400); },
 });

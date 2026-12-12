@@ -1,131 +1,103 @@
-// goals.mjs — pursuit goals: pick a goal to pursue and the app guides you from where you are now to
-// that goal, automatically. A goal is stored in the Build Your Program answers (pursuitGoal) so it
-// syncs with the rest of the answers and the program re-derives from it; there is no separate store.
-// Pure (no DOM): the catalog, goal → answers derivation, benchmark tables and assessment from the
-// data the app already has (5RMs, logged sessions, skills, schedule). No coach chat involved.
+// goals.mjs — pursuit goals: pick a goal to pursue, at a level, and the app guides you from where you are
+// now to that goal, automatically. Goals live in a tree (goal-catalog.mjs: category → branch → goal) and
+// every goal has four levels (Beginner, Intermediate, Advanced, Competitor). The pick is stored in the
+// Build Your Program answers (pursuitGoal: { id, level, goalTimeSecs? }) so it syncs with the rest of the
+// answers and the program re-derives from it; there is no separate store.
+// Pure (no DOM): tree lookups, goal+level → benchmarks, goal → answers derivation and the assessment from
+// the data the app already has (5RMs, logged sessions, skills, schedule). No coach chat involved.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { normalizeAnswers, PRIORITY_IDS } from "./program-generator.mjs";
 import { e1RM } from "./smart-coach.mjs";
-import { SKILL_IDS } from "./gymnastics.mjs";
+import { GOAL_TREE, LEVELS, LEVEL_IDS, LEGACY_GOALS, RACES } from "./goal-catalog.mjs";
+
+export { LEVELS, LEVEL_IDS, RACES };
 
 // ---------- Honesty ----------
-// The benchmarks below are the app's own training targets, NOT official qualifying standards.
-// CrossFit Games and HYROX spots are earned through their actual qualifiers; this section trains
-// you toward being competitive and cannot guarantee a spot. The UI must say so in plain words.
-export const GOAL_HONESTY = "These are the app's own training targets, not official qualifying standards. CrossFit Games and HYROX spots are earned through their actual qualifiers — this trains you toward being competitive, it can't guarantee a spot.";
+// The benchmarks are the app's own training targets, NOT official standards or qualifying marks, and the
+// levels are rough guides. Competitions and qualifying spots are earned at real events; this trains you
+// toward being ready and cannot guarantee a result. The UI must say so in plain words.
+export const GOAL_HONESTY = "These are the app's own training targets, not official standards or qualifying marks, and the levels are rough guides. Results and qualifying spots are earned at real events: this trains you toward being ready, it can't guarantee one. The app can't track run, ride or swim distance or pace, so endurance goals are measured by logged cardio minutes.";
 
-// ---------- Catalog ----------
-// priorities: the goal's top priorities, in order. Picking a goal puts these first and keeps the
-// player's other priorities after them, in their current order — the goal steers, it doesn't erase.
-// benchmarks: what the goal demands. Targets that scale with the athlete are functions of
-// { bw (lb), sex, goalTimeSecs } and return the target in the benchmark's unit, rounded sensibly.
-const BW = (male, female) => ({ male, female, unspecified: (male + female) / 2 });
-const rel = (male, female) => ({ bw, sex }) => Math.round(bw * BW(male, female)[sex] / 5) * 5;
-const fixed = (male, female) => ({ sex }) => BW(male, female)[sex];
-export const PURSUIT_GOALS = [
-  {
-    id: "crossfit-games", name: "CrossFit Games athlete", icon: "🏆",
-    blurb: "Train toward competing at the CrossFit Games: elite strength, gymnastics skill and engine, all at once.",
-    priorities: ["sport", "conditioning", "strength"],
-    benchmarks: [
-      { key: "squat", label: "Back squat 1RM", kind: "lift", match: ["Back Squats"], target: rel(2.0, 1.6), unit: "lb" },
-      { key: "deadlift", label: "Deadlift 1RM", kind: "lift", match: ["Deadlifts"], target: rel(2.5, 2.0), unit: "lb" },
-      { key: "cleanjerk", label: "Clean & jerk 1RM", kind: "lift", match: ["Clean and Jerk"], target: rel(1.5, 1.15), unit: "lb" },
-      { key: "snatch", label: "Snatch 1RM", kind: "lift", match: ["Power Snatch", "Snatch"], target: rel(1.15, 0.9), unit: "lb" },
-      { key: "pullups", label: "Strict pull-ups, unbroken", kind: "reps", match: ["Pull-ups"], target: fixed(20, 15), unit: "reps" },
-      { key: "muscleup", label: "Muscle-ups", kind: "skill", skill: "muscleUp", target: () => 1, unit: "" },
-      { key: "hspu", label: "Handstand push-ups", kind: "skill", skill: "hspu", target: () => 1, unit: "" },
-      { key: "pistol", label: "Pistol squat", kind: "skill", skill: "pistol", target: () => 1, unit: "" },
-      { key: "zone2", label: "Zone 2 per week", kind: "minutes-week", target: () => 180, unit: "min" },
-      { key: "longest", label: "Longest single session", kind: "minutes-session", target: () => 90, unit: "min" },
-      { key: "metcon", label: "Metcon sessions per week", kind: "sessions-week", target: () => 2, unit: "/wk" },
-    ],
-  },
-  {
-    id: "crossfit-regionals", name: "CrossFit Regionals athlete", icon: "🥇",
-    blurb: "Train toward a CrossFit Regional (Semifinal) level: strong, skilled and conditioned, a step below Games numbers.",
-    priorities: ["sport", "strength", "conditioning"],
-    benchmarks: [
-      { key: "squat", label: "Back squat 1RM", kind: "lift", match: ["Back Squats"], target: rel(1.7, 1.35), unit: "lb" },
-      { key: "deadlift", label: "Deadlift 1RM", kind: "lift", match: ["Deadlifts"], target: rel(2.1, 1.7), unit: "lb" },
-      { key: "cleanjerk", label: "Clean & jerk 1RM", kind: "lift", match: ["Clean and Jerk"], target: rel(1.25, 1.0), unit: "lb" },
-      { key: "snatch", label: "Snatch 1RM", kind: "lift", match: ["Power Snatch", "Snatch"], target: rel(0.95, 0.75), unit: "lb" },
-      { key: "pullups", label: "Strict pull-ups, unbroken", kind: "reps", match: ["Pull-ups"], target: fixed(15, 12), unit: "reps" },
-      { key: "muscleup", label: "Muscle-ups", kind: "skill", skill: "muscleUp", target: () => 1, unit: "" },
-      { key: "hspu", label: "Handstand push-ups", kind: "skill", skill: "hspu", target: () => 1, unit: "" },
-      { key: "pistol", label: "Pistol squat", kind: "skill", skill: "pistol", target: () => 1, unit: "" },
-      { key: "zone2", label: "Zone 2 per week", kind: "minutes-week", target: () => 150, unit: "min" },
-      { key: "longest", label: "Longest single session", kind: "minutes-session", target: () => 75, unit: "min" },
-      { key: "metcon", label: "Metcon sessions per week", kind: "sessions-week", target: () => 2, unit: "/wk" },
-    ],
-  },
-  {
-    id: "hyrox-nationals", name: "HYROX Nationals athlete", icon: "🏅",
-    blurb: "Train toward HYROX Nationals: run fast between stations and stay strong through all eight of them.",
-    priorities: ["conditioning", "strength", "sport"],
-    benchmarks: [
-      { key: "squat", label: "Back squat 1RM", kind: "lift", match: ["Back Squats"], target: rel(1.75, 1.4), unit: "lb" },
-      { key: "deadlift", label: "Deadlift 1RM", kind: "lift", match: ["Deadlifts"], target: rel(2.25, 1.8), unit: "lb" },
-      { key: "zone2", label: "Zone 2 per week", kind: "minutes-week", target: () => 180, unit: "min" },
-      { key: "longest", label: "Longest single session", kind: "minutes-session", target: () => 120, unit: "min" },
-      { key: "metcon", label: "Metcon sessions per week", kind: "sessions-week", target: () => 2, unit: "/wk" },
-    ],
-  },
-  {
-    id: "marathon", name: "Marathon runner", icon: "🏃",
-    blurb: "Train to finish a marathon: build the weekly volume and the long run, and keep enough strength to stay healthy.",
-    priorities: ["conditioning", "longevity", "muscle"],
-    benchmarks: [
-      { key: "squat", label: "Back squat 1RM", kind: "lift", match: ["Back Squats"], target: rel(1.25, 1.0), unit: "lb" },
-      { key: "weekly", label: "Running per week", kind: "minutes-week", target: () => 240, unit: "min" },
-      { key: "longest", label: "Longest run", kind: "minutes-session", target: () => 150, unit: "min" },
-    ],
-  },
-  {
-    id: "marathon-time", name: "Marathon runner with a goal time", icon: "⏱️",
-    blurb: "Train to run a marathon in a goal time: the pace, weekly volume and long run are all worked out from that time.",
-    needsTime: true,
-    priorities: ["conditioning", "longevity", "muscle"],
-    benchmarks: [
-      { key: "pace", label: "Required average pace", kind: "pace", needsTime: true, target: ctx => marathonPace(ctx.goalTimeSecs).perMileSecs, unit: "/mi" },
-      { key: "weekly", label: "Running per week", kind: "minutes-week", needsTime: true, target: ctx => marathonWeeklyMinutes(ctx.goalTimeSecs), unit: "min" },
-      { key: "longest", label: "Longest run", kind: "minutes-session", target: () => 150, unit: "min" },
-      { key: "squat", label: "Back squat 1RM", kind: "lift", match: ["Back Squats"], target: rel(1.25, 1.0), unit: "lb" },
-    ],
-  },
-];
-export const goalById = id => PURSUIT_GOALS.find(g => g.id === id) || null;
+// ---------- The tree ----------
+const NODES = new Map(), PARENT = new Map();
+(function index(list, parent) {
+  for (const n of list) {
+    if (NODES.has(n.id)) throw new Error(`goal-catalog: duplicate id ${n.id}`);
+    NODES.set(n.id, n); PARENT.set(n.id, parent);
+    if (n.children) index(n.children, n.id);
+  }
+})(GOAL_TREE, null);
+export { GOAL_TREE };
+export const nodeById = id => NODES.get(id) || null;
+export const isBranch = n => !!n?.children;
+/** The children of a branch, or the top-level categories for id null. */
+export const childrenOf = id => id == null ? GOAL_TREE : (nodeById(id)?.children || []);
+/** Nodes from the top category down to this node (inclusive); [] if unknown. */
+export function pathTo(id) {
+  const out = [];
+  for (let n = nodeById(id); n; n = nodeById(PARENT.get(n.id))) out.unshift(n);
+  return out;
+}
+/** Every goal (leaf) in the tree, in tree order. */
+export const PURSUIT_GOALS = (function leaves(list) { return list.flatMap(n => n.children ? leaves(n.children) : [n]); })(GOAL_TREE);
+export const goalById = id => { const n = nodeById(id); return n && !n.children ? n : null; };
 export const goalName = id => goalById(id)?.name || "No pursuit goal";
-// To add a goal: add one entry above (id, name, icon, blurb, priorities, benchmarks). Nothing else
-// needs to change — the catalog drives the section, the derivation and the assessment.
+export const levelById = id => LEVELS.find(l => l.id === id) || null;
+/** Count of goals under a node (a goal counts as 1). */
+export const goalCount = id => { const n = nodeById(id); return !n ? 0 : n.children ? n.children.reduce((a, c) => a + goalCount(c.id), 0) : 1; };
 
-/** A stored pursuit goal: { id, marathonTimeSecs? } or null. Marathon times are 2:00:00–6:00:00. */
+// ---------- Benchmarks for a goal at a level ----------
+const BW = (tbl, sex, li) => sex === "male" ? tbl[0][li] : sex === "female" ? tbl[1][li] : (tbl[0][li] + tbl[1][li]) / 2;
+function targetFor(b, li, goal) {
+  if (b.rel) return ({ bw, sex }) => Math.round(bw * BW(b.rel, sex, li) / 5) * 5;
+  if (b.sexBy) return ({ sex }) => Math.round(BW(b.sexBy, sex, li));
+  if (b.kind === "pace") return ctx => paceFor(ctx.goalTimeSecs, RACES[goal.time]).perMileSecs;
+  // The marathon's weekly volume comes from the goal time when one is set (faster goals need more miles).
+  if (goal.time === "marathon" && b.key === "weekly") return ctx => ctx.goalTimeSecs ? marathonWeeklyMinutes(ctx.goalTimeSecs) : b.by[li];
+  return () => b.by[li];
+}
+/** The goal's benchmarks at a level: only those that apply from that level up, each with a target(ctx). */
+export function benchmarksFor(goalId, level) {
+  const g = goalById(goalId), li = LEVEL_IDS.indexOf(level);
+  if (!g || li < 0) return [];
+  return g.benchmarks.filter(b => (b.from ?? 0) <= li).map(b => ({ ...b, target: targetFor(b, li, g), ...(b.kind === "pace" ? { race: RACES[g.time] } : {}) }));
+}
+
+/** A stored pursuit goal: { id, level, goalTimeSecs? } or null. Goals from before the tree (crossfit-games,
+ *  crossfit-regionals, hyrox-nationals, marathon, marathon-time) are read as a tree goal at a level. */
 export function normalizePursuitGoal(v) {
   if (!v || typeof v !== "object") return null;
-  const g = goalById(v.id);
-  if (!g) return null;
-  if (!g.needsTime) return { id: g.id };
-  const t = Number(v.marathonTimeSecs);
-  if (!Number.isInteger(t) || t < 2 * 3600 || t > 6 * 3600) return null;
-  return { id: g.id, marathonTimeSecs: t };
+  let { id, level } = v;
+  // Pre-tree ids carry no level. `marathon` is both an old id and a goal now, so a valid level always wins.
+  const legacy = LEGACY_GOALS[id];
+  if (legacy && !LEVEL_IDS.includes(level)) ({ id, level } = legacy);
+  const g = goalById(id);
+  if (!g || !LEVEL_IDS.includes(level)) return null;
+  const out = { id: g.id, level };
+  if (g.time) {
+    const t = Number(v.goalTimeSecs ?? v.marathonTimeSecs), r = RACES[g.time];
+    if (Number.isInteger(t) && t >= r.min && t <= r.max) out.goalTimeSecs = t;
+  }
+  return out;
 }
-/** "3:30:00" or "3:30" (hours:minutes) → seconds, or null. Marathon times are 2:00:00–6:00:00. */
-export function parseGoalTime(text) {
+/** "3:30:00", "3:30" (hours:minutes) or, for short races, "25:00" (minutes:seconds) → seconds, or null if
+ *  it isn't a time inside the race's allowed range. Defaults to the marathon's range. */
+export function parseGoalTime(text, race = RACES.marathon) {
   const s = String(text || "").trim();
-  let m = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(s);
-  if (m) { const secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]); return secs >= 2 * 3600 && secs <= 6 * 3600 ? secs : null; }
-  m = /^(\d+):([0-5]\d)$/.exec(s);
-  if (m) { const secs = Number(m[1]) * 3600 + Number(m[2]) * 60; return secs >= 2 * 3600 && secs <= 6 * 3600 ? secs : null; }
-  return null;
+  let m = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(s), secs = null;
+  if (m) secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  else if ((m = /^(\d+):([0-5]\d)$/.exec(s))) secs = race.parts === "ms" ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]) * 3600 + Number(m[2]) * 60;
+  return secs != null && secs >= race.min && secs <= race.max ? secs : null;
 }
-export const formatGoalTime = secs => { const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60; return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`; };
+export const formatGoalTime = secs => { const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`; };
 const fmtPace = secs => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, "0")}`;
-export const MARATHON_MILES = 26.21875, MARATHON_KM = 42.195;
-/** Required average pace for a marathon goal time. Exact arithmetic: 26.21875 miles / 42.195 km. */
-export function marathonPace(goalTimeSecs) {
-  const perMileSecs = goalTimeSecs / MARATHON_MILES, perKmSecs = goalTimeSecs / MARATHON_KM;
+export const MARATHON_MILES = RACES.marathon.mi, MARATHON_KM = RACES.marathon.km;
+/** Required average pace for a goal time over a race distance. Exact arithmetic: time / miles, time / km. */
+export function paceFor(goalTimeSecs, race) {
+  const perMileSecs = goalTimeSecs / race.mi, perKmSecs = goalTimeSecs / race.km;
   return { perMileSecs, perKmSecs, perMileText: `${fmtPace(perMileSecs)}/mi`, perKmText: `${fmtPace(perKmSecs)}/km` };
 }
+export const marathonPace = goalTimeSecs => paceFor(goalTimeSecs, RACES.marathon);
 /** Weekly mileage target by goal time (a faster goal needs more miles): ≤3:00 → 55, ≤3:30 → 45,
  *  ≤4:00 → 40, ≤4:30 → 35, slower → 30. */
 export function marathonMileageTarget(goalTimeSecs) {
@@ -140,12 +112,18 @@ export function marathonWeeklyMinutes(goalTimeSecs) {
   const easySecsPerMile = marathonPace(goalTimeSecs).perMileSecs + 75;
   return Math.round(marathonMileageTarget(goalTimeSecs) * easySecsPerMile / 60 / 5) * 5;
 }
+/** "Marathon · Intermediate" (+ goal time) for a stored goal. */
+export function goalLabel(goal) {
+  const g = goal && goalById(goal.id);
+  if (!g) return "none";
+  return `${g.name} · ${levelById(goal.level)?.name || ""}${goal.goalTimeSecs ? ` (${formatGoalTime(goal.goalTimeSecs)})` : ""}`;
+}
 
 // ---------- Goal → answers ----------
 // Picking a goal puts its top priorities first and keeps the player's other priorities after them, in
 // their current order. Clearing a goal keeps the ranking as it is — the goal stops steering, but the
 // player's own order is never rewritten for them. Everything else in the answers is untouched.
-/** Answers with this goal applied (goal: {id, marathonTimeSecs?} or null to clear). */
+/** Answers with this goal applied (goal: {id, level, goalTimeSecs?} or null to clear). */
 export function applyGoalToAnswers(answers, goal) {
   const a = normalizeAnswers(answers || {});
   const g = normalizePursuitGoal(goal);
@@ -158,10 +136,12 @@ export function applyGoalToAnswers(answers, goal) {
 /** One plain-words line for the Program page: what the goal changed and what it didn't. */
 export function goalDirectionText(goal) {
   if (!goal) return "";
-  const g = goalById(goal.id);
+  const g = goalById(goal.id), lvl = levelById(goal.level);
   const top = g.priorities.map(id => ({ muscle: "Build muscle", strength: "Get stronger", longevity: "Longevity", mobility: "Mobility", fatloss: "Lose fat", conditioning: "Conditioning", sport: "Sport performance" })[id]);
-  const time = g.needsTime ? ` Goal time ${formatGoalTime(goal.marathonTimeSecs)} — required pace ${marathonPace(goal.marathonTimeSecs).perMileText} (${marathonPace(goal.marathonTimeSecs).perKmText}).` : "";
-  return `Pursuit goal: ${g.name}. The program leads with ${top.join(" > ")} and the mesocycle follows that direction.${time} Your schedule, equipment and injuries are unchanged.`;
+  const race = g.time ? RACES[g.time] : null;
+  const time = race && goal.goalTimeSecs ? ` Goal time ${formatGoalTime(goal.goalTimeSecs)} — required pace ${paceFor(goal.goalTimeSecs, race).perMileText} (${paceFor(goal.goalTimeSecs, race).perKmText}).` : "";
+  const note = g.levelNotes?.[goal.level] ? ` ${g.levelNotes[goal.level]}` : "";
+  return `Pursuit goal: ${g.name}, ${lvl.name} level.${note} The program leads with ${top.join(" > ")} and the mesocycle follows that direction.${time} Your schedule, equipment and injuries are unchanged.`;
 }
 
 // ---------- Assessment ----------
@@ -207,6 +187,7 @@ function cardioMinutesOfSession(s) {
   }
   return min;
 }
+const isMobilityEx = e => e.kind === "mobility" || /mobility|stretch|yoga|flexib/i.test(e.name || "");
 const inWindow = (s, nowMs, days) => { const at = toMs(s.date); return Number.isFinite(at) && at <= nowMs && nowMs - at <= days * DAY; };
 /** { weekMin, longestMin, metconPerWeek } from logged sessions. */
 function conditioningFrom(sessions, nowMs) {
@@ -221,11 +202,11 @@ function conditioningFrom(sessions, nowMs) {
 function assessCtx(profile, answers, goal) {
   return { bw: Number(profile?.bodyWeight || profile?.initialWeight) || 180,
     sex: ["male", "female"].includes(answers?.sex) ? answers.sex : "unspecified",
-    goalTimeSecs: goal?.marathonTimeSecs || null };
+    goalTimeSecs: goal?.goalTimeSecs || null };
 }
 /** One benchmark, measured. current null = not measured yet. */
 function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
-  const ctx = { ...assessCtx(profile, answers, answers?.pursuitGoal), goalTimeSecs: goalTimeSecs ?? answers?.pursuitGoal?.marathonTimeSecs ?? null };
+  const ctx = { ...assessCtx(profile, answers, answers?.pursuitGoal), goalTimeSecs: goalTimeSecs ?? answers?.pursuitGoal?.goalTimeSecs ?? null };
   // A goal-time marathon with no time entered yet can't have pace/volume targets worked out.
   if (b.needsTime && ctx.goalTimeSecs == null)
     return { ...b, target: null, current: null, status: "unmeasured", pct: 0, note: "Enter a goal time to work out this target." };
@@ -255,8 +236,14 @@ function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
     const current = b.kind === "minutes-week" ? c.weekMin : b.kind === "minutes-session" ? c.longestMin : c.metconPerWeek;
     return { ...b, target, current, status: current >= target ? "met" : "progress", pct: Math.min(1, current / target), note: null };
   }
+  if (b.kind === "days-week" || b.kind === "mobility-week") {
+    const week = (sessions || []).filter(x => inWindow(x, nowMs, 7));
+    const current = b.kind === "days-week" ? new Set(week.map(x => new Date(toMs(x.date)).toISOString().slice(0, 10))).size
+      : week.filter(x => (x.exercises || []).some(isMobilityEx)).length;
+    return { ...b, target, current, status: current >= target ? "met" : "progress", pct: Math.min(1, current / target), note: null };
+  }
   if (b.kind === "pace") {
-    const pace = marathonPace(ctx.goalTimeSecs);
+    const pace = paceFor(ctx.goalTimeSecs, b.race);
     return { ...b, target, current: null, status: "unmeasured", pct: 0,
       note: "Not measured yet — the app doesn't track run distances, so it can't measure your pace. Log your runs as Zone 2 sessions and the weekly volume below still counts.",
       targetText: `${pace.perMileText} (${pace.perKmText})`, currentText: null };
@@ -276,14 +263,18 @@ export function milestonesFor(benchmarks) {
   return stages.map(s => ({ ...s, done: frac >= s.at, met, total,
     next: !s.done && short.length ? short[0].label : null }));
 }
-/** Full assessment for a goal: { goal, benchmarks (measured), progress (0–1 over measured benchmarks), milestones }. */
-export function assessGoal(goalId, { profile, sessions, answers, now = Date.now(), goalTimeSecs = null } = {}) {
+/** Full assessment for a goal at a level: { goal, level, benchmarks (all, measured), scored (those that count
+ *  toward progress and milestones — pace is shown but can't be measured, so it never blocks "Ready to peak"),
+ *  progress (0–1 over measured scored benchmarks), milestones }. */
+export function assessGoal(goalId, { level, profile, sessions, answers, now = Date.now(), goalTimeSecs = null } = {}) {
   const goal = goalById(goalId);
   if (!goal) return null;
+  const lvl = LEVEL_IDS.includes(level) ? level : (LEVEL_IDS.includes(answers?.pursuitGoal?.level) ? answers.pursuitGoal.level : "intermediate");
   const nowMs = typeof now === "number" && now > 1e12 ? now : now * 1000;
-  const time = goalTimeSecs ?? answers?.pursuitGoal?.marathonTimeSecs ?? null;
-  const benchmarks = goal.benchmarks.map(b => measure(b, { profile, sessions, answers, nowMs, goalTimeSecs: time }));
-  const measured = benchmarks.filter(b => b.status !== "unmeasured");
+  const time = goalTimeSecs ?? answers?.pursuitGoal?.goalTimeSecs ?? null;
+  const benchmarks = benchmarksFor(goalId, lvl).map(b => measure(b, { profile, sessions, answers, nowMs, goalTimeSecs: time }));
+  const scored = benchmarks.filter(b => !b.informational);
+  const measured = scored.filter(b => b.status !== "unmeasured");
   const progress = measured.length ? measured.reduce((a, b) => a + b.pct, 0) / measured.length : 0;
-  return { goal, benchmarks, progress: Math.round(progress * 100) / 100, milestones: milestonesFor(benchmarks) };
+  return { goal, level: lvl, benchmarks, scored, progress: Math.round(progress * 100) / 100, milestones: milestonesFor(scored) };
 }

@@ -136,4 +136,6 @@ batesai.org/endgamefitness and open on GitHub.
 4. Scheduled cleanup of expired `ef_native_codes` and idle `ef_parties`.
 5. Mac parity for web 7.3 to 7.5 (only on a Mac).
 
+6. (Done 7.13.0) Goals are a tree with four levels: `Docs/GOALS_TREE.md`. Next: level-shaped programming, distance/pace logging, a coach review of the target tables.
+
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.
