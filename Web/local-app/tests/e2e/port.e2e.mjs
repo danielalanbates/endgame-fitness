@@ -83,7 +83,8 @@ async function onboard(page, name = "Dana") {
   await page.fill('[data-ob="bench"]', "185"); await page.fill('[data-ob="squat"]', "225");
   await click(page, '[data-act="obNext"]');
   await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
-  await click(page, '[data-act="pfInjury"][data-v="Knee"]'); await click(page, '[data-act="obNext"]');
+  await click(page, '[data-act="pfInjury"][data-v="Knee"]');
+  assert.equal(await page.getByText("Any stiff joints?").count(), 0, "the body-movements question is gone"); // injuries are the last question
   await page.getByRole("button", { name: "✓ Get Started" }).click();
 }
 async function gotoTab(page, id) {
@@ -941,13 +942,15 @@ test("existing player starts a goal at level 1 → the follow-up sheet opens pre
   const filled = await pg.locator(".sheet input").evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.k, e.value])));
   assert.deepEqual([filled.age, filled.weight, filled.ft, filled.inch], ["34", "180", "5", "10"], "what we already know is filled in");
   await pg.fill('.sheet [data-k="squat5RM"]', "315");
-  await click(pg, '.sheet [data-act="gsRom"][data-k="hip"]');
+  assert.equal(await pg.locator('.sheet [data-act="gsRom"]').count(), 0, "no body-movements question on the confirm sheet");
+  assert.match(await pg.locator(".sheet").innerText(), /Injuries/);
+  await click(pg, '.sheet [data-act="gsInjury"][data-v="Shoulder"]');
   await click(pg, '.sheet [data-act="gsSave"]');
   await pg.waitForFunction(() => !document.querySelector(".sheet"));
   const st = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")), t = s.training[s.currentPlayerId];
-    return { goal: t.programming.pursuitGoal, squat: t.profile.squat5RM, hip: t.programming.rom.hip, exp: t.customProgram.experience }; });
+    return { goal: t.programming.pursuitGoal, squat: t.profile.squat5RM, injuries: t.programming.injuries, exp: t.customProgram.experience }; });
   assert.deepEqual(st.goal, { id: "general-strength", level: "beginner" });
-  assert.equal(st.squat, 315); assert.equal(st.hip, "fail");
+  assert.equal(st.squat, 315); assert.ok(st.injuries.includes("Shoulder"));
   assert.equal(st.exp, "Beginner", "a new goal starts at level 1, which sets the program's experience");
   // The three milestone lines say different things.
   const lines = await pg.locator("text=more to go").allInnerTexts();
@@ -1036,4 +1039,30 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
   assert.deepEqual((await read()).goal, { id: "general-strength", level: "intermediate" });
   assert.deepEqual(errs.filter(e => !/401|404/.test(e)), []);
   await phone.close();
+});
+
+test("the ⋯ exercise menus stay fully on screen on a phone (first row, last row, short screen)", async () => {
+  for (const [w, h] of [[390, 844], [360, 640]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+    await ctx.addInitScript(() => {
+      if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
+      const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
+      localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
+        training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
+        household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+    });
+    const { page: pg, errors: errs } = await newPage(ctx);
+    await pg.goto(BASE); await pg.waitForSelector(".shell");
+    await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+    await pg.getByRole("button", { name: "Start This Workout" }).click(); await pg.waitForSelector("section.ex .menu summary");
+    const n = await pg.locator("section.ex .menu summary").count();
+    for (const i of [0, 1, n - 1]) {
+      const sum = pg.locator("section.ex .menu summary").nth(i); await sum.scrollIntoViewIfNeeded(); await sum.click(); await pg.waitForTimeout(150); // the browser fires `toggle` after opening
+      const r = await pg.evaluate(i => { const p = document.querySelectorAll("section.ex .menu")[i].querySelector(":scope > div").getBoundingClientRect(); return { l: p.left, r: p.right, t: p.top, b: p.bottom, W: innerWidth, H: innerHeight }; }, i);
+      assert.ok(r.l >= 0 && r.r <= r.W && r.t >= 0 && r.b <= r.H + 1, `menu ${i} @${w}x${h} on screen: ${JSON.stringify(r)}`);
+      await sum.click();
+    }
+    assert.deepEqual(errs.filter(e => !/401|404/.test(e)), []);
+    await ctx.close();
+  }
 });

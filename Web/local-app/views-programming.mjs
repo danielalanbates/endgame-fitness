@@ -45,12 +45,6 @@ export function profileStep(a, { all = false } = {}) {
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x}</button>`).join("")}</div>
   <p class="caption">Nothing in your program will load a marked area.</p>`;
 }
-/** Range-of-motion screen (WORLD_CLASS_GAPS Objective 4): tick restricted areas, mobility work targets them first. */
-export function romStep(a) {
-  const r = a.rom || {};
-  return `<h2>🦵 Any stiff joints?</h2><p class="muted">Optional — tick areas that feel restricted and mobility work targets them first. Leave empty if everything moves well.</p>
-  <div class="chips" role="group" aria-label="Restricted areas">${PG.ROM_AREAS.map(([id, label]) => `<button class="chip ${r[id] === "fail" ? "on" : ""}" data-act="pfRom" data-k="${id}" aria-pressed="${r[id] === "fail"}">${label}</button>`).join("")}</div>`;
-}
 function strengthFields(a) {
   const u = unit();
   return `<h3>Starting weights (optional)</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: your first session sets the baseline.</p>
@@ -140,7 +134,7 @@ export function programView(title) {
   <h2>Week ${week}${pos?.deload ? " (deload)" : ""}: your sessions</h2>
   <div class="prog-days-grid">${program.days.map((d, di) => (d.session ? "" : dayCard(t, program, di, week, d.weekday === todayName, pos))).join("")}</div>
   <section class="card"><h3>Why this program</h3><dl class="why">${PM.explainProgram(program, t.profile).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-  ${program.audit?.deficiencies?.length ? `<details><summary class="caption">Trade-offs the engine could not avoid (${program.audit.deficiencies.length})</summary><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}</section></div>`;
+  ${program.audit?.deficiencies?.length ? `<details><summary class="caption">Where this program falls short (${program.audit.deficiencies.length})</summary><p class="caption">The builder aims to hit every target: enough weekly sets for each muscle, balanced pushing and pulling, and nothing that loads an injured area. With your days, time and equipment it couldn't hit these. More days, more time per day or more equipment usually closes them.</p><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>` : ""}</section></div>`;
 }
 
 /** Settings card: a summary of the answers with a way into Build Your Program. */
@@ -157,7 +151,7 @@ function builderSheet(s) {
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-  ${profileStep(s.a, { all: true })}${romStep(s.a)}${strengthFields(s.a)}
+  ${profileStep(s.a, { all: true })}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
   <label class="field">Sport template (optional)<select name="sport" data-change="pf">${[["", "General athleticism"], ...PG.SPORTS].map(([v, l]) => `<option value="${v}" ${String(s.a.sport || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -190,7 +184,6 @@ export function progSheets(s) {
 const FIVE = [["bench5", "benchPress5RM"], ["squat5", "squat5RM"], ["dead5", "deadlift5RM"]];
 Object.assign(actions, {
   pfInjury(el) { const a = form(), v = el.dataset.v; a.injuries = a.injuries.includes(v) ? a.injuries.filter(x => x !== v) : [...a.injuries, v]; render(); },
-  pfRom(el) { const a = form(), k = el.dataset.k; a.rom = { ...(a.rom || {}) }; a.rom[k] = a.rom[k] === "fail" ? null : "fail"; a.romAnswered = true; render(); },
   pfWeekday(el) {
     const a = form(), v = el.dataset.v, w = a.weekdays || [];
     if (w.includes(v)) a.weekdays = w.filter(x => x !== v);

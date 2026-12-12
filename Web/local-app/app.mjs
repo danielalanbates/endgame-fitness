@@ -14,7 +14,7 @@ import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
-import { profileStep, romStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
@@ -99,7 +99,7 @@ function picker() {
 // training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
-const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile", "rom"];
+const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
 function canContinue(o) {
   switch (stepIds(o)[o.step]) {
     case "waiver": return o.waiver;
@@ -126,8 +126,7 @@ function onboarding() {
   if (id === "equipment") body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = profileStep(o);
-  if (id === "rom") body = romStep(o);
-  const last = id === "rom";
+  const last = id === "profile";
   return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
@@ -495,7 +494,7 @@ Object.assign(actions, {
   obNext() {
     const o = ob(); if (!canContinue(o)) return;
     const id = stepIds(o)[o.step];
-    if (id === "rom") return finishOnboarding();
+    if (id === "profile") return finishOnboarding();
     if (id === "needs" && o.pursuit && GL.goalNeeds(o.pursuit.id, o.pursuit.level).skills.length) o.skillsAnswered = true; // they were asked: none ticked means none yet
     if (id === "equipment") o.equipment = o.equipment || "Full Gym";
     o.step++; render();
@@ -659,11 +658,31 @@ async function afterLaunch() {
   if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
   route(); handleDeepLinks();
 }
+/** A ⋯ menu opens below its button, lined up with the button's right edge. Near a screen edge it is moved or flipped so it
+ *  stays fully visible, and scrolls if it is taller than the room it has. */
+function keepMenuOnScreen(e) {
+  const d = e.target;
+  if (!d?.matches?.("details.menu") || !d.open) return;
+  const panel = d.querySelector(":scope > div"), sum = d.querySelector("summary");
+  if (!panel || !sum) return;
+  const W = document.documentElement.clientWidth, H = innerHeight, M = 8;
+  Object.assign(panel.style, { top: "", bottom: "", maxHeight: "", overflowY: "", transform: "" });
+  let r = panel.getBoundingClientRect();
+  if (r.bottom > H - M) {
+    const s = sum.getBoundingClientRect(), up = s.top - M, down = H - M - s.bottom;
+    if (up > down) { panel.style.top = "auto"; panel.style.bottom = "44px"; if (r.height > up) Object.assign(panel.style, { maxHeight: up + "px", overflowY: "auto" }); }
+    else Object.assign(panel.style, { maxHeight: down + "px", overflowY: "auto" });
+  }
+  r = panel.getBoundingClientRect();
+  if (r.left < M) panel.style.transform = `translateX(${M - r.left}px)`;
+  else if (r.right > W - M) panel.style.transform = `translateX(${W - M - r.right}px)`;
+}
 function boot() {
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
   document.addEventListener("input", onInput);
   document.addEventListener("contextmenu", onContext);
+  document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
   addEventListener("online", () => { ui.online = true; });
   addEventListener("offline", () => { ui.online = false; });
   addEventListener("hashchange", handleDeepLinks);

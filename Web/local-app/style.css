@@ -180,7 +180,7 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .setrow .del { border: 0; background: none; color: var(--muted); min-height: 44px; padding: 0; }
 .menu { position: relative; } .menu summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; display: grid; place-items: center; font-size: 1.3rem; }
 .menu summary::-webkit-details-marker { display: none; }
-.menu > div { position: absolute; right: 0; top: 44px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; z-index: 6; display: grid; min-width: 180px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
+.menu > div { position: absolute; right: 0; top: 44px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; z-index: 6; display: grid; min-width: 180px; box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
 .menu > div button { border: 0; background: none; text-align: left; padding: 12px; min-height: 44px; } .menu .danger { color: var(--red); }
 
 /* Progress */

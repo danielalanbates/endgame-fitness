@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: injuries replace body movements (7.19.0)
+
+- ROM questions removed from onboarding/builder/goal sheet (archived `Docs/archive/BODY_MOVEMENTS.md`); injuries are the last onboarding question. "Trade-offs" wording → "Where this program falls short". `keepMenuOnScreen` in app.mjs positions ⋯ menus.
+
 ## 2026-12-12: no launch splash (7.18.1)
 
 - `ui.stage` starts at "start" (plain "Loading…"), `afterLaunch()` runs at boot. No splash, no dragon during launch; the dragon remains on the sign-in screen only.
