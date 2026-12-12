@@ -12,7 +12,7 @@ try { if (storage && !(store.legacyMigrated && store.legacySessionsImported)) { 
 // Single-program model: anyone on a library, combined, wizard, quick or hand-made program (or none, after a v7 import)
 // gets a program generated from their answers. History, XP, records and streaks are untouched.
 try { if (PM.migrateStore(store)) L.save(storage, store); } catch {}
-export const ui = { stage: "splash", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
+export const ui = { stage: "start", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
   user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
 
 export function persist() {

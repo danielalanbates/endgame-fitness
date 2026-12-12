@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-12: no launch splash (7.18.1)
+
+- `ui.stage` starts at "start" (plain "Loading…"), `afterLaunch()` runs at boot. No splash, no dragon during launch; the dragon remains on the sign-in screen only.
+
 ## 2026-12-12: confirm details, priorities retired (7.18.0)
 
 - `answers.goalConfirmed` (goal id). Set by `GL.applyGoalSetup` (the Confirm button) and onboarding; cleared when a different goal is picked. `views-goal-setup.mjs` `needsConfirm`/`confirmCard`.

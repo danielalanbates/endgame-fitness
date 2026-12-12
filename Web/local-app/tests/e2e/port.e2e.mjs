@@ -959,7 +959,7 @@ test("existing player starts a goal at level 1 → the follow-up sheet opens pre
   await phone.close();
 });
 
-test("signed in: the launch splash is built once, not rebuilt by each background call that finishes (no flashing dragon)", async () => {
+test("signed in: launching shows no splash and no dragon at all (nothing to blink), straight to the app", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const wait = ms => new Promise(r => setTimeout(r, ms));
   await ctx.route("**/api/endgame/**", async route => {
@@ -968,17 +968,18 @@ test("signed in: the launch splash is built once, not rebuilt by each background
     if (path === "me") return json({ user: { id: "uL", membership_user_id: "muL", display_name: "Logan Lee" } });
     if (path === "state" && req.method() === "GET") return json({ state: { version: 1, selected: "uL", players: [LEGACY_PLAYER], rivals: [] }, revision: 7 });
     if (path === "state" && req.method() === "PUT") return json({ revision: 8, raidRewards: [] });
-    if (path.startsWith("social/")) { await wait(path.includes("xp") ? 450 : 250); return json(path.includes("xp") ? { xp: 0 } : {}); } // land while the splash is still up
+    if (path.startsWith("social/")) { await wait(path.includes("xp") ? 450 : 250); return json(path.includes("xp") ? { xp: 0 } : {}); } // land while the app is still starting
     return json({ error: "Not mocked" }, 404);
   });
   await ctx.addInitScript(() => {
     window.__splash = 0;
-    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches?.(".splash") || n.querySelector?.(".splash"))) window.__splash++; }).observe(document, { childList: true, subtree: true });
+    const logo = n => n.matches?.(".splash, img[src*='dragon'], .dragon") || n.querySelector?.(".splash, img[src*='dragon'], .dragon");
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && logo(n) && !document.querySelector(".shell")) window.__splash++; }).observe(document, { childList: true, subtree: true });
   });
   const P = await newPage(ctx);
   await P.page.goto(BASE);
   await P.page.waitForSelector(".shell", { timeout: 15000 });
-  assert.equal(await P.page.evaluate(() => window.__splash), 1, "the splash element is created once");
+  assert.equal(await P.page.evaluate(() => window.__splash), 0, "no splash or dragon logo is ever drawn while launching");
   await ctx.close();
 });
 

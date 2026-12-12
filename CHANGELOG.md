@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.18.1] - 2026-12-12: No launch splash, no dragon blink
+
+Daniel: "Remove the dragon blink completely".
+
+### Changed
+- The launch splash screen is gone, along with its quote. The app goes straight from loading to sign-in, the player picker or the app, and the plain loading screen no longer shows the dragon, so there is nothing left to blink. The dragon still appears on the sign-in screen (a screen that stays, not a flash).
+- Removed the splash styles and the old splash-logo test; the browser test now asserts no splash or dragon is drawn while a signed-in player launches.
+
 ## [7.18.0] - 2026-12-12: Confirm your details; "What matters most" retired
 
 Daniel, 2026-12-12: "When the user selects a goal it should autofill the questionnaire answers if it already had something stored. But it should still make the user confirm those choices. Build your program no longer needs the what matters most functions. You can archive that. The browser is defaulting to a little too wide on my phone."

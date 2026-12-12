@@ -7,7 +7,6 @@
   --bg: #F5F5F7; --panel: #FFFFFF; --text: #1D1D1F; --muted: #6E6E73; --line: #E3E3E8; --soft-a: .10; --shadow: 0 2px 5px rgba(0,0,0,.05);
   --title: linear-gradient(90deg, var(--purple), var(--blue));
   --hero: linear-gradient(90deg, var(--hero-start), var(--purple), var(--blue));
-  --splash: linear-gradient(135deg, var(--purple), var(--blue), var(--green));
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #111216; --panel: #1C1C22; --text: #F5F5F7; --muted: #A1A1A8; --line: #2E2E36; --soft-a: .22; --shadow: none; --lp: #241E33; --lb: #1A2430; --lg: #18291F; --lo: #2E231B; } }
@@ -90,10 +89,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .copyright { color: var(--muted); font-size: .8rem; text-align: center; margin: 24px 0 8px; }
 
 /* Launch */
-.splash { position: fixed; inset: 0; background: var(--splash); display: grid; place-items: center; color: #fff; z-index: 50; animation: fade .6s; padding: 16px; text-align: center; }
-.splash h1 { font-size: 44px; margin: 8px 0; } .splash p { font-size: 19px; font-weight: 500; max-width: 520px; } .splash-icon { font-size: 88px; }
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .splash { animation: none; } }
 .center-card { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: linear-gradient(135deg, var(--lb), var(--lp), var(--lg)); }
 .center-card .card { width: 100%; max-width: 440px; text-align: center; } .center-card.wide .card { max-width: 760px; }
 .logo { display: inline-block; background: none; flex: none; } .logo img { width: 100%; height: 100%; object-fit: contain; }
@@ -439,7 +435,6 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .session-row, .row-btn { padding: 8px 12px; min-height: 44px; }
   .quest { padding: 8px 0; }
   .getsetup { max-width: 480px; margin: 4vh auto; }
-  .splash h1 { font-size: 32px; } .splash p { font-size: 16px; } .splash-icon { font-size: 56px; }
   /* Workouts index: two columns (schedule + extras), tighter rows */
   .wk-idle.condensed .wk-sched-card { padding: 10px 12px; margin: 6px 0; }
   .wk-idle.condensed .wk-plan-list li { padding: 3px 0; font-size: .86rem; }
