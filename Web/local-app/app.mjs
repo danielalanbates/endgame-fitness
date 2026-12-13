@@ -13,6 +13,7 @@ import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
+import { checkinSheets } from "./views-checkin.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
@@ -197,7 +198,7 @@ function sheets() {
   if (s.name === "managePlayers") return managePlayers();
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
-  return progSheets(s) || trainSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || trainSheets(s) || checkinSheets(s) || communitySheets(s) || "";
 }
 
 // ---------- Dashboard ----------
@@ -332,7 +333,7 @@ function settingsView() {
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Default Rest Time<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
-  ${[["autoRest", "Auto rest timer after each set"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Sound when rest ends"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${s[k] ? "checked" : ""} data-change="setting"></label>`).join("")}
+  ${[["autoRest", "Auto rest timer after each set"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Sound when rest ends"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" ? s.checkins !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Rest length uses Default Rest Time above. Set a per-exercise override from the exercise card during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
   ${programmingCard()}

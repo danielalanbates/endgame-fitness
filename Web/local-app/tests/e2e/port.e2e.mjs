@@ -55,6 +55,9 @@ function watch(page) {
 }
 async function newPage(ctx) { const page = await ctx.newPage(); const errors = watch(page); return { page, errors }; }
 const click = (page, sel) => page.locator(sel).first().click();
+// Quick check-ins (before / after a workout) are optional sheets; the flows below that aren't about them skip them.
+const skipPre = page => click(page, '.sheet [data-act="ckPreSkip"]');
+const skipPost = page => click(page, '.sheet [data-act="ckPostSkip"]');
 async function noOverflow(page, label) {
   const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   assert.ok(o.sw <= o.cw + 1, `${label}: horizontal overflow ${o.sw} > ${o.cw}`);
@@ -142,6 +145,7 @@ test("reload keeps player and answers; no onboarding again", async () => {
 test("start and finish a workout with set logging and a progression suggestion", async () => {
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).click();
+  await skipPre(page);
   await page.waitForSelector(".setrow");
   const row = page.locator('.setrow:has(input[aria-label="Weight"])').first(); // skip timed warm-ups
   const w = row.locator('input[aria-label="Weight"]'), r = row.locator('input[aria-label="Reps"]');
@@ -150,7 +154,7 @@ test("start and finish a workout with set logging and a progression suggestion",
   await page.locator('.setrow:has(input[aria-label="Weight"])').first().locator('[data-act="toggleSet"]').click();
   await page.waitForSelector('.setrow.done:has(input[aria-label="Weight"])');
   await page.screenshot({ path: SHOTS + "05-active-workout-1280.png" });
-  await click(page, '[data-act="finishWorkout"]');
+  await click(page, '[data-act="finishWorkout"]'); await skipPost(page);
   await page.getByText("Session Complete").waitFor();
   await page.screenshot({ path: SHOTS + "06-session-complete-1280.png" });
   await page.getByRole("button", { name: "Done" }).click();
@@ -159,7 +163,7 @@ test("start and finish a workout with set logging and a progression suggestion",
   const start = page.getByRole("button", { name: "Start This Workout" });
   // browse back to the workout we did (first page) if the browser moved on
   for (let i = 0; i < 8 && !(await page.locator(".content").innerText()).includes("1 of"); i++) await click(page, '[data-act="browse"][data-d="-1"]');
-  await start.click();
+  await start.click(); await skipPre(page);
   await page.waitForSelector(".chip.hint", { timeout: 3000 });
   // The logged lift is now prescribed from history (SmartCoach), with this mesocycle week's RIR target.
   const card = page.locator('section.ex:has(input[aria-label="Weight"])').first();
@@ -207,6 +211,7 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
   await page.screenshot({ path: SHOTS + "43-program-implements-1280.png" });
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).click();
+  await skipPre(page);
   const card = page.locator(".card.ex:has(.sub-btn)").filter({ has: page.locator('input[aria-label="Weight"]') }).first();
   const before = (await card.locator("b").first().innerText()).trim();
   await card.locator(".sub-btn").click();
@@ -248,6 +253,7 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
 test("learning: skip a planned lift, do a basically-same one instead → the program swaps it (engine-approved)", async () => {
   await gotoTab(page, "workouts");
   await page.getByRole("button", { name: "Start This Workout" }).click();
+  await skipPre(page);
   await page.waitForSelector(".card.ex");
   const r = await page.evaluate(async () => {
     const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), t = c.T(), a = t.active;
@@ -261,7 +267,7 @@ test("learning: skip a planned lift, do a basically-same one instead → the pro
     return { from: e.baseName, to };
   });
   assert.ok(r, "a swappable planned lift exists");
-  await click(page, '[data-act="finishWorkout"]');
+  await click(page, '[data-act="finishWorkout"]'); await skipPost(page);
   await page.getByText("Session Complete").waitFor();
   await page.locator(".learned").getByText(`now replaces ${r.from}`).waitFor();
   await page.screenshot({ path: SHOTS + "45-learned-1280.png" });
@@ -939,13 +945,13 @@ test("answers given on the computer restore on a new phone after Google sign-in:
   await click(A.page, '[data-act="progHowTo"]');
   await A.page.locator(".sheet").getByText("Cue:").waitFor();
   await click(A.page, '.sheet [data-act="closeSheet"]');
-  await click(A.page, '[data-act="startProgramDay"]');
+  await click(A.page, '[data-act="startProgramDay"]'); await skipPre(A.page);
   const rowA = A.page.locator('.setrow:has(input[aria-label="Weight"])').first();
   await rowA.locator('input[aria-label="Weight"]').fill("115"); await rowA.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await rowA.locator('input[aria-label="Reps"]').fill("8"); await rowA.locator('input[aria-label="Reps"]').dispatchEvent("change");
   await rowA.locator('[data-act="toggleSet"]').click();
   const putsBeforeWk = server.puts;
-  await click(A.page, '[data-act="finishWorkout"]');
+  await click(A.page, '[data-act="finishWorkout"]'); await skipPost(A.page);
   await A.page.getByText("Session Complete").waitFor();
   for (let i = 0; i < 40 && server.puts === putsBeforeWk; i++) await A.page.waitForTimeout(100);
   assert.ok(server.state?.players?.[0]?.sessions?.length >= 1, "workout uploaded to server state");
@@ -1115,7 +1121,7 @@ test("the ⋯ exercise menus stay fully on screen on a phone (first row, last ro
     const { page: pg, errors: errs } = await newPage(ctx);
     await pg.goto(BASE); await pg.waitForSelector(".shell");
     await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
-    await pg.getByRole("button", { name: "Start This Workout" }).click(); await pg.waitForSelector("section.ex .menu summary");
+    await pg.getByRole("button", { name: "Start This Workout" }).click(); await click(pg, '.sheet [data-act="ckPreSkip"]'); await pg.waitForSelector("section.ex .menu summary");
     const n = await pg.locator("section.ex .menu summary").count();
     for (const i of [0, 1, n - 1]) {
       const sum = pg.locator("section.ex .menu summary").nth(i); await sum.scrollIntoViewIfNeeded(); await sum.click(); await pg.waitForTimeout(150); // the browser fires `toggle` after opening
@@ -1126,4 +1132,113 @@ test("the ⋯ exercise menus stay fully on screen on a phone (first row, last ro
     assert.deepEqual(errs.filter(e => !/401|404/.test(e)), []);
     await ctx.close();
   }
+});
+
+// ---------- Quick check-ins before and after a workout (7.23.0) ----------
+const seedPlayer = (ctx, settings = {}) => ctx.addInitScript(s => {
+  if (localStorage.getItem("seeded")) return; localStorage.setItem("seeded", "1");
+  const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
+  localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
+    training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true, ...s } } },
+    household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+}, settings);
+
+test("check-ins: a tired start trims today's loads and asks for a rep in reserve; the after-workout answers show in the summary, the Progress card and the Program notes (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx);
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.locator(".sheet").getByText("Quick check-in").waitFor();
+  await noOverflow(pg, "pre check-in@390");
+  // Plant known loads on the first lift so the trim is measurable.
+  const before = await pg.evaluate(async () => { const c = await import("./core.mjs"), e = c.T().active.exercises.find(e => (!e.kind || e.kind === "lift") && e.sets.length); e.sets.forEach(s => { s.weight = 100; s.completed = false; }); e.targetRir = 2; return { name: e.name }; });
+  for (const [k, v] of [["energy", "1"], ["sleep", "lt5"], ["sore", "joints"]]) await click(pg, `.sheet [data-act="ckPick"][data-k="${k}"][data-v="${v}"]`);
+  await click(pg, '.sheet [data-act="ckArea"][data-v="Knee"]');
+  await click(pg, '.sheet [data-act="ckPick"][data-k="stress"][data-v="high"]');
+  assert.equal(await pg.locator('.sheet [data-act="ckPick"][data-k="energy"][data-v="1"]').getAttribute("aria-pressed"), "true");
+  await click(pg, '.sheet [data-act="ckPreSave"]');
+  await pg.waitForFunction(() => !document.querySelector(".sheet"));
+  const after = await pg.evaluate(async n => { const c = await import("./core.mjs"), a = c.T().active, e = a.exercises.find(e => e.name === n); return { w: e.sets.map(s => s.weight), rir: e.targetRir, pre: a.pre }; }, before.name);
+  assert.ok(after.w.every(w => w === 90), `loads trimmed 10%: ${after.w}`);
+  assert.equal(after.rir, 3, "one more rep in reserve");
+  assert.equal(after.pre.sleep, "lt5"); assert.deepEqual(after.pre.areas, ["Knee"]); assert.equal(after.pre.trim, 0.9);
+  await pg.locator(".checkin-note").getByText(/Loads are trimmed 10%/).waitFor(); // stays on screen after the pop-up is gone
+  await noOverflow(pg, "check-in note@390");
+  await pg.screenshot({ path: SHOTS + "14-checkin-trim-390.png" });
+  // Do one set, finish: the "How did that go?" sheet comes up.
+  const row = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
+  await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
+  await row.locator('[data-act="toggleSet"]').click();
+  await click(pg, '[data-act="finishWorkout"]');
+  await pg.locator(".sheet").getByText("How did that go?").waitFor();
+  await noOverflow(pg, "post check-in@390");
+  await click(pg, '.sheet [data-act="ckPick"][data-k="effort"][data-v="hard"]');
+  await click(pg, '.sheet [data-act="ckPick"][data-k="pain"][data-v="sharp"]');
+  await pg.locator(".sheet .safety-note").getByText("Sharp pain is a stop sign").waitFor();
+  await click(pg, '.sheet [data-act="ckArea"][data-v="Knee"]');
+  await click(pg, '.sheet [data-act="ckPick"][data-k="next"][data-v="easier"]');
+  await pg.fill('.sheet input[name="ckNote"]', "left knee twinged");
+  await pg.screenshot({ path: SHOTS + "15-checkin-after-390.png" });
+  await click(pg, '.sheet [data-act="ckPostSave"]');
+  await pg.getByText("Session Complete").waitFor();
+  const block = await pg.locator(".learned", { hasText: "How you felt" }).innerText();
+  assert.match(block, /Before: energy wiped, slept under 5 h, joints sore \(knee\), high stress\. Readiness \d+\/100\./);
+  assert.match(block, /After: felt hard, sharp pain \(knee\)[\s\S]*next time: easier[\s\S]*left knee twinged/);
+  await pg.getByRole("button", { name: "Done" }).click();
+  await pg.evaluate(async () => (await import("./core.mjs")).closeSheet());
+  // Saved on the session; Progress card and Program note read it back.
+  const saved = await pg.evaluate(async () => (await import("./core.mjs")).T().sessions.at(-1).checkin);
+  assert.equal(saved.post.pain, "sharp"); assert.equal(saved.pre.energy, 1);
+  await gotoTab(pg, "progress");
+  await pg.locator(".card", { hasText: "How you've been feeling" }).waitFor();
+  await gotoTab(pg, "programs");
+  await pg.locator(".checkin-flag").getByText(/sharp pain/i).waitFor();
+  await noOverflow(pg, "program notes@390");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it open, and the Settings switch turns both sheets off (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx);
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await skipPre(pg);
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().active.pre ?? null), null, "skipped: nothing saved, nothing trimmed");
+  const row = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
+  await row.locator('input[aria-label="Weight"]').fill("100"); await row.locator('input[aria-label="Weight"]').dispatchEvent("change");
+  await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
+  await row.locator('[data-act="toggleSet"]').click();
+  await click(pg, '[data-act="finishWorkout"]');
+  await pg.locator(".sheet").getByText("How did that go?").waitFor();
+  await click(pg, '.sheet header [data-act="closeSheet"]'); // back to the workout, not finished
+  assert.ok(await pg.evaluate(async () => !!(await import("./core.mjs")).T().active), "still in the workout");
+  await click(pg, '[data-act="finishWorkout"]'); await skipPost(pg);
+  await pg.getByText("Session Complete").waitFor();
+  assert.equal(await pg.locator(".learned", { hasText: "How you felt" }).count(), 0, "nothing answered: no block");
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().sessions.at(-1).checkin ?? null), null);
+  await pg.evaluate(async () => (await import("./core.mjs")).closeSheet());
+  // Settings → switch off → starting and finishing show no sheet.
+  await gotoTab(pg, "settings");
+  const sw = pg.locator('input[name="checkins"]').first();
+  await sw.waitFor();
+  assert.equal(await sw.isChecked(), true);
+  await sw.uncheck();
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().settings.checkins), false);
+  await gotoTab(pg, "workouts");
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow");
+  assert.equal(await pg.locator(".sheet").count(), 0, "no check-in sheet when it's off");
+  const row2 = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
+  await row2.locator('input[aria-label="Weight"]').fill("100"); await row2.locator('input[aria-label="Weight"]').dispatchEvent("change");
+  await row2.locator('input[aria-label="Reps"]').fill("8"); await row2.locator('input[aria-label="Reps"]').dispatchEvent("change");
+  await row2.locator('[data-act="toggleSet"]').click();
+  await click(pg, '[data-act="finishWorkout"]');
+  await pg.getByText("Session Complete").waitFor();
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
 });

@@ -3,7 +3,12 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 12, 2026.
+Updated December 13, 2026.
+
+## 2026-12-13: quick check-ins before and after workouts (7.23.0)
+
+- `checkins.mjs` (logic) + `views-checkin.mjs` (sheets). `startScheduled` opens `preCheck`; `finishWorkout` opens `postCheck` then `finishWorkoutNow`. `session.checkin = {pre, post}` syncs via `sessionsMeta.checkin`. Low readiness trims open lift loads 5/10% and adds RIR. Program notes, Progress card, summary block; Settings switch `checkins`. Full detail: `Docs/CHECKINS.md`.
+- Not wired into program generation yet (so no `MODEL_VERSION` bump). Open: feed repeated too-hard/too-easy into the next mesocycle; real-phone check.
 
 ## 2026-12-13: goal overrides preferences, safety banner, CrossFit built out (7.22.0)
 

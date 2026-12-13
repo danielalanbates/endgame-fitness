@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.23.0] - 2026-12-13: Quick check-ins before and after workouts
+
+Daniel: "Can we work in beginning and exit questionnaires to workouts to better understand where the user is at?"
+
+### Added
+- **"Quick check-in" before a workout:** energy, sleep, soreness (and which joints) and stress, all optional, one tap each. A low readiness score trims the planned loads on lifts not yet ticked (5% or 10%, rounded to loadable weights) and adds one rep in reserve, with a note that stays on the workout screen. Nothing is skipped and every number can be edited.
+- **"How did that go?" after a workout:** how hard it felt, pain (none, mild, sharp, and where), energy left, easier/same/harder next time, and an optional note. Sharp pain shows a stop-sign note. The back arrow returns to the workout; Skip finishes without answers.
+- **Where the answers show up:** a "How you felt" block in the session summary and in each workout's detail, a "How you've been feeling" card on Progress (4-week readiness, effort, energy, sore areas), and notes on the Program page (sharp pain, the same sore area 3 times in 5, 3 hard workouts in a row, 3 easy ones, 3 run-down starts).
+- **Settings switch** "Quick check-in before and after workouts" (on by default). Recovery Sessions and Steps Walks are not asked.
+- Answers are saved on the session (`session.checkin`) and sync with the cloud save (`sessionsMeta.checkin`, whitelisted). Not used to rebuild the program, so `MODEL_VERSION` stays 7. Details and next steps: `Docs/CHECKINS.md`.
+
+### Tests
+- `tests/checkins.test.mjs` (answers whitelisted, readiness and advice thresholds, notes, 4-week summary, wording, cloud round trip). Two new browser tests (tired start trims loads, the after sheet, summary, Progress card, Program note; Skip, Back and the Settings switch). Existing browser tests skip the new sheets.
+
 ## [7.22.1] - 2026-12-13: Players now get the new programming without rebuilding by hand
 
 Daniel: "I am still not seeing a lot of the features that I suggested."
