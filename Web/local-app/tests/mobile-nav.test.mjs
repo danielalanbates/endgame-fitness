@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
 const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
 // app.mjs touches the DOM on import; read the two tables from source instead.
-const table = name => Function(`return ${src.match(new RegExp(`export const ${name} = (\\[[\\s\\S]*?\\n\\]);`))[1]}`)();
+const BARBELL = "<svg/>"; // the Equipment icon is an inline SVG constant in app.mjs
+const table = name => Function("BARBELL", `return ${src.match(new RegExp(`export const ${name} = (\\[[\\s\\S]*?\\n\\]);`))[1]}`)(BARBELL);
 
 test("every desktop section sits in exactly one of five bottom tabs; nothing hides behind a More sheet", () => {
   const tabs = table("TABS").map(t => t[0]), groups = table("PHONE_GROUPS");

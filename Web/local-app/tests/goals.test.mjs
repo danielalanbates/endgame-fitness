@@ -495,3 +495,18 @@ test("a newly picked goal is unconfirmed until the player confirms; a level-up k
   assert.equal(GL.applyGoalToAnswers(out.answers, { id: "general-strength", level: "intermediate" }).goalConfirmed, "general-strength");
   assert.equal(GL.applyGoalToAnswers(out.answers, { id: "marathon", level: "beginner" }).goalConfirmed, null, "a different goal is confirmed afresh");
 });
+
+// ---------- The goal, not the priorities list, decides the programming ----------
+test("with a goal, the priorities are the goal's own; the player's old ranking is ignored", () => {
+  const old = ["fatloss", "mobility", "sport", "conditioning", "longevity", "muscle", "strength"];
+  const none = G.normalizeAnswers({ priorities: old });
+  assert.deepEqual(none.priorities.slice(0, 3), old.slice(0, 3), "no goal: the player's ranking stands");
+  const a = G.normalizeAnswers({ priorities: old, pursuitGoal: { id: "general-strength", level: "beginner" } });
+  const top = GL.goalById("general-strength").priorities;
+  assert.deepEqual(a.priorities.slice(0, top.length), top);
+  assert.deepEqual(a.priorities.slice(top.length), G.PRIORITY_IDS.filter(id => !top.includes(id)), "the rest follow in the default order, not the old ranking");
+  // Rebuilding programs from the old ranking with the same goal gives the same program.
+  const x = PM.buildFromAnswers({ profile: {}, sessions: [] }, { ...a, priorities: old }, Date.now());
+  const y = PM.buildFromAnswers({ profile: {}, sessions: [] }, { ...a, priorities: [...G.PRIORITY_IDS].reverse() }, Date.now());
+  assert.deepEqual(x.answers.priorities, y.answers.priorities);
+});

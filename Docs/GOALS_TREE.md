@@ -85,6 +85,10 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## The goal decides the program (7.20.0)
+
+With a goal set, `answers.priorities` is overwritten on every normalize with the goal's priorities (catalog order) followed by the default order, so no stored ranking can steer the program. There is no priority UI any more (archived in `Docs/archive/WHAT_MATTERS_MOST.md`). Without a goal the stored ranking still applies.
+
 ## Confirm your details (7.18.0)
 
 After a goal is picked the setup sheet opens pre-filled from the stored answers (including equipment, days per week and injuries) and asks the player to confirm. `answers.goalConfirmed` records which goal's answers were confirmed; until then a dashboard/Goals card nags. Build Your Program no longer has the priorities ranking (archived).

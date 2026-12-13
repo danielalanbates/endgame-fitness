@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-13: goal decides the program (7.20.0)
+
+- `normalizeAnswers` sets `priorities` from the goal when one is set. Program page/dashboard wording is goal-first. Mac sidebar: Goals under Program (`SIDE_SUB`), barbell SVG for Equipment (`BARBELL`).
+
 ## 2026-12-12: injuries replace body movements (7.19.0)
 
 - ROM questions removed from onboarding/builder/goal sheet (archived `Docs/archive/BODY_MOVEMENTS.md`); injuries are the last onboarding question. "Trade-offs" wording → "Where this program falls short". `keepMenuOnScreen` in app.mjs positions ⋯ menus.

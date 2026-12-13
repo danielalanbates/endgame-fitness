@@ -135,6 +135,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .side-brand { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; margin-bottom: 18px; }
   .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
   .pill { display: flex; align-items: center; gap: 10px; border: 2px solid transparent; background: none; border-radius: 999px; padding: 8px 14px; text-align: left; min-height: 44px; transition: background .2s; }
+  .pill.sub { margin-left: 18px; min-height: 38px; padding: 5px 12px; font-size: .94em; }
+  .pill > span { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; }
   .pill:hover { background: color-mix(in srgb, var(--c) 10%, transparent); }
   .pill.on { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: color-mix(in srgb, var(--c) 50%, transparent); font-weight: 600; }
   .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; font-size: .82rem; display: grid; gap: 4px; }

@@ -508,7 +508,7 @@ export function explainProgram(program, profile = null) {
   const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
   const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
   const top = a.priorities.slice(0, 3);
-  out.push(["Priorities", `Your top three (${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
+  out.push([a.pursuitGoal ? "Focus (from your goal)" : "Priorities", `${a.pursuitGoal ? `Your goal, ${GL.goalById(a.pursuitGoal.id).name}, sets the focus: ` : "Your top three "}(${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
   const tier = PG.ageTier(a.age);
   out.push(["Age", tier.id === "55+" ? `Age ${a.age}: about 20% less weekly volume, at most 3 loading weeks before a deload, never closer than 2 reps to failure, joint-friendly variations and balance work.`
     : tier.id === "40+" ? `Age ${a.age}: about 10% less weekly volume, a lower cap per muscle and at most 4 loading weeks before a deload.`
@@ -598,7 +598,7 @@ const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(
 /** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */
 export function explainChanges(before, after) {
   const out = [];
-  if (!before) return ["Your program was built from your answers."];
+  if (!before) return [after.answers?.pursuitGoal ? `Your program was built around your goal, ${GL.goalById(after.answers.pursuitGoal.id).name}.` : "Your program was built from your answers."];
   const a = before.answers, b = after.answers;
   for (const k of Object.keys(ANSWER_LABEL)) {
     const x = k === "priorities" ? a[k].slice(0, 3) : a[k], y = k === "priorities" ? b[k].slice(0, 3) : b[k];
