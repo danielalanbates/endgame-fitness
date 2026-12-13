@@ -8,6 +8,7 @@ Read [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) before changing anything. In short:
 - Open a PR first and wait for the Cloudflare Pages check; it runs the tests and builds a preview.
 - Run `npm test` (Node 22.13+). No `npm install`, no GitHub Actions.
 - Database changes: new additive `ef_*` migration files only.
+- If you change what the program generator builds, bump `MODEL_VERSION` in `Web/local-app/program-model.mjs`, or players keep their old saved program (`tests/model-version.test.mjs` fails until you do).
 - Signed-in testing: `npm run dev`, then `/dev`.
 - Verify a release with `node scripts/check-live.mjs <sha>` before saying it is live.
 - Say plainly what was not tested. Real sign-in and real-phone checks need a person.

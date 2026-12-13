@@ -49,6 +49,12 @@ If you change `package.json` `version`, update the README's version line too.
 
 Never run `wrangler deploy` from the archived `_archive/standalone-worker-2026-12-04/`.
 
+## 2b. Changing what the program generator builds
+
+Saved programs only rebuild when `MODEL_VERSION` (`Web/local-app/program-model.mjs`) goes up. Change the generator without a bump
+and every existing player keeps the old program (this happened in 7.20.0 to 7.22.0). `tests/model-version.test.mjs` fingerprints the
+generator's output and fails until you bump the version and update the expected values in that test.
+
 ## 3. Database changes
 
 Add `Server/migrations/000N_name.sql` and release as above. The API applies it itself on the first

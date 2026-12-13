@@ -5,6 +5,8 @@ Code: `Web/local-app/smart-planner.mjs`, `smart-coach.mjs`, `program-generator.m
 (install, migration, calendar mesocycle, prescriptions, explanations, swaps), `views-programming.mjs` (Program tab + Build Your Program).
 Tests: `Web/local-app/tests/programming.test.mjs`, `tests/program-model.test.mjs`.
 
+**Rebuilding saved programs.** `needsRebuild` (program-model.mjs) rebuilds a saved generated program when `t.programModel < MODEL_VERSION`. Any change to what the generator builds needs a `MODEL_VERSION` bump; `tests/model-version.test.mjs` enforces it.
+
 **Single-program model (Daniel, 2026-11-29).** The generator is the ONLY program source. There is no program library,
 picker, combiner, from-scratch editor or user-facing program lab: the 16 prebuilt programs, the Quick Program Builder,
 the old Mac wizard generator, the template/phase editor and the combiner are archived in

@@ -474,6 +474,35 @@ test("goal banners: preferences the goal overrode and injuries that block it; st
   await ctx.close();
 });
 
+test("a program saved before this release is rebuilt on launch: the goal's banners and new sessions appear without a manual rebuild (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE);
+  await pg.getByRole("button", { name: "Continue on this device without signing in" }).click({ timeout: 15000 });
+  await click(pg, '[data-act="editPlayer"]');
+  await pg.fill('.sheet input[name="pname"]', "Ola");
+  await click(pg, '.sheet [data-act="savePlayer"]');
+  await onboard(pg, "Ola");
+  await pg.evaluate(async () => {
+    const core = await import("./core.mjs"), PM = await import("./program-model.mjs"), GL = await import("./goals.mjs"), t = core.T();
+    const base = { ...PM.answersFor(t, {}).answers, daysPerWeek: 3, weekdays: [], injuries: ["Wrist"], equipment: "Full Gym" };
+    PM.buildFromAnswers(t, GL.applyGoalToAnswers(base, { id: "crossfit", level: "advanced" }));
+    // make it look like a program saved by an older release
+    delete t.customProgram.overrides; delete t.customProgram.limits; t.programModel = PM.MODEL_VERSION - 1;
+    core.persist();
+  });
+  await pg.reload(); await pg.waitForSelector(".shell", { timeout: 15000 });
+  await gotoTab(pg, "programs");
+  await pg.locator(".goal-override").waitFor();
+  assert.match(await pg.locator(".goal-override").innerText(), /Training days: 3 → 5/);
+  assert.match(await pg.locator(".goal-limits").innerText(), /Wrist injury keeps out: Clean and Jerk/);
+  const text = await pg.locator(".content").innerText();
+  assert.match(text, /Metcon:/, "CrossFit gets metcon sessions");
+  assert.match(text, /Skill: /, "and gymnastics practice");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
 test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });
