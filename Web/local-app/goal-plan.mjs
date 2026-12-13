@@ -11,13 +11,12 @@
 //  - The USER decides the limits: days per week or on/off schedule, session length and daily time, equipment, injuries.
 //    The generator treats those as hard walls. The plan never changes them; when a goal asks for more than the limits
 //    allow, program-generator reports the gap ("Where this program falls short") instead of breaking a limit.
-import { benchmarksFor, goalById } from "./goals.mjs";
+import { benchmarksFor, goalById, LEVEL_IDS } from "./goals.mjs";
 
-const METCON_MIN = 20; // minutes a metcon session adds to the week's conditioning
-const STRENGTH_FLOOR_MIN = 90; // every goal keeps some strength work: about two short sessions
-const STRENGTH_PER_LIFT_MIN = 25; // each benchmark lift or skill asks for more strength time, up to the cap
-const STRENGTH_CAP_MIN = 200;
+const CARDIO_SESSION_MIN = 60; // minutes of cardio in a typical cardio session
 const MAX_CARDIO_SHARE = 0.7;
+/** The catalog's skill ids → the gymnastics ladder ids (gymnastics.mjs). */
+const SKILL_ID = { muscleup: "muscleUp", frontlever: "frontLever" };
 
 /**
  * The training a goal asks for, or null without a goal.
@@ -34,17 +33,23 @@ export function goalPlan(goal) {
   const num = b => { const t = typeof b.target === "function" ? b.target(ctx) : b.target; return Number.isFinite(t) ? t : 0; };
   const best = kind => Math.max(0, ...marks.filter(b => b.kind === kind).map(num));
   const cardioMinutes = best("minutes-week"), longestMinutes = best("minutes-session");
-  const metconSessions = best("sessions-week"), mobilitySessions = best("mobility-week"), idealDays = best("days-week");
+  const metconSessions = best("sessions-week"), mobilitySessions = best("mobility-week");
+  // Days: the goal's own days benchmark, or a `trainDays` hint on goals that do not measure days (CrossFit).
+  const idealDays = best("days-week") || goalById(goal.id).trainDays?.[LEVEL_IDS.indexOf(level)] || 0;
   const featured = [...new Set(marks.filter(b => b.kind === "lift" || b.kind === "reps").flatMap(b => b.match || []))];
   const lifts = marks.filter(b => b.kind === "lift" || b.kind === "reps").map(b => ({ label: b.label, match: b.match || [] }));
-  const skills = marks.filter(b => b.kind === "skill").map(b => b.skill);
+  const skills = marks.filter(b => b.kind === "skill").map(b => SKILL_ID[b.skill] || b.skill);
+  // Clean and jerk / snatch are practised as power work (they are not in the lift catalog): library-exact names, in benchmark order.
+  const olympic = marks.filter(b => b.kind === "lift" && b.key === "cleanjerk").map(() => "Clean and Jerk").concat(marks.filter(b => b.kind === "lift" && b.key === "snatch").map(() => "Power Snatch"));
   const strengthItems = marks.filter(b => b.kind === "lift" || b.kind === "reps" || b.kind === "skill").length;
-  const cardioTotal = cardioMinutes + metconSessions * METCON_MIN;
-  const strengthMinutes = Math.min(STRENGTH_CAP_MIN, Math.max(STRENGTH_FLOOR_MIN, strengthItems * STRENGTH_PER_LIFT_MIN));
-  // The share of the week's sessions that are cardio. A goal with no cardio benchmark leaves the share to the usual mix.
-  const cardioShare = cardioTotal > 0 ? Math.min(MAX_CARDIO_SHARE, cardioTotal / (cardioTotal + strengthMinutes)) : null;
+  // The share of the week's sessions that are cardio. Cardio minutes become sessions (about an hour each; a metcon replaces a cardio
+  // day); the lifts and skills the goal measures set how many lifting sessions it needs (2 to 4). A goal with no cardio or
+  // metcon benchmark leaves the share to the usual mix.
+  const cardioSessions = Math.max(cardioMinutes / CARDIO_SESSION_MIN, metconSessions);
+  const strengthSessions = Math.min(4, Math.max(2, Math.ceil(strengthItems / 2)));
+  const cardioShare = cardioSessions > 0 ? Math.min(MAX_CARDIO_SHARE, cardioSessions / (cardioSessions + strengthSessions)) : null;
   return { goalId: goal.id, level, cardioMinutes, longestMinutes, metconSessions, mobilitySessions, idealDays, cardioShare,
-    featured, lifts, skills, enduranceLed: cardioShare != null && cardioShare >= 0.5 };
+    featured, lifts, skills, olympic, enduranceLed: cardioShare != null && cardioShare >= 0.5 };
 }
 
 /** Weekly cardio minutes a built week actually holds (sessions of cardio, intervals and conditioning blocks). */

@@ -444,6 +444,36 @@ test("onboarding → Program → Build Your Program has no ranking question → 
   await ctx.close();
 });
 
+test("goal banners: preferences the goal overrode and injuries that block it; step down brings your settings back (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE);
+  await pg.getByRole("button", { name: "Continue on this device without signing in" }).click({ timeout: 15000 });
+  await click(pg, '[data-act="editPlayer"]');
+  await pg.fill('.sheet input[name="pname"]', "Rae");
+  await click(pg, '.sheet [data-act="savePlayer"]');
+  await onboard(pg, "Rae");
+  await pg.evaluate(async () => {
+    const core = await import("./core.mjs"), PM = await import("./program-model.mjs"), GL = await import("./goals.mjs"), t = core.T();
+    const base = { ...PM.answersFor(t, {}).answers, daysPerWeek: 3, weekdays: [], injuries: ["Knee"] };
+    PM.buildFromAnswers(t, GL.applyGoalToAnswers(base, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 }));
+    core.persist(); core.render();
+  });
+  await gotoTab(pg, "programs");
+  await pg.locator(".goal-override").waitFor();
+  assert.match(await pg.locator(".goal-override").innerText(), /Your goal overrode a setting[\s\S]*Training days: 3 → 4/);
+  assert.match(await pg.locator(".goal-limits").innerText(), /Your injuries are preventing proper programming for Marathon[\s\S]*Knee injury keeps out: Back squat/);
+  await noOverflow(pg, "goal banners@390");
+  await pg.screenshot({ path: SHOTS + "13-goal-banners-390.png" });
+  await click(pg, '.goal-override [data-act="goalStepDown"]');
+  await pg.waitForFunction(() => !document.querySelector(".goal-override"));
+  const st = await pg.evaluate(() => { const s = JSON.parse(localStorage.getItem("endgamefitness.mac-port.v1")), t = s.training[s.currentPlayerId]; return { level: t.programming.pursuitGoal.level, days: t.programming.daysPerWeek, tab: document.querySelector(".sidebar nav .on, .tabbar button.on")?.dataset?.tab || null }; });
+  assert.equal(st.level, "beginner");
+  assert.equal(st.days, 3, "the player's own 3 days were never changed");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
 test("every screen renders at 1280/390/360 with no errors, no overflow, labels in Mac order", async () => {
   for (const [w, h] of SIZES) {
     await page.setViewportSize({ width: w, height: h });

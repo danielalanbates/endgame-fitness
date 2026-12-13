@@ -85,6 +85,10 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## Overrides, limits and the banners (7.22.0)
+
+A goal overrides *preferences* (days per week, the daily limit on its one long cardio day) and never *safety limits* (injuries, pain stops, equipment). Overrides are recorded on the program (`overrides`) and the player's own answers are saved untouched (`requested`), so stepping down or changing goal restores them. What the safety limits keep out is `program.limits`. The Program page shows a banner for each. CrossFit uses `trainDays: [3, 4, 5, 6]` on the goal because it does not measure days. Goals with Clean and Jerk / Snatch benchmarks get `olympicBlock`; goals with a metcon benchmark get `goalMetcons`; goal skills drive the skill drill.
+
 ## The goal drives the workout, the limits stay walls (7.21.0)
 
 `goal-plan.mjs` turns a goal at its program level into a plan: `cardioMinutes`, `longestMinutes`, `metconSessions`, `mobilitySessions`, `idealDays`, `featured` lift names (the `match` names of its lift and rep benchmarks) and `cardioShare`. The generator uses it three ways: the session mix (`mixFor`), the main lifts (`ctx.featured`, chosen first in `ranked` once gear, injuries, pain stops and weekly joint limits have filtered the pool) and one long zone 2 day. The player's limits are never bent: days, weekdays, daily minutes, equipment and injuries are applied first, and a gap is reported as "Goal: ..." in "Where this program falls short". To add a goal's behaviour, add benchmarks in `goal-catalog.mjs`; the plan follows. No goal means the old behaviour byte for byte.

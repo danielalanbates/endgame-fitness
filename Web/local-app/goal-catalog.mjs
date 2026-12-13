@@ -139,7 +139,7 @@ export const GOAL_TREE = [
     goal("crossfit", "CrossFit", "🏆", "Be broadly strong, skilled and conditioned. Advanced targets sit at Regionals level, Competitor at CrossFit Games level; spots are earned at the real qualifiers.", "PSC", [
       squat([[.9, 1.3, 1.7, 2], [.65, 1, 1.35, 1.6]]), dead([[1.2, 1.7, 2.1, 2.5], [.9, 1.35, 1.7, 2]]), cj([[.6, .95, 1.25, 1.5], [.45, .75, 1, 1.15]], 1), snatch([[.45, .7, .95, 1.15], [.35, .55, .75, .9]], 1),
       pull([[6, 10, 15, 20], [3, 6, 12, 15]]), skill("muscleup", "Muscle-ups", "muscleUp", 2), skill("hspu", "Handstand push-ups", "hspu", 2), skill("pistol", "Pistol squat", "pistol", 1),
-      z2([60, 120, 150, 180]), lg([30, 60, 75, 90]), mc([1, 2, 2, 2])], { levelNotes: { advanced: "Regionals / Semifinal level numbers.", competitor: "CrossFit Games level numbers." } }),
+      z2([60, 120, 150, 180]), lg([30, 60, 75, 90]), mc([1, 2, 2, 2])], { trainDays: [3, 4, 5, 6], levelNotes: { advanced: "Regionals / Semifinal level numbers.", competitor: "CrossFit Games level numbers." } }),
     branch("fitness-racing", "Fitness racing", "🏅", "Run, then work, then run again: HYROX and similar.", [
       goal("hyrox", "HYROX", "🏅", "Run fast between stations and stay strong through all eight. Competitor targets sit at Nationals level.", "CSP", [
         squat([[.9, 1.35, 1.6, 1.75], [.65, 1.05, 1.3, 1.4]], 0), dead([[1.2, 1.75, 2.1, 2.25], [.9, 1.4, 1.7, 1.8]], 0), z2([90, 130, 160, 180]), lg([45, 75, 100, 120]), mc([1, 2, 2, 2]), dy([3, 4, 5, 6])], { levelNotes: { competitor: "HYROX Nationals level numbers." } }),

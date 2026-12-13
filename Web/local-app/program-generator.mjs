@@ -10,6 +10,7 @@ import * as GY from "./gymnastics.mjs";
 import * as J from "./joints.mjs";
 import { LANDMARKS, coachContext, prescribe, state as coachState } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
+import { painKey } from "./pain-rules.mjs";
 import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
 import { goalPlan, mixFor, cardioMinutesOf } from "./goal-plan.mjs";
 
@@ -47,7 +48,12 @@ export const styleScore = (style, weights) => Object.entries(STYLE_AFFINITIES[st
   .reduce((s, [attr, v]) => s + (weights[attr] || 0) * v, 0);
 /** Metcon finishers rotate bodyweight staples (exact library names); no gear, no excuses. */
 export const METCON_MOVES = ["Pushups", "Bodyweight Squats", "Mountain Climbers", "Bodyweight Walking Lunge", "Superman", "Flutter Kicks"];
-const METCON_REPS = { Pushups: 8, "Bodyweight Squats": 12, "Mountain Climbers": 20, "Bodyweight Walking Lunge": 10, Superman: 10, "Flutter Kicks": 20 };
+/** A goal's metcons draw on what the player has: kettlebells, a bar to hang from. Every name is a library name. */
+export function metconMovesFor(gear = []) {
+  return [...METCON_MOVES.slice(0, 4), "Sit-Up",
+    ...(gear.includes("kettlebell") ? ["Kettlebell Swings", "Goblet Squats"] : []), ...(gear.includes("pullupBar") ? ["Pull-ups"] : [])];
+}
+const METCON_REPS = { "Sit-Up": 12, "Kettlebell Swings": 15, "Goblet Squats": 10, "Pull-ups": 5, Pushups: 8, "Bodyweight Squats": 12, "Mountain Climbers": 20, "Bodyweight Walking Lunge": 10, Superman: 10, "Flutter Kicks": 20 };
 /** Sport templates (WORLD_CLASS_GAPS Objective 7): optional specialization of the athleticism work. */
 export const SPORTS = [["court", "Court / field sports"], ["mat", "Mat / grappling sports"]];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
@@ -471,6 +477,7 @@ export function buildFinisher(a, w, c, minutes, seed) {
  */
 export function applyStyleSpecialties(program, a) {
   metconMain(program, a);
+  goalMetcons(program, a, goalPlan(a.pursuitGoal));
   intensifyAccessories(program, a);
   groupGiants(program, a);
 }
@@ -490,6 +497,31 @@ function metconMain(program, a) {
   if (!it) return;
   pick.d.items.splice(at, 1, it);
   pick.d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : flavor === "chipper" ? "Chipper" : "Tabata"}`;
+}
+/**
+ * A goal that asks for metcons (CrossFit, HYROX, DEKA, functional fitness) gets that many: interval days first, then easy cardio days
+ * other than the long session, always leaving the long cardio day and at least one easy day when the goal wants cardio volume.
+ */
+function goalMetcons(program, a, plan) {
+  if (!plan?.metconSessions) return;
+  const made = program.days.filter(d => !d.session && /^Metcon/.test(d.label)).length;
+  let need = Math.min(plan.metconSessions, 3) - made;
+  const mains = program.days.map((d, i) => ({ d, i })).filter(x => !x.d.session && !/^Metcon/.test(x.d.label));
+  const cands = [...mains.filter(x => x.d.kind === "intervals" || x.d.kind === "gentleIntervals"),
+    ...mains.filter(x => x.d.kind === "zone2" && !x.d.longCardio).slice(0, Math.max(0, mains.filter(x => x.d.kind === "zone2").length - 1))];
+  const gear = SP.makeCtx(program.config || {}).gear, flavors = ["amrap", "emom", "chipper"];
+  for (const { d, i } of cands) {
+    if (need <= 0) break;
+    const at = d.items.findIndex(it => it.kind === "intervals" || (it.kind === "cardio" && (it.minutes || 0) >= 10));
+    if (at < 0) continue;
+    const minutes = Math.max(10, Math.min(24, Math.round(d.items[at].minutes || 15)));
+    const flavor = flavors[(made + need) % flavors.length] === "chipper" && minutes < 18 ? "amrap" : flavors[(made + need) % flavors.length];
+    const it = metconItem(flavor, { minutes, seed: i, injuries: a.injuries || [], moves: metconMovesFor(gear) });
+    if (!it) continue;
+    d.items.splice(at, 1, it);
+    d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : "Chipper"}`;
+    need--;
+  }
 }
 /** Hypertrophy-first final isolation moves become myo-reps; strength-first ones become rest-pause.
  *  Activation carries the top-end reps, mini-sets fill the remaining volume — same set counts, new stimulus. */
@@ -531,6 +563,14 @@ function sportFinisher(a, gear, room) {
   }
   return null;
 }
+/** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
+const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee"];
+export const olympicBlocked = (gear, injuries) => (gear.includes("barbell") ? OLYMPIC_FLAGS.filter(f => injuries.includes(f)) : null);
+function olympicBlock(plan, gear, injuries, k, room) {
+  if (!plan?.olympic.length || olympicBlocked(gear, injuries)?.length !== 0 || room < 12) return null;
+  const name = plan.olympic[k % plan.olympic.length];
+  return SP.item({ kind: "power", name, sets: 5, reps: "2", minutes: 12, muscles: {}, olympic: true });
+}
 function powerBlock(ctx) {
   if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
   if (ctx.gear.includes("kettlebell") && !ctx.injuries.includes("Low back")) return SP.item({ kind: "power", name: "Kettlebell Swings (explosive)", sets: 3, reps: "8", minutes: 4, muscles: {} });
@@ -546,7 +586,33 @@ export const minutesOf = s => s.items.reduce((a, it) => a + durationOf(it), 0);
  * Builds a custom program from onboarding answers.
  * Returns { answers, weights, primaryGoal, experience, tier, targets, days:[{label, kind, items}], meso, audit }.
  */
-export function generateProgram(answers, { calibration, zone2, avoid = [] } = {}) {
+export function generateProgram(answers, opts = {}) {
+  // Preferences give way to the goal; safety limits (injuries, pain stops, equipment) never do. What changed is recorded on the
+  // program (overrides, limits) for the banner on the Program page. The player's own saved answers are never touched.
+  const norm = normalizeAnswers(answers), plan = goalPlan(norm.pursuitGoal), overrides = [];
+  let use = answers;
+  if (plan) {
+    const name = goalById(norm.pursuitGoal.id).name, o = {};
+    if (norm.scheduleMode !== "rolling" && plan.idealDays > norm.daysPerWeek) {
+      const now = Math.min(7, plan.idealDays), have = norm.weekdays.length === norm.daysPerWeek ? [...norm.weekdays] : [];
+      if (have.length) for (const d of SP.WEEK_ORDER) if (have.length < now && !have.includes(d)) have.push(d);
+      o.daysPerWeek = now; o.weekdays = have.length ? SP.WEEK_ORDER.filter(d => have.includes(d)) : [];
+      overrides.push({ key: "daysPerWeek", was: norm.daysPerWeek, now, text: `Training days: ${norm.daysPerWeek} → ${now}. ${name} needs about ${plan.idealDays} days a week.` });
+    }
+    const longMin = Math.min(plan.longestMinutes || 0, 120);
+    if (norm.dailyMinutes && longMin > norm.dailyMinutes) overrides.push({ key: "dailyMinutes", was: norm.dailyMinutes, now: longMin, text: `Daily time limit: ${norm.dailyMinutes} → ${longMin} minutes on your long cardio day. ${name} asks for a longest session near ${plan.longestMinutes} minutes.` });
+    if (Object.keys(o).length) use = { ...norm, ...o };
+  }
+  const program = generateCore(use, opts);
+  if (plan) {
+    program.overrides = overrides; program.limits = goalLimits(program);
+    // What the player chose, for the settings the goal overrode: installProgram saves these as the player's answers, so stepping
+    // down a level or changing goal brings their own settings back.
+    if (overrides.some(o => o.key === "daysPerWeek")) program.requested = { daysPerWeek: norm.daysPerWeek, weekdays: norm.weekdays };
+  }
+  return program;
+}
+function generateCore(answers, { calibration, zone2, avoid = [] } = {}) {
   // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
   const a = { ...normalizeAnswers(answers), avoid: [...avoid] }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
@@ -600,9 +666,9 @@ function buildProgram(a, w, calibration, zone2) {
   const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
   // The goal's long session: its longest cardio benchmark, in one zone 2 day, never past the player's own daily limit (or 2 hours).
-  const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, a.dailyMinutes || 120) : 0;
+  const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, 120) : 0; // the goal overrides a daily limit on this one day (recorded in program.overrides)
   const longIdx = longMin > a.sessionLength ? specs.map(s => s.kind).lastIndexOf("zone2") : -1;
-  let prevNames = new Set(), liftDay = 0;
+  let prevNames = new Set(), liftDay = 0, olympicDone = 0;
   const weekUse = J.newWeekUse(jointOpts(cfg)); // shared across the week's builds: weekly joint repeat limits
   const days = specs.map((spec, i) => {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
@@ -610,14 +676,17 @@ function buildProgram(a, w, calibration, zone2) {
     const room = Math.floor(a.sessionLength * 0.3);
     let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && !a.sport && room >= 8;
     // Gymnastics: once the player has told us which skills they have, every lifting day practises the next progression.
-    const skill = lifting && a.skillsAnswered && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, a.injuries, liftDay++) : null;
+    const skill = lifting && (a.skillsAnswered || plan?.skills.length) && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, a.injuries, liftDay++, plan?.skills || []) : null;
     if (skill) { mob = Math.max(0, mob - 4); }
+    // The goal's Olympic lifts (clean and jerk, snatch) open the first two lifting days as technical power work, when the barbell and the joints allow.
+    const oly = lifting && spec.kind === "strength" && olympicDone < 2 ? olympicBlock(plan, SP.makeCtx(cfg).gear, a.injuries, olympicDone, room - mob - cond) : null;
+    if (oly) { olympicDone++; mob = Math.max(0, mob - 4); pow = false; } // the Olympic block is the day's power work
     while (mob + cond + (pow ? 4 : 0) > room && (mob > 5 || cond > 6)) { if (cond > 6 && cond >= mob) cond--; else mob--; }
     if (mob + cond + (pow ? 4 : 0) > room) { if (w.mobility >= w.conditioning + w.fatloss) cond = 0; else mob = 0; }
     if (mob + cond + (pow ? 4 : 0) > room) mob = cond = 0;
     let sport = lifting && spec.kind === "strength" ? sportFinisher(a, SP.makeCtx(cfg).gear, room - mob - cond - (skill ? 4 : 0)) : null;
     if (sport && mob + cond + (pow ? 4 : 0) + sport.minutes > room) sport = null; // priority blocks win when time is tight
-    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (sport ? sport.minutes : 0);
+    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (oly ? oly.minutes : 0) + (sport ? sport.minutes : 0);
     const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse });
     J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
@@ -627,6 +696,7 @@ function buildProgram(a, w, calibration, zone2) {
       if (pow) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, powerBlock(c)); }
       if (sport) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, sport); }
       if (skill) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, SP.item({ kind: "power", name: skill.name, sets: skill.sets, reps: skill.reps, minutes: 4, muscles: {}, skill: skill.skill })); }
+      if (oly) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, oly); }
       if (cond) items.push(buildFinisher(a, w, c, cond, i));
       if (mob) items = items.concat(SP.drills(mob, tier.balance || w.longevity >= 0.2, false, spec.variant * 3 + 1, c, used));
     }
@@ -1048,6 +1118,35 @@ export function auditProgram(program) {
   return { score, scores: Object.fromEntries(Object.entries(scores).map(([k, x]) => [k, Math.round(x * 100)])), deficiencies };
 }
 /**
+ * What the player's safety limits keep out of the program: lifts, Olympic lifts and skills the goal asks for that an injury, a
+ * movement marked painful or missing equipment rules out. Returns [{ cause: "injury"|"pain"|"equipment", area, items: [names] }].
+ * These are never overridden; the Program page banner says so and suggests a lighter goal.
+ */
+export function goalLimits(program) {
+  const a = program.answers || {}, plan = goalPlan(a.pursuitGoal);
+  if (!plan) return [];
+  const inj = a.injuries || [], avoid = a.avoid || [], gear = SP.makeCtx(program.config || {}).gear;
+  const have = new Set(program.days.flatMap(d => d.items.filter(it => it.kind === "lift").map(it => it.name)));
+  const found = new Map(), add = (cause, area, item) => { const k = `${cause}|${area}`; if (!found.has(k)) found.set(k, { cause, area, items: [] }); const e = found.get(k); if (!e.items.includes(item)) e.items.push(item); };
+  const plain = l => l.replace(/ 1RM$/, "").replace(/, unbroken$/, "");
+  for (const l of plan.lifts) {
+    const cands = SP.CATALOG.filter(m => l.match.includes(m.name));
+    if (!cands.length || l.match.some(n => have.has(n))) continue;
+    const why = cands.map(m => (avoid.includes(painKey(m.name)) ? ["pain", "pain"] : m.gear.every(g => !gear.includes(g)) ? ["equipment", "equipment"] : injuryFlags(m.name).find(f => inj.includes(f)) ? ["injury", injuryFlags(m.name).find(f => inj.includes(f))] : null));
+    if (why.every(Boolean)) add(why[0][0], why[0][1], plain(l.label));
+  }
+  if (plan.olympic.length) {
+    const bad = olympicBlocked(gear, inj);
+    if (bad === null) add("equipment", "equipment", plan.olympic.join(" and "));
+    else if (bad.length) add("injury", bad[0], plan.olympic.join(" and "));
+  }
+  if (plan.skills.length) for (const b of GY.goalSkillTargets(plan.skills, a.skills || [], gear, inj).blocked) {
+    const label = (GY.SKILLS.find(s => s[0] === b.skill) || [, b.skill])[1];
+    if (b.injuries) add("injury", b.injuries[0], label); else add("equipment", "equipment", label);
+  }
+  return [...found.values()];
+}
+/**
  * Where the program falls short of what the goal asks, said plainly. The player's limits (days, session length, equipment,
  * injuries) are never bent to close a gap: the gap is reported instead. Lines start with "Goal:" so they can be replaced
  * once the second sessions are added.
@@ -1063,8 +1162,9 @@ export function goalGaps(program) {
   const longest = Math.max(0, ...program.days.map(d => d.items.filter(it => it.kind === "cardio" || it.kind === "intervals").reduce((m, it) => m + (it.minutes || 0), 0)));
   if (plan.longestMinutes > 0 && longest < plan.longestMinutes * 0.75) out.push(`Goal: ${name} asks for a longest session near ${plan.longestMinutes} minutes; the longest here is ${longest}.`);
   const have = new Set(program.days.flatMap(d => d.items.filter(it => it.kind === "lift").map(it => it.name)));
-  const missing = plan.lifts.filter(l => l.match.some(n => SP.CATALOG.some(m => m.name === n)) && !l.match.some(n => have.has(n))).map(l => l.label.replace(/ 1RM$/, "").replace(/, unbroken$/, ""));
-  if (missing.length) out.push(`Goal: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} measured for your goal but not in this week's lifts (your level, equipment, injuries or days left no room).`);
+  const limited = new Set(goalLimits(program).flatMap(l => l.items)); // safety limits have their own banner
+  const missing = plan.lifts.filter(l => l.match.some(n => SP.CATALOG.some(m => m.name === n)) && !l.match.some(n => have.has(n))).map(l => l.label.replace(/ 1RM$/, "").replace(/, unbroken$/, "")).filter(n => !limited.has(n));
+  if (missing.length) out.push(`Goal: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} measured for your goal but not in this week's lifts (your level or your days left no room).`);
   return out;
 }
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);

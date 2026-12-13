@@ -33,9 +33,29 @@ export function skillTargets(skills = [], gear = [], injuries = []) {
     return !skills.includes(id) && (!needs.length || needs.some(g => gear.includes(g))) && !blocked.some(b => injuries.includes(b)) && (!pre || skills.includes(pre));
   });
 }
+/**
+ * The skills a goal asks for, as practice targets: a skill you do not own yet, or the step before it when its prerequisite is
+ * missing (muscle-ups start with pull-ups). Equipment and injuries still apply: a step that cannot be done safely is reported in
+ * `blocked` instead of being practised.
+ */
+export function goalSkillTargets(goalSkills = [], owned = [], gear = [], injuries = []) {
+  const targets = [], blocked = [];
+  for (const want of goalSkills) {
+    let id = want;
+    if (!LADDER[id] || owned.includes(id)) continue;
+    for (let guard = 0; guard < 4; guard++) { const pre = LADDER[id][5]; if (pre && !owned.includes(pre)) id = pre; else break; }
+    const [, , , needs, bad] = LADDER[id];
+    const hit = bad.filter(b => injuries.includes(b));
+    if (hit.length) blocked.push({ skill: want, injuries: hit });
+    else if (needs.length && !needs.some(g => gear.includes(g))) blocked.push({ skill: want, gear: needs });
+    else if (!targets.includes(id)) targets.push(id);
+  }
+  return { targets, blocked };
+}
 /** The drill for lifting day k (rotates through the targets). Null when there is nothing to practise. */
-export function skillDrill(skills, gear, injuries, k) {
-  const t = skillTargets(skills, gear, injuries); if (!t.length) return null;
+export function skillDrill(skills, gear, injuries, k, goalSkills = []) {
+  // A goal that names skills practises those (and their prerequisites); otherwise the next skill the player ticked as missing.
+  const t = goalSkills.length ? goalSkillTargets(goalSkills, skills, gear, injuries).targets : skillTargets(skills, gear, injuries); if (!t.length) return null;
   const id = t[k % t.length], [name, sets, reps] = LADDER[id];
   // "5 each leg" and "3 (5 s down)" are a rep count plus a qualifier: the count goes in reps (the planner reads it),
   // the qualifier goes in the name. Hold times ("15s") and plain counts are unchanged.
