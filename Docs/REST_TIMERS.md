@@ -32,6 +32,11 @@ Daniel (2026-12-13): "Certain exercises don't need a cooldown or rest between se
 
 Superset members are carried into the open workout as `ex.superset` (`true` pairs up in order; a string label groups a giant set).
 
+## Making the tap obvious (7.24.1)
+
+- The ✓ box (`button.check`) shows a faint ✓ when empty, the set table has a DONE column label, and `nextTick()` rings the next box to tap (`.check.next`). `checkHint()` shows a "Tap the ✓ box" card above the first set until the first tick, for a player's first five workouts or until "Got it" (`settings.hintCheck = false`).
+- `afterSet` returns a `reason` when no timer starts (`noRest`, `timerOff`, `last`, `easyNext`, `breakOff`); `noteFor(d)` turns it into a one-line pop-up so a warm-up tick never looks like a broken timer.
+
 ## How each rest ends
 
 | | Sound | Buzz | Pop-up | Bar |
