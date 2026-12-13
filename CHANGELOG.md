@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.22.1] - 2026-12-13: Players now get the new programming without rebuilding by hand
+
+Daniel: "I am still not seeing a lot of the features that I suggested."
+
+### Fixed
+- **Saved programs were never rebuilt after 7.20.0 to 7.22.0.** The app only rebuilds a saved program when `MODEL_VERSION` goes up, and I changed the generator (goal-driven training, overrides and limits banners, CrossFit Olympic lifts, metcons and skills) without bumping it. Anyone with a program saved before those releases kept the old one until they rebuilt it by hand. `MODEL_VERSION` is now 7, so every saved generated program rebuilds from the player's answers on the next launch (mesocycle week, history, XP and records kept; a workout in progress finishes first).
+- **It cannot happen again:** `tests/model-version.test.mjs` fingerprints what the generator builds for a fixed set of players and fails until `MODEL_VERSION` is bumped. Rule added to `AGENTS.md`, `HANDOFF_MUSE.md` and `Docs/PROGRAMMING_MODEL.md`.
+
 ## [7.22.0] - 2026-12-13: Goal overrides preferences; safety limits get a banner; CrossFit built out
 
 Daniel: "when the user's preference clash with the goal, we should just put in the goals requirements into the programming and make a banner at the top of the program page that says your (setting) has been overridden by the goal. and it can recommend stepping down a goal" and "the app needs to be fully built out ... [safety limits] should say to the user in a banner that the user's injuries is preventing proper programming".
