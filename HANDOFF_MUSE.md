@@ -147,5 +147,6 @@ batesai.org/endgamefitness and open on GitHub.
 8. (Done 7.15.0) The goal level sets the generator's experience (`PG.yearsOf`); a pre-filled follow-up sheet opens after a goal pick; milestones differ per stage; the launch splash is no longer rebuilt by background calls. Next: drive endurance volume (running minutes) from the goal's weekly benchmark, and optionally auto-promote the level when every benchmark is met (asked Daniel; not built).
 7. (Done 7.14.0) Goal first: onboarding starts with the goal tree and asks only what that goal needs; the dashboard asks for a goal and for missing details. See "Goal first" in `Docs/GOALS_TREE.md`. Next: let the dashboard card also ask for age/height if ever missing (today only onboarding does), and decide whether to ask equipment before the goal.
 10. (Done 7.23.0) Quick check-ins before and after workouts: `Docs/CHECKINS.md`. Next: let repeated too-hard/too-easy answers shape the next mesocycle (bump `MODEL_VERSION` when the generator reads them).
+11. (Done 7.24.0) Rest timers: no timer for warm-ups/stretches/cardio/walks, different alerts for set rest and exercise break, supersets, per-exercise control: `Docs/REST_TIMERS.md`. Next: real-phone sound check; remember per-exercise choices.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

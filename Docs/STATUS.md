@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 13, 2026.
 
+## 2026-12-13: rest timers (7.24.0)
+
+- `rest-timer.mjs` decides set rest, exercise break and superset hand-off (`afterSet`); `views-train.mjs` draws the bar, plays two different alerts and has the ⋯ "Rest timer" field (`restOverride`). New setting `exerciseRestSeconds`. `body { overflow-x: clip }` fixes sticky elements. Details: `Docs/REST_TIMERS.md`. `MODEL_VERSION` unchanged.
+- Open: real-phone sound/vibration check; locked-screen alerts need notifications; remember per-exercise choice across workouts.
+
 ## 2026-12-13: quick check-ins before and after workouts (7.23.0)
 
 - `checkins.mjs` (logic) + `views-checkin.mjs` (sheets). `startScheduled` opens `preCheck`; `finishWorkout` opens `postCheck` then `finishWorkoutNow`. `session.checkin = {pre, post}` syncs via `sessionsMeta.checkin`. Low readiness trims open lift loads 5/10% and adds RIR. Program notes, Progress card, summary block; Settings switch `checkins`. Full detail: `Docs/CHECKINS.md`.
