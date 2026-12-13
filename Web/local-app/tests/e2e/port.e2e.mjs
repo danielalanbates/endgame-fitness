@@ -1403,3 +1403,124 @@ test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last 
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Logging: the last set folds the exercise, a new weight carries forward, reps in reserve ticks the set (7.25.0) ----------
+test("logging: no Complete Exercise button; the last set folds the exercise; a new weight carries to the later sets of that exercise; picking reps in reserve ticks the set; rating a cardio block ticks it (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), a = c.T().active;
+    const lift = (name, n, w) => ({ ...c.makeExercise({ name }), kind: "lift", restSec: 90, sets: Array.from({ length: n }, () => ({ reps: 8, weight: w, completed: false })) });
+    a.exercises = [lift("Barbell Back Squats", 3, 100), lift("Leg Curls", 2, 50), { ...c.makeExercise({ name: "Zone 2 Cardio", seconds: 1800 }), kind: "cardio", sets: [{ durationSecs: 600, completed: false }] }];
+    c.persist(); c.render();
+  });
+  const wt = (ei, si) => pg.locator(`input[data-change="setWeight"][data-ei="${ei}"][data-si="${si}"]`);
+  const setW = async (ei, si, v) => { await wt(ei, si).fill(String(v)); await wt(ei, si).dispatchEvent("change"); };
+  const tap = (ei, si) => pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click");
+  const ex = i => pg.evaluate(async i => { const e = (await import("./core.mjs")).T().active.exercises[i]; return { closed: !!e.closed, sets: e.sets.map(s => ({ w: s.weight, done: !!s.completed, rir: s.rir })) }; }, i);
+
+  // 1) The Complete Exercise button is gone.
+  assert.equal(await pg.getByRole("button", { name: "Complete Exercise" }).count(), 0);
+  assert.equal(await pg.locator('[data-act="completeEx"]').count(), 0);
+
+  // 2) Going down: set 1 → 90 and the sets after it follow; another exercise is untouched.
+  await setW(0, 0, 90);
+  assert.deepEqual((await ex(0)).sets.map(s => s.w), [90, 90, 90]);
+  assert.equal(await wt(0, 2).inputValue(), "90", "the box on screen shows it");
+  assert.match(await pg.locator("#notice").innerText(), /The next sets now use 90 lb/);
+  assert.deepEqual((await ex(1)).sets.map(s => s.w), [50, 50], "other exercises stay as they are");
+  // Going up from the middle: set 2 → 95; set 3 follows; set 1 (before it) stays.
+  await setW(0, 1, 95);
+  assert.deepEqual((await ex(0)).sets.map(s => s.w), [90, 95, 95]);
+  assert.match(await pg.locator("#notice").innerText(), /The next set now uses 95 lb/);
+  // A set already ticked is never rewritten by a later edit.
+  await tap(0, 0);
+  assert.equal((await ex(0)).sets[0].done, true);
+  await setW(0, 1, 80);
+  assert.deepEqual((await ex(0)).sets.map(s => s.w), [90, 80, 80], "set 1 was ticked at 90 and stays at 90");
+
+  // 3) Reps in reserve rates a finished set, so choosing it ticks the set and starts the rest timer.
+  assert.equal((await ex(0)).sets[1].done, false);
+  await pg.locator('select[data-change="setRir"][data-ei="0"][data-si="1"]').selectOption("2");
+  const s1 = (await ex(0)).sets[1];
+  assert.deepEqual([s1.done, s1.rir], [true, 2]);
+  await pg.locator(".restbar").getByText(/Rest before set 3 of 3/).waitFor();
+  await pg.locator('select[data-change="setRir"][data-ei="0"][data-si="1"]').selectOption("");
+  assert.equal((await ex(0)).sets[1].done, true, "clearing it does not untick the set");
+
+  // 4) The last set completes the exercise: the card folds into one line.
+  assert.equal((await ex(0)).closed, false);
+  await tap(0, 2);
+  assert.equal((await ex(0)).closed, true);
+  await pg.locator("section.ex.closed", { hasText: "Barbell Back Squats" }).getByText(/3 sets logged/).waitFor();
+  await noOverflow(pg, "folded exercise@390");
+  // Ticking the last set while an earlier one is still open does not fold it.
+  await tap(1, 1);
+  assert.deepEqual([(await ex(1)).closed, (await ex(1)).sets.map(s => s.done)], [false, [false, true]]);
+  await tap(1, 0);
+  assert.equal((await ex(1)).closed, true);
+
+  // 5) Rating a cardio block (RPE) means it is done.
+  await pg.locator('select[data-change="exEffort"][data-ei="2"]').selectOption("6");
+  const cardio = await pg.evaluate(async () => { const e = (await import("./core.mjs")).T().active.exercises[2]; return { done: !!e.sets[0].completed, effort: e.effort, closed: !!e.closed }; });
+  assert.deepEqual(cardio, { done: true, effort: 6, closed: true });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+// ---------- Pain: the plan is inside the app; no email anywhere (7.25.0) ----------
+test("pain: the chip, the Log pain sheet and Settings open a built-in pain plan; nothing points to an email (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), L = await import("./local-game.mjs");
+    L.logPain(c.store, c.cur().id, { id: "pain-e2e-0001", exercise: "Barbell Back Squats", severity: 8, timing: "during", area: "Knee", note: "" }); c.persist(); c.ui.tab = "workouts"; c.render();
+  });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().active.exercises = [{ ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }]; c.persist(); c.render(); });
+  // The chip on the exercise opens the plan.
+  const chip = pg.locator(".chip.pain-stop");
+  await chip.waitFor();
+  assert.match(await chip.innerText(), /see your pain plan/); assert.doesNotMatch(await chip.innerText(), /@|coach/i);
+  await chip.dispatchEvent("click");
+  const sheet = pg.locator(".sheet");
+  await sheet.getByText("Pain plan").first().waitFor();
+  const txt = await sheet.innerText();
+  assert.match(txt, /Barbell Back Squats: stopped for now/); assert.match(txt, /every lift that loads your knee/i);
+  assert.match(txt, /What to do now[\s\S]*Avoid:[\s\S]*Still fine:[\s\S]*Gentle care:/); assert.match(txt, /Coming back/); assert.match(txt, /Stop and get medical care if[\s\S]*Numbness/);
+  assert.match(txt, /brings it back on its own around/);
+  assert.doesNotMatch(txt, /@|help@batesai|ask a coach/i); assert.equal(await sheet.locator('a[href^="mailto"]').count(), 0);
+  assert.equal(await sheet.locator('.chip[aria-pressed="true"]').innerText(), "Knee");
+  await noOverflow(pg, "pain plan@390");
+  await pg.screenshot({ path: SHOTS + "20-pain-plan-390.png" });
+  // Pick another area: the tips and status change with it.
+  await sheet.locator('[data-act="painPlanArea"][data-v="Shoulder"]').dispatchEvent("click");
+  await pg.locator(".sheet .pain-plan").getByText(/Barbell Back Squats: stopped for now/).waitFor(); // exercise status stays: it is this lift's plan
+  assert.match(await pg.locator(".sheet").innerText(), /Skip overhead pressing/);
+  // Log how it feels → the Log pain sheet; it offers the plan, not an email.
+  await pg.locator('[data-act="painPlanLog"]').dispatchEvent("click");
+  await pg.locator(".sheet").getByText("Pain: Barbell Back Squats").waitFor();
+  const logTxt = await pg.locator(".sheet").innerText();
+  assert.match(logTxt, /Open your pain plan/); assert.doesNotMatch(logTxt, /@|help@batesai|coach or clinician/i);
+  assert.equal(await pg.locator('.sheet a[href^="mailto"]').count(), 0);
+  await pg.evaluate(async () => (await import("./core.mjs")).closeSheet());
+  // Settings: a general guide, no exercise needed.
+  await gotoTab(pg, "settings");
+  await pg.getByRole("button", { name: "Injury and pain guide" }).click();
+  await pg.locator(".sheet").getByText("Pain plan").first().waitFor();
+  assert.match(await pg.locator(".sheet").innerText(), /Knee: protected for now/, "opens on the area you logged most recently");
+  assert.match(await pg.locator(".sheet").innerText(), /Skip deep squats, lunges and jumping/);
+  await pg.locator('.sheet [data-act="painPlanArea"][data-v="Shoulder"]').click();
+  assert.match(await pg.locator(".sheet").innerText(), /No pain restriction/);
+  assert.match(await pg.locator(".sheet").innerText(), /Skip overhead pressing/);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

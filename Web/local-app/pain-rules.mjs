@@ -1,7 +1,8 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Per-exercise pain log rules. Pure and shared: Server/functions/_lib/pain-rules.mjs must stay byte-identical
 // (tests enforce it). Heuristics, not medical advice: "stop" removes a movement from new programs and suggests a
-// substitute; "review" points the user to a human (help@batesai.org). Nothing here diagnoses anything.
+// substitute; "review" marks severe or repeated pain, and the app's own pain plan (pain-plan.mjs) says what to do: nothing
+// is sent to a person. Nothing here diagnoses anything.
 export const PAIN_WINDOW_DAYS = 60;
 export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
 export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Other"]);
@@ -32,7 +33,7 @@ export function validatePainEvent(input, now) {
  * Status for one exercise from its own events (any order; other exercises are ignored by the caller).
  * stop:  a severe entry (7+) in 4 weeks, or two moderate entries (4+) in 4 weeks.
  * watch: any entry in the last 2 weeks: cut a set and hold load until it settles.
- * review: a severe entry, or three moderate ones in 4 weeks: get a person to look at it.
+ * review: a severe entry, or three moderate ones in 4 weeks: the pain plan says to wait out the full window.
  */
 export function restrictionFor(events, now) {
   const mine = events.filter(e => now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);

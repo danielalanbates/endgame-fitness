@@ -14,6 +14,7 @@ import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { checkinSheets } from "./views-checkin.mjs";
+import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
@@ -198,7 +199,7 @@ function sheets() {
   if (s.name === "managePlayers") return managePlayers();
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
-  return progSheets(s) || trainSheets(s) || checkinSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
 }
 
 // ---------- Dashboard ----------
@@ -336,6 +337,7 @@ function settingsView() {
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Sound when rest ends"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" ? s.checkins !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Between sets you hear one short beep; between exercises, three rising beeps and a longer buzz, and the bar says what is next. Warm-ups, stretches, cardio and walks never start a timer, and a superset only rests after the second exercise. Change or turn off one exercise's timer in its ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, how your program protects you, and when to get medical care. It is built into the app and nothing is sent anywhere. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
   ${programmingCard()}
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
@@ -355,7 +357,7 @@ function accountSheet() {
   <p class="caption">Titles and auras come from levels, achievements, raids and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
   ${goalLevelsSection(PG.normalizeAnswers(T().programming || {}), g.isPublic)}
   <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
-  <section class="form"><h3>Safety and help</h3><a href="mailto:help@batesai.org">help@batesai.org</a></section>
+  <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, built into the app. Nothing is sent anywhere. Questions about the app: <a href="mailto:help@batesai.org">help@batesai.org</a>.</p></section>
   <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;
 }
 function talentsSheet() {

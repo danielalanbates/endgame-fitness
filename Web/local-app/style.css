@@ -324,7 +324,7 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .workout .ex .caption, .workout .ex .coach { margin: 3px 0; }
 .workout .safety { margin: 2px 0; }
 .ex-foot { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
-.ex-foot .complete-ex { flex: 1; min-height: 44px; font-weight: 800; background: #2FBF71; border-color: #2FBF71; color: #fff; }
+
 .card.ex.closed { padding: 8px 12px; background: rgb(102 222 171 / .12); }
 .card.ex.closed b { color: #1f9d5c; }
 /* Program: extra sessions sit inside their day's card */
@@ -418,7 +418,6 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .workout.condensed .setrow .prev, .workout.condensed .setrow .del { min-height: 27px; font-size: .78rem; }
   .workout.condensed .setrow .check { width: 28px; height: 27px; border-radius: 6px; font-size: .85rem; }
   .workout.condensed .ex-foot .btn.sm { min-height: 27px; padding: 2px 9px; font-size: .8rem; margin: 0; }
-  .workout.condensed .ex-foot .complete-ex { flex: 0 0 auto; margin: 0 0 0 auto; min-height: 28px; padding: 3px 12px; font-size: .82rem; border-radius: 8px; }
   .workout.condensed .add-ex-btn { width: auto; min-height: 34px; padding: 4px 14px; font-size: .88rem; }
 }
 

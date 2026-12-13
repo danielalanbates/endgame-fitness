@@ -558,9 +558,10 @@ export function explainProgram(program, profile = null) {
   return out;
 }
 /**
- * Human-coach escape hatch (WORLD_CLASS_GAPS Objective 8): red flags numbers alone can't resolve.
- * Returns up to two {kind: "form"|"pain", text} flags: a lift that missed reps twice running (needs a
- * form check), or a stalled lift that loads an injured area (needs pain triage). Pure: sessions in,
+ * Red flags numbers alone can't resolve (WORLD_CLASS_GAPS Objective 8), answered inside the app: the Program page offers
+ * the how-to sheet for a form flag and the pain plan for a pain flag. Nothing is sent to a person.
+ * Returns up to two {kind: "form"|"pain", lift, text} flags (pain flags also carry `areas`): a lift that missed reps twice
+ * running, or a stalled lift that loads an injured area. Pure: sessions in,
  * flags out; lifts with no logged history are skipped, never flagged.
  */
 export function coachFlags(t, program) {
@@ -578,8 +579,8 @@ export function coachFlags(t, program) {
     const st = coachState(base, mapped, range ? { repRange: [+range[1], +range[2]] } : {});
     if (!st) continue;
     const sore = PG.injuryFlags(base).filter(f => (program.answers?.injuries || []).includes(f));
-    if (st.isStalled && sore.length) out.push({ kind: "pain", text: `${base} loads your ${sore.join(" and ").toLowerCase()} and hasn't progressed lately — get eyes on it before pushing through.` });
-    else if (st.missedRepsTwice) out.push({ kind: "form", text: `${base}: missed reps twice running — a form check would help.` });
+    if (st.isStalled && sore.length) out.push({ kind: "pain", lift: base, areas: sore, text: `${base} loads your ${sore.join(" and ").toLowerCase()} and hasn't progressed lately. Go lighter on it and read your pain plan before pushing through.` });
+    else if (st.missedRepsTwice) out.push({ kind: "form", lift: base, text: `${base}: missed reps twice running. Take about 10% off the bar, hit every rep with the cues, then build back up.` });
     if (out.length >= 2) break;
   }
   return out;

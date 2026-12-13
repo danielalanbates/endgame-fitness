@@ -1,7 +1,7 @@
 # Pain log (per exercise)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Support: help@batesai.org · Not medical advice.
+Not medical advice. Nothing in the pain flow is sent to a person or an email address (7.25.0).
 
 ## What a player does
 Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity 1–10, when (during / after / next day), optional note. The lift's chip shows the status. The history on the same sheet lists the last 8 entries for that lift, each with Delete.
@@ -13,9 +13,20 @@ Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity
 | clear | no entries in 60 days, or only older entries | none |
 | watch | any entry in the last 14 days | chip "Recent pain on this lift"; next prescription one set fewer, load held (`micro-cycle.mjs`) |
 | stop | severity 7+ in 28 days, or two entries of 4+ in 28 days | kept out of new programs, swap and substitute suggestions; Program view flags it |
-| review | severity 7+ in 28 days, or three entries of 4+ in 28 days | chip and sheet ask for a coach or clinician (help@batesai.org) |
+| review | severity 7+ in 28 days, or three entries of 4+ in 28 days | the Pain plan says the restriction runs the full four weeks from the latest entry. Nothing is emailed or sent to a person |
 
 Movements match on `painKey(name)`: lower case, single spaces.
+
+## The built-in Pain plan (7.25.0)
+
+Daniel: the app is fully contained; injuries must never be sent to his email. The solution is inside the app.
+
+- **Entry points:** the pain chip on an exercise ("… · see your pain plan"), the **Open your pain plan** button on the Log pain sheet, **Settings → Injury and pain guide**, and the Program page notes from `PM.coachFlags` (a stalled lift that loads a marked injury opens the plan; a lift with repeated missed reps opens its how-to sheet).
+- **Logic** (`Web/local-app/pain-plan.mjs`, pure): `painPlan({ exercise | area, events, injuries, now })` returns the level (stop / watch / clear), whether it was severe, what the app already did (`appDid`), tips for the area (`AREA_TIPS`: avoid, still fine, gentle care), `RETURN_STEPS`, `RED_FLAGS` and `clearsOn` (the date the restriction lifts if nothing new is logged, found by stepping `PR.restrictionFor` / `PR.stopAreas` forward day by day). Opened with an exercise it follows that lift's status or its area's; opened with no exercise it defaults to the most recent area in the log.
+- **Screen** (`views-pain.mjs`): the `painPlan` sheet, `painPlanArea` (pick another area), `painPlanLog` (to the Log pain sheet), `howToLift` (the form note's button).
+- **Protection was already automatic:** `painAvoidKeys` (`program-model.mjs`) keeps a stopped lift and every lift that loads a stop-level area out of rebuilds, and `accommodatePain` rebuilds on its own after a log. The plan explains it; it does not change it.
+- **Guard:** `tests/pain-plan.test.mjs` fails if `mailto:` or `help@batesai.org` appears in the pain, form, program or check-in screens.
+- **Not touched:** reporting another player (Community) still opens an email draft, and Settings keeps a general support address. Neither is about injuries.
 
 ## Data path
 1. `local-game.mjs` `logPain` validates (`validatePainEvent`) and stores the entry with a client id, `synced: false`. `removePain` queues the id in `painDeleted`.

@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.25.0] - 2026-12-13: Built-in pain plan (no emails), and faster set logging
+
+Daniel: "When there's an injury, the app should not be sending it to my email. I am not going to email people. This is a fully contained app, and it needs to have the solution baked in." / "When the user checks off the last set of an exercise, it should automatically complete the exercise. The whole button, complete the exercise, is irrelevant and can be taken out." / "When the user goes down in weight, it should automatically adjust all the weight after it to match. Same if the user goes up in weight. For the same exercise anyway." / "When the user selects the R&R, it should automatically complete that set because they are gauging R and R."
+
+### Changed
+- **Injuries are handled inside the app.** The pain chip on an exercise, the Log pain sheet and the Program page no longer point to help@batesai.org, "a coach" or an "Ask a coach" email button. They open a built-in **Pain plan** instead (`pain-plan.mjs`, `views-pain.mjs`): what the program already did on its own (the lift and every lift that loads that area are routed around; watch-level pain gets one set fewer and a held load), what to avoid, what is still fine and gentle care for each area, the date the program brings the lift back by itself, a four-step way back, and a list of when to stop and get medical care. Pick another area on the sheet to read its tips. It is also under Settings → Injury and pain guide. Nothing is sent anywhere; a test fails if any pain, form, program or check-in screen ever links to an email again.
+- **Program page notes:** a stalled lift that loads a sore area now says "Go lighter on it and read your pain plan" and opens the plan; a lift with repeated missed reps says "Take about 10% off the bar, hit every rep with the cues" and opens that exercise's how-to sheet.
+- **The last set completes the exercise.** Ticking the final set folds the exercise into its one-line card (tap it to reopen). The **Complete Exercise** button is removed. An AMRAP (which keeps adding rounds) never folds on its own, and ticking the last set while an earlier one is still open does not fold it.
+- **A new weight carries forward.** Change the weight on a set, up or down, and the sets after it in the same exercise that are not yet ticked take the same weight (a pop-up says so). Earlier sets, ticked sets and other exercises are left alone.
+- **Picking reps in reserve ticks the set** (it logs the set and starts the rest timer; clearing it does not untick). Rating a cardio or interval block with RPE ticks its next unfinished timed set the same way.
+
+### Tests
+- `tests/pain-plan.test.mjs` (levels, dates, areas, the profile's injuries, and a guard that no pain/form/program/check-in screen contains an email link). Two new browser tests: the logging behaviour and the whole pain-plan path. The CSS hash is `css-ebd0332d`.
+
 ## [7.24.1] - 2026-12-13: The ✓ box is obvious, and a tap that starts no timer says why
 
 Daniel: "It isn't obvious that the user is supposed to press the checkmark box next to the exercise when they are done. And it doesn't start a rest timer."

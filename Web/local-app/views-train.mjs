@@ -24,7 +24,7 @@ export function painChip(e) {
   const r = L.painRestrictions(store, cur().id)[PR.painKey(e.baseName || e.name)];
   if (!r) return "";
   const text = r.level === "stop" ? "⛔ Pain: removed from your program" : "⚠️ Recent pain on this lift";
-  return `<span class="chip pain-${r.level}" title="${esc(r.reasons.join("; "))}">${text}${r.review ? " · see a coach (help@batesai.org)" : ""}</span>`;
+  return `<button type="button" class="chip pain-${r.level}" data-act="painPlan" data-ex="${esc(e.baseName || e.name)}" title="${esc(r.reasons.join("; "))}">${text} · see your pain plan</button>`;
 }
 
 const disp = lb => Math.round(X.toDisplay(lb, unit()) * 10) / 10;
@@ -188,7 +188,7 @@ function activeWorkout(a) {
         <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
         <button class="check ${nextBox === `${ei}:${si}` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set" title="Tap when this set is done">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
       ${!condensed ? plates : ""}
-      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${condensed ? plates : ""}<button class="btn primary complete-ex" data-act="completeEx" data-ei="${ei}">✓ Complete Exercise</button></div></section>`;
+      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${condensed ? plates : ""}</div></section>`;
   }).join("")}
   <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button></div>`;
 }
@@ -274,7 +274,7 @@ function nextTick(a) {
 /** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
 function checkHint(done) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
-  return `<section class="card tip" role="note"><span>👆 <b>Tap the ✓ box at the end of a row when you finish that set.</b> It logs the set and starts your rest timer. Warm-ups and stretches don't need one.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+  return `<section class="card tip" role="note"><span>👆 <b>Tap the ✓ box at the end of a row when you finish that set.</b> It logs the set and starts your rest timer (warm-ups and stretches don't need one). Picking your reps in reserve ticks the set too, and the last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 function restBar() {
   const r = ui.rest; if (!r) return "";
@@ -381,14 +381,6 @@ Object.assign(actions, {
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
   /** Log every set that has data, then fold the exercise away. */
-  completeEx(el) {
-    const a = T().active, ei = Number(el.dataset.ei), e = a.exercises[ei];
-    const before = e.sets.filter(s => s.completed).length;
-    e.sets.forEach((s, si) => { if (!s.completed && (s.reps > 0 || s.durationSecs > 0)) actions.toggleSet({ dataset: { ei, si }, _quiet: true }); });
-    e.closed = true;
-    if (e.sets.filter(s => s.completed).length > before) afterSetRest(a, ei); // one break for the whole exercise, not one per set
-    persist(); render();
-  },
   hideCheckHint() { T().settings.hintCheck = false; persist(); render(); },
   reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
   toggleSet(el) {
@@ -403,6 +395,9 @@ Object.assign(actions, {
       if (T().settings.xpPopups && gain) note(`+${gain} XP${a.combo >= 2 ? ` · Combo x${a.combo}` : ""}`);
       if (T().settings.vibration) navigator.vibrate?.(30);
       ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
+      // The last set ticked completes the exercise: its card folds into one line (open it again from there). An AMRAP keeps
+      // adding rounds, so it never folds on its own.
+      if (e.protocol !== "amrap" && e.sets.length && e.sets.every(x => x.completed)) e.closed = true;
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!(T().settings.xpPopups && gain));
     }
     persist(); render();
@@ -526,16 +521,35 @@ Object.assign(actions, {
   },
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-  setWeight(el) { const [, , s] = exSet(el); s.weight = Math.max(0, X.fromDisplay(Number(el.value) || 0, unit())); persist(); },
+  setWeight(el) {
+    const [, e, s] = exSet(el), si = Number(el.dataset.si), w = Math.max(0, X.fromDisplay(Number(el.value) || 0, unit()));
+    s.weight = w;
+    // Going up or down: the sets after this one (same exercise, not yet ticked) follow, so one edit is enough.
+    const later = w > 0 ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
+    later.forEach(x => { x.weight = w; });
+    persist();
+    if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} ${disp(w)} ${unit()}`); }
+  },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
-  setRir(el) { const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist(); },
+  setRir(el) {
+    const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist();
+    // Rating a set means it is done: choosing reps in reserve ticks it (logs it, starts the rest timer). Clearing it does not untick.
+    if (el.value !== "" && !s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } });
+  },
   exRest(el) {
     const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;
     if (el.value === "") delete e.restOverride; else e.restOverride = Math.max(0, Number(el.value) || 0);
     if (ui.rest?.endsAt) stopRest();
     persist(); render(); note(el.value === "" ? "Rest timer: automatic" : e.restOverride ? `Rest timer: ${e.restOverride >= 120 && e.restOverride % 60 === 0 ? e.restOverride / 60 + " min" : e.restOverride + " s"}` : "Rest timer: off");
   },
-  exEffort(el) { const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); persist(); },
+  exEffort(el) {
+    const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); persist();
+    // Rating a cardio or interval block (RPE) means it is done too: tick its next unfinished set that has a time.
+    if (el.value !== "" && e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals")) {
+      const si = e.sets.findIndex(x => !x.completed && x.durationSecs > 0);
+      if (si >= 0) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: String(si) } });
+    }
+  },
   amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
   setTime(el) { const [, , s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); },
 });
@@ -684,7 +698,7 @@ export function trainSheets(s) {
     const key = PR.painKey(s.exercise || ""), r = L.painRestrictions(store, cur().id)[key];
     const mine = (T().pain || []).filter(x => x.key === key).sort((a, b) => b.at - a.at).slice(0, 8);
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
-      ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Please have a coach or clinician look at it before you train it again: help@batesai.org." : ""}</p>` : ""}
+      ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
       <p class="caption">Repeated or severe pain flags a lift to stop; your program swaps it out automatically. This is not medical advice.</p>
       <label class="field">Where<select name="painArea"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option>${esc(a)}</option>`).join("")}</select></label>
       <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 2 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
