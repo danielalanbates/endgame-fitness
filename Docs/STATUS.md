@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-13: goal overrides preferences, safety banner, CrossFit built out (7.22.0)
+
+- `generateProgram` (wrapper) → `generateCore`: raises `daysPerWeek` to `plan.idealDays` and records `program.overrides`; `program.requested` keeps the player's own days for `installProgram`. `goalLimits` → `program.limits` (injury / pain / equipment). Banners: `goalBanners` in views-programming.mjs; actions `goalStepDown`, `goalChange` in views-goals.mjs.
+- CrossFit pieces: `olympicBlock` (power items named "Clean and Jerk"/"Power Snatch", `olympic: true`), `goalMetcons`, `GY.goalSkillTargets`. They are not in `SP.CATALOG` (no volume credit, no Swift-parity churn).
+- Open: Olympic lifts have no loading/progression tracking beyond the generic power item; muscle-up and HSPU progressions stop at the first ladder step per skill.
+
 ## 2026-12-13: goal drives the workout, limits stay walls (7.21.0)
 
 - `goal-plan.mjs` (`goalPlan`, `mixFor`, `cardioMinutesOf`) reads the goal's benchmarks. `program-generator.mjs`: `goalConfig` → `featured`/`cardioShare` into the planner config, `target = mixFor(...)`, heavy strength days for cardio-led goals, one long zone 2 day (`day.longCardio`), `goalGaps` lines ("Goal: ...") in the audit. `smart-planner.mjs`: `ranked` puts featured lifts first (after gear, injury, pain, joint-week filters), `candidates` allows 1 lift day on a 4-day cardio-led week.

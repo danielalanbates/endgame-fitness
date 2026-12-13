@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.22.0] - 2026-12-13: Goal overrides preferences; safety limits get a banner; CrossFit built out
+
+Daniel: "when the user's preference clash with the goal, we should just put in the goals requirements into the programming and make a banner at the top of the program page that says your (setting) has been overridden by the goal. and it can recommend stepping down a goal" and "the app needs to be fully built out ... [safety limits] should say to the user in a banner that the user's injuries is preventing proper programming".
+
+### Changed
+- **Preferences give way to the goal.** If the goal needs more training days than the player chose, the program uses the goal's days (the player's chosen weekdays are kept and the missing days added). If the goal's long cardio session is longer than the player's daily time limit, that one day runs long. `program.overrides` records each change. The player's own answers are **never** overwritten: `installProgram` saves the originals (`program.requested`), so stepping down a level or changing goal brings their settings back.
+- **Safety limits never give way.** Injuries, pain stops and missing equipment still decide which lifts, Olympic lifts and skills are allowed. What they keep out is recorded in `program.limits` (`goalLimits`) as cause, area and items.
+- **Program page banners** (`goalBanners`, views-programming.mjs): "Your goal overrode N settings" and "Your injuries are preventing proper programming for X", each with **Step down to <level>** (`goalStepDown`) and **Pick a different goal** (`goalChange`) buttons.
+- **CrossFit built out.** Clean and jerk / power snatch open the first two lifting days as technical power work when a barbell and the joints allow (`olympicBlock`); the goal's metcon benchmark becomes real metcon sessions with kettlebell and pull-up movements where the gear exists (`goalMetcons`, `metconMovesFor`); the goal's skills (muscle-ups, handstand push-ups, pistols, ...) are practised from their first available progression even when the skills checklist was not answered (`GY.goalSkillTargets`); CrossFit asks for 3 / 4 / 5 / 6 days by level (`trainDays` on the goal). The generic power block is dropped on Olympic days.
+- **Cardio share** is now counted in sessions (cardio minutes / 60, metcons replace cardio days) against 2 to 4 lifting sessions from the lifts and skills the goal measures, so a CrossFit competitor keeps three lifting days.
+
+### Tests
+- `goal-drives-training.test.mjs` covers overrides (days, weekdays kept, daily limit on the long day only), answers never saved as overridden, limits (Knee, bodyweight, pain stop, Wrist vs Olympic lifts), CrossFit contents, and step-down restoring the player's days. Browser test for the banners and Step down.
+
 ## [7.21.0] - 2026-12-13: The goal drives the workout; the player drives the limits
 
 Daniel: "you need to work on changing the training logic as well. The goal should be driving the workout, but the user should be driving the limitations."

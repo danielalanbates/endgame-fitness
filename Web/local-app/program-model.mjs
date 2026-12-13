@@ -57,7 +57,7 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
   const a = program.answers, rolling = a.scheduleMode === "rolling";
   const keepCycle = continueMeso && t.cycleStartDay != null;
   const today = new Date(now); today.setHours(0, 0, 0, 0);
-  Object.assign(t, { programming: a, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
+  Object.assign(t, { programming: program.requested ? { ...a, ...program.requested } : a, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
     mesoPhases: PG.mesoPhasesFor(program), scheduleMode: rolling ? "rolling" : "weekly", cycleDaysOn: a.daysOn, cycleDaysOff: a.daysOff,
     trainingWeekdays: rolling ? [] : [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
     rotationIndexed: false, cycleStartDay: keepCycle ? t.cycleStartDay : weekStart(now), rollingStartDay: today.getTime(), programEditedByUser: false, programModel: MODEL_VERSION });

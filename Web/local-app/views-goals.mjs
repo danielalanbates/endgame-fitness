@@ -167,6 +167,18 @@ Object.assign(actions, {
     if (actions.goalSetupOpen) actions.goalSetupOpen();
     else note(`Goal set: ${g.name}, ${lvl.name}. Your program now trains toward it; mesocycle continues at week ${pos?.week ?? 1}.`);
   },
+  // The Program page banners (views-programming.mjs): drop one level, or choose another goal. Your saved answers are untouched.
+  goalStepDown() {
+    const t = T(), cur = currentGoal(t), prev = cur && GL.LEVEL_IDS[GL.LEVEL_IDS.indexOf(cur.level) - 1];
+    if (!cur || !prev) return;
+    const goal = { id: cur.id, level: prev };
+    if (cur.goalTimeSecs) goal.goalTimeSecs = cur.goalTimeSecs;
+    const pos = applyGoal(t, goal);
+    ui.tab = "programs";
+    note(`Stepped down to ${GL.levelById(prev).name}. Mesocycle continues at week ${pos?.week ?? 1}.`);
+    render();
+  },
+  goalChange() { ui.tab = "goals"; if (actions.goalBrowse) actions.goalBrowse({ dataset: { mode: "all" } }); else render(); },
   goalClear() {
     const t = T();
     const pos = applyGoal(t, null);
