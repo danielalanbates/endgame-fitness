@@ -179,6 +179,7 @@ export function makeCtx(config) {
     skills: Array.isArray(c.skills) ? c.skills : null, // null = not answered: no skill gating
     gear: Array.isArray(c.gear) && c.gear.length ? [...new Set([...c.gear, "bodyweight"])] : GEAR[c.equipment] || GEAR["Full Gym"], // gear = the Equipment tab checklist
     healthGoal: !["Build Muscle", "Get Stronger"].includes(goal),
+    longCardio: !!c.longCardio, // the goal's one long cardio session may run past the usual 45-minute zone 2 cap
     jointSafe: c.jointSafe ?? goal === "Longevity",
     preferLongevity: !!c.preferLongevity,
     extraFlags: c.extraFlags || {},
@@ -190,6 +191,8 @@ export function makeCtx(config) {
     compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
     isoSets: beginner ? 2 : 3,
     weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
+    featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
+    cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
     avoid: Array.isArray(c.avoid) ? c.avoid : [], // painKey()s of movements with a pain "stop" flag (pain-rules.mjs)
   };
 }
@@ -263,6 +266,12 @@ export function ranked(q, ctx, intensity, used) {
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
   // Before the intensity filters, so a heavy lift at its limit hands over to the next variation. Weekly joint limits: drop exercises (and isolation patterns) already used as often as their joints allow.
   if (ctx.weekUse) c = c.filter(m => J.allowed(m, ctx.weekUse));
+  // The goal's own lifts come first (goal-plan.mjs). Everything before this has already honoured gear, injuries, pain stops and the weekly
+  // joint limits, so an unsafe or impossible main lift is never forced; an exercise made for the player's injury still wins. Placed before the intensity filters so a bodyweight or light goal lift (push-ups, pull-ups) is not dropped from a heavy day; if the intensity rules out every featured lift the day falls back to them as usual.
+  if (ctx.featured.size) {
+    const fe = c.filter(m => ctx.featured.has(m.name) && !used.has(m.name)), safe = m => !disjoint(m.safeFor, ctx.injuries);
+    if (fe.length && (!c.some(safe) || fe.some(safe))) c = fe;
+  }
   if (intensity === "heavy") { const h = c.filter(m => m.heavy); if (h.length) c = h; }
   else { const l = c.filter(m => !m.heavyOnly); if (l.length) c = l; }
   if (intensity === "endurance" || intensity === "circuit") { const l = c.filter(m => !m.heavy); if (l.length) c = l; }
@@ -449,7 +458,7 @@ export function sessionCap(kind, ctx) {
     case "gentleIntervals": return Math.min(len, ctx.goal === "Longevity" ? 50 : 45);
     case "mobility": return Math.min(len, ctx.goal === "Increase Flexibility" ? 45 : 40);
     case "recovery": return Math.min(len, 40);
-    case "zone2": return ctx.healthGoal ? len : Math.min(len, 45);
+    case "zone2": return ctx.healthGoal || ctx.longCardio ? len : Math.min(len, 45);
   }
   return len;
 }
@@ -687,7 +696,8 @@ export function candidates(ctx, sl, blockDays) {
   switch (ctx.goal) {
     case "Longevity": strengthOpts = [2, 2.5, 3]; intervalOpts = f >= 3 ? (ctx.length < 45 ? [1, 0] : [1]) : [0]; restKinds = [["zone2", "mobility"], ["zone2", "zone2", "mobility"], ["zone2", "recovery"]]; break;
     case "Lose Weight": strengthOpts = f >= 3 ? [3] : [2]; intervalOpts = f >= 6 && !ctx.beginner ? [1, 2] : f >= 4 ? [1] : [0]; restKinds = [["zone2"], ["zone2", "recovery"]]; break;
-    case "Improve Endurance": strengthOpts = f <= 2.5 ? [0] : f <= 3.5 ? [1] : [2]; intervalOpts = f >= 5 && !ctx.beginner ? [1, 2] : [1]; mixedOpts = [0]; restKinds = f >= 5 ? [["zone2"], ["zone2", "zone2", "recovery"]] : [["zone2"]]; break;
+    // A goal that is mostly cardio (goal-plan.mjs) may keep lifting to one session on a 4-day week.
+    case "Improve Endurance": strengthOpts = f <= 2.5 ? [0] : f <= 3.5 ? [1] : ctx.cardioShare >= 0.5 ? [1, 2] : [2]; intervalOpts = f >= 5 && !ctx.beginner ? [1, 2] : [1]; mixedOpts = [0]; restKinds = f >= 5 ? [["zone2"], ["zone2", "zone2", "recovery"]] : [["zone2"]]; break;
     case "Increase Flexibility": strengthOpts = [2]; intervalOpts = [0]; restKinds = [["mobility"], ["mobility", "mobility", "zone2"]]; break;
     default: strengthOpts = [2, 3]; intervalOpts = f >= 4 ? [1] : [0]; restKinds = [["zone2", "mobility"], ["mobility", "zone2"]];
   }

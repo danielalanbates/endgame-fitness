@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 12, 2026.
 
+## 2026-12-13: goal drives the workout, limits stay walls (7.21.0)
+
+- `goal-plan.mjs` (`goalPlan`, `mixFor`, `cardioMinutesOf`) reads the goal's benchmarks. `program-generator.mjs`: `goalConfig` → `featured`/`cardioShare` into the planner config, `target = mixFor(...)`, heavy strength days for cardio-led goals, one long zone 2 day (`day.longCardio`), `goalGaps` lines ("Goal: ...") in the audit. `smart-planner.mjs`: `ranked` puts featured lifts first (after gear, injury, pain, joint-week filters), `candidates` allows 1 lift day on a 4-day cardio-led week.
+- Open: running volume from a race target is only as good as `marathonWeeklyMinutes`; featured lifts are limited to what `SP.CATALOG` holds (no Clean and Jerk or Snatch yet).
+
 ## 2026-12-13: goal decides the program (7.20.0)
 
 - `normalizeAnswers` sets `priorities` from the goal when one is set. Program page/dashboard wording is goal-first. Mac sidebar: Goals under Program (`SIDE_SUB`), barbell SVG for Equipment (`BARBELL`).
