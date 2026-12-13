@@ -89,24 +89,44 @@ export function breakSecs(done, next, { restSeconds = 90, exerciseRestSeconds = 
 
 /**
  * What the app does after a set is ticked on exercises[i]:
- *  { kind: "none" }
- *  { kind: "superset", next }                      no rest, go to the partner exercise
  *  { kind: "set", secs, setNo, setTotal }          rest before this exercise's next set
  *  { kind: "exercise", secs, next }                break before the next exercise
+ *  { kind: "superset", next }                      no rest, go to the partner exercise
+ *  { kind: "none", reason, next? }                 no timer; `reason` says why (see noteFor)
+ * reasons: noRest (an easy exercise), timerOff (the player turned it off), last (nothing left to do),
+ *          easyNext (the next exercise is easy), breakOff (Rest Between Exercises is 0)
  */
 export function afterSet(exercises, i, settings = {}) {
   const e = exercises[i];
-  if (!e) return { kind: "none" };
+  if (!e) return { kind: "none", reason: "noRest" };
   const partner = e.superset ? supersetPartner(exercises, i) : null;
   if (partner != null) return { kind: "superset", next: exercises[partner].name, nextIndex: partner };
+  const easy = needsNoRest(e) && !finite(e.restOverride);
   if (e.sets.some(s => !s.completed)) {
     const secs = setRestSecs(e, settings.restSeconds);
-    return secs > 0 ? { kind: "set", secs, setNo: doneSets(e) + 1, setTotal: e.sets.length } : { kind: "none" };
+    return secs > 0 ? { kind: "set", secs, setNo: doneSets(e) + 1, setTotal: e.sets.length } : { kind: "none", reason: easy ? "noRest" : "timerOff" };
   }
   const j = nextOpen(exercises, i);
-  if (j == null) return { kind: "none" };
-  const secs = breakSecs(e, exercises[j], settings);
-  return secs > 0 ? { kind: "exercise", secs, next: exercises[j].name, nextIndex: j } : { kind: "none" };
+  if (j == null) return { kind: "none", reason: "last" };
+  const next = exercises[j], secs = breakSecs(e, next, settings);
+  if (secs > 0) return { kind: "exercise", secs, next: next.name, nextIndex: j };
+  const base = finite(settings.exerciseRestSeconds) ? settings.exerciseRestSeconds : 60;
+  const reason = e.restOverride === 0 ? "timerOff" : easy ? "noRest" : base <= 0 ? "breakOff" : "easyNext";
+  return { kind: "none", reason, next: next.name, nextIndex: j };
+}
+/** A name for a pop-up: without the "(10 each leg)" tail. */
+const shortName = n => String(n).replace(/\s*\(.*$/, "").trim();
+/** The pop-up for a tick that starts no timer, so the player can see the tap worked and why nothing is counting. Kept short. */
+export function noteFor(d) {
+  const next = d?.next ? ` Next: ${shortName(d.next)}.` : "";
+  switch (d?.reason) {
+    case "noRest": return `✓ Done. No rest needed.${next}`;
+    case "timerOff": return `✓ Done. Rest timer is off here.${next}`;
+    case "last": return "✓ Last exercise done. Tap Finish when you're ready.";
+    case "easyNext": return `✓ Exercise done.${next} No rest needed.`;
+    case "breakOff": return `✓ Exercise done.${next}`;
+    default: return "";
+  }
 }
 
 /** How each kind of rest ends: tones in Hz with start offsets and lengths in seconds, and the vibration pattern in ms. */

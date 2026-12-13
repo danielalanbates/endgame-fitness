@@ -156,10 +156,12 @@ function activeWorkout(a) {
   const u = unit(), condensed = isCondensedWorkout();
   const canFoldDone = a.exercises.some(e => !e.closed && e.sets.length > 0 && e.sets.every(s => s.completed));
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
+  const nextBox = nextTick(a);
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Tick and fold all warm-up drills">✓ Warm-ups</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">✓ Fold Done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
   ${CKV.activeNote(a)}
+  ${checkHint(done)}
   ${restBar()}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
@@ -171,7 +173,7 @@ function activeWorkout(a) {
     if (e.kind === "metcon") return metconCard(e, ei);
     if (condensed && timed && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
       const s0 = e.sets[0];
-      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
+      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check ${nextBox === `${ei}:0` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set" title="Tap when this is done">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
     }
     const targetChip = e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : "";
     const sugChip = sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
@@ -179,12 +181,12 @@ function activeWorkout(a) {
     return `<section class="card ex"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip : ""}${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
-      <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span><span></span></div>
+      <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span class="done-col">DONE</span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
         : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">
         <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
-        <button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
+        <button class="check ${nextBox === `${ei}:${si}` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set" title="Tap when this set is done">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${condensed ? plates : ""}<button class="btn primary complete-ex" data-act="completeEx" data-ei="${ei}">✓ Complete Exercise</button></div></section>`;
   }).join("")}
@@ -253,11 +255,26 @@ function startRest(d) {
 // A phone that slept mid-rest catches up the moment the app is shown again.
 globalThis.document?.addEventListener?.("visibilitychange", () => { if (!document.hidden && ui.rest?.endsAt) tickRest(); });
 /** After a set is ticked on exercise `ei`: starts the right timer (or none). Rules: rest-timer.mjs. */
-function afterSetRest(a, ei) {
+function afterSetRest(a, ei, quiet = false) {
   stopRest(); audioCtx();
-  const s = T().settings; if (!s.autoRest) return;
+  const s = T().settings;
+  if (!s.autoRest) { if (!quiet) note("✓ Done. Rest timers are off in Settings."); return; }
   const d = RT.afterSet(a.exercises, ei, { restSeconds: s.restSeconds, exerciseRestSeconds: s.exerciseRestSeconds ?? 60 });
-  if (d.kind !== "none") startRest(d);
+  if (d.kind !== "none") return startRest(d);
+  const text = RT.noteFor(d); if (text && (!quiet || d.reason === "last")) note(text); // no timer: say why (an XP pop-up already showing wins, except for "that was the last exercise")
+}
+/** The next box to tap: the first set not yet ticked in the first exercise that is still open. */
+function nextTick(a) {
+  for (let i = 0; i < a.exercises.length; i++) {
+    const x = a.exercises[i]; if (x.closed || x.kind === "metcon") continue;
+    const si = x.sets.findIndex(s => !s.completed); if (si >= 0) return `${i}:${si}`;
+  }
+  return "";
+}
+/** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
+function checkHint(done) {
+  if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
+  return `<section class="card tip" role="note"><span>👆 <b>Tap the ✓ box at the end of a row when you finish that set.</b> It logs the set and starts your rest timer. Warm-ups and stretches don't need one.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 function restBar() {
   const r = ui.rest; if (!r) return "";
@@ -372,6 +389,7 @@ Object.assign(actions, {
     if (e.sets.filter(s => s.completed).length > before) afterSetRest(a, ei); // one break for the whole exercise, not one per set
     persist(); render();
   },
+  hideCheckHint() { T().settings.hintCheck = false; persist(); render(); },
   reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
@@ -385,7 +403,7 @@ Object.assign(actions, {
       if (T().settings.xpPopups && gain) note(`+${gain} XP${a.combo >= 2 ? ` · Combo x${a.combo}` : ""}`);
       if (T().settings.vibration) navigator.vibrate?.(30);
       ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
-      if (!el._quiet) afterSetRest(a, Number(el.dataset.ei));
+      if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!(T().settings.xpPopups && gain));
     }
     persist(); render();
   },

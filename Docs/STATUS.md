@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 13, 2026.
 
+## 2026-12-13: the ✓ box is obvious (7.24.1)
+
+- Faint ✓, DONE label, ringed next box, first-five-workouts hint (`settings.hintCheck`), and `RT.noteFor` pop-ups when a tick starts no timer. See `Docs/REST_TIMERS.md`. Open: real-phone check of the ring and hint.
+
 ## 2026-12-13: rest timers (7.24.0)
 
 - `rest-timer.mjs` decides set rest, exercise break and superset hand-off (`afterSet`); `views-train.mjs` draws the bar, plays two different alerts and has the ⋯ "Rest timer" field (`restOverride`). New setting `exerciseRestSeconds`. `body { overflow-x: clip }` fixes sticky elements. Details: `Docs/REST_TIMERS.md`. `MODEL_VERSION` unchanged.

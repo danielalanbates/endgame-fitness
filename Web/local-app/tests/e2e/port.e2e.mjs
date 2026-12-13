@@ -1341,3 +1341,65 @@ test("rest timers: no timer for warm-ups; a short beep ends a rest between sets;
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- The ✓ box is obvious, and a tap that starts no timer says why (7.24.1) ----------
+test("the ✓ box: labelled DONE, the next one ringed, a first-workouts hint; tapping a warm-up says no rest is needed; tapping a lift starts the rest bar (390, touch, real taps)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  // Before anything is ticked: the hint, the DONE label and one ringed box.
+  const tip = pg.locator(".card.tip");
+  await tip.waitFor();
+  assert.match(await tip.innerText(), /Tap the ✓ box at the end of a row when you finish that set/);
+  assert.ok(await pg.locator(".sethead .done-col").count() >= 1, "the check column is labelled DONE");
+  assert.equal(await pg.locator(".check.next").count(), 1, "exactly one box is ringed");
+  assert.equal(await pg.locator(".check.next").getAttribute("data-ei"), "0", "the first exercise's box");
+  assert.equal(await pg.locator("button.check:empty").first().evaluate(el => getComputedStyle(el, "::before").content), '"✓"', "an unticked box shows a faint ✓");
+  await noOverflow(pg, "check hint@390");
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await pg.screenshot({ path: SHOTS + "18-check-hint-390.png" });
+  // Tap the ringed box on a warm-up (a real tap): no timer, but the app says why and what is next; the ring moves on; the hint goes.
+  await pg.locator(".check.next").click();
+  await pg.locator("#notice").getByText(/Done\. No rest needed\. Next: /).waitFor();
+  assert.equal(await pg.locator(".restbar").count(), 0, "a warm-up needs no timer");
+  assert.equal(await pg.locator(".card.tip").count(), 0, "the hint goes once a set is ticked");
+  assert.equal(await pg.locator(".check.next").getAttribute("data-ei"), "1", "the ring moved to the next exercise");
+  await pg.screenshot({ path: SHOTS + "19-check-next-390.png" });
+  // Real taps up to the first lift: its first tick starts the set-rest bar.
+  const lift = await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises.findIndex(e => e.kind === "lift"));
+  assert.ok(lift > 0, "the day has a lift");
+  for (let i = 1; i < lift; i++) await pg.locator(".check.next").click();
+  await pg.locator(".check.next").click();
+  await pg.locator(".restbar").getByText(/Rest before set 2 of/).waitFor();
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last exercise points to Finish (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.locator(".card.tip").waitFor();
+  await click(pg, '[data-act="hideCheckHint"]');
+  assert.equal(await pg.locator(".card.tip").count(), 0);
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().settings.hintCheck), false);
+  // Discard and start again: still hidden.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  assert.equal(await pg.locator(".card.tip").count(), 0, "stays dismissed");
+  // One exercise left, one set: ticking it says it was the last.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"), a = c.T().active; a.exercises = [{ ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }]; c.persist(); c.render(); });
+  await pg.locator(".check.next").click();
+  await pg.locator("#notice").getByText(/Last exercise done\. Tap Finish/).waitFor();
+  assert.equal(await pg.locator(".restbar").count(), 0, "nothing left to rest for");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

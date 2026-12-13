@@ -126,3 +126,31 @@ test("real programs: no timer after any warm-up, stretch, cardio or walk set; ev
   }
   assert.ok(checked > 300, `checked ${checked} sets`);
 });
+
+test("when a tick starts no timer, the reason is named and the pop-up explains it", () => {
+  const warm = [ex("Warm-up: Leg Swings", "warmup", 1), ex("Warm-up: Hip Hinge", "warmup", 1)];
+  tick(warm[0]);
+  let d = RT.afterSet(warm, 0, S);
+  assert.deepEqual([d.kind, d.reason, d.next], ["none", "noRest", "Warm-up: Hip Hinge"]);
+  assert.equal(RT.noteFor(d), "✓ Done. No rest needed. Next: Warm-up: Hip Hinge.");
+  // a stretch mid-exercise: easy, no next named
+  const stretch = [ex("Cat-Cow", "mobility", 2), ex("Hip Flexor Stretch", "mobility", 2)];
+  tick(stretch[0]); d = RT.afterSet(stretch, 0, S);
+  assert.deepEqual([d.kind, d.reason], ["none", "noRest"]); assert.equal(RT.noteFor(d), "✓ Done. No rest needed.");
+  // the last working set with only a stretch after it
+  const day = [ex("Squat", "lift", 1, { restSec: 120 }), ex("Cat-Cow", "mobility", 2)];
+  tick(day[0]); d = RT.afterSet(day, 0, S);
+  assert.deepEqual([d.kind, d.reason, d.next], ["none", "easyNext", "Cat-Cow"]);
+  assert.equal(RT.noteFor(d), "✓ Exercise done. Next: Cat-Cow. No rest needed.");
+  // the very last exercise
+  const last = [ex("Squat", "lift", 1)]; tick(last[0]); d = RT.afterSet(last, 0, S);
+  assert.deepEqual([d.kind, d.reason], ["none", "last"]); assert.match(RT.noteFor(d), /Last exercise done\. Tap Finish/);
+  // turned off by the player, and the between-exercises setting at 0
+  const off = [ex("Squat", "lift", 2, { restOverride: 0 }), ex("Curl", "lift", 2)]; tick(off[0]);
+  assert.equal(RT.afterSet(off, 0, S).reason, "timerOff"); assert.match(RT.noteFor(RT.afterSet(off, 0, S)), /Rest timer is off here/);
+  const two = [ex("Squat", "lift", 1, { restSec: 120 }), ex("Curl", "lift", 2)]; tick(two[0]);
+  d = RT.afterSet(two, 0, { ...S, exerciseRestSeconds: 0 }); assert.deepEqual([d.reason, d.next], ["breakOff", "Curl"]);
+  assert.equal(RT.noteFor({ reason: "noRest", next: "Warm-up: Knee-to-Wall Ankle Rocks (10 each side)" }), "✓ Done. No rest needed. Next: Warm-up: Knee-to-Wall Ankle Rocks.", "the \"(10 each side)\" tail is dropped");
+  assert.equal(RT.noteFor({ kind: "set" }), "", "a running timer needs no pop-up");
+  assert.equal(RT.noteFor(undefined), "");
+});

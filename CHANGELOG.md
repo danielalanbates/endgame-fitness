@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.24.1] - 2026-12-13: The ✓ box is obvious, and a tap that starts no timer says why
+
+Daniel: "It isn't obvious that the user is supposed to press the checkmark box next to the exercise when they are done. And it doesn't start a rest timer."
+
+### Changed
+- **The ✓ box is easier to find.** An unticked box shows a faint ✓, the column is labelled DONE, and the next box to tap has a purple ring (it moves on after each tick). For the first five workouts a hint above the first set says "Tap the ✓ box at the end of a row when you finish that set. It logs the set and starts your rest timer", with a "Got it" button that hides it for good.
+- **A tap that starts no timer now says why.** Warm-ups, stretches, cardio and walks deliberately start no rest timer (7.24.0), but nothing on screen said so, so it looked broken. Now a short pop-up appears: "✓ Done. No rest needed. Next: ...", "Rest timer is off here", "Exercise done. Next: Cat-Cow. No rest needed.", or "Last exercise done. Tap Finish when you're ready." If Rest timers are switched off in Settings it says that too. An XP pop-up already showing takes priority, except for the "last exercise" message.
+
+### Tests
+- Unit: the reason for every no-timer case and the exact wording. Browser: real taps (not code calls) on a generated workout: hint, DONE, one ringed box that moves, a warm-up tap says no rest is needed, a lift tap starts the rest bar, "Got it" stays dismissed, the last-exercise message. The CSS hash is `css-14672986`.
+
 ## [7.24.0] - 2026-12-13: Smarter rest timers: none for easy work, different alerts for sets and exercises
 
 Daniel: "Certain exercises don't need a cooldown or rest between sets. And we need to make sure the timer goes off for rest between sets differently than it goes off between rest between exercises."

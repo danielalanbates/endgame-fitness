@@ -183,6 +183,11 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .setrow input, .setrow select { min-height: 44px; padding: 6px; text-align: center; }
 .setrow .prev { border: 0; background: none; color: var(--muted); font-size: .8rem; min-height: 44px; padding: 0; overflow: hidden; text-overflow: ellipsis; }
 .setrow .check { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 800; }
+/* The ✓ box: a faint tick says "tap me", the next one to tap gets a purple ring, and the column is labelled DONE. */
+button.check:empty::before { content: "✓"; opacity: .3; }
+.setrow .check.next { border-color: var(--purple); box-shadow: 0 0 0 3px rgb(148 102 237 / .3); } .setrow .check.next:empty::before { opacity: .9; color: var(--purple); }
+.sethead .done-col { text-align: center; font-size: .62rem; letter-spacing: .02em; }
+.card.tip { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--lp, #F2ECFD); border: 1px solid var(--purple); } .card.tip .btn { flex: none; }
 .setrow.done { background: rgb(102 222 171 / .15); border-radius: 8px; } .setrow.done .check { background: #2FBF71; border-color: #2FBF71; color: #fff; }
 .setrow .del { border: 0; background: none; color: var(--muted); min-height: 44px; padding: 0; }
 .menu { position: relative; } .menu summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; display: grid; place-items: center; font-size: 1.3rem; }
