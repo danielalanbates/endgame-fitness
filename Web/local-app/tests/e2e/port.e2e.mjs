@@ -34,7 +34,7 @@ const sidebarSize = (w, h) => w >= 900 && h >= 560;
 const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", goals: "train", equipment: "train", coach: "train", tools: "train", progress: "progress", quests: "progress",
   achievements: "progress", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"], ["goals", "Goals"],
+const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["goals", "Goals"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
   ["tools", "Tools"], ["coach", "Coach"], ["community", "Community"], ["settings", "Settings"]];
 const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
   tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };
@@ -449,7 +449,9 @@ test("every screen renders at 1280/390/360 with no errors, no overflow, labels i
     await page.setViewportSize({ width: w, height: h });
     if (sidebarSize(w, h)) {
       const labels = await page.locator(".sidebar nav [data-act=tab]").allInnerTexts();
-      assert.deepEqual(labels.map(s => s.replace(/^\S+\s*/u, "").trim()), TABS.map(t => t[1]));
+      assert.deepEqual(labels.map(s => s.replace(/^[^\p{L}\d]+/u, "").trim()), TABS.map(t => t[1]));
+      assert.equal(await page.locator(".sidebar nav [data-tab=goals].sub").count(), 1, "Goals is shown as a sub-item right under Program (the label order above checks the position)");
+      assert.equal(await page.locator(".sidebar nav [data-tab=equipment] svg.ico-barbell").count(), 1, "Equipment shows a barbell");
       assert.ok(!(await page.locator(".tabbar").isVisible()) && !(await page.locator(".subtabs").count() && await page.locator(".subtabs").isVisible()), `no phone bars @${w}x${h}`);
     } else {
       assert.ok(!(await page.locator(".sidebar").isVisible()), `no sidebar @${w}x${h}`);

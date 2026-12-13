@@ -154,7 +154,7 @@ export function applyGoalToAnswers(answers, goal) {
   a.pursuitGoal = g;
   if (!g) return a;
   const top = goalById(g.id).priorities;
-  a.priorities = [...new Set([...top, ...a.priorities.filter(id => PRIORITY_IDS.includes(id))])];
+  a.priorities = [...new Set([...top, ...PRIORITY_IDS])]; // the goal alone decides the order
   return a;
 }
 /** One plain-words line for the Program page: what the goal changed and what it didn't. */

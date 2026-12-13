@@ -10,7 +10,7 @@ import * as GY from "./gymnastics.mjs";
 import * as J from "./joints.mjs";
 import { LANDMARKS, coachContext, prescribe, state as coachState } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
-import { normalizePursuitGoal, mergeGoalLevels } from "./goals.mjs";
+import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -123,6 +123,9 @@ export function normalizeAnswers(a = {}) {
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
+  // The goal is the main determinant of the programming: with one, the priorities are the goal's own, in its order, and the
+  // rest follow in the default order. The player's old ranking no longer steers anything while a goal is set.
+  if (o.pursuitGoal) o.priorities = [...new Set([...goalById(o.pursuitGoal.id).priorities, ...PRIORITY_IDS])];
   o.goalConfirmed = typeof a?.goalConfirmed === "string" ? a.goalConfirmed : null; // goal id whose questionnaire answers the player confirmed
   o.goalLevels = mergeGoalLevels(a?.goalLevels, o.pursuitGoal); // best level reached in each goal, shown on the profile
   o.maxHR = finite(Number(a?.maxHR)) && a.maxHR >= 120 && a.maxHR <= 220 ? Math.round(a.maxHR) : null;

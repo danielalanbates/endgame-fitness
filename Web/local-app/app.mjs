@@ -25,10 +25,13 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 
 // Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
+// A barbell (there is no barbell emoji): plates and collars on a bar, drawn in the text colour. Used as the Equipment icon.
+const BARBELL = `<svg class="ico-barbell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 9.5v5M5.5 7v10M18.5 7v10M21.5 9.5v5M5.5 12h13"/></svg>`;
+// Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), shown as a sub-item of it.
+const SIDE_SUB = { goals: "programs" };
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Program", "Program", "📄", "var(--amber)"], ["equipment", "Equipment", "Equipment", "🧰", "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
-  ["goals", "Goals", "Goals", "🏆", "var(--amber)"],
+  ["programs", "Program", "Program", "📄", "var(--amber)"], ["goals", "Goals", "Goals", "🏆", "var(--amber)"], ["equipment", "Equipment", "Equipment", BARBELL, "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["coach", "Coach", "Coach", "💬", "var(--teal)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
@@ -151,7 +154,7 @@ function finishOnboarding() {
 // ---------- Shell ----------
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand">${dragon(56)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand">${dragon(56)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div>🔥 ${streak} day streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
@@ -218,7 +221,7 @@ function dashboardView() {
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const ans = t.customProgram?.answers, prio = id => PRIORITY_LABEL[id] || id;
   const focus = ans ? prio(ans.priorities[0]) : "General Fitness";
-  let desc = ans ? `Built from your answers: ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : "A program built from your answers.";
+  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : "A program built from your answers.";
   const fives = [["bench", "benchPress5RM"], ["squat", "squat5RM"], ["deadlift", "deadlift5RM"]].filter(([, k]) => t.profile?.[k] > 0);
   if (fives.length) desc += ` Starting 5-rep maxes: ${fives.map(([n, k]) => `${n} ${fmtWeight(t.profile[k], unit())}`).join(", ")}.`;
   const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));

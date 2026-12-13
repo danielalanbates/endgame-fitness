@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.20.0] - 2026-12-13: The goal decides the program; Mac sidebar tidy-up
+
+Daniel: "on the mac we need to move goals to under program. change the equipment logo to a barbell" and "the build your program section is still telling me that its recommendations are based on my answers. however, i want the goal to be the main determinant of the programming. it should not be the priorities list".
+
+### Changed
+- **The goal is the main determinant of the program.** With a goal set, `answers.priorities` is the goal's own list in its order, the rest in the default order (`normalizeAnswers`, `applyGoalToAnswers`). The player's old ranking no longer steers anything while a goal is set; with no goal it still applies. This also fixes saves from before the goal tree.
+- **Wording follows.** The Program page says "Built around your goal: X, Level" with a goal chip; the "Why this program" row is "Focus (from your goal)" and starts "Your goal, X, sets the focus"; the dashboard line says "Built around your goal"; the first-build note names the goal.
+- **Mac sidebar:** Goals now sits right under Program, indented as a sub-item. **Equipment** has a barbell icon (inline SVG, no barbell emoji exists). Phone tabs were already ordered this way.
+
+### Tests
+- Goal decides priorities, even with a reversed ranking; sidebar order, sub-item and barbell checks in the browser suite. 345 unit, 30 browser.
+
 ## [7.19.0] - 2026-12-12: Injuries instead of body movements; clearer shortfalls; ⋯ menus stay on screen
 
 Daniel: "Replace body movements with Injuries. What does trade offs the engine could not avoid it mean. When I click the ... next to the ?, it goes off screen on mobile."
