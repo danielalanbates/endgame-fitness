@@ -17,6 +17,7 @@ import * as PR from "./pain-rules.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
 import * as CKV from "./views-checkin.mjs";
 import * as CK from "./checkins.mjs";
+import * as RT from "./rest-timer.mjs";
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -99,6 +100,7 @@ export function startScheduled(w) {
       ex.planned = true;
       if (program && (p.kind === "lift" || p.kind === "metcon")) {
         Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null, protocol: p.protocol, movements: p.movements, rounds: p.rounds, minutes: p.minutes });
+        if (p.superset) ex.superset = p.superset; // a superset label or true: no rest between the partners (rest-timer.mjs)
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
         ex.sets = rx.sets; ex.coachNote = rx.note;
       } else ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
@@ -158,7 +160,7 @@ function activeWorkout(a) {
   <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Tick and fold all warm-up drills">✓ Warm-ups</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">✓ Fold Done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
   ${CKV.activeNote(a)}
-  ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
+  ${restBar()}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
     const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
@@ -175,7 +177,7 @@ function activeWorkout(a) {
     const sugChip = sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
     const plates = !timed && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
     return `<section class="card ex"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip : ""}${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
-      <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
+      <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span></span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
@@ -212,21 +214,64 @@ function plateHint(lb) {
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const elapsed = t => mmss(Math.floor((Date.now() - t) / 1000));
 setInterval(() => { const a = T().active, el = document.getElementById("elapsed"); if (a && el) el.textContent = elapsed(a.startedAt); }, 1000);
-function startRest(e) {
-  const s = T().settings, secs = e?.restSec || s.restSeconds; if (!s.autoRest || !secs) return;
+// ---- Rest timers (rules in rest-timer.mjs): a short beep ends a rest between sets; three rising beeps end the break before the next exercise. ----
+let audio = null;
+/** One shared audio context, created and resumed inside a tap (phones keep it silent otherwise). */
+const audioCtx = () => { try { audio ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); if (audio.state === "suspended") audio.resume?.(); return audio; } catch { return null; } };
+function playTones(tones) {
+  const c = audioCtx(); if (!c) return;
+  const t0 = c.currentTime;
+  for (const t of tones) {
+    const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = t.hz; o.connect(g); g.connect(c.destination);
+    g.gain.setValueAtTime(0.0001, t0 + t.at); g.gain.exponentialRampToValueAtTime(0.6, t0 + t.at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + t.at + t.len);
+    o.start(t0 + t.at); o.stop(t0 + t.at + t.len + 0.05);
+  }
+}
+/** The sound, buzz and pop-up for the end of a rest ("set" or "exercise"), following the Settings switches. */
+export function ringRest(kind, text) {
+  const s = T().settings, al = RT.alertFor(kind);
+  if (s.vibration) navigator.vibrate?.(al.vibrate);
+  if (s.restSound) playTones(al.tones);
+  if (text) note(`${kind === "exercise" ? "➡️" : "🔁"} ${text}`);
+}
+function stopRest() { clearInterval(ui.restTimer); ui.rest = null; }
+function tickRest() {
+  const r = ui.rest;
+  if (!r?.endsAt) return clearInterval(ui.restTimer);
+  const left = Math.max(0, Math.ceil((r.endsAt - Date.now()) / 1000));
+  if (left !== r.left) { r.left = left; const el = document.getElementById("restLeft"); if (el) el.textContent = left; }
+  if (left > 0) return;
+  stopRest(); ringRest(r.kind, r.over); render();
+}
+function startRest(d) {
   clearInterval(ui.restTimer);
-  ui.rest = { left: secs };
-  ui.restTimer = setInterval(() => {
-    if (!ui.rest) return clearInterval(ui.restTimer);
-    ui.rest.left--;
-    const el = document.getElementById("restLeft"); if (el) el.textContent = ui.rest.left;
-    if (ui.rest.left <= 0) {
-      clearInterval(ui.restTimer); ui.rest = null;
-      if (s.vibration) navigator.vibrate?.(200);
-      if (s.restSound) try { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.start(); o.stop(c.currentTime + 0.2); } catch {}
-      render();
-    }
-  }, 1000);
+  const lab = RT.labelFor(d);
+  if (d.kind === "superset") { ui.rest = { kind: "superset", label: lab.running }; return; }
+  ui.rest = { kind: d.kind, left: d.secs, endsAt: Date.now() + d.secs * 1000, label: lab.running, over: lab.over };
+  ui.restTimer = setInterval(tickRest, 500);
+}
+// A phone that slept mid-rest catches up the moment the app is shown again.
+globalThis.document?.addEventListener?.("visibilitychange", () => { if (!document.hidden && ui.rest?.endsAt) tickRest(); });
+/** After a set is ticked on exercise `ei`: starts the right timer (or none). Rules: rest-timer.mjs. */
+function afterSetRest(a, ei) {
+  stopRest(); audioCtx();
+  const s = T().settings; if (!s.autoRest) return;
+  const d = RT.afterSet(a.exercises, ei, { restSeconds: s.restSeconds, exerciseRestSeconds: s.exerciseRestSeconds ?? 60 });
+  if (d.kind !== "none") startRest(d);
+}
+function restBar() {
+  const r = ui.rest; if (!r) return "";
+  if (r.kind === "superset") return `<div class="restbar superset" role="status"><span>↔️ ${esc(r.label)}</span><button class="btn sm" data-act="rest" data-d="0">OK</button></div>`;
+  return `<div class="restbar ${r.kind === "exercise" ? "between" : ""}" role="timer"><b id="restLeft">${r.left}</b>s <span>${r.kind === "exercise" ? "➡️" : "⏱"} ${esc(r.label)}</span><span class="rest-btns"><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></span></div>`;
+}
+/** ⋯ menu field: Automatic, Off, or a set time for this exercise's rest timer. */
+function restField(e, ei) {
+  const s = T().settings, auto = RT.setRestSecs({ ...e, restOverride: undefined }, s.restSeconds);
+  const fmtS = n => (n === 0 ? "off" : n >= 120 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
+  const opts = [30, 45, 60, 90, 120, 180, 300];
+  if (Number.isFinite(e.restOverride) && e.restOverride > 0 && !opts.includes(e.restOverride)) opts.push(e.restOverride);
+  const cur = Number.isFinite(e.restOverride) ? String(e.restOverride) : "";
+  return `<label class="menu-field">Rest timer<select data-change="exRest" data-ei="${ei}" aria-label="Rest timer for ${esc(e.name)}"><option value="" ${cur === "" ? "selected" : ""}>Automatic (${fmtS(auto)})</option><option value="0" ${cur === "0" ? "selected" : ""}>Off</option>${opts.sort((x, y) => x - y).map(n => `<option value="${n}" ${cur === String(n) ? "selected" : ""}>${fmtS(n)}</option>`).join("")}</select></label>`;
 }
 /** Safety gear bar: chips for what's on, "+ Safety gear" opens a quick pick list. Pre-filled from last time for this lift. */
 function safetyBar(e, ei) {
@@ -321,8 +366,11 @@ Object.assign(actions, {
   /** Log every set that has data, then fold the exercise away. */
   completeEx(el) {
     const a = T().active, ei = Number(el.dataset.ei), e = a.exercises[ei];
+    const before = e.sets.filter(s => s.completed).length;
     e.sets.forEach((s, si) => { if (!s.completed && (s.reps > 0 || s.durationSecs > 0)) actions.toggleSet({ dataset: { ei, si }, _quiet: true }); });
-    e.closed = true; persist(); render();
+    e.closed = true;
+    if (e.sets.filter(s => s.completed).length > before) afterSetRest(a, ei); // one break for the whole exercise, not one per set
+    persist(); render();
   },
   reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
   toggleSet(el) {
@@ -337,7 +385,7 @@ Object.assign(actions, {
       if (T().settings.xpPopups && gain) note(`+${gain} XP${a.combo >= 2 ? ` · Combo x${a.combo}` : ""}`);
       if (T().settings.vibration) navigator.vibrate?.(30);
       ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
-      startRest(e);
+      if (!el._quiet) afterSetRest(a, Number(el.dataset.ei));
     }
     persist(); render();
   },
@@ -364,7 +412,7 @@ Object.assign(actions, {
     if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't a substitute for this exercise.");
     const base = el.dataset.name, p = T().customProgram, isLift = p && PM.implementsFor(base, p).length, imp = isLift ? PM.implementOf(base, p) : null;
     const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name }, isLift ? { baseName: base, implement: imp } : {});
+    Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name }, isLift ? { baseName: base, implement: imp } : {});
     const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.coachNote = rx.note;
     a.exercises[ui.sheet.ei] = ex; persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
@@ -382,7 +430,7 @@ Object.assign(actions, {
     t.customProgram = PM.applySwap(t.customProgram, at[0], at[1], to);
     const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
     const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets });
+    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets });
     const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.coachNote = rx.note; a.exercises[ui.sheet.ei] = ex;
     persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.`);
@@ -391,7 +439,7 @@ Object.assign(actions, {
     const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
     if (!old?.baseName || old.implement === g || !PM.implementsFor(old.baseName, t.customProgram).includes(g)) return;
     const ex = makeExercise({ name: PM.displayName(old.baseName, g), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
+    Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
     const done = old.sets.filter(s => s.completed);
     const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = [...done, ...rx.sets.slice(done.length)]; ex.coachNote = rx.note;
@@ -400,7 +448,12 @@ Object.assign(actions, {
   repRange(el) { openSheet("repRange", { ei: Number(el.dataset.ei) }); },
   saveRepRange() { const e = T().active.exercises[ui.sheet.ei]; const lo = Number(val("lo")), hi = Number(val("hi")); T().customRanges[e.key] = [Math.min(lo, hi), Math.max(lo, hi)]; persist(); closeSheet(); },
   defaultRepRange() { const e = T().active.exercises[ui.sheet.ei]; delete T().customRanges[e.key]; persist(); closeSheet(); },
-  rest(el) { const d = Number(el.dataset.d); if (!ui.rest) return; if (!d) { ui.rest = null; clearInterval(ui.restTimer); } else ui.rest.left = Math.max(0, ui.rest.left + d); render(); },
+  rest(el) {
+    const d = Number(el.dataset.d); if (!ui.rest) return;
+    if (!d || !ui.rest.endsAt) stopRest();
+    else { ui.rest.endsAt += d * 1000; ui.rest.left = Math.max(0, Math.ceil((ui.rest.endsAt - Date.now()) / 1000)); if (!ui.rest.left) { const r = ui.rest; stopRest(); ringRest(r.kind, r.over); } }
+    render();
+  },
   openPicker() { openSheet("picker", { q: "", muscle: "", equipment: "" }); },
   pickExercise(el) {
     const entry = ui.libraryById.get(el.dataset.id);
@@ -458,6 +511,12 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setWeight(el) { const [, , s] = exSet(el); s.weight = Math.max(0, X.fromDisplay(Number(el.value) || 0, unit())); persist(); },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
   setRir(el) { const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist(); },
+  exRest(el) {
+    const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;
+    if (el.value === "") delete e.restOverride; else e.restOverride = Math.max(0, Number(el.value) || 0);
+    if (ui.rest?.endsAt) stopRest();
+    persist(); render(); note(el.value === "" ? "Rest timer: automatic" : e.restOverride ? `Rest timer: ${e.restOverride >= 120 && e.restOverride % 60 === 0 ? e.restOverride / 60 + " min" : e.restOverride + " s"}` : "Rest timer: off");
+  },
   exEffort(el) { const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); persist(); },
   amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
   setTime(el) { const [, , s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); },

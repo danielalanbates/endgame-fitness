@@ -1242,3 +1242,102 @@ test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Rest timers: none for easy work, one beep between sets, three rising beeps between exercises (7.24.0) ----------
+test("rest timers: no timer for warm-ups; a short beep ends a rest between sets; three rising beeps end the break before the next exercise; a superset rests after the pair; per-exercise Off (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  await ctx.addInitScript(() => { // record what would be heard and felt instead of making noise
+    window.__alerts = [];
+    navigator.vibrate = p => { window.__alerts.push({ vibrate: p }); return true; };
+    window.AudioContext = class { constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; } resume() {}
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+      createOscillator() { const o = { type: "", frequency: { value: 0 }, connect() {}, start() { window.__alerts.push({ hz: o.frequency.value }); }, stop() {} }; return o; } };
+  });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  // A known shape: a warm-up, a 3-set lift, a 2-set lift, a superset pair, and a stretch.
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), a = c.T().active;
+    const mk = (name, kind, n, more = {}) => ({ ...c.makeExercise({ name }), kind, sets: Array.from({ length: n }, () => ({ reps: 8, weight: 100, completed: false })), ...more });
+    a.exercises = [mk("Warm-up: Leg Swings (10 each leg)", "warmup", 1), mk("Barbell Back Squats", "lift", 3, { restSec: 90 }), mk("Leg Curls", "lift", 2, { restSec: 75 }),
+      mk("Dumbbell Bench Press", "lift", 2, { superset: true, restSec: 60 }), mk("Dumbbell Rows", "lift", 2, { superset: true, restSec: 60 }), mk("Cat-Cow", "mobility", 2)];
+    c.persist(); c.render();
+  });
+  const tick = (ei, si) => pg.evaluate(async ([ei, si]) => { (await import("./core.mjs")).actions.toggleSet({ dataset: { ei: String(ei), si: String(si) } }); }, [ei, si]);
+  const ring = () => pg.evaluate(async () => { (await import("./core.mjs")).ui.rest.endsAt = Date.now() + 600; });
+  const heard = () => pg.evaluate(() => { const a = window.__alerts.filter(x => x.hz || (x.vibrate && x.vibrate !== 30)); window.__alerts.length = 0; return a; });
+  const bar = pg.locator(".restbar"), notice = pg.locator("#notice");
+
+  // 1) A warm-up drill used to start the 90 s default. Now it starts nothing.
+  await tick(0, 0);
+  assert.equal(await bar.count(), 0, "no timer after a warm-up set");
+
+  // 2) First set of a lift: "Rest before set 2 of 3". It ends with one short beep and one buzz.
+  await tick(1, 0);
+  await bar.waitFor();
+  assert.equal(await bar.evaluate(el => el.classList.contains("between")), false);
+  assert.match(await bar.innerText(), /Rest before set 2 of 3/);
+  assert.ok(Number(await pg.locator("#restLeft").innerText()) >= 88, "the exercise's own 90 s");
+  await noOverflow(pg, "rest bar@390");
+  // The bar stays on screen (under the sub-tab strip) however far the page is scrolled: it used to scroll away with the page.
+  await pg.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const pos = await pg.evaluate(() => ({ bar: document.querySelector(".restbar").getBoundingClientRect(), sub: document.querySelector(".subtabs").getBoundingClientRect(), y: window.scrollY }));
+  assert.ok(pos.y > 200, `the page scrolled (${pos.y})`);
+  assert.ok(pos.bar.top >= pos.sub.bottom - 1 && pos.bar.top < 120 && pos.bar.height < 90, `rest bar pinned under the tabs: ${JSON.stringify({ bar: pos.bar.top, sub: pos.sub.bottom, h: pos.bar.height })}`);
+  await pg.screenshot({ path: SHOTS + "16-rest-between-sets-390.png" });
+  await heard();
+  await ring(); await pg.waitForFunction(() => !document.querySelector(".restbar"), null, { timeout: 4000 });
+  assert.deepEqual(await heard(), [{ vibrate: 200 }, { hz: 660 }], "between sets: one buzz, one beep");
+  assert.match(await notice.innerText(), /Rest over: set 2 of 3/);
+
+  // 3) The last set of that lift: a different bar, naming what is next; it ends with three rising beeps.
+  await tick(1, 1); await bar.waitFor(); await tick(1, 2);
+  await bar.waitFor();
+  assert.equal(await bar.evaluate(el => el.classList.contains("between")), true, "a break between exercises looks different");
+  assert.match(await bar.innerText(), /Next exercise: Leg Curls/);
+  assert.ok(Number(await pg.locator("#restLeft").innerText()) >= 58, "the 60 s Rest Between Exercises setting (half of 90 s is only 45)");
+  await pg.screenshot({ path: SHOTS + "17-rest-between-exercises-390.png" });
+  await heard();
+  await ring(); await pg.waitForFunction(() => !document.querySelector(".restbar"), null, { timeout: 4000 });
+  assert.deepEqual(await heard(), [{ vibrate: [200, 100, 200, 100, 450] }, { hz: 523 }, { hz: 659 }, { hz: 784 }], "between exercises: a long buzz and three rising beeps");
+  assert.match(await notice.innerText(), /Next up: Leg Curls/);
+
+  // 4) Turn one exercise's timer Off from its ⋯ menu: its sets start nothing.
+  await pg.locator("section.ex", { hasText: "Leg Curls" }).locator(".menu summary").click();
+  await pg.locator("section.ex", { hasText: "Leg Curls" }).locator('select[data-change="exRest"]').selectOption("0");
+  assert.match(await notice.innerText(), /Rest timer: off/);
+  await tick(2, 0);
+  assert.equal(await bar.count(), 0, "timer is off for this exercise");
+  await tick(2, 1);
+  assert.equal(await bar.count(), 0, "and no break after it either");
+
+  // 5) A superset: nothing after the first exercise's set, just a hand-off; the rest comes after the second.
+  await tick(3, 0);
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /Superset: go straight to Dumbbell Rows/);
+  assert.equal(await pg.locator("#restLeft").count(), 0, "no countdown on the hand-off");
+  await tick(4, 0);
+  assert.match(await bar.innerText(), /Rest before set 2 of 2/);
+  assert.ok(Number(await pg.locator("#restLeft").innerText()) >= 58, "the pair's 60 s");
+
+  // 6) The last exercises: a stretch needs no timer; the break after the final working set is not started when only an easy stretch follows.
+  await tick(3, 1); await tick(4, 1);
+  assert.equal(await bar.count(), 0, "straight on to the stretch");
+  await tick(5, 0); await tick(5, 1);
+  assert.equal(await bar.count(), 0, "no timer at the end of the workout");
+
+  // 7) Settings has both rest fields and the explanation; 0 between exercises turns that break off.
+  await gotoTab(pg, "settings");
+  assert.equal(await pg.locator('input[name="restSeconds"]').inputValue(), "90");
+  assert.equal(await pg.locator('input[name="exerciseRestSeconds"]').inputValue(), "60");
+  await pg.getByText(/one short beep; between exercises, three rising beeps/).waitFor();
+  await pg.fill('input[name="exerciseRestSeconds"]', "0"); await pg.dispatchEvent('input[name="exerciseRestSeconds"]', "change");
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().settings.exerciseRestSeconds), 0);
+  await noOverflow(pg, "settings@390");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

@@ -14,7 +14,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 html { overflow-x: clip; max-width: 100%; }
-body { overflow-x: hidden; max-width: 100vw; }
+/* `hidden` made <body> a scroll container that never scrolls, so every position: sticky (rest timer, sub-tabs) stayed put at the top of the page. `clip` clips the same way without that; old browsers keep `hidden`. */
+body { overflow-x: hidden; overflow-x: clip; max-width: 100vw; }
 a { color: var(--purple); }
 h1, h2, h3, h4 { margin: .4em 0; line-height: 1.2; }
 small, .caption { color: var(--muted); font-size: .82rem; display: block; }
@@ -170,7 +171,11 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 /* Workout */
 .wk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 .restbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--purple); color: #fff; padding: 8px 12px; border-radius: 12px; }
+.subtabs ~ .page .restbar { top: calc(57px + env(safe-area-inset-top)); } /* sits under the phone sub-tab strip, which also sticks */
+.restbar > span:not(.rest-btns) { flex: 1 1 0; min-width: 96px; } .rest-btns { display: flex; gap: 6px; margin-left: auto; } .restbar .btn.sm { padding: 6px 10px; min-height: 36px; }
 .restbar b { font-size: 1.4rem; font-variant-numeric: tabular-nums; } .restbar .btn { background: rgb(255 255 255 / .2); color: #fff; border: 0; }
+.restbar.between { background: #1F6FB5; } .restbar.superset { background: #2B7A5B; } /* a break between exercises and a superset hand-off look different from a rest between sets */
+.menu-field { display: grid; gap: 4px; padding: 8px 12px; font-size: .8rem; color: var(--muted); } .menu-field select { min-height: 40px; font-size: 1rem; }
 .ex .hint { margin: 6px 0; }
 .sets { display: grid; gap: 4px; margin: 8px 0; }
 .sethead, .setrow { display: grid; grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) minmax(48px, .8fr) 44px 28px; gap: 4px; align-items: center; }

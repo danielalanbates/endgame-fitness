@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.24.0] - 2026-12-13: Smarter rest timers: none for easy work, different alerts for sets and exercises
+
+Daniel: "Certain exercises don't need a cooldown or rest between sets. And we need to make sure the timer goes off for rest between sets differently than it goes off between rest between exercises."
+
+### Fixed
+- **Warm-ups, stretches, cardio and walks no longer start a rest timer.** They had no rest time of their own, so the app used the 90-second default after every set of them.
+- **The rest bar now stays on screen.** It was meant to stick under the tabs while you scroll but never did (a page-wide `overflow-x: hidden` stopped every sticky element from sticking). It is also shorter: one band instead of three lines on a phone.
+- **The end-of-rest sound is more reliable on phones:** one shared audio context is unlocked by the tap that ticks the set, and the countdown uses an end time so it is right after the phone sleeps.
+
+### Added
+- **Two different alerts.** Between sets: one short beep and one short buzz, purple bar "Rest before set 2 of 3". Between exercises: three rising beeps and a longer buzz, blue bar "Next exercise: X", and a pop-up "Next up: X".
+- **A break between exercises** (new setting "Rest between exercises", default 60 s, 0 = off; half the finished exercise's own rest when that is longer, never over 2 min). None after the last exercise of a workout, after easy work, or before a warm-up, stretch, cardio or walk.
+- **Supersets:** no rest after the first exercise of a pair (a green "go straight to X" bar); the rest comes after the second.
+- **Per-exercise control:** in an exercise's ⋯ menu, "Rest timer": Automatic, Off, or 30 s to 5 min, for this workout.
+- Settings wording: "Rest between sets", "Rest between exercises", "Rest timers during workouts", with a plain-language explanation. Details: `Docs/REST_TIMERS.md`.
+
+### Tests
+- `tests/rest-timer.test.mjs` (what needs no rest, set and break lengths, supersets, end-of-workout, distinct alerts, and every set of four generated programs). One new browser test (warm-up starts nothing, the two alerts, bar stays pinned, Off, a superset, Settings). The CSS hash is `css-fb1d6b2a`.
+
 ## [7.23.0] - 2026-12-13: Quick check-ins before and after workouts
 
 Daniel: "Can we work in beginning and exit questionnaires to workouts to better understand where the user is at?"

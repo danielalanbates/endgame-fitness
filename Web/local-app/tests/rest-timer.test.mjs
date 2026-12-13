@@ -1,0 +1,128 @@
+// rest-timer.test.mjs — which exercises get a rest timer, how long, and that the two kinds of rest sound different.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as RT from "../rest-timer.mjs";
+import * as PG from "../program-generator.mjs";
+import * as PM from "../program-model.mjs";
+import * as GL from "../goals.mjs";
+
+const ex = (name, kind, sets, more = {}) => ({ name, kind, sets: Array.from({ length: sets }, () => ({ completed: false })), ...more });
+const tick = (e, n = 1) => { let k = 0; for (const s of e.sets) if (!s.completed && k < n) { s.completed = true; k++; } };
+const S = { restSeconds: 90, exerciseRestSeconds: 60 };
+
+test("warm-ups, stretches, cardio and walks never need a rest timer; lifts, power and skills do", () => {
+  for (const kind of ["warmup", "mobility", "cardio", "walk", "intervals"]) assert.equal(RT.needsNoRest({ name: "x", kind }), true, kind);
+  for (const kind of ["lift", "power", "stability", "metcon"]) assert.equal(RT.needsNoRest({ name: "Barbell Back Squats", kind }), false, kind);
+  assert.equal(RT.needsNoRest({ name: "Treadmill Run", kind: null, category: "cardio" }), true, "a library cardio move you add yourself");
+  assert.equal(RT.needsNoRest({ name: "Hamstring Stretch", kind: null, category: "stretching" }), true);
+  assert.equal(RT.needsNoRest({ name: "Warm-up: Leg Swings (10 each leg)" }), true);
+  assert.equal(RT.needsNoRest({ name: "Easy Cool-down" }), true);
+  assert.equal(RT.needsNoRest({ name: "Bench Press", kind: null, category: "strength" }), false);
+  assert.equal(RT.needsNoRest(null), false);
+});
+
+test("seconds between sets: the player's choice, then the program's number (0 counts), then the type, then the default", () => {
+  assert.equal(RT.setRestSecs({ name: "Squat", kind: "lift", restSec: 180 }, 90), 180);
+  assert.equal(RT.setRestSecs({ name: "Squat", kind: "lift", restSec: 180, restOverride: 45 }, 90), 45, "the player's choice wins");
+  assert.equal(RT.setRestSecs({ name: "Squat", kind: "lift", restSec: 180, restOverride: 0 }, 90), 0, "Off");
+  assert.equal(RT.setRestSecs({ name: "Warm-up: Hip Hinge Drill", kind: "warmup" }, 90), 0, "was 90 s before this fix");
+  assert.equal(RT.setRestSecs({ name: "Cat-Cow", kind: "mobility" }, 90), 0);
+  assert.equal(RT.setRestSecs({ name: "Zone 2 Cardio", kind: "cardio" }, 90), 0);
+  assert.equal(RT.setRestSecs({ name: "Skill: Box Pistol Squats", kind: "power" }, 90), 60);
+  assert.equal(RT.setRestSecs({ name: "Dead Bug", kind: "stability" }, 90), 30);
+  assert.equal(RT.setRestSecs({ name: "Kettlebell Swings (explosive)", kind: "power" }, 90), 90, "power work uses the default");
+  assert.equal(RT.setRestSecs({ name: "Something I added", kind: null }, 75), 75);
+  assert.equal(RT.setRestSecs({ name: "x", kind: "lift", restOverride: 99999 }, 90), 900, "capped at 15 minutes");
+  assert.equal(RT.setRestSecs({ name: "Something", kind: null }, undefined), 90);
+});
+
+test("supersets: no rest after the first exercise of a pair, rest after the second; giant sets share a label", () => {
+  const list = [ex("Bench", "lift", 2, { superset: true, restSec: 60 }), ex("Row", "lift", 2, { superset: true, restSec: 60 }), ex("Curl", "lift", 2, { restSec: 75 })];
+  assert.deepEqual(RT.supersetGroup(list, 0), [0, 1]); assert.deepEqual(RT.supersetGroup(list, 2), [2]);
+  tick(list[0]);
+  assert.deepEqual(RT.afterSet(list, 0, S), { kind: "superset", next: "Row", nextIndex: 1 }, "straight to the partner");
+  tick(list[1]);
+  let d = RT.afterSet(list, 1, S);
+  assert.equal(d.kind, "set"); assert.equal(d.secs, 60); assert.equal(d.setNo, 2); assert.equal(d.setTotal, 2, "rest after the pair, before set 2");
+  tick(list[0]);
+  assert.equal(RT.afterSet(list, 0, S).kind, "superset");
+  tick(list[1]);
+  d = RT.afterSet(list, 1, S);
+  assert.equal(d.kind, "exercise"); assert.equal(d.next, "Curl");
+  // two pairs in a row (true, true, true, true) pair up in order
+  const four = ["A", "B", "C", "D"].map(n => ex(n, "lift", 1, { superset: true }));
+  assert.deepEqual(RT.supersetGroup(four, 1), [0, 1]); assert.deepEqual(RT.supersetGroup(four, 2), [2, 3]);
+  // a giant set shares a label
+  const giant = ["A", "B", "C"].map(n => ex(n, "lift", 2, { superset: "g1" }));
+  tick(giant[0]); assert.equal(RT.afterSet(giant, 0, S).next, "B");
+  tick(giant[1]); assert.equal(RT.afterSet(giant, 1, S).next, "C");
+  tick(giant[2]); assert.equal(RT.afterSet(giant, 2, S).kind, "set");
+});
+
+test("break between exercises: the setting, or half the finished rest if longer, never over 2 minutes; none for easy work or when off", () => {
+  const squat = ex("Squat", "lift", 3, { restSec: 180 }), curl = ex("Curl", "lift", 3, { restSec: 75 }), bench = ex("Bench", "lift", 3, { restSec: 120 });
+  assert.equal(RT.breakSecs(squat, bench, S), 90, "heavy: half of 180");
+  assert.equal(RT.breakSecs(bench, curl, S), 60, "half of 120 is not above the 60 s setting");
+  assert.equal(RT.breakSecs(curl, bench, S), 60);
+  assert.equal(RT.breakSecs(squat, bench, { ...S, exerciseRestSeconds: 100 }), 100);
+  assert.equal(RT.breakSecs(ex("x", "lift", 1, { restSec: 900 }), bench, S), 120, "capped");
+  assert.equal(RT.breakSecs(squat, bench, { ...S, exerciseRestSeconds: 0 }), 0, "the setting is off");
+  assert.equal(RT.breakSecs(ex("Warm-up: x", "warmup", 1), bench, S), 0, "after a warm-up drill");
+  assert.equal(RT.breakSecs(squat, ex("Cat-Cow", "mobility", 2), S), 0, "into a stretch");
+  assert.equal(RT.breakSecs(squat, ex("Easy Cool-down", "cardio", 1), S), 0, "into a cool-down");
+  assert.equal(RT.breakSecs({ ...squat, restOverride: 0 }, bench, S), 0, "timer turned off for the finished exercise");
+  assert.ok(RT.breakSecs(squat, ex("Tabata: Pushups", "metcon", 8), S) > 0, "into a hard finisher");
+});
+
+test("after a set: nothing for warm-ups, a set rest mid-exercise, a break after the last set, nothing at the end", () => {
+  const list = [ex("Warm-up: Leg Swings", "warmup", 1), ex("Warm-up: Ramp-up Sets for Squat", "warmup", 1), ex("Squat", "lift", 3, { restSec: 180 }), ex("Curl", "lift", 2, { restSec: 75 }), ex("Cat-Cow", "mobility", 2)];
+  tick(list[0]); assert.equal(RT.afterSet(list, 0, S).kind, "none", "a warm-up drill");
+  tick(list[1]); assert.equal(RT.afterSet(list, 1, S).kind, "none", "the last warm-up, into the first lift");
+  tick(list[2]); let d = RT.afterSet(list, 2, S);
+  assert.deepEqual([d.kind, d.secs, d.setNo, d.setTotal], ["set", 180, 2, 3]);
+  tick(list[2]); tick(list[2]); d = RT.afterSet(list, 2, S);
+  assert.deepEqual([d.kind, d.secs, d.next], ["exercise", 90, "Curl"]);
+  tick(list[3]); assert.equal(RT.afterSet(list, 3, S).kind, "set");
+  tick(list[3]); assert.equal(RT.afterSet(list, 3, S).kind, "none", "into a stretch: no break");
+  tick(list[4]); tick(list[4]); assert.equal(RT.afterSet(list, 4, S).kind, "none", "the last exercise: the workout is over");
+  // the last working lift of a day with nothing after it
+  const solo = [ex("Squat", "lift", 1, { restSec: 120 })]; tick(solo[0]); assert.equal(RT.afterSet(solo, 0, S).kind, "none");
+  // closed or finished exercises are not "next"; an earlier unfinished one is
+  const out = [ex("A", "lift", 1), ex("B", "lift", 1, { closed: true }), ex("C", "lift", 1)];
+  assert.equal(RT.nextOpen(out, 0), 2, "skips the closed one");
+  tick(out[2]); assert.equal(RT.afterSet(out, 2, S).next, "A");
+});
+
+test("the two rests end differently: one short beep and buzz, versus three rising beeps and a longer buzz", () => {
+  const a = RT.alertFor("set"), b = RT.alertFor("exercise");
+  assert.equal(a.tones.length, 1); assert.equal(b.tones.length, 3);
+  assert.ok(b.tones[0].hz < b.tones[1].hz && b.tones[1].hz < b.tones[2].hz, "rising");
+  assert.ok(typeof a.vibrate === "number" && Array.isArray(b.vibrate) && b.vibrate.reduce((x, y) => x + y, 0) > a.vibrate * 3);
+  assert.notDeepEqual(a, b);
+  assert.deepEqual(RT.alertFor("nonsense"), a, "unknown kinds fall back to the short beep");
+  const l1 = RT.labelFor({ kind: "set", setNo: 2, setTotal: 3 }), l2 = RT.labelFor({ kind: "exercise", next: "Curl" });
+  assert.equal(l1.running, "Rest before set 2 of 3"); assert.equal(l1.over, "Rest over: set 2 of 3");
+  assert.equal(l2.running, "Next exercise: Curl"); assert.equal(l2.over, "Next up: Curl");
+});
+
+test("real programs: no timer after any warm-up, stretch, cardio or walk set; every lift gets rests between its sets and a break after", () => {
+  let checked = 0;
+  for (const [goal, level, days] of [["general-strength", "beginner", 4], ["crossfit", "beginner", 5], ["marathon", "intermediate", 5], ["general-strength", "advanced", 3]]) {
+    const p = PG.generateProgram(GL.applyGoalToAnswers({ daysPerWeek: days, sessionsPerDay: 1, equipment: "Full Gym" }, { id: goal, level }));
+    for (let di = 0; di < p.days.length; di++) {
+      const list = PM.dayPlan(p, di, 1).map(x => ex(x.name, x.kind, Math.max(1, x.sets || 1), { restSec: x.restSec ?? undefined, superset: x.superset || undefined }));
+      list.forEach((e, i) => {
+        for (let n = 0; n < e.sets.length; n++) {
+          e.sets[n].completed = true;
+          const d = RT.afterSet(list, i, S);
+          checked++;
+          if (RT.needsNoRest(e)) assert.equal(d.kind === "set" || d.kind === "exercise", false, `${goal}/${di}: ${e.name} (${e.kind}) set ${n + 1} must not start a timer, got ${d.kind}`);
+          if (e.kind === "lift" && !e.superset && n < e.sets.length - 1) assert.equal(d.kind, "set", `${e.name} set ${n + 1}`);
+          if (n === e.sets.length - 1 && i === list.length - 1) assert.equal(d.kind, "none", "no timer after the last set of the workout");
+        }
+      });
+    }
+  }
+  assert.ok(checked > 300, `checked ${checked} sets`);
+});
