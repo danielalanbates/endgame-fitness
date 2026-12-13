@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 13, 2026.
 
+## 2026-12-13: built-in pain plan, faster set logging (7.25.0)
+
+- `pain-plan.mjs` + `views-pain.mjs`: the Pain plan sheet replaces every injury email/coach referral (chip, Log pain sheet, Program notes, Settings guide). `coachFlags` flags now carry `lift` (and `areas`). See `Docs/PAIN_LOG.md`.
+- `views-train.mjs`: the last set ticked folds the exercise (`e.closed`, not for AMRAP); `completeEx` and its button are gone; `setWeight` carries a new weight to the later unticked sets of the exercise; `setRir` ticks the set; `exEffort` ticks a cardio/interval block.
+- Open: Community player reports still use an email draft (not injury related); a one-tap "add this area to my injuries" from the plan; real-phone check.
+
 ## 2026-12-13: the ✓ box is obvious (7.24.1)
 
 - Faint ✓, DONE label, ringed next box, first-five-workouts hint (`settings.hintCheck`), and `RT.noteFor` pop-ups when a tick starts no timer. See `Docs/REST_TIMERS.md`. Open: real-phone check of the ring and hint.
