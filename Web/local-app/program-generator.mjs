@@ -11,6 +11,7 @@ import * as J from "./joints.mjs";
 import { LANDMARKS, coachContext, prescribe, state as coachState } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
 import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
+import { goalPlan, mixFor, cardioMinutesOf } from "./goal-plan.mjs";
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -396,6 +397,11 @@ export function placeWeek(specs, sl) {
 /** Spread training days through the week unless the user picked their own. */
 export const SPREAD = { 2: ["Monday", "Thursday"], 3: ["Monday", "Wednesday", "Friday"], 4: ["Monday", "Tuesday", "Thursday", "Friday"], 5: ["Monday", "Tuesday", "Wednesday", "Friday", "Saturday"], 6: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], 7: SP.WEEK_ORDER };
 export const trainingDays = a => (a.weekdays?.length === a.daysPerWeek ? a.weekdays : SPREAD[a.daysPerWeek]);
+/** What the goal asks of the planner (goal-plan.mjs): its own lifts first, and how much of the week is cardio. Limits are never touched here. */
+function goalConfig(a) {
+  const plan = goalPlan(a.pursuitGoal);
+  return plan ? { featured: plan.featured, ...(plan.cardioShare != null ? { cardioShare: plan.cardioShare } : {}) } : {};
+}
 function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
@@ -407,7 +413,7 @@ function plannerConfig(a, w, extra = {}) {
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
     romAreas: ROM_AREAS.map(([id]) => id).filter(id => a.rom?.[id] === "fail"),
     jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
-    strengthFirst: a.priorities[0] === "strength", ...extra }; // 0.14: longevity ranked #3 counts
+    strengthFirst: a.priorities[0] === "strength", ...goalConfig(a), ...extra }; // 0.14: longevity ranked #3 counts
 }
 /**
  * Metcon finishers and mains (kind "metcon"): hard conditioning with bodyweight staples, scored against
@@ -564,7 +570,7 @@ function buildProgram(a, w, calibration, zone2) {
     : { scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
   const week = all.filter(s => s.cycle === 0);
   // Candidates from the Swift goal templates of the top three priorities; the one that best fits the priority mix wins.
-  const target = mixTargets(w);
+  const plan = goalPlan(a.pursuitGoal), target = mixFor(plan, mixTargets(w));
   let best = null, bestFit = Infinity;
   // Muscle or strength first on a 4-day week: all four days lift (an upper/lower split) unless the Swift beginner caps say fewer.
   const allLift = a.daysPerWeek === 4 && ["muscle", "strength"].includes(a.priorities[0]);
@@ -581,6 +587,9 @@ function buildProgram(a, w, calibration, zone2) {
   const strengthIdx = best.map((s, i) => (s.kind === "strength" || s.kind === "mixed" ? i : -1)).filter(i => i >= 0);
   const mix = intensityMix(w, strengthIdx.length, a.priorities);
   strengthIdx.forEach((i, k) => { best[i] = { ...best[i], intensity: mix[k] || best[i].intensity }; });
+  // A cardio-led goal that names barbell lifts (a runner's squat, a Hyrox athlete's deadlift) lifts them heavy: its strength
+  // days are not endurance circuits, which would also rule those lifts out of the session (the engine keeps heavy lifts off endurance days).
+  if (plan?.enduranceLed && plan.featured.length && !tier.jointSafe) for (const i of strengthIdx) if (best[i].kind === "strength") best[i] = { ...best[i], intensity: "heavy" };
   const specs = SP.assignVariants(placeWeek(best, week));
   // Priority blocks bolted onto lifting days; their minutes come off the lifts. Mobility has no standalone
   // sessions, so ranked mobility scales its in-session block instead; older or sore players still get the
@@ -590,6 +599,9 @@ function buildProgram(a, w, calibration, zone2) {
   // Conditioning or fat loss ranked in the top three (weight >= 0.14) earns a finisher on lifting days.
   const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
   const power = w.sport >= 0.12;
+  // The goal's long session: its longest cardio benchmark, in one zone 2 day, never past the player's own daily limit (or 2 hours).
+  const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, a.dailyMinutes || 120) : 0;
+  const longIdx = longMin > a.sessionLength ? specs.map(s => s.kind).lastIndexOf("zone2") : -1;
   let prevNames = new Set(), liftDay = 0;
   const weekUse = J.newWeekUse(jointOpts(cfg)); // shared across the week's builds: weekly joint repeat limits
   const days = specs.map((spec, i) => {
@@ -606,7 +618,7 @@ function buildProgram(a, w, calibration, zone2) {
     let sport = lifting && spec.kind === "strength" ? sportFinisher(a, SP.makeCtx(cfg).gear, room - mob - cond - (skill ? 4 : 0)) : null;
     if (sport && mob + cond + (pow ? 4 : 0) + sport.minutes > room) sport = null; // priority blocks win when time is tight
     const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (sport ? sport.minutes : 0);
-    const c = SP.makeCtx({ ...cfg, sessionLength: Math.max(20, a.sessionLength - extra), weekUse });
+    const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse });
     J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
@@ -622,7 +634,7 @@ function buildProgram(a, w, calibration, zone2) {
     // Elbow: arm isolation stays light (12-20 reps), the tendon-friendly end of the hypertrophy range.
     if (a.injuries.includes("Elbow")) for (const it of items) if (it.kind === "lift" && (it.pattern === "biceps" || it.pattern === "triceps")) it.reps = "12-20";
     prevNames = new Set(items.filter(it => it.kind === "lift").map(it => it.name));
-    return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), items };
+    return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), ...(i === longIdx ? { longCardio: longMin } : {}), items };
   });
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
@@ -634,10 +646,14 @@ function buildProgram(a, w, calibration, zone2) {
   regulateRepeats(program);
   applyStyleSpecialties(program, a);
   // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
-  for (const d of program.days) { fitTime(d, a.sessionLength + slackOf(a), program); if (a.dailyMinutes) d.cap = a.sessionLength; }
+  for (const d of program.days) { const len = Math.max(a.sessionLength, d.longCardio || 0); fitTime(d, len + slackOf(a), program); if (a.dailyMinutes) d.cap = len; }
   program.meso = buildMesocycle(a, w);
   program.audit = auditProgram(program);
-  if (a.sessionsPerDay > 1) program.days = withSecondSessions(program.days, a, w, cfg, tier, program.zone2?.minutes ?? null);
+  if (a.sessionsPerDay > 1) {
+    program.days = withSecondSessions(program.days, a, w, cfg, tier, program.zone2?.minutes ?? null);
+    // The second sessions add cardio, so the goal's gaps are measured again with them in.
+    if (a.pursuitGoal) program.audit.deficiencies = [...program.audit.deficiencies.filter(x => !x.startsWith("Goal:")), ...goalGaps(program)];
+  }
   return program;
 }
 /** Floors scale down when the week has less lifting time than a 3 x 60 min week (time is a hard limit; the cap never moves). */
@@ -997,6 +1013,7 @@ export function auditProgram(program) {
   const inj = program.answers.injuries || [], lifts = program.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
   const unsafe = lifts.filter(it => injuryFlags(it.name).some(f => inj.includes(f)));
   unsafe.forEach(it => deficiencies.push(`${it.name} loads an injured area.`));
+  deficiencies.push(...goalGaps(program));
   const breaches = J.repeatBreaches(program.days, jointOpts(program.config || {}));
   breaches.forEach(b => deficiencies.push(b.name ? `${b.name} is programmed ${b.days} days a week; its joint stress allows ${b.limit}.` : `The ${b.pattern} pattern is programmed ${b.days} days a week; joint care allows ${b.limit}.`));
   scores.safety = (lifts.length ? 1 - unsafe.length / lifts.length : 1) * Math.max(0, 1 - 0.15 * breaches.length);
@@ -1029,6 +1046,26 @@ export function auditProgram(program) {
   const W8 = { volume: 0.3, frequency: 0.15, balance: 0.15, safety: 0.15, recovery: 0.1, priorityFit: 0.15 };
   const score = Math.round(100 * Object.entries(W8).reduce((s, [k, x]) => s + x * scores[k], 0));
   return { score, scores: Object.fromEntries(Object.entries(scores).map(([k, x]) => [k, Math.round(x * 100)])), deficiencies };
+}
+/**
+ * Where the program falls short of what the goal asks, said plainly. The player's limits (days, session length, equipment,
+ * injuries) are never bent to close a gap: the gap is reported instead. Lines start with "Goal:" so they can be replaced
+ * once the second sessions are added.
+ */
+export function goalGaps(program) {
+  const plan = goalPlan(program.answers?.pursuitGoal);
+  if (!plan) return [];
+  const out = [], name = goalById(plan.goalId)?.name || "Your goal";
+  if (plan.cardioMinutes > 0) {
+    const got = cardioMinutesOf(program.days);
+    if (got < plan.cardioMinutes * 0.75) out.push(`Goal: ${name} asks for about ${plan.cardioMinutes} minutes of cardio a week; this week holds ${got}. More days or longer sessions close the gap.`);
+  }
+  const longest = Math.max(0, ...program.days.map(d => d.items.filter(it => it.kind === "cardio" || it.kind === "intervals").reduce((m, it) => m + (it.minutes || 0), 0)));
+  if (plan.longestMinutes > 0 && longest < plan.longestMinutes * 0.75) out.push(`Goal: ${name} asks for a longest session near ${plan.longestMinutes} minutes; the longest here is ${longest}.`);
+  const have = new Set(program.days.flatMap(d => d.items.filter(it => it.kind === "lift").map(it => it.name)));
+  const missing = plan.lifts.filter(l => l.match.some(n => SP.CATALOG.some(m => m.name === n)) && !l.match.some(n => have.has(n))).map(l => l.label.replace(/ 1RM$/, "").replace(/, unbroken$/, ""));
+  if (missing.length) out.push(`Goal: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} measured for your goal but not in this week's lifts (your level, equipment, injuries or days left no room).`);
+  return out;
 }
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);
 /** Injury flags for any lift name: Swift catalog tags + EXTRA_FLAGS + keyword rules for catalog-program names. */

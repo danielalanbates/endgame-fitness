@@ -85,6 +85,10 @@ questionnaire is built around it.
   `views-goals.mjs` (the tree widgets it reuses, exported: `crumbs`, `nodeCards`, `levelCards`, `raceField`,
   `readGoalTime`), `app.mjs` (step order, `canContinue`, `finishOnboarding`).
 
+## The goal drives the workout, the limits stay walls (7.21.0)
+
+`goal-plan.mjs` turns a goal at its program level into a plan: `cardioMinutes`, `longestMinutes`, `metconSessions`, `mobilitySessions`, `idealDays`, `featured` lift names (the `match` names of its lift and rep benchmarks) and `cardioShare`. The generator uses it three ways: the session mix (`mixFor`), the main lifts (`ctx.featured`, chosen first in `ranked` once gear, injuries, pain stops and weekly joint limits have filtered the pool) and one long zone 2 day. The player's limits are never bent: days, weekdays, daily minutes, equipment and injuries are applied first, and a gap is reported as "Goal: ..." in "Where this program falls short". To add a goal's behaviour, add benchmarks in `goal-catalog.mjs`; the plan follows. No goal means the old behaviour byte for byte.
+
 ## The goal decides the program (7.20.0)
 
 With a goal set, `answers.priorities` is overwritten on every normalize with the goal's priorities (catalog order) followed by the default order, so no stored ranking can steer the program. There is no priority UI any more (archived in `Docs/archive/WHAT_MATTERS_MOST.md`). Without a goal the stored ranking still applies.

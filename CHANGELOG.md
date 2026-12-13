@@ -5,6 +5,21 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.21.0] - 2026-12-13: The goal drives the workout; the player drives the limits
+
+Daniel: "you need to work on changing the training logic as well. The goal should be driving the workout, but the user should be driving the limitations."
+
+### Changed
+- **New `goal-plan.mjs`** reads what a goal asks of the training from its own benchmarks at the program's level: weekly cardio minutes, longest session, metcon and mobility sessions, ideal days, and the benchmark lifts. The Goals page and the program can no longer disagree about what the goal needs.
+- **The goal sets the session mix.** A goal with cardio or metcon benchmarks sets the share of the week that is cardio (`mixFor`), and a mostly-cardio goal can keep lifting to one session on a 4-day week. Goals with no cardio benchmark keep the usual mix.
+- **The goal picks the main lifts.** Its benchmark lifts (Back Squats, Barbell Bench Press, Overhead Press, Barbell Rows, Pull-ups, Push-ups, ...) are chosen first in `ranked`. Cardio-led goals that name barbell lifts lift them heavy.
+- **One long session.** A goal with a longest-session benchmark gets one zone 2 day that long (up to 2 hours, or the daily limit).
+- **Limits stay hard.** Days, weekdays, daily minutes, equipment, injuries, pain stops and the weekly joint limits are applied before the goal's lifts are chosen, so a featured lift is dropped rather than forced. When the limits leave the goal short, "Where this program falls short" says so ("Goal: Marathon asks for about 415 minutes of cardio a week; this week holds 184") instead of bending a limit.
+- "Why this program" has a **Goal plan** row: what the goal asks for, the limits that stay in charge, and what the week holds.
+
+### Tests
+- New `goal-drives-training.test.mjs`: plan from benchmarks, more cardio and a long day for a marathon, featured lifts for general strength and calisthenics, limits (days, daily minutes, Knee injury, bodyweight gear) stay walls, no-goal programs unchanged. A sweep of every goal x level x days x sessions x equipment builds without errors.
+
 ## [7.20.0] - 2026-12-13: The goal decides the program; Mac sidebar tidy-up
 
 Daniel: "on the mac we need to move goals to under program. change the equipment logo to a barbell" and "the build your program section is still telling me that its recommendations are based on my answers. however, i want the goal to be the main determinant of the programming. it should not be the priorities list".

@@ -5,6 +5,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
+import { goalPlan, cardioMinutesOf } from "./goal-plan.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
@@ -509,6 +510,13 @@ export function explainProgram(program, profile = null) {
   const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
   const top = a.priorities.slice(0, 3);
   out.push([a.pursuitGoal ? "Focus (from your goal)" : "Priorities", `${a.pursuitGoal ? `Your goal, ${GL.goalById(a.pursuitGoal.id).name}, sets the focus: ` : "Your top three "}(${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
+  const gp = goalPlan(a.pursuitGoal);
+  if (gp) {
+    // The goal decides what the training is for; the player's limits decide how much of it fits. Say both.
+    const asks = [gp.featured.length ? `main lifts: ${gp.featured.join(", ")}` : "", gp.cardioMinutes ? `about ${gp.cardioMinutes} minutes of cardio a week` : "", gp.longestMinutes ? `a longest session near ${gp.longestMinutes} minutes` : "", gp.idealDays ? `about ${gp.idealDays} training days` : ""].filter(Boolean);
+    const days = a.scheduleMode === "rolling" ? null : a.daysPerWeek, held = cardioMinutesOf(program.days);
+    out.push(["Goal plan", `${GL.goalById(a.pursuitGoal.id).name} asks for ${asks.join("; ") || "balanced training"}. Your limits stay in charge: ${days ? `${days} days a week, ` : ""}${a.dailyMinutes ? `${a.dailyMinutes} minutes a day, ` : ""}your equipment and your injuries. The goal is fitted inside them${gp.cardioMinutes ? `: this week holds ${held} minutes of cardio` : ""}${days && gp.idealDays && days < gp.idealDays ? `, and with ${days} days instead of ${gp.idealDays} some of it is left out` : ""}.`]);
+  }
   const tier = PG.ageTier(a.age);
   out.push(["Age", tier.id === "55+" ? `Age ${a.age}: about 20% less weekly volume, at most 3 loading weeks before a deload, never closer than 2 reps to failure, joint-friendly variations and balance work.`
     : tier.id === "40+" ? `Age ${a.age}: about 10% less weekly volume, a lower cap per muscle and at most 4 loading weeks before a deload.`
