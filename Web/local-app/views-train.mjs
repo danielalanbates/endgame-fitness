@@ -15,6 +15,8 @@ import * as AS from "./account-sync.mjs";
 import * as X from "./tools.mjs";
 import * as PR from "./pain-rules.mjs";
 import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./app.mjs";
+import * as CKV from "./views-checkin.mjs";
+import * as CK from "./checkins.mjs";
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -104,7 +106,8 @@ export function startScheduled(w) {
     });
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
       mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null };
-    ui.workoutClosed = false; persist(); ui.tab = "workouts"; render();
+    ui.workoutClosed = false; persist(); ui.tab = "workouts";
+    if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
   };
   if (t.active) {
     ui.pendingStart = go;
@@ -154,6 +157,7 @@ function activeWorkout(a) {
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Tick and fold all warm-up drills">✓ Warm-ups</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">✓ Fold Done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
+  ${CKV.activeNote(a)}
   ${ui.rest ? `<div class="restbar"><b id="restLeft">${ui.rest.left}</b>s <span>Rest</span><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></div>` : ""}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
@@ -268,6 +272,8 @@ function finishSession(a) {
   const lastAt = Math.max(...exercises.flatMap(e => e.sets.map(s => s.completedAt || a.startedAt)));
   const duration = Math.min(6 * 3600, Math.max(60, Math.round((lastAt - a.startedAt) / 1000) + 60));
   const session = { id: a.id, date: new Date(a.startedAt).toISOString(), programName: a.programName || a.name, dayIndex: Number.isInteger(a.dayIndex) ? a.dayIndex : null, exercises, duration, completed: true, clientRev: 1, updatedAt: new Date().toISOString() };
+  const checkin = CK.normalizeCheckin({ pre: a.pre, post: a.post }); // the answers to the quick questions before and after (checkins.mjs)
+  if (checkin) session.checkin = checkin;
   t.sessions.push(session); // before applySession so lifetime-quest set/week counts include it
   const res = L.applySession(store, cur().id, session);
   session.xpEarned = res.xpGained || 0;
@@ -409,8 +415,13 @@ Object.assign(actions, {
   finishWorkout() {
     const a = T().active;
     const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
-    const open = a.exercises.reduce((n, e) => n + e.sets.filter(s => !s.completed).length, 0);
     if (!done) { ui.workoutClosed = true; render(); return note("Nothing ticked off yet, so the workout stays open. Resume it from Workouts or the dashboard."); }
+    if (CKV.checkinsOn(T()) && CKV.askAbout({ dayIndex: a.dayIndex, workoutType: a.name })) return openSheet("postCheck", { d: {} }); // saved by finishWorkoutNow
+    actions.finishWorkoutNow();
+  },
+  finishWorkoutNow() {
+    const a = T().active; if (!a) return;
+    const open = a.exercises.reduce((n, e) => n + e.sets.filter(s => !s.completed).length, 0);
     finishSession(a);
     if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
@@ -492,6 +503,7 @@ export function progressView() {
   return `<div class="page"><div class="row-between">${title("Progress")}<button class="btn link" data-act="openHistory">🕘 History</button></div>
   <div class="stats4"><div class="stat"><small>Workouts</small><b>${sessions.length}</b></div><div class="stat"><small>Day Streak</small><b>${L.calculateStreak(sessions)}</b></div><div class="stat"><small>Total Volume</small><b>${fmt(X.toDisplay(total, u))} ${u}</b></div><div class="stat"><small>Avg per Workout</small><b>${fmt(X.toDisplay(sessions.length ? total / sessions.length : 0, u))} ${u}</b></div></div>
   ${progCards(sessions, u)}
+  ${CKV.checkinCard(t)}
   <section class="card"><div class="row-between"><h3>Last 7 Days by Muscle</h3>${segmented("muscleMode", [["sets", "Sets"], ["vol", "Volume"]], mode)}</div>${Object.keys(muscles).length ? Object.entries(muscles).map(([g, m]) => { const lm = R.VOLUME_LANDMARKS[g]; const v = mode === "sets" ? m.sets : X.toDisplay(m.vol, u); return `<div class="mrow"><span>${g}</span><div class="bar"><span style="width:${Math.min(100, (mode === "sets" ? m.sets / (lm?.[3] || 20) : m.vol / Math.max(...Object.values(muscles).map(x => x.vol))) * 100)}%"></span></div><b>${fmt(v)}${mode === "sets" && lm ? `/${lm[0]}` : ""}</b></div>`; }).join("") : `<p class="muted">Complete a set this week to see which muscles you trained.</p>`}</section>
   <section class="card"><h3>Personal Records</h3>${prs.length ? prs.map(p => `<details><summary><b>${esc(p.name)}</b> <small>Best set ${disp(p.w)} ${u} × ${p.reps}</small></summary><table class="rm">${Object.entries(p.table).map(([r, w]) => `<tr><td>${r} reps</td><td>${disp(w)} ${u}</td></tr>`).join("")}</table></details>`).join("") : `<p class="muted">Log weighted sets to build your records: the best weight you have lifted at each rep count.</p>`}</section>
   <section class="card"><h3>Workouts, Last 7 Days</h3><div class="bars">${days.map(d => `<div><span style="height:${(d.n / maxN) * 100}%"></span><small>${d.label}</small></div>`).join("")}</div></section>
@@ -627,13 +639,13 @@ export function trainSheets(s) {
     const r = s.res, ses = s.session;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><div class="stats3"><div class="stat"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat"><small>XP</small><b>+${r.xpGained || 0}</b></div></div>
     ${r.prs ? `<p>🏆 New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
-    ${r.learned?.length ? `<div class="learned"><b>🧠 Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
+    ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>🧠 Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
     <button class="btn" data-act="shareSession">Share Card</button><button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
   }
   if (s.name === "session") {
     const ses = T().sessions.find(x => x.id === s.id); if (!ses) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">✎ Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${CKV.checkinBlock(ses)}${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">✎ Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
   }
   if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {

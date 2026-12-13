@@ -7,6 +7,7 @@
 import * as L from "./local-game.mjs";
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
+import * as CK from "./checkins.mjs";
 import { byId, dayKey } from "./engine.mjs";
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
@@ -191,6 +192,7 @@ export function mapLegacySessions(p) {
       date: new Date(s.started).toISOString(),
       programName: String(meta?.programName || s.name || "Workout"),
       notes: meta?.notes ?? undefined,
+      ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
       duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
       completed: true,
@@ -399,6 +401,7 @@ export function exportAnswers(store, playerId) {
       programName: String(s.programName || "Workout").slice(0, 120),
       duration: Number(s.duration) || 60,
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
+      ...(CK.normalizeCheckin(s.checkin) ? { checkin: CK.normalizeCheckin(s.checkin) } : {}),
       ...(timed.length ? { timed } : {}),
     };
   }

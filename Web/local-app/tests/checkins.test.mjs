@@ -1,0 +1,72 @@
+// checkins.test.mjs — quick check-ins before and after a workout.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as CK from "../checkins.mjs";
+import * as AS from "../account-sync.mjs";
+import * as L from "../local-game.mjs";
+
+const NOW = 1_800_000_000_000, DAY = 864e5;
+const ses = (daysAgo, checkin) => ({ id: "s" + daysAgo, date: new Date(NOW - daysAgo * DAY).toISOString(), programName: "W", exercises: [], checkin });
+
+test("answers are whitelisted: junk is dropped, nothing answered means nothing saved", () => {
+  assert.equal(CK.normalizePre({}), null);
+  assert.equal(CK.normalizePre({ energy: 9, sleep: "lots", sore: "x" }), null);
+  assert.deepEqual(CK.normalizePre({ energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow", "Toe", "Knee"], stress: "low", evil: 1 }), { energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow"], stress: "low" });
+  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Knee"] }), { energy: 3, sore: "muscles" }, "areas only count for sore joints");
+  assert.deepEqual(CK.normalizePost({ effort: "hard", pain: "none", areas: ["Knee"], next: "same", note: "  ok  " + "x".repeat(300) }).note.length, 200);
+  assert.deepEqual(CK.normalizePost({ pain: "none", areas: ["Knee"] }), { pain: "none" }, "no areas without pain");
+  assert.equal(CK.normalizeCheckin({ pre: null, post: {} }), undefined);
+  assert.deepEqual(CK.normalizeCheckin({ post: { effort: "easy" } }), { post: { effort: "easy" } });
+});
+
+test("readiness: from what was answered, energy counts most, and the advice never skips the workout", () => {
+  assert.equal(CK.readiness(null), null);
+  assert.equal(CK.readiness({ energy: 5, sleep: "7-8", sore: "none", stress: "low" }), 100);
+  assert.equal(CK.readiness({ energy: 1, sleep: "lt5", sore: "joints", stress: "high" }) < 20, true);
+  assert.equal(CK.readiness({ energy: 5 }), 100, "only one answer: scored on that alone");
+  assert.equal(CK.adviceFor({ energy: 5, sleep: "7-8" }).factor, 1);
+  const ok = CK.adviceFor({ energy: 3, sleep: "5-6", sore: "muscles", stress: "medium" });
+  assert.equal(ok.level, "ok"); assert.equal(ok.factor, 0.95); assert.equal(ok.rirAdd, 1);
+  const low = CK.adviceFor({ energy: 1, sleep: "lt5", sore: "joints", areas: ["Knee"], stress: "high" });
+  assert.equal(low.level, "low"); assert.equal(low.factor, 0.9); assert.match(low.text, /sore knee/); assert.match(low.text, /Recovery Session/);
+});
+
+test("notes from recent check-ins: pain, repeated sore area, hard streak, easy streak, run-down streak", () => {
+  assert.deepEqual(CK.flags([]), []);
+  const sharp = CK.flags([ses(1, { post: { pain: "sharp", areas: ["Knee"] } }), ses(3, { post: { effort: "right" } })]);
+  assert.equal(sharp[0].id, "sharp"); assert.match(sharp[0].text, /clinician/);
+  const area = CK.flags([1, 2, 3, 4].map(d => ses(d, { pre: { sore: "joints", areas: ["Shoulder"] } })));
+  assert.ok(area.some(f => f.id === "area" && /shoulder/.test(f.text)));
+  assert.ok(CK.flags([1, 2, 3].map(d => ses(d, { post: { effort: d === 2 ? "brutal" : "hard" } }))).some(f => f.id === "hard"));
+  const easy = CK.flags([1, 2, 3].map(d => ses(d, { post: { effort: "easy" } })));
+  assert.ok(easy.some(f => f.id === "easy" && f.tone === "info"));
+  assert.ok(!CK.flags([1, 2].map(d => ses(d, { post: { effort: "easy" } }))).some(f => f.id === "easy"), "needs 3 in a row");
+  assert.ok(CK.flags([1, 2, 3].map(d => ses(d, { pre: { energy: 1, sleep: "lt5" } }))).some(f => f.id === "tired"));
+});
+
+test("progress summary averages the last 4 weeks only", () => {
+  const list = [ses(1, { pre: { energy: 5 }, post: { effort: "hard", energy: 3, next: "harder" } }), ses(2, { pre: { energy: 3 }, post: { effort: "right", pain: "mild", areas: ["Knee"] } }), ses(40, { pre: { energy: 1 } })];
+  const s = CK.summarize(list, { now: NOW });
+  assert.equal(s.n, 2); assert.equal(s.readiness, 75); assert.equal(s.effortLabel, "Hard"); assert.equal(s.energyAfter, 3);
+  assert.deepEqual(s.areas, [{ area: "Knee", n: 1 }]); assert.equal(s.next.harder, 1);
+  assert.equal(CK.summarize([], { now: NOW }).n, 0);
+});
+
+test("describe: plain lines for the summary and the workout detail", () => {
+  const lines = CK.describe({ pre: { energy: 2, sleep: "5-6", sore: "joints", areas: ["Knee"], stress: "high" }, post: { effort: "hard", pain: "mild", areas: ["Knee"], energy: 3, next: "easier", note: "knee twinged" } });
+  assert.match(lines[0], /^Before: energy low, slept 5 to 6 h, joints sore \(knee\), high stress\. Readiness \d+\/100\.$/);
+  assert.match(lines[1], /^After: felt hard, mild ache \(knee\), energy after: ok, next time: easier\. “knee twinged”$/);
+  assert.deepEqual(CK.describe(undefined), []);
+});
+
+test("check-ins survive the cloud save: exported with the session, read back, junk dropped", () => {
+  const store = L.makeStore ? L.makeStore() : null;
+  const checkin = { pre: { energy: 4, sleep: "7-8" }, post: { effort: "right", next: "same" } };
+  // the same mapping the cloud save uses
+  const exported = { sessionsMeta: { s1: { clientRev: 2, updatedAt: new Date(NOW).toISOString(), programName: "Push", duration: 3000, checkin: { ...checkin, pre: { ...checkin.pre, hax: 1 } } } } };
+  const cloud = { port: exported, sessions: [{ id: "s1", name: "Push", started: NOW, finished: NOW + 3e6, exercises: [{ id: "web:bench", sets: [{ reps: 5, weight: 100, done: true }] }] }] };
+  const [back] = AS.mapLegacySessions(cloud);
+  assert.deepEqual(back.checkin, checkin);
+  void store;
+});

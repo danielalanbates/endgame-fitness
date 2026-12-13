@@ -19,7 +19,7 @@ export function freshGame() {
 export function freshTraining() {
   return { profile: null, sessions: [], schedule: [], programName: null, programConfig: null, scheduleMode: "weekly", trainingWeekdays: [],
     cycleDaysOn: 3, cycleDaysOff: 1, cycleStartDay: null, rotationIndexed: true, mesoPhases: null, customRanges: {}, active: null,
-    settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } };
+    settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true, checkins: true } };
 }
 export function freshStore() {
   return { version: 1, players: [], currentPlayerId: null, games: {}, training: {}, household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] },

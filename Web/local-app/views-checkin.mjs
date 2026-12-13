@@ -1,0 +1,110 @@
+// views-checkin.mjs — the quick questions before and after a workout (checkins.mjs has the logic), the notes on the
+// Program page and the Progress card.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, unit } from "./core.mjs";
+import * as CK from "./checkins.mjs";
+import { roundToLoadable } from "./smart-coach.mjs";
+
+/** Asked unless the player turned it off in Settings. */
+export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
+/** Light sessions are not asked about. */
+export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk"].includes(w.workoutType));
+export function askBefore() { if (checkinsOn()) openSheet("preCheck", { d: {} }); else render(); }
+
+const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
+const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
+
+export function checkinSheets(s) {
+  if (s.name === "preCheck") {
+    const d = s.d;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">✕</button></header>
+    <p class="caption">A few taps so today's workout fits how you feel. Every answer is optional, and you can turn this off in Settings.</p>
+    <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
+    <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
+    <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
+    <p><b>Stress</b></p>${chips("stress", CK.STRESS, d.stress, "Stress")}
+    <footer class="row-end"><button class="btn" data-act="ckPreSkip">Skip</button><button class="btn primary" data-act="ckPreSave">Start</button></footer></div></div>`;
+  }
+  if (s.name === "postCheck") {
+    const d = s.d;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">✕</button></header>
+    <p class="caption">Your answers help your program fit you. Every answer is optional.</p>
+    <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
+    <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
+    ${d.pain === "sharp" ? `<p class="caption safety-note">⚠️ Sharp pain is a stop sign. Log it on that lift (⋯ menu on the exercise) so your program swaps it out, and have a clinician look at it if it doesn't settle. This is not medical advice.</p>` : ""}
+    <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
+    <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}
+    <label class="field">Anything else? (optional)<input name="ckNote" maxlength="200" value="${esc(d.note || "")}" placeholder="e.g. left knee twinged on lunges"></label>
+    <footer class="row-end"><button class="btn" data-act="ckPostSkip">Skip</button><button class="btn primary" data-act="ckPostSave">Save and finish</button></footer></div></div>`;
+  }
+  return null;
+}
+
+Object.assign(actions, {
+  ckPick(el) {
+    const d = ui.sheet?.d; if (!d) return;
+    const k = el.dataset.k, v = ["energy"].includes(k) ? Number(el.dataset.v) : el.dataset.v;
+    d[k] = d[k] === v ? undefined : v;
+    if (k === "sore" && d.sore !== "joints") delete d.areas;
+    if (k === "pain" && !["mild", "sharp"].includes(d.pain)) delete d.areas;
+    render();
+  },
+  ckArea(el) {
+    const d = ui.sheet?.d; if (!d) return;
+    const a = el.dataset.v; d.areas = (d.areas || []).includes(a) ? d.areas.filter(x => x !== a) : [...(d.areas || []), a];
+    render();
+  },
+  ckPreSkip() { closeSheet(); },
+  ckPreSave() {
+    const t = T(), a = t.active, pre = CK.normalizePre(ui.sheet?.d);
+    closeSheet();
+    if (!a || !pre) return;
+    const advice = CK.adviceFor(pre);
+    if (advice?.factor < 1) {
+      // Trim planned loads a little and ask for a rep in reserve: nothing is skipped, and every number can still be edited.
+      for (const e of a.exercises) {
+        if (e.kind && e.kind !== "lift") continue;
+        for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * advice.factor, unit(), e.implement || "barbell");
+        if (e.targetRir != null) e.targetRir += advice.rirAdd;
+      }
+      pre.trim = advice.factor;
+    }
+    a.pre = pre; persist(); render();
+    if (advice) note(advice.text);
+  },
+  ckPostSkip() { closeSheet(); actions.finishWorkoutNow(); },
+  ckPostSave() {
+    const a = T().active, d = { ...(ui.sheet?.d || {}), note: val("ckNote") };
+    closeSheet();
+    if (a) a.post = CK.normalizePost(d);
+    actions.finishWorkoutNow();
+  },
+});
+
+/** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
+export function activeNote(a) {
+  const adv = a?.pre ? CK.adviceFor(a.pre) : null;
+  return adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : "";
+}
+/** "How you felt" lines for the session summary and the workout detail. */
+export function checkinBlock(session) {
+  const lines = CK.describe(session?.checkin);
+  return lines.length ? `<div class="learned"><b>🧭 How you felt</b>${lines.map(l => `<p class="caption">${esc(l)}</p>`).join("")}</div>` : "";
+}
+/** Notes on the Program page from the latest check-ins. */
+export function checkinBanners(t) {
+  return CK.flags(t.sessions).slice(0, 2).map(f => `<section class="card banner checkin-flag"><div><b>${f.tone === "warn" ? "🧭 From your check-ins" : "🧭 From your check-ins: room to push"}</b><small>${esc(f.text)}</small></div></section>`).join("");
+}
+const BARS = "▁▂▃▄▅▆▇█";
+/** Progress tab card: how the player has been feeling over the last 4 weeks. */
+export function checkinCard(t) {
+  const s = CK.summarize(t.sessions);
+  if (!s.n) return "";
+  const spark = s.readinessSeries.map(r => (r == null ? "·" : BARS[Math.min(7, Math.floor(r / 12.5))])).join("");
+  return `<section class="card"><h3>🧭 How you've been feeling</h3><p class="caption">From your quick check-ins over the last 4 weeks (${s.n} workout${s.n === 1 ? "" : "s"}).</p>
+  ${s.readiness != null ? `<div class="row-between"><span>Readiness before workouts</span><b>${s.readiness}/100</b></div><p class="caption" aria-label="Readiness over your last workouts" style="letter-spacing:2px;font-size:1.2rem">${esc(spark)}</p>` : ""}
+  ${s.effortLabel ? `<div class="row-between"><span>How workouts felt</span><b>${esc(s.effortLabel)}</b></div>` : ""}
+  ${s.energyAfter != null ? `<div class="row-between"><span>Energy after (1 to 5)</span><b>${s.energyAfter}</b></div>` : ""}
+  ${s.areas.length ? `<div class="row-between"><span>Sore or achy most often</span><b>${esc(s.areas.slice(0, 2).map(a => `${a.area} (${a.n})`).join(", "))}</b></div>` : ""}
+  ${s.next.easier + s.next.same + s.next.harder ? `<p class="caption">Next time you asked for: ${s.next.easier} easier, ${s.next.same} the same, ${s.next.harder} harder.</p>` : ""}</section>`;
+}

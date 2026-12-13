@@ -1,0 +1,135 @@
+// checkins.mjs — the short questions before and after a workout, and what they tell us about where the player is at.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+//
+// Pure logic, no screens (views-checkin.mjs draws them). Every answer is optional and nothing here is medical advice.
+//  - BEFORE: energy, sleep, soreness (muscles or joints, and where), stress. They become a readiness score; a low score trims
+//    today's loads a little and asks for one more rep in reserve (adviceFor).
+//  - AFTER: how hard it felt, any pain (and where), energy left, and what the player wants next time.
+// Both are saved on the session (`session.checkin = { pre, post }`), synced in the cloud save's sessionsMeta, and read back
+// here for the Progress card and the Program page notes (summarize, flags).
+import { PAIN_AREAS } from "./pain-rules.mjs";
+
+export const ENERGY = [[1, "😴", "Wiped"], [2, "🥱", "Low"], [3, "😐", "OK"], [4, "🙂", "Good"], [5, "⚡", "Great"]];
+export const SLEEP = [["lt5", "Under 5 h"], ["5-6", "5 to 6 h"], ["7-8", "7 to 8 h"], ["9+", "9 h or more"]];
+export const SORE = [["none", "Feeling fresh"], ["muscles", "Muscles sore"], ["joints", "Joints sore"]];
+export const STRESS = [["low", "Low"], ["medium", "Medium"], ["high", "High"]];
+export const EFFORT = [["easy", "Easy"], ["right", "About right"], ["hard", "Hard"], ["brutal", "Brutal"]];
+export const PAIN = [["none", "No pain"], ["mild", "Mild ache"], ["sharp", "Sharp pain"]];
+export const AFTER = [[1, "Drained"], [3, "OK"], [5, "Great"]];
+export const NEXT = [["easier", "Easier"], ["same", "The same"], ["harder", "Harder"]];
+export const AREAS = PAIN_AREAS;
+
+const has = (list, v) => list.some(x => x[0] === v);
+const areasOf = v => [...new Set((Array.isArray(v) ? v : []).filter(a => AREAS.includes(a)))].slice(0, 4);
+
+/** The "before" answers, whitelisted: null when nothing was answered. */
+export function normalizePre(x) {
+  if (!x || typeof x !== "object") return null;
+  const out = {};
+  if (Number.isInteger(x.energy) && x.energy >= 1 && x.energy <= 5) out.energy = x.energy;
+  if (has(SLEEP, x.sleep)) out.sleep = x.sleep;
+  if (has(SORE, x.sore)) out.sore = x.sore;
+  if (out.sore === "joints") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
+  if (has(STRESS, x.stress)) out.stress = x.stress;
+  if (Number.isFinite(x.trim) && x.trim > 0.5 && x.trim < 1) out.trim = Math.round(x.trim * 100) / 100; // loads were trimmed by this factor
+  return Object.keys(out).some(k => k !== "trim") ? out : null;
+}
+/** The "after" answers, whitelisted: null when nothing was answered. */
+export function normalizePost(x) {
+  if (!x || typeof x !== "object") return null;
+  const out = {};
+  if (has(EFFORT, x.effort)) out.effort = x.effort;
+  if (has(PAIN, x.pain)) out.pain = x.pain;
+  if (out.pain && out.pain !== "none") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
+  if (Number.isInteger(x.energy) && AFTER.some(a => a[0] === x.energy)) out.energy = x.energy;
+  if (has(NEXT, x.next)) out.next = x.next;
+  if (typeof x.note === "string" && x.note.trim()) out.note = x.note.trim().slice(0, 200);
+  return Object.keys(out).length ? out : null;
+}
+/** { pre, post } as saved on a session, or undefined when there is nothing to keep. */
+export function normalizeCheckin(c) {
+  if (!c || typeof c !== "object") return undefined;
+  const pre = normalizePre(c.pre), post = normalizePost(c.post);
+  return pre || post ? { ...(pre ? { pre } : {}), ...(post ? { post } : {}) } : undefined;
+}
+
+const SLEEP_SCORE = { lt5: 0.1, "5-6": 0.55, "7-8": 1, "9+": 1 }, SORE_SCORE = { none: 1, muscles: 0.6, joints: 0.3 }, STRESS_SCORE = { low: 1, medium: 0.6, high: 0.2 };
+/** Readiness 0 to 100 from whatever was answered (energy counts most), or null when nothing was. */
+export function readiness(pre) {
+  if (!pre) return null;
+  const parts = [[0.4, pre.energy != null ? (pre.energy - 1) / 4 : null], [0.25, SLEEP_SCORE[pre.sleep]], [0.2, SORE_SCORE[pre.sore]], [0.15, STRESS_SCORE[pre.stress]]].filter(p => p[1] != null);
+  if (!parts.length) return null;
+  return Math.round(100 * parts.reduce((s, [w, v]) => s + w * v, 0) / parts.reduce((s, [w]) => s + w, 0));
+}
+/**
+ * What today's readiness means for the workout. Low scores trim planned loads and add a rep in reserve; they never skip
+ * anything and the player can change every number. { score, level: "good"|"ok"|"low", factor, rirAdd, text }
+ */
+export function adviceFor(pre) {
+  const score = readiness(pre);
+  if (score == null) return null;
+  if (score >= 70) return { score, level: "good", factor: 1, rirAdd: 0, text: `Readiness ${score}/100: you're good to go. Train as planned.` };
+  const joints = pre.sore === "joints" ? ` Go easy on the sore ${pre.areas?.length ? pre.areas.join(" and ").toLowerCase() : "joints"}; skip anything that hurts.` : "";
+  if (score >= 45) return { score, level: "ok", factor: 0.95, rirAdd: 1, text: `Readiness ${score}/100: a bit run down. Loads are trimmed 5% and every set should end with one more rep in reserve.${joints}` };
+  return { score, level: "low", factor: 0.9, rirAdd: 1, text: `Readiness ${score}/100: you're running low. Loads are trimmed 10%. Keep it smooth, stop sets early, or swap in a Recovery Session.${joints}` };
+}
+
+const EFFORT_RANK = { easy: 1, right: 2, hard: 3, brutal: 4 };
+const withCheckin = sessions => (sessions || []).filter(s => s?.checkin && (s.checkin.pre || s.checkin.post)).sort((a, b) => new Date(b.date) - new Date(a.date));
+/** Averages over the last `days` days of check-ins, for the Progress card. */
+export function summarize(sessions, { now = Date.now(), days = 28 } = {}) {
+  const list = withCheckin(sessions).filter(s => now - new Date(s.date).getTime() <= days * 864e5);
+  const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const ready = list.map(s => readiness(s.checkin.pre)).filter(x => x != null);
+  const effort = list.map(s => EFFORT_RANK[s.checkin.post?.effort]).filter(Boolean);
+  const energy = list.map(s => s.checkin.post?.energy).filter(Boolean);
+  const areas = {};
+  for (const s of list) {
+    const set = new Set([...(s.checkin.pre?.areas || []), ...(s.checkin.post?.pain && s.checkin.post.pain !== "none" ? s.checkin.post.areas || [] : [])]);
+    for (const a of set) areas[a] = (areas[a] || 0) + 1;
+  }
+  const next = { easier: 0, same: 0, harder: 0 };
+  for (const s of list) if (s.checkin.post?.next) next[s.checkin.post.next]++;
+  const e = avg(effort);
+  return { n: list.length, readiness: ready.length ? Math.round(avg(ready)) : null, readinessSeries: list.slice(0, 12).reverse().map(s => readiness(s.checkin.pre)),
+    effort: e, effortLabel: e == null ? null : EFFORT[Math.min(3, Math.max(0, Math.round(e) - 1))][1], energyAfter: energy.length ? Math.round(avg(energy) * 10) / 10 : null,
+    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })), next };
+}
+/** Plain-words notes for the Program page from the most recent check-ins. Each: { id, tone: "warn"|"info", text }. */
+export function flags(sessions) {
+  const list = withCheckin(sessions), last = list.slice(0, 5), out = [];
+  const sharp = list.slice(0, 2).find(s => s.checkin.post?.pain === "sharp");
+  if (sharp) out.push({ id: "sharp", tone: "warn", text: `You reported sharp pain${sharp.checkin.post.areas?.length ? ` in your ${sharp.checkin.post.areas.join(" and ").toLowerCase()}` : ""} after a recent workout. Stop any movement that hurts, log it on that lift so your program swaps it out, and have a clinician look at it if it doesn't settle.` });
+  const tally = {};
+  for (const s of last) for (const a of new Set([...(s.checkin.pre?.areas || []), ...(s.checkin.post?.pain && s.checkin.post.pain !== "none" ? s.checkin.post.areas || [] : [])])) tally[a] = (tally[a] || 0) + 1;
+  const [area, n] = Object.entries(tally).sort((a, b) => b[1] - a[1])[0] || [];
+  if (n >= 3 && last.length >= 3) out.push({ id: "area", tone: "warn", text: `Your ${area.toLowerCase()} has been sore or achy in ${n} of your last ${last.length} workouts. A lighter week usually helps, and a clinician can tell you what is safe to train.` });
+  const three = list.slice(0, 3);
+  if (three.length === 3 && three.every(s => ["hard", "brutal"].includes(s.checkin.post?.effort))) out.push({ id: "hard", tone: "warn", text: "Your last 3 workouts felt hard or brutal. Take an easier week or a deload before pushing again." });
+  else if (three.length === 3 && three.every(s => s.checkin.post?.effort === "easy")) out.push({ id: "easy", tone: "info", text: "Your last 3 workouts felt easy. You can push harder: add load where your sets finish with reps to spare, or step up your goal level." });
+  if (three.length === 3 && three.every(s => (readiness(s.checkin.pre) ?? 100) < 50)) out.push({ id: "tired", tone: "warn", text: "You've started 3 workouts in a row feeling run down. Sleep, food and stress count as much as another hard session." });
+  return out;
+}
+/** The check-in as short lines for the summary and the workout detail. */
+export function describe(c) {
+  const out = [];
+  const lab = (list, v) => (list.find(x => x[0] === v) || [])[1] ?? (list.find(x => x[0] === v) || [])[2];
+  if (c?.pre) {
+    const p = c.pre, bits = [];
+    if (p.energy) bits.push(`energy ${ENERGY[p.energy - 1][2].toLowerCase()}`);
+    if (p.sleep) bits.push(`slept ${lab(SLEEP, p.sleep).toLowerCase()}`);
+    if (p.sore) bits.push(p.sore === "none" ? "felt fresh" : `${p.sore} sore${p.areas?.length ? ` (${p.areas.join(", ").toLowerCase()})` : ""}`);
+    if (p.stress) bits.push(`${p.stress} stress`);
+    const r = readiness(p);
+    out.push(`Before: ${bits.join(", ")}${r != null ? `. Readiness ${r}/100.` : "."}`);
+  }
+  if (c?.post) {
+    const p = c.post, bits = [];
+    if (p.effort) bits.push(`felt ${lab(EFFORT, p.effort).toLowerCase()}`);
+    if (p.pain) bits.push(p.pain === "none" ? "no pain" : `${lab(PAIN, p.pain).toLowerCase()}${p.areas?.length ? ` (${p.areas.join(", ").toLowerCase()})` : ""}`);
+    if (p.energy) bits.push(`energy after: ${lab(AFTER, p.energy).toLowerCase()}`);
+    if (p.next) bits.push(`next time: ${lab(NEXT, p.next).toLowerCase()}`);
+    out.push(`After: ${bits.join(", ")}.${p.note ? ` “${p.note}”` : ""}`);
+  }
+  return out;
+}
