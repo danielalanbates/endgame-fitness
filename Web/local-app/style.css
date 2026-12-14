@@ -229,6 +229,31 @@ button.check:empty::before { content: "✓"; opacity: .3; }
 .sets.metcon .sethead, .sets.metcon .setrow { grid-template-columns: 44px 1fr 84px 44px; }
 .amrap-score { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 2px; }
 .amrap-score b { font-size: 1.6rem; }
+/* Tabata timer (views-tabata.mjs): the whole box changes colour with the part of the workout, so it reads at a glance with the sound off. */
+.tabata { margin: 10px 0; padding: 14px 12px 12px; border-radius: 16px; text-align: center; background: var(--lp); color: var(--text); transition: background .15s; }
+.tabata[data-phase="prep"] { background: var(--yellow); color: #1D1D1F; }
+.tabata[data-phase="work"] { background: #E5362C; color: #fff; }
+.tabata[data-phase="rest"] { background: #2B7FD0; color: #fff; }
+.tabata[data-phase="done"] { background: #1E8C69; color: #fff; }
+.tb-word { font-weight: 800; letter-spacing: .1em; font-size: 1.05rem; }
+.tb-clock { font-size: clamp(3.6rem, 22vw, 5.5rem); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tb-line { font-size: .95rem; min-height: 1.3em; }
+.tb-bar { height: 8px; border-radius: 4px; background: rgba(127, 127, 127, .3); overflow: hidden; margin: 10px 0 12px; }
+.tb-bar span { display: block; height: 100%; background: currentColor; opacity: .85; border-radius: 4px; transition: width .2s linear; }
+.tb-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tb-btns .btn { margin: 0; }
+.tb-sounds { margin: 6px 0; }
+.tb-sounds summary { cursor: pointer; font-size: .9rem; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
+.tb-sounds ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.tb-sounds li { display: grid; grid-template-columns: 132px 1fr; gap: 8px; align-items: center; font-size: .85rem; color: var(--muted); }
+.tb-sounds li .btn { margin: 0; justify-content: flex-start; }
+.tb-reps { margin-top: 8px; }
+.tb-reps-h { margin: 0 0 6px; }
+.tb-reps-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+.tb-reps-grid label { display: grid; gap: 3px; font-size: .78rem; color: var(--muted); min-width: 0; }
+.tb-reps-grid input { min-height: 44px; width: 100%; min-width: 0; text-align: center; font-size: 1.1rem; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.tb-logged { margin: 10px 0 0; font-weight: 700; color: #1E8C69; }
+@media (prefers-reduced-motion: reduce) { .tb-bar span, .tabata { transition: none; } }
 
 /* Dashboard cards: Your Training, Warm-up, Live duel; session editor; avatar */
 .insight-head { display: flex; gap: 12px; align-items: center; }

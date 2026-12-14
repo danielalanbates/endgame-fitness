@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.26.0] - 2026-12-14: Tabata timer with its own beeps, and reps as a total
+
+Daniel: "The Tabata workout needs a Tabata timer built into it that has different tone beeps for different sections, and the amount of reps should just be like total reps or lowest and highest reps, something like that, because the user cannot put in reps for every single exercise or remember it."
+
+### Added
+- **A Tabata timer built into the Tabata card** (`tabata-timer.mjs`, `views-tabata.mjs`): 10 seconds to get ready, then 8 rounds of 20 seconds work and 10 seconds rest, with no rest after the last round. A big clock, Start, Pause, Resume and Reset. The whole box changes colour with the part (yellow get ready, red work, blue rest, green done), so it reads with the sound off.
+- **A different beep for each part:** one soft note to start; three short high ticks before WORK; two rising beeps for GO; three short low ticks before REST; two falling beeps for REST; three quick high beeps for the last round; a rising run of notes and a long buzz to finish. Each also has its own buzz pattern. "What the beeps mean" on the card plays every one, so nobody has to learn them mid-workout.
+- A Tabata with several moves takes turns, one move per round, and the clock names the move that is up. The screen is kept awake while the clock runs. The clock counts real time, so a phone that slept catches up.
+- When the clock finishes, every round is logged and the usual break before the next exercise starts. A Tabata done without the timer logs with one tap; pausing partway offers "Stop and log N rounds".
+
+### Changed
+- **Reps are a total, or the lowest and highest round.** The eight R1 to R8 rows with a reps box each are gone. Give the total, or the lowest and highest round and the app uses the middle times the rounds ("≈ 88 reps"). A rough guess is fine. The total is spread over the 8 rounds behind the scenes (history, volume and XP work as before), and changing a number later never counts reps or XP twice.
+- The Tabata chip shows the move names only (no per-round rep targets), and the starting note explains the timer.
+- Settings: "Sound when rest ends" is now "Timer sounds (rest and Tabata)" (same setting). Rest timers and the Tabata timer share one audio setup (`sound.mjs`).
+- The generator is unchanged, so `MODEL_VERSION` stays 7.
+
+### Tests
+- `tests/tabata-timer.test.mjs` (10 tests): the parts, the seconds left, the exact beep list (65 cues, 84 notes), no beep missed or doubled however the clock is read, every beep sounds different, the reps rules, and a guard that the card never has a reps box per round. One new browser test (390 px, touch, fake clock and fake speaker) runs a whole Tabata. CSS hash `css-9874025e`.
+- Not tested on a real phone: that the beeps are heard on iPhone Safari and in a loud gym, and with the screen locked.
+
 ## [7.25.1] - 2026-12-14: Bodyweight rows no longer start with a barbell weight
 
 Daniel: "Having a [weighted] suspension row makes very little sense. Am I really supposed to have 75 pounds of weight on top of me while I do a body weight row?"

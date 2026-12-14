@@ -1565,3 +1565,150 @@ test("loads: a suspension row, an inverted row and push-ups start with no weight
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Tabata: a built-in timer with a different beep for each part, and reps as a total (7.26.0) ----------
+test("tabata: the timer runs a whole Tabata with its own beeps, pauses, logs every round, and reps are a total or a lowest and highest (390, touch)", async () => {
+  const TT = await import("../../tabata-timer.mjs");
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // A fake speaker that remembers every note it is asked to play.
+  await ctx.addInitScript(() => {
+    window.__tones = [];
+    class FakeAudio {
+      constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; }
+      resume() {}
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+      createOscillator() { const o = { type: "", frequency: { value: 0 }, connect() {}, stop() {}, start() { window.__tones.push(Math.round(o.frequency.value)); } }; return o; }
+    }
+    window.AudioContext = FakeAudio; window.webkitAudioContext = FakeAudio;
+  });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  // A Tabata, then a lift, built the way the app builds them.
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PT = await import("./plan-text.mjs"), a = c.T().active;
+    const mk = text => { const ex = { ...c.makeExercise(PT.parseTarget(text)), kind: "metcon" }; const rx = PM.prescribeSets(ex, null, null, {}); return Object.assign(ex, { sets: rx.sets, coachNote: rx.note }); };
+    a.exercises = [mk("Tabata: Burpees, Air Squats"), mk("Tabata: Push-ups"), { ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }];
+    c.persist(); c.render();
+  });
+  const card = i => pg.locator(".tabata-card").nth(i);
+  const box = i => card(i).locator(".tabata");
+  const word = i => card(i).locator(".tb-word"), clock = i => card(i).locator(".tb-clock");
+  const click = (loc) => loc.dispatchEvent("click");
+  const tones = () => pg.evaluate(() => window.__tones.slice());
+  // The colour fades over 0.15 s of real time (the fake clock only moves the page's timers), so let the fade finish first.
+  const bg = async i => { await new Promise(r => setTimeout(r, 400)); return box(i).evaluate(el => getComputedStyle(el).backgroundColor); };
+
+  // 1) The card: a timer, three reps boxes, no row per round.
+  assert.equal(await pg.locator(".tabata-card").count(), 2);
+  assert.equal(await box(0).getAttribute("data-phase"), "idle");
+  assert.equal((await word(0).textContent()).trim(), "READY?");
+  assert.equal((await clock(0).textContent()).trim(), "4:00");
+  assert.equal(await card(0).locator('input[data-change="setReps"]').count(), 0, "no reps box for each round");
+  assert.equal(await card(0).locator('input[data-change="tabataReps"]').count(), 3, "total, lowest, highest");
+  assert.deepEqual(await card(0).locator(".tb-reps-grid label").allTextContents().then(a => a.map(t => t.replace(/\s+/g, " ").trim())), ["Total reps", "Lowest round", "Highest round"]);
+  assert.match(await card(0).locator(".chip.hint").first().textContent(), /^Burpees \+ Air Squats$/, "the chip names the moves, with no per-round reps");
+  assert.match(await card(0).locator(".coach").first().textContent(), /Tap Start timer/);
+  assert.equal(await pg.getByRole("button", { name: "Complete Exercise" }).count(), 0);
+  await card(0).locator(".tb-sounds summary").click();
+  assert.equal(await card(0).locator('[data-act="tabataHear"]').count(), 7, "every beep can be played from the list");
+  await pg.screenshot({ path: SHOTS + "22-tabata-idle-390.png" });
+
+  // 2) Hear a beep from the list (works before the timer starts).
+  await click(card(0).locator('[data-act="tabataHear"][data-cue="work"]'));
+  assert.deepEqual(await tones(), [784, 1319]);
+  await pg.evaluate(() => { window.__tones.length = 0; });
+
+  // 3) Start. From here the page clock is ours to move.
+  await pg.clock.install();
+  await click(card(0).locator('[data-act="tabataStart"]'));
+  assert.equal(await box(0).getAttribute("data-phase"), "prep");
+  assert.equal((await word(0).textContent()).trim(), "GET READY");
+  assert.deepEqual(await tones(), [523], "one soft note as it starts");
+  await pg.clock.runFor(10000);
+  assert.equal(await box(0).getAttribute("data-phase"), "work");
+  assert.equal((await word(0).textContent()).trim(), "WORK");
+  assert.match(await card(0).locator(".tb-line").textContent(), /Round 1 of 8 · Burpees/);
+  assert.equal(await bg(0), "rgb(229, 54, 44)", "work is red");
+  assert.deepEqual((await tones()).slice(-2), [784, 1319], "two rising beeps for GO");
+  await pg.screenshot({ path: SHOTS + "23-tabata-work-390.png" });
+  await pg.clock.runFor(20000);
+  assert.equal(await box(0).getAttribute("data-phase"), "rest");
+  assert.equal((await word(0).textContent()).trim(), "REST");
+  assert.equal(await bg(0), "rgb(43, 127, 208)", "rest is blue");
+  assert.deepEqual((await tones()).slice(-2), [523, 330], "two falling beeps for REST");
+  assert.match(await card(0).locator(".tb-line").textContent(), /Next: round 2 of 8 · Air Squats/, "two moves take turns");
+
+  // 4) Pause holds the clock; resume carries on from the same second.
+  await pg.clock.runFor(4000);
+  const held = (await clock(0).textContent()).trim(), beepsBefore = (await tones()).length;
+  await click(card(0).locator('[data-act="tabataPause"]'));
+  assert.match(await word(0).textContent(), /PAUSED · REST/);
+  await pg.clock.runFor(30000);
+  assert.equal((await clock(0).textContent()).trim(), held, "paused: the clock does not move");
+  assert.equal((await tones()).length, beepsBefore, "paused: no beeps");
+  await click(card(0).locator('[data-act="tabataResume"]'));
+  await pg.clock.runFor(1000);
+  assert.ok(Number((await clock(0).textContent()).trim()) < Number(held), "resumed: counting down again");
+
+  // 5) Run it out. Every beep, in order, exactly once.
+  await pg.clock.runFor(205500); // 240 s in all; 35 s of it has run
+
+  assert.equal(await box(0).getAttribute("data-phase"), "done");
+  assert.equal((await word(0).textContent()).trim(), "DONE!");
+  assert.equal(await bg(0), "rgb(30, 140, 105)", "done is green");
+  const all = TT.cuesBetween(TT.buildPlan(), -1, 240000).flatMap(c => TT.CUES[c.cue].tones.map(t => Math.round(t.hz)));
+  assert.deepEqual((await tones()), all, "the beeps played are exactly the plan's beeps, in order");
+  assert.equal(all.length, 84, "84 notes in a whole Tabata");
+  assert.deepEqual((await tones()).slice(-4), [523, 659, 784, 1047], "a rising run to finish");
+
+  // 6) Every round is logged for them; the break before the next exercise starts; nothing asks for reps per round.
+  const state = await pg.evaluate(async () => { const e = (await import("./core.mjs")).T().active.exercises[0]; return { sets: e.sets.length, done: e.sets.filter(s => s.completed).length, closed: !!e.closed }; });
+  assert.deepEqual(state, { sets: 8, done: 8, closed: false });
+  assert.match(await card(0).locator(".tb-logged").textContent(), /Logged · 8 of 8 rounds · add your reps above/);
+  assert.equal(await pg.locator(".restbar").count(), 1, "the break before the next exercise is running");
+  assert.match(await pg.locator(".restbar").textContent(), /Tabata: Push-ups|Push-ups/);
+
+  // 7) Reps: a total...
+  const reps = async () => pg.evaluate(async () => { const c = await import("./core.mjs"), a = c.T().active, e = a.exercises[0]; return { sets: e.sets.map(s => s.reps), sum: e.sets.reduce((n, s) => n + s.reps, 0), workoutReps: a.reps, xp: a.xp }; });
+  const xp0 = (await reps()).xp;
+  await card(0).locator('input[data-field="total"]').fill("96"); await card(0).locator('input[data-field="total"]').dispatchEvent("change");
+  let r = await reps();
+  assert.deepEqual(r.sets, [12, 12, 12, 12, 12, 12, 12, 12]); assert.equal(r.workoutReps, 96);
+  assert.ok(r.xp > xp0, "the reps earn XP");
+  assert.match(await card(0).locator(".tb-logged").textContent(), /8 of 8 rounds · 96 reps/);
+  assert.match(await card(0).locator(".caption").last().textContent(), /96 reps in all/);
+  // ...changed to a different total does not count the first one twice.
+  await card(0).locator('input[data-field="total"]').fill("100"); await card(0).locator('input[data-field="total"]').dispatchEvent("change");
+  r = await reps(); assert.equal(r.sum, 100); assert.equal(r.workoutReps, 100, "100, not 196");
+  // ...or the lowest and highest round.
+  await card(0).locator('input[data-field="total"]').fill(""); await card(0).locator('input[data-field="total"]').dispatchEvent("change");
+  await card(0).locator('input[data-field="low"]').fill("8"); await card(0).locator('input[data-field="low"]').dispatchEvent("change");
+  await card(0).locator('input[data-field="high"]').fill("14"); await card(0).locator('input[data-field="high"]').dispatchEvent("change");
+  r = await reps(); assert.equal(r.sum, 88); assert.equal(r.workoutReps, 88);
+  assert.match(await card(0).locator(".caption").last().textContent(), /≈ 88 reps: halfway between your lowest and highest round/);
+  await pg.screenshot({ path: SHOTS + "24-tabata-done-390.png" });
+
+  // 8) Done without the timer: one tap logs all the rounds.
+  assert.equal(await box(1).getAttribute("data-phase"), "idle");
+  await click(card(1).locator('[data-act="tabataLog"]'));
+  assert.match(await card(1).locator(".tb-logged").textContent(), /Logged · 8 of 8 rounds/);
+
+  // 9) Sound off: the clock still runs and logs, silently.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  const c2 = pg.locator(".tabata-card").nth(0);
+  await click(c2.locator('[data-act="tabataSound"]'));
+  assert.match(await c2.locator('[data-act="tabataSound"]').textContent(), /Sound off/);
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().settings.restSound), false);
+  await click(c2.locator('[data-act="tabataReset"]'));
+  await click(c2.locator('[data-act="tabataStart"]'));
+  await pg.clock.runFor(15000);
+  assert.deepEqual(await tones(), [], "no beeps with the sound switched off");
+  assert.equal(await box(0).getAttribute("data-phase"), "work", "the clock still runs");
+  await click(c2.locator('[data-act="tabataReset"]'));
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

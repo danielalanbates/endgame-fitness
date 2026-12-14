@@ -44,7 +44,7 @@ Superset members are carried into the open workout as `ex.superset` (`true` pair
 | Between sets | one 660 Hz beep | one 200 ms buzz | "🔁 Rest over: set 2 of 3" | purple, "⏱ Rest before set 2 of 3" |
 | Between exercises | three rising beeps (523, 659, 784 Hz) | long pattern 200-100-200-100-450 ms | "➡️ Next up: X" | blue, "➡️ Next exercise: X" |
 
-Both follow Settings "Vibration" and "Sound when rest ends". One shared `AudioContext` is created and resumed on the tap that ticks the set. The countdown stores an end time and re-checks twice a second and when the app is shown again, so it is accurate after the phone sleeps (the alert itself cannot sound while the screen is locked: not fixable from a web page).
+Both follow Settings "Vibration" and "Timer sounds (rest and Tabata)" (the old "Sound when rest ends"). One shared `AudioContext` is created and resumed on the tap that ticks the set. The countdown stores an end time and re-checks twice a second and when the app is shown again, so it is accurate after the phone sleeps (the alert itself cannot sound while the screen is locked: not fixable from a web page).
 
 ## Where
 
@@ -63,4 +63,4 @@ Program generation is unchanged, so `MODEL_VERSION` stays 7.
 1. Real-phone check: the sound unlock on iPhone Safari, vibration on Android, the bar under a notch, and a locked screen. Only a desktop browser emulating a phone was used, with sound and vibration recorded rather than heard.
 2. A screen-locked alert needs notifications (permission and a service worker); not built.
 3. Remember a player's per-exercise rest choice for next time (today `restOverride` lasts for that workout).
-4. Metcon (EMOM, Tabata) blocks keep their own round timing; a proper interval clock would be its own feature.
+4. EMOM blocks still keep their own round timing. Tabata has its own built-in clock and beeps since 7.26.0 (`Docs/TABATA_TIMER.md`); EMOM and intervals could reuse it.

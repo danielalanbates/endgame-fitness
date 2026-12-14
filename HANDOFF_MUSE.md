@@ -149,5 +149,6 @@ batesai.org/endgamefitness and open on GitHub.
 10. (Done 7.23.0) Quick check-ins before and after workouts: `Docs/CHECKINS.md`. Next: let repeated too-hard/too-easy answers shape the next mesocycle (bump `MODEL_VERSION` when the generator reads them).
 11. (Done 7.24.0) Rest timers: no timer for warm-ups/stretches/cardio/walks, different alerts for set rest and exercise break, supersets, per-exercise control: `Docs/REST_TIMERS.md`. Next: real-phone sound check; remember per-exercise choices.
 12. (Done 7.25.0) Built-in Pain plan (no emails for injuries: `Docs/PAIN_LOG.md`) and set logging shortcuts (last set folds the exercise, weight carries forward, reps in reserve ticks the set). Next: a one-tap "protect this area" from the plan; move player reports in-app if Daniel wants no email anywhere.
+13. (Done 7.26.0) Tabata timer with a different beep per part and reps as a total or lowest/highest (`Docs/TABATA_TIMER.md`). Next: a real-phone sound check; reuse the clock for EMOM and intervals.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

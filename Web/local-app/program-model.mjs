@@ -381,7 +381,7 @@ export function prescribeSets(ex, program, pos, opts = {}) {
  *  myo/rest-pause lift the SmartCoach/seeded weight of the underlying lift with an intensified rep scheme. */
 function metconSets(ex) {
   const done = o => ({ ...o, completed: false });
-  if (ex.protocol === "tabata") return { sets: Array.from({ length: ex.rounds || 8 }, () => done({ reps: 0, weight: 0, rir: 0, durationSecs: 20 })), note: "8 rounds: 20 seconds all-out, 10 seconds rest. Count your best round's reps." };
+  if (ex.protocol === "tabata") return { sets: Array.from({ length: ex.rounds || 8 }, () => done({ reps: 0, weight: 0, rir: 0, durationSecs: 20 })), note: "Tap Start timer. It counts the 20 seconds on and 10 off, and a different beep tells you when to go, rest, and finish. Afterwards give your total reps, or just your lowest and highest round." };
   if (ex.protocol === "amrap") return { sets: [], note: `As many rounds as possible in ${ex.minutes} minutes. Tap + Round for each finished round, then log the total.` };
   if (ex.protocol === "chipper") return { sets: (ex.movements || []).map(m => done({ reps: m.reps || 0, weight: 0, rir: 0, durationSecs: 0 })), note: "One pass through every movement, for time. Check each off as you finish it." };
   const rounds = ex.rounds || 10, per = (ex.movements || []).reduce((s, m) => s + (m.reps || 0), 0);
