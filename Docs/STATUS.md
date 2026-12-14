@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 14, 2026.
 
+## 2026-12-14: results can never be blocked by a celebration (7.27.1)
+
+- `joy.mjs`: every effect goes through `safely`; sound and buzz fail on their own; `countUp` has a back-up timer. `style.css`: `joyIn` and `joyPop` no longer start from opacity 0. Details in `Docs/CELEBRATIONS.md` ("Never in the way of a result").
+- Open: the "How did that go?" sheet's ✕ returns to the open workout without saving; consider saying so on the button. Real-phone check.
+
 ## 2026-12-14: joyful, fast XP rewards (7.27.0)
 
 - New `celebrate.mjs` (pure rules: tiers, notes, sparkle and confetti plans, count-up) and `joy.mjs` (draws it in a tap-proof `#joy` layer and runs after every render). Full write-up: `Docs/CELEBRATIONS.md`.

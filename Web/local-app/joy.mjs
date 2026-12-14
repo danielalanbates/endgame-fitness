@@ -16,8 +16,12 @@ const doc = () => globalThis.document;
 const reducedMotion = () => !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 const canAnimate = () => !reducedMotion() && typeof doc()?.body?.animate === "function";
 const soundOn = () => T().settings.joySound !== false;
+const play = tones => { try { playTones(tones); } catch { /* no sound is better than no logging */ } };
+/** Celebrations are decoration. If anything in one fails on some phone (audio, animation, a missing feature), swallow it, so
+ *  ticking a set, saving it, finishing and the results screen never depend on it (they all run after or around these calls). */
+const safely = fn => (...args) => { try { return fn(...args); } catch { /* never let a celebration break logging */ } };
 // A phone only lets a page buzz after the person has tapped it once; before that the browser refuses and logs a warning, so we stay quiet.
-const buzz = pattern => { const n = globalThis.navigator; if (T().settings.vibration && pattern && n?.userActivation?.hasBeenActive !== false) n?.vibrate?.(pattern); };
+const buzz = safely(pattern => { const n = globalThis.navigator; if (T().settings.vibration && pattern && n?.userActivation?.hasBeenActive !== false) n?.vibrate?.(pattern); });
 let seed = 1;
 
 function layer() {
@@ -48,12 +52,12 @@ function originOf(el, ei, si) {
 }
 
 /** The pop for one ticked set: bubble + sparkles + notes. `el` is the tapped ✓ box (or { dataset } when it came from elsewhere). */
-export function cheerSet({ el, ei, si, gain, combo = 0, exerciseDone = false, counter = true }) {
+export const cheerSet = safely(function cheerSet({ el, ei, si, gain, combo = 0, exerciseDone = false, counter = true }) {
   const s = T().settings;
   if (!s.xpPopups || !(gain > 0)) return;
   const cheer = C.setCheer({ gain, combo, exerciseDone });
   say(`${cheer.label}${cheer.sub ? `, ${cheer.sub}` : ""}`);
-  if (soundOn()) playTones(C.toneFor(cheer.cue, cheer.step));
+  if (soundOn()) play(C.toneFor(cheer.cue, cheer.step));
   if (cheer.tier > 1) buzz(cheer.vibrate);
   if (counter && ui.xpFrom == null) ui.xpFrom = Math.max(0, (T().active?.xp || 0) - gain); // the workout's XP counter counts up from here (the first tap of a quick run of taps wins)
   if (!canAnimate()) return note(`${cheer.label}${combo >= 2 ? ` · Combo x${combo}` : ""}`); // plain text, as before
@@ -79,10 +83,10 @@ export function cheerSet({ el, ei, si, gain, combo = 0, exerciseDone = false, co
     fly(sp, [{ transform: "translate(-50%, -50%) scale(.3)", opacity: 1 }, { transform: `translate(calc(-50% + ${p.dx}px), calc(-50% + ${p.dy}px)) scale(1)`, opacity: 1, offset: 0.55 },
       { transform: `translate(calc(-50% + ${p.dx * 1.15}px), calc(-50% + ${p.dy * 1.15 + 10}px)) scale(.2)`, opacity: 0 }], { duration: p.ms, delay: p.delay, easing: "cubic-bezier(.15,.7,.3,1)" });
   }
-}
+});
 
 /** Confetti raining down from the top of the screen. */
-export function confetti(n = 44) {
+export const confetti = safely(function confetti(n = 44) {
   if (!canAnimate()) return;
   const d = doc(), L = layer();
   for (const p of C.confettiPlan(n, { seed: seed++ })) {
@@ -92,7 +96,7 @@ export function confetti(n = 44) {
       { transform: `translate3d(${p.drift * 1.2}px,${fall}px,0) rotate(${p.rot}deg)`, opacity: 0 }], { duration: p.ms, delay: p.delay, easing: "cubic-bezier(.3,.6,.5,1)" });
   }
   void L;
-}
+});
 
 /** Count a number up from `from` to `to` in the element's text (a few hundred milliseconds), ending on the true value. */
 function countUp(el, from, to, { prefix = "", format = fmt } = {}) {
@@ -100,6 +104,7 @@ function countUp(el, from, to, { prefix = "", format = fmt } = {}) {
   const total = to - from, ms = C.countMs(total), t0 = performance.now();
   const final = `${prefix}${format(to)}`;
   if (!canAnimate() || total <= 0) { el.textContent = final; return; }
+  setTimeout(() => { if (el.isConnected) el.textContent = final; }, ms + 150); // however slow or paused the screen is, the true number ends up on it
   const step = now => {
     if (!el.isConnected) return;
     const v = from + C.countValue(total, now - t0, ms);
@@ -123,15 +128,15 @@ function celebrateSheet() {
   if (s.name === "summary") {
     s.joyed = true;
     const xp = Number(s.res?.xpGained) || 0;
-    if (soundOn()) playTones(C.toneFor("fanfare"));
+    if (soundOn()) play(C.toneFor("fanfare"));
     buzz([60, 40, 60, 40, 160]); confetti(44);
     const el = doc().getElementById("sumXP"); countUp(el, 0, xp, { prefix: "+" });
     say(`Workout complete. ${xp} XP earned.`);
   } else if (s.name === "levelup" || s.name === "goalLevelUp") {
     s.joyed = true;
-    if (soundOn()) playTones(C.toneFor("level"));
+    if (soundOn()) play(C.toneFor("level"));
     buzz([80, 50, 80, 50, 80, 50, 240]); confetti(64);
     say(s.name === "levelup" ? `Level up! You reached level ${s.level}.` : "Level up!");
   }
 }
-onAfterRender(() => { bumpXpCounter(); celebrateSheet(); });
+onAfterRender(safely(() => { safely(bumpXpCounter)(); safely(celebrateSheet)(); }));

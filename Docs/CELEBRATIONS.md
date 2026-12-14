@@ -26,6 +26,12 @@ The XP number in the workout header (`#xpChip .xpnum`) bounces and counts up to 
 - The bubble is measured after it is added and kept fully on the screen (the ✓ box is at the right edge).
 - Effects are seeded (`sparksPlan`, `confettiPlan`), so the tests can check bounds and the look repeats nothing it does not need to.
 
+## Never in the way of a result (7.27.1)
+
+- Effects are decoration. Every exported effect in `joy.mjs` goes through `safely()`, so if sound, animation or layout fails on some phone the error is swallowed. `toggleSet` saves and redraws after the pop; a throw there once could have left a tick unsaved and the box unticked. The sound and the buzz are wrapped separately, so a failed sound still shows the picture.
+- Numbers and cards are never started from invisible. `joyIn` and `joyPop` only move (slide and scale); the summary tiles are readable on the first frame. `countUp` has a back-up timer so a paused or slow screen still ends on the real number.
+- Tests: `tests/e2e/port.e2e.mjs` ("if a celebration breaks on someone's phone...") breaks audio, animation and layout on purpose and checks the set is ticked, saved after a reload, and the summary and history are right. Keep that test passing when you add an effect.
+
 ## Settings and accessibility
 
 | Setting | Key | Default | Does |
