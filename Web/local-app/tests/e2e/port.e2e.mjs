@@ -1816,6 +1816,7 @@ test("rewards: finishing the workout rains confetti, plays a fanfare and counts 
   await pg.evaluate(() => { window.__tones.length = 0; });
   await pg.locator('[data-act="finishWorkout"]').dispatchEvent("click");
   await pg.waitForSelector("#sumXP");
+  assert.deepEqual(await pg.evaluate(() => [...new Set([...document.querySelectorAll(".sheet .joy-in")].map(t => getComputedStyle(t).opacity))]), ["1"], "the results are readable on the very first frame (tiles only move, they never start invisible)");
   // Confetti is in the air at once, and the buttons work from the first frame.
   await pg.waitForFunction(() => document.querySelectorAll("#joy .joy-conf").length >= 40, null, { timeout: 1000 });
   assert.deepEqual((await pg.evaluate(() => window.__tones.slice())), [523, 659, 784, 1047, 1047, 1319, 1568], "the fanfare");
@@ -1857,6 +1858,38 @@ test("rewards: with reduce-motion on, nothing flies; the plain +XP text shows as
   assert.equal(await pg.locator("#joy .joy-xp, #joy .joy-spark").count(), 0, "no bubbles or sparkles");
   const s = await pg.evaluate(async () => (await import("./core.mjs")).T().active.xp);
   assert.equal((await pg.locator("#xpChip .xpnum").textContent()).replace(/,/g, ""), String(s), "the counter just shows the number");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("rewards: if a celebration breaks on someone's phone (no audio, no animation, a layout error), the set is still saved and ticked, and the results still show (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => {
+    const broken = () => { throw new Error("audio broke"); };
+    window.AudioContext = window.webkitAudioContext = function () { return { state: "running", currentTime: 0, destination: {}, createOscillator: broken, createGain: broken }; };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function () { if (this.closest?.("#joy")) throw new Error("no animation here"); return animate.apply(this, arguments); };
+    const ow = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get() { if (this.classList.contains("joy-xp")) throw new Error("layout failed"); return ow.get.call(this); } });
+  });
+  const P = await startRewardsWorkout(ctx), pg = P.page;
+  const st = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { done: a.exercises.map(e => e.sets.filter(x => x.completed).length), xp: a.xp }; });
+  await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"]').dispatchEvent("click");
+  await pg.waitForTimeout(150);
+  let s = await st(); assert.deepEqual(s.done, [1, 0], "the tick registered even though the celebration threw"); assert.ok(s.xp > 0, "and its XP counted");
+  assert.equal(await pg.locator('.setrow.done [data-act="toggleSet"][data-ei="0"][data-si="0"]').count() + await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"].on, [data-act="toggleSet"][data-ei="0"][data-si="0"][aria-pressed="true"]').count() > 0, true, "the box shows ticked");
+  await pg.reload(); await pg.waitForSelector(".shell");
+  assert.deepEqual((await st()).done, [1, 0], "it was saved to the phone, not only held in memory");
+  // The rest of the workout, then Finish: the summary has the real numbers and the workout is in the history.
+  for (const [ei, si] of [[0, 1], [0, 2], [1, 0], [1, 1]]) { await pg.evaluate(async ([ei, si]) => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.T().active.exercises.forEach(e => { e.closed = false; }); c.render(); }, [ei, si]); await pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click"); await pg.waitForTimeout(60); }
+  assert.deepEqual((await st()).done, [3, 2]);
+  await pg.locator('[data-act="finishWorkout"]').dispatchEvent("click");
+  await pg.waitForSelector("#sumXP");
+  const target = await pg.evaluate(async () => (await import("./core.mjs")).ui.sheet.res.xpGained);
+  await pg.waitForFunction(t => document.getElementById("sumXP").textContent === `+${t}`, target, { timeout: 2500 });
+  assert.match(await pg.locator(".sheet .stats3").innerText(), /Sets\s*5/);
+  await pg.reload(); await pg.waitForSelector(".shell");
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().sessions.length), 1, "the finished workout is in the history after a reload");
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });

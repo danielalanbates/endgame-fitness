@@ -93,4 +93,9 @@ test("the effects layer cannot be tapped, honours the settings, and the app cann
   assert.doesNotMatch(js, /innerHTML/, "text goes in as text, never as markup");
   assert.match(js, /userActivation\?\.hasBeenActive/, "no buzz before the first tap (the browser refuses and warns)");
   assert.match(js, /offsetWidth/, "the bubble is measured and kept on the screen");
+  // Decoration can never cost a result: every effect is wrapped, sound and buzz fail on their own, and the count-up always ends on the true number.
+  assert.match(js, /export const cheerSet = safely\(/); assert.match(js, /export const confetti = safely\(/);
+  assert.match(js, /onAfterRender\(safely\(/); assert.match(js, /const play = tones => \{ try/);
+  assert.match(js, /setTimeout\(\(\) => \{ if \(el\.isConnected\) el\.textContent = final/, "a paused screen still ends on the real number");
+  for (const name of ["joyIn", "joyPop"]) { const m = css.match(new RegExp(`@keyframes ${name} \\{([^\\n]*)\\}`)); assert.ok(m, `${name} exists`); assert.doesNotMatch(m[1], /opacity/, `${name} never starts from invisible`); }
 });

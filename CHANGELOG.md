@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.27.1] - 2026-12-14: A celebration can never cost you a result
+
+Daniel: "I completed today's first workout. Did it forget my results"
+
+What I could and could not confirm: on the live site, in a fresh browser, a finished workout is saved, shows "✓ Done" on the Workouts tab, appears in Progress (workout count, volume, history) and survives a reload. I could not see your phone or your saved data, so I could not prove what you saw. I did find two real weaknesses in 7.27.0 that could look exactly like lost results, and fixed both.
+
+### Fixed
+- **A broken celebration could stop a tick from being saved.** In 7.27.0 the +XP pop ran before the line that saves the set and redraws the screen. If anything in the pop failed on a phone (sound, animation, a missing feature), the tick stayed only in memory, the box did not show as ticked and nothing was saved. Every celebration effect is now wrapped so a failure is swallowed, sound and buzz fail on their own without cancelling the picture, and the count-up always ends on the real number even if the screen is paused.
+- **The finish screen started blank.** The Volume, Sets and XP tiles began invisible and faded in (about half a second on a slow phone, with the XP showing "+0" at first), which looks like the results are gone. They now only move into place and are readable on the very first frame; the same goes for the level-up card.
+
+### Tests
+- New browser test that breaks audio, animation and layout on purpose: the set is still ticked, saved (checked after a reload), the summary shows the real numbers and the workout is in the history. Both new checks fail on 7.27.0 and pass now. The finish test also asserts the tiles are fully visible on the first frame, and a unit guard keeps the animations from starting at opacity 0. CSS hash `css-7c8bbac0`. The generator is unchanged, so `MODEL_VERSION` stays 7.
+- Not tested: a real phone. If a workout still looks missing, the first thing to check is whether the screen still shows the open workout (Finish was not pressed, or the ✕ on the "How did that go?" sheet was used, which goes back to the workout without saving).
+
 ## [7.27.0] - 2026-12-14: Joyful, fast XP rewards
 
 Daniel: "Getting exp needs to be more joyous and celebratory but still a fast processs"
