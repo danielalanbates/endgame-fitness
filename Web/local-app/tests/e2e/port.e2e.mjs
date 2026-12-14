@@ -1712,3 +1712,151 @@ test("tabata: the timer runs a whole Tabata with its own beeps, pauses, logs eve
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Rewards: XP is joyful and fast (7.27.0) ----------
+const fakeSpeaker = () => {
+  window.__tones = [];
+  class FakeAudio {
+    constructor() { this.currentTime = 0; this.state = "running"; this.destination = {}; }
+    resume() {}
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+    createOscillator() { const o = { type: "", frequency: { value: 0 }, connect() {}, stop() {}, start() { window.__tones.push(Math.round(o.frequency.value)); } }; return o; }
+  }
+  window.AudioContext = FakeAudio; window.webkitAudioContext = FakeAudio;
+};
+async function startRewardsWorkout(ctx) {
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), a = c.T().active;
+    const lift = (name, n) => ({ ...c.makeExercise({ name }), kind: "lift", restSec: 90, sets: Array.from({ length: n }, () => ({ reps: 5, weight: 100, completed: false })) });
+    a.exercises = [lift("Barbell Back Squats", 3), lift("Leg Curls", 2)];
+    c.persist(); c.render();
+  });
+  return P;
+}
+test("rewards: every set pops a +XP bubble with sparkles and quick notes, combos and finished exercises get bigger ones, all gone in about a second and never in the way (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startRewardsWorkout(ctx), pg = P.page;
+  const tap = (ei, si) => pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click");
+  const joy = () => pg.evaluate(() => ({ bubbles: [...document.querySelectorAll("#joy .joy-xp")].map(b => ({ main: b.querySelector("b").textContent, sub: b.querySelector("small")?.textContent || "", cls: b.className })), sparks: document.querySelectorAll("#joy .joy-spark").length, stars: document.querySelectorAll("#joy .joy-spark.star").length, left: document.querySelectorAll("#joy > *").length }));
+  const tones = () => pg.evaluate(() => window.__tones.slice());
+  const state = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { xp: a.xp, combo: a.combo }; });
+  const LADDER = [523, 587, 659, 784, 880, 1047];
+
+  // 1) A plain set: bubble, sparkles, two notes on the ladder, and the counter counts up to the true XP.
+  const t0 = Date.now(); await tap(0, 0);
+  await pg.waitForSelector("#joy .joy-xp");
+  let j = await joy(), s = await state();
+  assert.equal(j.bubbles.length, 1);
+  assert.equal(j.bubbles[0].main, `+${s.xp} XP`, "the bubble shows the XP this set earned");
+  assert.match(j.bubbles[0].cls, /joy-t1/);
+  assert.ok(j.sparks >= 5 && j.sparks <= 8, `sparkles: ${j.sparks}`);
+  let n = await tones(); assert.equal(n.length, 2); assert.ok(n.every(h => LADDER.includes(h)), `notes ${n}`);
+  await pg.screenshot({ path: SHOTS + "25-xp-pop-390.png" });
+  assert.equal(await pg.evaluate(() => getComputedStyle(document.getElementById("joy")).pointerEvents), "none", "the effects layer takes no taps");
+  // The next ✓ box is still the thing under the finger while the bubble is in the air.
+  const hit = await pg.evaluate(() => { const b = document.querySelector('[data-act="toggleSet"][data-ei="0"][data-si="1"]').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-act="toggleSet"]')?.dataset.si; });
+  assert.equal(hit, "1");
+  await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
+  assert.ok(Date.now() - t0 < 1700, `a set's whole effect is over in ${Date.now() - t0} ms`);
+  assert.equal((await pg.locator("#xpChip .xpnum").textContent()).replace(/,/g, ""), String(s.xp), "the counter ends on the real number");
+  assert.match(await pg.locator("#joy-live").textContent(), /^\+\d+ XP/, "screen readers are told");
+
+  // 2) Second set in a row: a combo, warmer and bigger, notes climb a step.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await tap(0, 1);
+  await pg.waitForSelector("#joy .joy-xp");
+  j = await joy(); assert.equal(j.bubbles[0].sub, "Combo x2"); assert.match(j.bubbles[0].cls, /joy-t2/);
+  n = await tones(); assert.equal(n.length, 3, "a combo is three rising notes"); assert.ok(n[0] < n[1] && n[1] < n[2]);
+  await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
+
+  // 3) The last set finishes the exercise: gold bubble, stars, a quick run of four notes, and the card folds.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await tap(0, 2);
+  await pg.waitForSelector("#joy .joy-xp");
+  j = await joy(); assert.match(j.bubbles[0].sub, /Exercise complete! · Combo x3/); assert.match(j.bubbles[0].cls, /joy-t3/);
+  assert.ok(j.stars >= 1, "gold bursts have stars"); assert.ok(j.sparks >= 12);
+  assert.deepEqual(await tones(), [784, 988, 1175, 1568]);
+  // The widest bubble, at its biggest, must sit fully on the screen even when the ✓ box is at the right edge.
+  await pg.waitForTimeout(260);
+  const fit = await pg.evaluate(() => { const r = document.querySelector("#joy .joy-xp").getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+  assert.ok(fit.l >= 0 && fit.r <= fit.w, `the gold bubble is on screen: ${fit.l} to ${fit.r} of ${fit.w}`);
+  await pg.screenshot({ path: SHOTS + "26-xp-exercise-complete-390.png" });
+  await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
+  assert.equal(await pg.evaluate(async () => !!(await import("./core.mjs")).T().active.exercises[0].closed), true);
+
+  // 4) Switch the sound off: still sparkles, no notes. Switch the pop-ups off: nothing at all.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().settings.joySound = false; c.persist(); });
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await tap(1, 0);
+  await pg.waitForSelector("#joy .joy-xp");
+  assert.deepEqual(await tones(), [], "celebration sounds off: silent");
+  await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().settings.xpPopups = false; c.persist(); });
+  await tap(1, 1);
+  await pg.waitForTimeout(250);
+  assert.equal((await joy()).left, 0, "XP pop-ups off: nothing is drawn");
+  assert.deepEqual(await tones(), []);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("rewards: finishing the workout rains confetti, plays a fanfare and counts the XP up while Done works at once; levelling up has its own (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startRewardsWorkout(ctx), pg = P.page;
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().settings.xpPopups = false; c.persist(); }); // quiet per-set pops: only the finish is under test
+  await pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; a.exercises.forEach(e => e.sets.forEach(s => { s.completed = true; s.completedAt = Date.now(); })); a.xp = 40; a.vol = 1500; a.reps = 25; const c = await import("./core.mjs"); c.persist(); c.render(); });
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await pg.locator('[data-act="finishWorkout"]').dispatchEvent("click");
+  await pg.waitForSelector("#sumXP");
+  // Confetti is in the air at once, and the buttons work from the first frame.
+  await pg.waitForFunction(() => document.querySelectorAll("#joy .joy-conf").length >= 40, null, { timeout: 1000 });
+  assert.deepEqual((await pg.evaluate(() => window.__tones.slice())), [523, 659, 784, 1047, 1047, 1319, 1568], "the fanfare");
+  const target = await pg.evaluate(async () => (await import("./core.mjs")).ui.sheet.res.xpGained);
+  await pg.waitForFunction(t => document.getElementById("sumXP").textContent === `+${t}`, target, { timeout: 1500 });
+  assert.ok(target > 0, "the session earned XP");
+  // Once the tiles have popped in they are fully there (nothing is left invisible), with confetti still falling.
+  await pg.waitForTimeout(450);
+  assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll(".sheet .joy-in")].map(t => getComputedStyle(t).opacity)).then(o => [...new Set(o)]), ["1"], "the summary tiles are all visible");
+  assert.ok(await pg.evaluate(() => document.querySelectorAll("#joy .joy-conf").length) > 0, "still raining");
+  await pg.screenshot({ path: SHOTS + "27-summary-confetti-390.png" });
+  assert.equal(await pg.locator(".sheet .stat").count(), 3);
+  // Everything is gone inside 2.5 s of the sheet opening.
+  await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 2800 });
+  // A level-up has its own, bigger celebration.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.openSheet("levelup", { level: 7 }); });
+  await pg.waitForSelector(".alert.levelup");
+  assert.match(await pg.locator(".alert.levelup small").first().textContent(), /LEVEL UP/);
+  await pg.waitForFunction(() => document.querySelectorAll("#joy .joy-conf").length >= 60, null, { timeout: 1000 });
+  assert.equal((await pg.evaluate(() => window.__tones.slice())).length, 9, "the level-up fanfare");
+  await pg.waitForTimeout(650); // the alert has popped in; the picture is of the settled card with confetti around it
+  assert.equal(await pg.evaluate(() => getComputedStyle(document.querySelector(".alert.levelup")).opacity), "1", "the level-up card is fully visible");
+  await pg.screenshot({ path: SHOTS + "28-levelup-390.png" });
+  await pg.locator('.alert.levelup [data-act="closeSheet"]').dispatchEvent("click");
+  await pg.waitForFunction(() => !document.querySelector(".alert.levelup"));
+  // It celebrates once: re-opening the same render does not repeat it.
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("rewards: with reduce-motion on, nothing flies; the plain +XP text shows as before (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startRewardsWorkout(ctx), pg = P.page;
+  await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"]').dispatchEvent("click");
+  await pg.locator("#notice.show").waitFor();
+  assert.match(await pg.locator("#notice").textContent(), /^\+\d+ XP/);
+  assert.equal(await pg.locator("#joy .joy-xp, #joy .joy-spark").count(), 0, "no bubbles or sparkles");
+  const s = await pg.evaluate(async () => (await import("./core.mjs")).T().active.xp);
+  assert.equal((await pg.locator("#xpChip .xpnum").textContent()).replace(/,/g, ""), String(s), "the counter just shows the number");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

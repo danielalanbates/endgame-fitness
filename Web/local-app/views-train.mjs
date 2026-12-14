@@ -19,6 +19,7 @@ import * as CKV from "./views-checkin.mjs";
 import * as CK from "./checkins.mjs";
 import * as RT from "./rest-timer.mjs";
 import { audioCtx, playTones } from "./sound.mjs";
+import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
@@ -160,7 +161,7 @@ function activeWorkout(a) {
   const canFoldDone = a.exercises.some(e => !e.closed && e.sets.length > 0 && e.sets.every(s => s.completed));
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
   const nextBox = nextTick(a);
-  return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip">${fmt(a.xp)} XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
+  return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Tick and fold all warm-up drills">✓ Warm-ups</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">✓ Fold Done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
   ${CKV.activeNote(a)}
@@ -385,12 +386,13 @@ Object.assign(actions, {
       if (s.reps >= target && s.reps > 0) { a.combo = a.comboKey === e.id || a.comboKey == null ? a.combo + 1 : 1; a.comboKey = e.id; } else { a.combo = 0; a.comboKey = null; }
       const gain = e.tracking === "timed" ? 0 : R.setXPEstimate(a.vol, a.reps, s.weight || 0, s.reps || 0);
       a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; a.xp += gain;
-      if (T().settings.xpPopups && gain) note(`+${gain} XP${a.combo >= 2 ? ` · Combo x${a.combo}` : ""}`);
       if (T().settings.vibration) navigator.vibrate?.(30);
       ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
       // The last set ticked completes the exercise: its card folds into one line (open it again from there). An AMRAP keeps
       // adding rounds, so it never folds on its own.
-      if (e.protocol !== "amrap" && e.sets.length && e.sets.every(x => x.completed)) e.closed = true;
+      const exerciseDone = e.protocol !== "amrap" && e.sets.length > 0 && e.sets.every(x => x.completed);
+      if (exerciseDone) e.closed = true;
+      JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!(T().settings.xpPopups && gain));
     }
     persist(); render();
@@ -721,8 +723,8 @@ export function trainSheets(s) {
   }
   if (s.name === "summary") {
     const r = s.res, ses = s.session;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><div class="stats3"><div class="stat"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat"><small>XP</small><b>+${r.xpGained || 0}</b></div></div>
-    ${r.prs ? `<p>🏆 New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><div class="stats3"><div class="stat joy-in" style="--d:.05s"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
+    ${r.prs ? `<p class="joy-in" style="--d:.4s">🏆 New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
     ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>🧠 Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
     <button class="btn" data-act="shareSession">Share Card</button><button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
