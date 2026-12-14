@@ -3,7 +3,13 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 13, 2026.
+Updated December 14, 2026.
+
+## 2026-12-14: joyful, fast XP rewards (7.27.0)
+
+- New `celebrate.mjs` (pure rules: tiers, notes, sparkle and confetti plans, count-up) and `joy.mjs` (draws it in a tap-proof `#joy` layer and runs after every render). Full write-up: `Docs/CELEBRATIONS.md`.
+- `views-train.mjs`: `toggleSet` calls `JOY.cheerSet`; the header XP is `#xpChip .xpnum`; the summary tiles are `joy-in` with `#sumXP`. `app.mjs`: level-up text, `claimQuest`, the "Celebration sounds" switch (`settings.joySound`, on unless false).
+- Open: real-phone check of smoothness, volume and buzz; a "last workout's XP" sparkline; per-goal celebration themes.
 
 ## 2026-12-14: Tabata timer and reps as a total (7.26.0)
 

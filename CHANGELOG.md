@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.27.0] - 2026-12-14: Joyful, fast XP rewards
+
+Daniel: "Getting exp needs to be more joyous and celebratory but still a fast processs"
+
+### Added
+- **Every ticked set pops.** A "+53 XP" bubble floats up from the ✓ box with a burst of sparkles, and two quick happy notes play (`celebrate.mjs` holds the rules, `joy.mjs` draws it). The old plain text toast is gone. The XP number at the top of the workout bounces and counts up to its new value.
+- **Bigger for streaks and finished exercises.** A combo (sets ticked one after another) gives a warmer bubble with "Combo x2", three rising notes that climb a step with the combo, and a small buzz. Combo x4 and up shows "🔥 Combo x4". Ticking the last set of an exercise gives a gold bubble with stars, "Exercise complete!", and a quick run of four notes.
+- **The finish line is a party.** The workout summary rains confetti, plays a short fanfare, pops the stat tiles in, and counts "+197 XP" up from zero. A level-up bounces onto the screen with a glow, more confetti, and a longer fanfare. Quest rewards pop the same way.
+- **Settings:** "XP pop-ups and sparkles" (the existing switch, now covers all of this) and a new "Celebration sounds" switch (on by default) so the notes can be turned off without losing the sparkles. A small buzz is only used for combos and bigger.
+
+### Speed and safety rules (held by tests)
+- A set's effect is over in 0.9 s or less; confetti is gone in 2.4 s or less; the XP count-up takes 0.9 s or less. Nothing waits for it: the layer cannot be tapped, so the next ✓ box, Done and Close work from the first frame.
+- Only movement and fading are animated, so it stays smooth on older phones. Hammering the ✓ box never piles effects up (a hard cap), and a bubble is kept fully on the screen.
+- A phone set to "reduce motion" gets the old plain "+53 XP" text instead of anything flying. Screen readers are told the XP. No buzz is attempted before the first tap (the browser refuses and warns).
+
+### Tests
+- `tests/celebrate.test.mjs` (7 tests): the tiers, the speed limits, the sparkle and confetti plans (seeded, bounded), every sound is distinct and on one scale, the count-up, and guards (cannot be tapped, honours the settings, no `innerHTML`). Three new browser tests (390 px, touch, fake speaker): a full set-by-set run, the finish and level-up, and reduce-motion. CSS hash `css-70ca3fed`. The generator is unchanged, so `MODEL_VERSION` stays 7.
+- Not tested on a real phone: how smooth the confetti is on an older phone, whether the notes sound pleasant in a loud gym, and the buzz.
+
 ## [7.26.0] - 2026-12-14: Tabata timer with its own beeps, and reps as a total
 
 Daniel: "The Tabata workout needs a Tabata timer built into it that has different tone beeps for different sections, and the amount of reps should just be like total reps or lowest and highest reps, something like that, because the user cannot put in reps for every single exercise or remember it."

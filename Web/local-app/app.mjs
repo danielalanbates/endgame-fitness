@@ -21,6 +21,7 @@ import { coachView } from "./views-coach.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
+import * as JOY from "./joy.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
@@ -191,7 +192,7 @@ function sheets() {
   if (!s) return "";
   if (s.name === "account") return accountSheet();
   if (s.name === "talents") return talentsSheet();
-  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>LEVEL</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
+  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>🎉 LEVEL UP!</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
   if (s.name === "playerProfile") return playerProfile(s.id, badge, unit(), fmtWeight);
   if (s.name === "avatar") return avatarSheet(s);
@@ -335,7 +336,7 @@ function settingsView() {
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
-  ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds (rest and Tabata)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" ? s.checkins !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
+  ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds (rest and Tabata)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Between sets you hear one short beep; between exercises, three rising beeps and a longer buzz, and the bar says what is next. Warm-ups, stretches, cardio and walks never start a timer, and a superset only rests after the second exercise. Change or turn off one exercise's timer in its ⋯ menu during a workout. A Tabata has its own built-in timer with a different beep for go, rest, the last round and the finish; the same sound and vibration switches apply.</p></section>
   <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, how your program protects you, and when to get medical care. It is built into the app and nothing is sent anywhere. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
@@ -513,7 +514,7 @@ Object.assign(actions, {
   avatarSave() { G().avatar = AV.evolved(ui.sheet.draft, G().level, G().totalVolume); persist(); openSheet("account"); note("Avatar saved."); },
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
-  claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
+  claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   logPain(el) { const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (e) openSheet("logPain", { exercise: e.baseName || e.name }); },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "";
