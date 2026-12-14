@@ -18,6 +18,8 @@ import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./ap
 import * as CKV from "./views-checkin.mjs";
 import * as CK from "./checkins.mjs";
 import * as RT from "./rest-timer.mjs";
+import { audioCtx, playTones } from "./sound.mjs";
+import * as TV from "./views-tabata.mjs";
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -120,10 +122,11 @@ export function startScheduled(w) {
 /** Metcon block card (EMOM / Tabata / AMRAP): rounds you check off, or a scored AMRAP. Same sets pipeline underneath. */
 function metconCard(e, ei) {
   const moves = e.movements || [];
-  const moveText = moves.map(m => m.reps ? `${m.name} ${m.reps}` : m.name).join(" + ");
+  const moveText = moves.map(m => (m.reps && e.protocol !== "tabata" ? `${m.name} ${m.reps}` : m.name)).join(" + ");
   const head = `<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div>
     <div class="ex-head-actions"><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
     <div class="ex-meta-row"><span class="chip hint">${esc(moveText)}</span><span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span></div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}`;
+  if (e.protocol === "tabata") return TV.tabataCard(e, ei, head); // the timer, its beeps and one place for total reps (views-tabata.mjs)
   if (e.protocol === "amrap") {
     const a = e.amrap || { rounds: 0, extra: 0 };
     const per = moves.reduce((s, m) => s + (m.reps || 0), 0);
@@ -135,12 +138,12 @@ function metconCard(e, ei) {
       <p class="caption">As many rounds as possible in ${e.minutes} minutes, then log the score. Each round: ${esc(moveText)}.</p></section>`;
   }
   const isChipper = e.protocol === "chipper";
-  const label = i => e.protocol === "emom" ? `Min ${i + 1}` : e.protocol === "tabata" ? `R${i + 1}` : isChipper ? `Move ${i + 1}` : `Part ${i + 1}`;
+  const label = i => e.protocol === "emom" ? `Min ${i + 1}` : isChipper ? `Move ${i + 1}` : `Part ${i + 1}`;
   const chipTarget = i => e.movements[i] ? `${e.movements[i].name}${e.movements[i].reps ? ` × ${e.movements[i].reps}` : ""}` : "";
-  const target = (s, i) => e.protocol === "tabata" ? "20s all-out" : isChipper ? esc(chipTarget(i) || moveText) : esc(moveText);
+  const target = (s, i) => isChipper ? esc(chipTarget(i) || moveText) : esc(moveText);
   return `<section class="card ex">${head}<div class="sets metcon"><div class="sethead"><span>SET</span><span>TARGET</span><span>REPS</span><span></span></div>
     ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${esc(label(si))}</span><span class="prev">${target(s, si)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? "✓" : ""}</button></div>`).join("")}</div>
-    <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : e.protocol === "tabata" ? "20 seconds all-out, 10 seconds rest. Count your best round's reps." : isChipper ? "One pass, for time. Check off each movement as you finish it." : "Complete in order, for time."}</p></section>`;
+    <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : isChipper ? "One pass, for time. Check off each movement as you finish it." : "Complete in order, for time."}</p></section>`;
 }
 function liveBossHud() {
   const p = ui.party;
@@ -217,18 +220,6 @@ const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const elapsed = t => mmss(Math.floor((Date.now() - t) / 1000));
 setInterval(() => { const a = T().active, el = document.getElementById("elapsed"); if (a && el) el.textContent = elapsed(a.startedAt); }, 1000);
 // ---- Rest timers (rules in rest-timer.mjs): a short beep ends a rest between sets; three rising beeps end the break before the next exercise. ----
-let audio = null;
-/** One shared audio context, created and resumed inside a tap (phones keep it silent otherwise). */
-const audioCtx = () => { try { audio ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); if (audio.state === "suspended") audio.resume?.(); return audio; } catch { return null; } };
-function playTones(tones) {
-  const c = audioCtx(); if (!c) return;
-  const t0 = c.currentTime;
-  for (const t of tones) {
-    const o = c.createOscillator(), g = c.createGain(); o.type = "sine"; o.frequency.value = t.hz; o.connect(g); g.connect(c.destination);
-    g.gain.setValueAtTime(0.0001, t0 + t.at); g.gain.exponentialRampToValueAtTime(0.6, t0 + t.at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + t.at + t.len);
-    o.start(t0 + t.at); o.stop(t0 + t.at + t.len + 0.05);
-  }
-}
 /** The sound, buzz and pop-up for the end of a rest ("set" or "exercise"), following the Settings switches. */
 export function ringRest(kind, text) {
   const s = T().settings, al = RT.alertFor(kind);
@@ -263,6 +254,8 @@ function afterSetRest(a, ei, quiet = false) {
   if (d.kind !== "none") return startRest(d);
   const text = RT.noteFor(d); if (text && (!quiet || d.reason === "last")) note(text); // no timer: say why (an XP pop-up already showing wins, except for "that was the last exercise")
 }
+// A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
+ui.afterTabata = (a, ei) => afterSetRest(a, ei, true);
 /** The next box to tap: the first set not yet ticked in the first exercise that is still open. */
 function nextTick(a) {
   for (let i = 0; i < a.exercises.length; i++) {

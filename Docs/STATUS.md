@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 13, 2026.
 
+## 2026-12-14: Tabata timer and reps as a total (7.26.0)
+
+- New `tabata-timer.mjs` (pure clock, beeps, reps rules), `views-tabata.mjs` (card, clock loop, logging) and `sound.mjs` (shared audio). Full write-up: `Docs/TABATA_TIMER.md`.
+- `views-train.mjs`: `metconCard` hands Tabata to `tabataCard`; `ui.afterTabata` starts the break after it. The per-round reps rows are gone for Tabata only (EMOM and chipper keep theirs).
+- Open: real-phone sound check; "last time" total on the card; other patterns (30/15, 40/20); reuse the clock for EMOM and intervals.
+
 ## 2026-12-14: bodyweight rows no longer start with a barbell weight (7.25.1)
 
 - `program-model.mjs`: `estimateLoad` skips every catalog exercise with no weight-holding gear (`WEIGHT_GEAR`), name rules cover suspension, ring, TRX, inverted, Australian and body rows, and `isBodyweightMove` gives those moves their own coach note.
