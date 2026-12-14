@@ -428,6 +428,7 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   if (seeded) return blank(seeded, `Starting weight from your 5-rep max, aiming for ${reps} reps with ${rir} in reserve.`);
   const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
   if (est) return blank(est, `Estimated from your profile for ${reps} reps with ${rir} in reserve. Adjust after the first set if it feels off.`);
+  if (isBodyweightMove(base, ex.tracking)) return blank(0, `No weight needed: your own bodyweight is the load. Aim for ${reps} clean reps with about ${rir} left in the tank. When it feels easy, add reps or make the angle harder; extra weight is optional.`);
   return blank(0, `First time: pick a weight you could lift for about ${rir} more reps. Today sets your baseline.`);
 }
 
@@ -448,8 +449,8 @@ export function fiveRMFor(anchor, profile, answers) {
 }
 /** [pattern, anchor, fraction of anchor e1RM, implement]. First match wins; dumbbell fractions are per hand. */
 const LOAD_RULES = [
-  // Bodyweight first: these names also match the loaded rules below (an incline push-up is not an incline press, a pistol squat is not a squat).
-  [/dip|pull-?up|chin-?up|push-?up|pistol|sissy|nordic|skin-the-cat|l-sit|handstand|planche|front lever|back lever|muscle-?up|rope climb|knee-to-elbow|toes-to-bar|wall sit|dead bug|bird dog|plank|bodyweight/, null, 0, "bodyweight"],
+  // Bodyweight first: these names also match the loaded rules below (an incline push-up is not an incline press, a pistol squat is not a squat, a suspension or inverted row is not a barbell row).
+  [/dip|pull-?up|chin-?up|push-?up|pistol|sissy|nordic|skin-the-cat|l-sit|handstand|planche|front lever|back lever|muscle-?up|rope climb|knee-to-elbow|toes-to-bar|wall sit|dead bug|bird dog|plank|bodyweight|suspension|\brings?\b|\btrx\b|inverted|australian|body rows?|doorframe|towel row/, null, 0, "bodyweight"],
   [/kettlebell swing/, "deadlift", 0.18, "kettlebell"], [/goblet/, "squat", 0.25, "dumbbell"], [/leg press/, "squat", 1.6, "machine"],
   [/leg curl|hamstring curl/, "squat", 0.3, "machine"], [/leg extension/, "squat", 0.35, "machine"], [/calf/, "squat", 0.55, "machine"],
   [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
@@ -463,13 +464,24 @@ const LOAD_RULES = [
   [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"], [/incline/, "bench", 0.82, "barbell"],
   [/press/, "bench", 0.9, "barbell"],
 ];
+/** Gear that holds a weight you can name in pounds. Suspension straps, a pull-up bar, bands and the floor do not. */
+const WEIGHT_GEAR = new Set(["barbell", "dumbbell", "kettlebell", "machine", "cable"]);
 const PER_HAND = 0.42; // one dumbbell vs the barbell version of the same lift
+/** True for exercises where your own bodyweight is the load (rows on straps, rings or a bar, push-ups, pull-ups...). A lift named "Weighted ..." is not. */
+export function isBodyweightMove(name, tracking = null) {
+  if (/^weighted\b/i.test(String(name))) return false;
+  if (tracking === "bodyweight") return true;
+  const cat = SP.CATALOG.find(m => m.name === name);
+  if (cat) return !cat.gear.some(g => WEIGHT_GEAR.has(g));
+  const rule = LOAD_RULES.find(r => r[0].test(String(name).toLowerCase()));
+  return !!rule && !rule[1];
+}
 /** Best-estimate working weight (lb) for any lift at `reps` × `rir`, or null when it's bodyweight / unknown. */
 export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "lb", implement = null) {
   if (/^skill:/i.test(String(name))) return null; // skill drills are bodyweight practice (gymnastics.mjs)
   if (name === BOX_LIFT) { const back = estimateLoad(BACK_LIFT, profile, answers, reps, rir, unit, "barbell"); return back == null ? null : roundToLoadable(back * BOX_FACTOR, unit, "barbell"); }
   const cat = SP.CATALOG.find(m => m.name === name);
-  if (cat && cat.gear.every(g => g === "bodyweight")) return null; // catalog says the exercise is done without external load
+  if (cat && !cat.gear.some(g => WEIGHT_GEAR.has(g))) return null; // the catalog lists no gear that holds weight (straps, bar hang, bands, floor): nothing to load
   const seed = LOAD_SEEDS[name];
   let anchor, frac, imp;
   if (seed) [anchor, frac, imp] = seed;

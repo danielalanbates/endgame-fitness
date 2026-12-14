@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.25.1] - 2026-12-14: Bodyweight rows no longer start with a barbell weight
+
+Daniel: "Having a [weighted] suspension row makes very little sense. Am I really supposed to have 75 pounds of weight on top of me while I do a body weight row?"
+
+### Fixed
+- **Suspension rows, inverted rows and ring work start with no weight.** The starting-weight rule (`estimateLoad`) only skipped catalog exercises whose gear was purely "bodyweight", so anything on straps, a bar hang or bands fell through to the name rules, where "row" priced it as a barbell row (about 75 to 80 lb). It now skips every catalog exercise with no weight-holding gear (barbell, dumbbell, kettlebell, machine, cable) and the name rules know suspension, ring, TRX, inverted, Australian and body rows. Band-only catalog exercises (Band Rows, Band Curls, Band Pushdowns, Band Face Pulls, Band Lateral Raises, Band Lat Pulldowns) lose their made-up weights too. Barbell lifts that merely use bands (Deadlift with Bands, Bench Press with Bands) keep theirs. A comparison of all 967 catalog and library names shows exactly 10 changed, all of them bodyweight or band-only.
+- **They are logged as bodyweight.** The log shows "+LB" (added weight, optional) instead of a weight box, and the next-session hint no longer tells you to "increase load" on them. Push-ups, pull-ups, chin-ups and sit-ups had the same problem: the name check never matched the plural spellings the programs use, so they were logged as loaded lifts. The library files "Inverted Row", "Inverted Row with Straps" and "Ring Dips" under no equipment or "other", which also read as loaded; strap, ring and inverted names now win before the library entry. "Weighted Pull Ups" stays a weighted lift.
+- **The coach note says so.** Instead of "First time: pick a weight you could lift for about 3 more reps", a bodyweight move reads "No weight needed: your own bodyweight is the load. Aim for 10 clean reps with about 3 left in the tank. When it feels easy, add reps or make the angle harder; extra weight is optional."
+- Existing programs get this at once. Weights are worked out when a workout starts, not stored in the saved program, so `MODEL_VERSION` stays 7 (`tests/model-version.test.mjs` confirms the generated programs are unchanged).
+
+### Tests
+- `tests/bodyweight-rows.test.mjs` (7 tests), including a sweep of every catalog exercise that has no weight-holding gear. One new browser test builds each exercise the way the app does and checks the logging screen on a 390 px phone.
+
 ## [7.25.0] - 2026-12-13: Built-in pain plan (no emails), and faster set logging
 
 Daniel: "When there's an injury, the app should not be sending it to my email. I am not going to email people. This is a fully contained app, and it needs to have the solution baked in." / "When the user checks off the last set of an exercise, it should automatically complete the exercise. The whole button, complete the exercise, is irrelevant and can be taken out." / "When the user goes down in weight, it should automatically adjust all the weight after it to match. Same if the user goes up in weight. For the same exercise anyway." / "When the user selects the R&R, it should automatically complete that set because they are gauging R and R."

@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 13, 2026.
 
+## 2026-12-14: bodyweight rows no longer start with a barbell weight (7.25.1)
+
+- `program-model.mjs`: `estimateLoad` skips every catalog exercise with no weight-holding gear (`WEIGHT_GEAR`), name rules cover suspension, ring, TRX, inverted, Australian and body rows, and `isBodyweightMove` gives those moves their own coach note.
+- `plan-text.mjs`: `inferTracking` matches "ups" plurals and puts `STRAP_PHRASES` ahead of the library entry. `normalizeName` was left alone because saved history is keyed on it.
+- Open: band-only exercises ("Band Curls") are still tracked as weighted, so the next-session hint can still offer to add pounds to them; walking lunges are tracked as bodyweight whatever the player holds.
+
 ## 2026-12-13: built-in pain plan, faster set logging (7.25.0)
 
 - `pain-plan.mjs` + `views-pain.mjs`: the Pain plan sheet replaces every injury email/coach referral (chip, Log pain sheet, Program notes, Settings guide). `coachFlags` flags now carry `lift` (and `areas`). See `Docs/PAIN_LOG.md`.
