@@ -1524,3 +1524,44 @@ test("pain: the chip, the Log pain sheet and Settings open a built-in pain plan;
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Loads: bodyweight rows never start with a barbell weight (7.25.1) ----------
+test("loads: a suspension row, an inverted row and push-ups start with no weight and an added-weight column; a barbell row still gets a weight (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  // Build each exercise the way the app does: makeExercise, then the app's own starting-sets rule.
+  const tracking = await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), t = c.T(), a = t.active;
+    const mk = name => {
+      const ex = { ...c.makeExercise({ name, sets: 3, repMin: 10, repMax: 15 }), kind: "lift", baseName: name, restSec: 90 };
+      const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: "lb" });
+      return Object.assign(ex, { sets: rx.sets, coachNote: rx.note });
+    };
+    a.exercises = [mk("Suspension Rows"), mk("Inverted Rows"), mk("Push-ups"), mk("Barbell Rows")];
+    c.persist(); c.render();
+    return a.exercises.map(e => e.tracking);
+  });
+  assert.deepEqual(tracking, ["bodyweight", "bodyweight", "bodyweight", "weighted"]);
+  const cards = await pg.locator(".card.ex").evaluateAll(els => els.map(el => ({
+    head: el.querySelector(".sethead")?.textContent || "",
+    weights: [...el.querySelectorAll('input[data-change="setWeight"]')].map(i => i.value),
+    note: el.querySelector("p.caption.coach")?.textContent || "" })));
+  assert.equal(cards.length, 4);
+  for (const i of [0, 1, 2]) {
+    assert.match(cards[i].head, /\+(LB|KG)/, `card ${i} asks for added weight, not a lifted weight`);
+    assert.ok(cards[i].weights.length === 3 && cards[i].weights.every(w => w === ""), `card ${i} starts with no weight: ${cards[i].weights}`);
+    assert.match(cards[i].note, /No weight needed: your own bodyweight is the load/, `card ${i} says so in words`);
+    assert.doesNotMatch(cards[i].note, /pick a weight|Estimated from your profile/);
+  }
+  assert.doesNotMatch(cards[3].head, /\+(LB|KG)/);
+  assert.doesNotMatch(cards[3].note, /No weight needed/);
+  assert.ok(cards[3].weights.every(w => Number(w) > 0), "a barbell row still starts with a weight");
+  await pg.screenshot({ path: SHOTS + "21-bodyweight-rows-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
