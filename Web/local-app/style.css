@@ -174,6 +174,27 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .subtabs ~ .page .restbar { top: calc(57px + env(safe-area-inset-top)); } /* sits under the phone sub-tab strip, which also sticks */
 .restbar > span:not(.rest-btns) { flex: 1 1 0; min-width: 96px; } .rest-btns { display: flex; gap: 6px; margin-left: auto; } .restbar .btn.sm { padding: 6px 10px; min-height: 36px; }
 .restbar b { font-size: 1.4rem; font-variant-numeric: tabular-nums; } .restbar .btn { background: rgb(255 255 255 / .2); color: #fff; border: 0; }
+.timer-bars { position: sticky; top: 0; z-index: 5; display: grid; gap: 6px; } /* the rest timer and the exercise timer share one sticky strip */
+.subtabs ~ .page .timer-bars { top: calc(57px + env(safe-area-inset-top)); }
+.timer-bars .restbar { position: static; }
+.workbar { padding: 8px 12px 10px; border-radius: 12px; background: var(--lp); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / .18); }
+.workbar[data-phase="prep"] { background: var(--yellow); color: #1D1D1F; }
+.workbar[data-phase="work"] { background: #E5362C; color: #fff; }
+.workbar[data-phase="steady"] { background: #0F7F74; color: #fff; }
+.workbar[data-phase="rest"] { background: #2B7FD0; color: #fff; }
+.workbar[data-phase="done"] { background: #1E8C69; color: #fff; }
+.wb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wb-word { font-weight: 800; letter-spacing: .08em; font-size: .85rem; }
+.wb-clock { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.wb-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.wb-btns .btn { background: rgb(255 255 255 / .22); color: inherit; border: 0; margin: 0; min-height: 40px; }
+.wb-btns .btn.primary { background: #fff; color: #1D1D1F; }
+.wb-line { font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-bar { height: 5px; border-radius: 3px; background: rgb(127 127 127 / .35); overflow: hidden; margin-top: 6px; }
+.wb-bar span { display: block; height: 100%; background: currentColor; opacity: .85; border-radius: 3px; transition: width .2s linear; }
+.work-start { margin: 6px 0 8px; } .work-start .btn { width: 100%; min-height: 48px; font-size: 1rem; }
+@media (prefers-reduced-motion: reduce) { .wb-bar span { transition: none; } }
+.list li > span.has-why { flex: 1; min-width: 0; } .day-why { display: block; font-weight: 400; line-height: 1.3; margin-top: 2px; } /* why this cardio was chosen, under its name on the Program page */
 .restbar.between { background: #1F6FB5; } .restbar.superset { background: #2B7A5B; } /* a break between exercises and a superset hand-off look different from a rest between sets */
 .menu-field { display: grid; gap: 4px; padding: 8px 12px; font-size: .8rem; color: var(--muted); } .menu-field select { min-height: 40px; font-size: 1rem; }
 .ex .hint { margin: 6px 0; }

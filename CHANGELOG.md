@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.28.0] - 2026-12-14: Timers on timed exercises, and cardio that is chosen for you
+
+Daniel: "Ya that works now. It doesn't start a timer though when a user starts a timer exercise, which is needed. And I don't like being told to pick a random zone 2 modality. I want specific elite programming, which is always purposefully chosen"
+
+### Added
+- **A timer for every timed exercise.** Planks, holds, stretches, Zone 2 and other cardio blocks, interval sessions, AMRAP and EMOM now have a **▶ Start** button. A coloured bar sticks to the top of the workout with a big clock, beeps in the same language as the Tabata timer (plus a halfway chime and a "one minute left" chime on long blocks), Pause, a sound switch, and **Log** (stop early and log what you did). When a hold or cardio block ends its set ticks itself and the usual rest timer starts; intervals tick each set as its hard part ends; AMRAP and EMOM only keep time, because the score is yours. The clock counts real time, keeps the screen awake, is saved with the workout (a reload resumes it, and one that ended while the phone slept ticks its set when the app opens), and only one runs at a time. Rep drills (leg swings, ramp-up sets) get no timer. Details: `Docs/WORK_TIMER.md`, `work-timer.mjs`, `views-work.mjs`.
+- **Cardio chosen for you, with the reason.** Every Zone 2 block, warm-up pulse raiser, conditioning finisher and interval session now names ONE activity: "Zone 2 Cardio (Bike)", "(Easy run)", "(Rower)", "(Incline walk)", "(Swim)". It is chosen from the goal (runners run, rowers row, swimmers swim, CrossFit and Hyrox rotate bike, rower and run), the equipment you have, injuries (a bad knee rules out running and stairs, a low back rules out rowing, and so on), and the week around it (easy cardio next to heavy leg days moves to the bike or rower; the long session keeps the goal's own activity). The reason shows on the workout card and under the cardio on the Program page, with how to do it and an estimated heart-rate band. Details: `Docs/CARDIO_CHOICE.md`, `cardio-modality.mjs`.
+
+### Changed
+- `MODEL_VERSION` 7 → 8: saved programs rebuild on launch (mesocycle week and goal kept) so existing players get the chosen activities.
+- The "Easy Cardio" and "Zone 2 Cardio" how-to guides no longer list machines; they send you to the activity on the card. The generic "slow walk, marching, arm swings" pulse raiser is one movement.
+- Settings: "Timer sounds (rest, Tabata and exercise timers)".
+
+### Fixed
+- The how-to for "Easy Build to Zone 2 (Bike: …)" did not open its guide because the colon inside the bracket cut the name short.
+
+### Tests
+- `tests/cardio-modality.test.mjs` (goal, injury, equipment and leg-day rules, rotation, a sweep of all 80 goals x injuries x equipment finding no list and no "pick", the reason reaching the workout plan, guides), `tests/work-timer.test.mjs` (which exercises get a timer, plans and beeps for every kind, no beep missed or doubled), and three browser tests: the timer end to end (Start buttons, bar, beeps, auto-tick, pause, log early, intervals, AMRAP, sound off, one at a time), reload and sleep catch-up, and a marathon runner with a bad knee getting a Zone 2 bike block with the reason on the card and the Program page. Unit 421, browser 48.
+- Not tested: a real phone (sound, the screen staying awake, vibration, a locked screen). Rotation goals pick by day count, so a week looks different from the next if days are moved.
+
 ## [7.27.1] - 2026-12-14: A celebration can never cost you a result
 
 Daniel: "I completed today's first workout. Did it forget my results"

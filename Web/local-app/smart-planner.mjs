@@ -7,6 +7,7 @@
 import { LANDMARKS } from "./smart-coach.mjs";
 import * as J from "./joints.mjs";
 import { painKey } from "./pain-rules.mjs";
+import * as CM from "./cardio-modality.mjs";
 
 export const VERSION = 3;
 export const COMPOUND = new Set(["squat", "hinge", "lunge", "hPush", "vPush", "hPull", "vPull"]);
@@ -194,6 +195,8 @@ export function makeCtx(config) {
     featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
     cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
     avoid: Array.isArray(c.avoid) ? c.avoid : [], // painKey()s of movements with a pain "stop" flag (pain-rules.mjs)
+    goalId: c.goalId || null, age: Number.isFinite(c.age) ? c.age : null, // cardio-modality.mjs: the pursuit goal decides which activity the cardio uses; age gives an estimated heart-rate band
+    modalityDay: c.modalityDay || null, // cardio-modality.mjs daysAround(): the leg training around this day and its place in the week's cardio
   };
 }
 const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
@@ -431,18 +434,20 @@ export function drills(minutes, balance, stability, offset, ctx, used, coreFirst
   }
   return items;
 }
-const CARDIO_NAMES = { treadmill: "incline walk", bike: "bike", rower: "rower", elliptical: "elliptical", stairClimber: "stair climber", skiErg: "ski erg", airBike: "air bike" };
-export function zone2Name(ctx) {
-  const own = Object.keys(CARDIO_NAMES).filter(g => ctx.gear.includes(g)).map(g => CARDIO_NAMES[g]);
-  if (own.length) return `Zone 2 Cardio (${own.length > 2 ? own.slice(0, -1).join(", ") + " or " + own.at(-1) : own.join(" or ")})`;
-  if (ctx.gear.includes("machine")) return "Zone 2 Cardio (bike, rower or incline walk)";
-  if (ctx.injuries.includes("Knee")) return "Zone 2 Cardio (cycling, swimming or brisk walk)";
-  return "Zone 2 Cardio (brisk walk or easy jog)";
-}
-export const gentleRaise = minutes => item({ kind: "warmup", name: "Warm-up: Gentle Pulse Raise (slow walk, marching, arm swings)", minutes, aerobic: minutes * 0.5 });
-export const zone2 = (minutes, ctx) => item({ kind: "cardio",
-  name: zone2Name(ctx) + (ctx.maxHR ? ` (~${Math.round(ctx.maxHR * 0.6)}-${Math.round(ctx.maxHR * 0.7)} bpm)` : ""),
-  minutes: Math.round(minutes), aerobic: Math.round(minutes) });
+// ---------- Cardio: one purposeful activity per block (cardio-modality.mjs), never a list to pick from ----------
+const modInput = (ctx, role, extra = {}) => ({ role, gear: ctx.gear, injuries: ctx.injuries, goalId: ctx.goalId, aim: ctx.goal, jointSafe: ctx.jointSafe, beginner: ctx.beginner, ...(ctx.modalityDay || {}), ...extra });
+/** The activity chosen for a block ("zone2", "long", "pulse", "finisher", "intervals"): { id, name, why }. */
+export const modalityFor = (ctx, role, extra) => CM.chooseModality(modInput(ctx, role, extra));
+const zone2Role = ctx => (ctx.longCardio ? "long" : "zone2");
+export const zone2Name = ctx => `Zone 2 Cardio (${modalityFor(ctx, zone2Role(ctx)).name})`;
+/** Zone 2 is 60 to 70 percent of max heart rate: a tested max when the player has one, else an estimate from age (208 minus 0.7 x age). */
+const hrBand = ctx => { const mx = ctx.maxHR || (ctx.age ? Math.round(208 - 0.7 * ctx.age) : null); return mx ? { lo: Math.round(mx * 0.6), hi: Math.round(mx * 0.7), tested: !!ctx.maxHR } : null; };
+export const gentleRaise = minutes => item({ kind: "warmup", name: "Warm-up: Gentle Pulse Raise (slow walking, arms swinging)", minutes, aerobic: minutes * 0.5 });
+export const zone2 = (minutes, ctx) => {
+  const m = modalityFor(ctx, zone2Role(ctx)), band = hrBand(ctx);
+  const how = CM.howFor(m.id, CM.available(ctx.gear)) + (band && !band.tested ? ` Aim for about ${band.lo} to ${band.hi} beats a minute (60 to 70 percent of a max estimated from your age).` : "");
+  return item({ kind: "cardio", name: `Zone 2 Cardio (${m.name})` + (ctx.maxHR ? ` (~${band.lo}-${band.hi} bpm)` : ""), minutes: Math.round(minutes), aerobic: Math.round(minutes), why: m.why, how });
+};
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 export function strengthLabel(t, i, variant) {
   const tag = { heavy: "Heavy", hypertrophy: "Hypertrophy", endurance: "Strength-Endurance", circuit: "Strength Circuit" }[i] || "Strength";
@@ -462,11 +467,7 @@ export function sessionCap(kind, ctx) {
   }
   return len;
 }
-export function intervalMode(ctx) {
-  if (ctx.gear.includes("machine")) return "bike or rower";
-  if (ctx.injuries.includes("Knee")) return "bike or uphill walk";
-  return "hill run or fast uphill walk";
-}
+export const intervalMode = ctx => modalityFor(ctx, "intervals").name;
 
 // ---------- Warm-up ----------
 const W = (name, flags = [], gear = null) => ({ name, flags, gear });
@@ -484,11 +485,12 @@ export function strengthWarmup(len, ctx) {
   return { raise: 2, drills: 3, ramp: 2 };
 }
 export const isLoadable = (it, ctx) => it.gear.filter(g => ctx.gear.includes(g)).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
-export function pulseRaiseName(ctx) {
-  if (ctx.gear.includes("machine")) return "Warm-up: Easy Cardio (bike, rower or brisk incline walk)";
-  if (ctx.injuries.includes("Knee")) return "Warm-up: Easy Cardio (bike or brisk walk)";
-  return "Warm-up: Easy Cardio (brisk walk, marching or easy jog)";
+/** What the day's lifts train, from their movement patterns: "lower", "upper" or "full". */
+export function trainedOf(lifts = []) {
+  const low = lifts.filter(it => ["squat", "lunge", "hinge"].includes(it.pattern)).length, up = lifts.filter(it => ["hPush", "vPush", "hPull", "vPull"].includes(it.pattern)).length;
+  return low && !up ? "lower" : up && !low ? "upper" : "full";
 }
+export const pulseRaiseName = (ctx, trained) => `Warm-up: Easy Cardio (${modalityFor(ctx, "pulse", { trained }).name})`;
 export function warmDrillItems(areasIn, count, ctx, exclude = new Set()) {
   const out = [], taken = new Set(exclude), areas = areasIn.length ? areasIn : [2, 0, 1];
   let k = 0;
@@ -507,7 +509,8 @@ export function liftWarmup(lifts, ctx, len) {
     const a = { hPush: 0, vPush: 0, hPull: 1, vPull: 1, squat: 2, lunge: 2, hinge: 3 }[it.pattern];
     if (a != null && !areas.includes(a)) areas.push(a);
   }
-  let items = [item({ kind: "warmup", name: pulseRaiseName(ctx), minutes: w.raise })];
+  const pm = modalityFor(ctx, "pulse", { trained: trainedOf(lifts) });
+  let items = [item({ kind: "warmup", name: `Warm-up: Easy Cardio (${pm.name})`, minutes: w.raise, why: pm.why })];
   const first = lifts.find(it => it.kind === "lift" && isCompound(it.pattern)) || lifts.find(it => it.kind === "lift");
   const loadable = first ? isLoadable(first, ctx) : false;
   items = items.concat(warmDrillItems(areas, w.drills, ctx));
@@ -566,7 +569,8 @@ export function build(spec, ctx, avoid = new Set()) {
     }
     case "zone2": {
       const mob = len >= 40 ? (ctx.healthGoal ? 10 : 5) : 0, b = len >= 30 ? 5 : 3;
-      items = [item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: b, aerobic: b }), zone2(len - mob - b, ctx)];
+      const zm = modalityFor(ctx, zone2Role(ctx));
+      items = [item({ kind: "warmup", name: `Warm-up: Easy Build to Zone 2 (${zm.name}: start very easy, raise the pace gradually)`, minutes: b, aerobic: b }), zone2(len - mob - b, ctx)];
       items = items.concat(drills(mob, ctx.goal === "Longevity", false, spec.variant * 4 + 1, ctx, used));
       label = ctx.goal === "Longevity" && mob > 0 ? "Zone 2 + Mobility & Balance" : (mob > 0 ? "Zone 2 + Mobility" : "Zone 2 Cardio");
       break;
@@ -576,10 +580,11 @@ export function build(spec, ctx, avoid = new Set()) {
       const hard = short ? 3 : 4, easy = short ? 2 : 3;
       const n = short ? Math.min(5, Math.max(3, Math.floor((len - warm - cool) / 5))) : Math.min(6, Math.max(4, Math.floor((len - warm - cool - bal) / 7)));
       const block = n * (hard + easy), nDrills = short ? 2 : 3, raise = warm - nDrills;
-      items = [item({ kind: "warmup", name: "Warm-up: Easy Cardio (same machine or route as the intervals)", minutes: raise, aerobic: raise })];
+      const vm = modalityFor(ctx, "intervals");
+      items = [item({ kind: "warmup", name: `Warm-up: Easy Cardio (${CM.nameOf(vm.id, CM.available(ctx.gear), "pulse")})`, minutes: raise, aerobic: raise })];
       items = items.concat(warmDrillItems([4], nDrills - 1, ctx, new Set([BUILD_UPS])));
       items.push(item({ kind: "warmup", name: `Warm-up: ${BUILD_UPS}`, minutes: 1, warmDrill: true }));
-      items.push(item({ kind: "intervals", name: `VO2max Intervals: ${hard} min hard / ${easy} min easy (${intervalMode(ctx)})`, sets: n, reps: `${n}x${hard * 60}s`, minutes: block, aerobic: n * hard * 2 + n * easy }),
+      items.push(item({ kind: "intervals", name: `VO2max Intervals: ${hard} min hard / ${easy} min easy (${vm.name})`, why: vm.why, how: `Go hard but even: about 8 out of 10 effort for each ${hard} minutes, the last one as strong as the first. Keep the easy minutes truly easy.`, sets: n, reps: `${n}x${hard * 60}s`, minutes: block, aerobic: n * hard * 2 + n * easy }),
         item({ kind: "cardio", name: "Easy Cool-down", minutes: cool, aerobic: cool }));
       items = items.concat(drills(Math.min(bal, Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used));
       label = ctx.goal === "Longevity" && items.some(it => it.kind === "balance") ? "VO2max Intervals + Balance" : "VO2max Intervals";

@@ -5,6 +5,12 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 14, 2026.
 
+## 2026-12-14: exercise timers and purposeful cardio (7.28.0)
+
+- `work-timer.mjs` + `views-work.mjs`: ▶ Start and a sticky bar for timed holds, cardio, intervals, AMRAP and EMOM; sets tick themselves; saved with the workout. `Docs/WORK_TIMER.md`.
+- `cardio-modality.mjs`: every cardio block names one activity with a reason (goal, equipment, injuries, the week around it). `MODEL_VERSION` 8. `Docs/CARDIO_CHOICE.md`.
+- Open: real-phone sound/screen-lock check; a "prefer the bike" preference that shows as an override; chaining a hold's sets automatically.
+
 ## 2026-12-14: results can never be blocked by a celebration (7.27.1)
 
 - `joy.mjs`: every effect goes through `safely`; sound and buzz fail on their own; `countUp` has a back-up timer. `style.css`: `joyIn` and `joyPop` no longer start from opacity 0. Details in `Docs/CELEBRATIONS.md` ("Never in the way of a result").

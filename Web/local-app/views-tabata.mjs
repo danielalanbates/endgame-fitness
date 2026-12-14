@@ -59,6 +59,7 @@ function paint(e, plan, ms) {
 }
 function start(e) {
   audioCtx(); // unlocked inside the tap, or phones stay silent
+  ui.stopWork?.(); // one timer at a time: a running exercise timer (views-work.mjs) stops
   stopClock();
   ui.tabata = { id: e.id, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1 };
   keepAwake(); timer = setInterval(tick, 200); tick(); render();

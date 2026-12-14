@@ -1893,3 +1893,200 @@ test("rewards: if a celebration breaks on someone's phone (no audio, no animatio
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+// ---------- Exercise timers and the purposeful cardio choice (7.28.0) ----------
+/** A workout of timed things built the way the app builds them: a plank, a bike block, a drill, intervals, an AMRAP and an EMOM. */
+async function startTimedWorkout(ctx) {
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PT = await import("./plan-text.mjs"), a = c.T().active;
+    const timed = (name, kind, n, secs) => ({ ...c.makeExercise({ name, kind, seconds: secs, sets: n }), kind, tracking: "timed", sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: secs, completed: false })) });
+    const mk = text => { const ex = { ...c.makeExercise(PT.parseTarget(text)), kind: "metcon" }; const rx = PM.prescribeSets(ex, null, null, {}); return Object.assign(ex, { sets: rx.sets, coachNote: rx.note }); };
+    a.exercises = [timed("Plank", null, 2, 20), timed("Zone 2 Cardio (Bike)", "cardio", 1, 600), timed("Warm-up: Leg Swings (10 each leg)", "warmup", 1, 60),
+      timed("Finisher: 10 s hard / 5 s easy (Bike)", "intervals", 3, 10), mk("AMRAP 3: Burpees 10, Air Squats 10")];
+    c.persist(); c.render();
+  });
+  return P;
+}
+test("exercise timers: a Start button on timed exercises, a bar with its own beeps, sets that tick themselves, pause, log early, and one timer at a time (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startTimedWorkout(ctx), pg = P.page;
+  const click = loc => loc.dispatchEvent("click");
+  const tones = () => pg.evaluate(() => window.__tones.slice());
+  const bar = pg.locator(".workbar"), word = () => bar.locator(".wb-word").innerText(), clockText = () => bar.locator(".wb-clock").innerText();
+  const done = (ei) => pg.evaluate(async ei => (await import("./core.mjs")).T().active.exercises[ei].sets.map(s => !!s.completed), ei);
+  const startBtn = ei => pg.locator(`[data-act="workStart"][data-ei="${ei}"]`);
+
+  // 1) Which exercises get a Start button, in plain words. A rep drill gets none.
+  assert.match(await startBtn(0).innerText(), /Start set 1 · 20 s/);
+  assert.match(await startBtn(1).innerText(), /Start 10 min timer/);
+  assert.equal(await startBtn(2).count(), 0, "leg swings are done by reps, not by the clock");
+  assert.match(await startBtn(3).innerText(), /Start intervals · 3 × 10 s/);
+  assert.match(await startBtn(4).innerText(), /Start 3 min AMRAP clock/);
+  assert.equal(await bar.count(), 0, "no bar until a timer starts");
+  await pg.screenshot({ path: SHOTS + "29-work-timer-start-390.png" });
+
+  // 2) A hold: get ready, hold, set ticks itself, the bar goes, the rest timer starts.
+  await pg.clock.install();
+  await click(startBtn(0));
+  assert.equal(await bar.count(), 1);
+  assert.equal(await bar.getAttribute("data-phase"), "prep");
+  assert.equal(await word(), "GET READY");
+  assert.deepEqual(await tones(), [523], "one soft note as it starts");
+  await pg.clock.runFor(5000);
+  assert.equal(await word(), "HOLD");
+  assert.equal(await bar.getAttribute("data-phase"), "work");
+  assert.deepEqual((await tones()).slice(-2), [784, 1319], "two rising beeps for GO");
+  assert.match(await bar.locator(".wb-line").innerText(), /Plank · set 1/);
+  await pg.clock.runFor(5000);
+  assert.equal(await clockText(), "0:15", "20 s hold, 5 s in");
+  await pg.screenshot({ path: SHOTS + "30-work-timer-running-390.png" });
+  assert.equal(await pg.locator(".workbar").boundingBox().then(b => b.y < 120), true, "the bar sits at the top, in view");
+  await noOverflow(pg, "work bar@390");
+  await pg.clock.runFor(15500);
+  assert.deepEqual(await done(0), [true, false], "the set ticked itself when the hold ended");
+  assert.equal(await bar.count(), 0, "and the bar went");
+  assert.deepEqual((await tones()).slice(-4), [523, 659, 784, 1047], "a rising run for finished");
+  assert.ok(await pg.locator(".restbar").count() >= 1, "the usual rest timer started after the set");
+  assert.match(await startBtn(0).innerText(), /Start set 2 · 20 s/, "the next set has its own Start");
+
+  // 3) Pause holds the clock; Resume carries on; Log early logs what was done.
+  await click(startBtn(0));
+  assert.equal(await pg.locator(".restbar").count(), 0, "starting a timer clears the rest timer");
+  await pg.clock.runFor(5000 + 8000);
+  await click(pg.locator('[data-act="workPause"]'));
+  assert.match(await word(), /PAUSED · HOLD/);
+  const held = await clockText();
+  await pg.clock.runFor(30000);
+  assert.equal(await clockText(), held, "paused: the clock does not move");
+  await click(pg.locator('[data-act="workResume"]'));
+  await pg.clock.runFor(1000);
+  assert.notEqual(await clockText(), held, "resumed: counting down again");
+  await click(pg.locator('[data-act="workPause"]'));
+  assert.match(await pg.locator('[data-act="workLog"]').innerText(), /^Log 0:09$/);
+  await click(pg.locator('[data-act="workLog"]'));
+  assert.deepEqual(await done(0), [true, true]);
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises[0].sets[1].durationSecs), 9, "logged the nine seconds it ran");
+  assert.equal(await bar.count(), 0);
+
+  // 4) Long cardio: starts at once, tells you halfway and the last minute, ticks at the end. Sound off keeps it silent.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await click(startBtn(1));
+  assert.equal(await bar.getAttribute("data-phase"), "steady");
+  assert.equal(await word(), "STEADY");
+  assert.equal(await clockText(), "10:00");
+  assert.deepEqual(await tones(), [784, 1319], "a GO to begin: no get-ready for a long block");
+  await click(pg.locator('[data-act="workStart"][data-ei="3"]'));
+  assert.match(await pg.locator("#notice").innerText(), /already on/, "one timer at a time");
+  await pg.clock.runFor(300000);
+  assert.deepEqual((await tones()).slice(-2), [587, 740], "halfway chime");
+  await pg.clock.runFor(240000);
+  assert.deepEqual((await tones()).slice(-3), [440, 440, 440], "a minute to go");
+  await pg.clock.runFor(60500);
+  assert.deepEqual(await done(1), [true]);
+  assert.equal(await bar.count(), 0);
+
+  // 5) Intervals: every hard part ticks its set; the last bar says last.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await click(startBtn(3));
+  await pg.clock.runFor(5000);
+  assert.equal(await word(), "HARD");
+  assert.match(await bar.locator(".wb-line").innerText(), /Hard 1 of 3 · 10 s/);
+  await pg.clock.runFor(10000);
+  assert.deepEqual(await done(3), [true, false, false], "the first hard part ticked its set");
+  assert.equal(await word(), "EASY");
+  assert.equal(await bar.getAttribute("data-phase"), "rest");
+  await pg.clock.runFor(5000 + 10000 + 5000 + 100);
+  assert.deepEqual(await done(3), [true, true, false]);
+  await pg.clock.runFor(10000);
+  assert.deepEqual(await done(3), [true, true, true]);
+  assert.equal(await bar.count(), 0);
+
+  // 6) An AMRAP only keeps time. The score stays yours; nothing is ticked for you.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await click(startBtn(4));
+  assert.equal(await word(), "GET READY");
+  await pg.clock.runFor(10000);
+  assert.match(await bar.locator(".wb-line").innerText(), /AMRAP 3 min · Burpees \+ Air Squats/, "the moves are on the bar");
+  await pg.clock.runFor(180000 + 200);
+  assert.equal(await bar.count(), 0);
+  assert.match(await pg.locator("#notice").innerText(), /Time! Log your rounds/);
+  assert.deepEqual(await done(4), [], "no sets were ticked for you");
+  assert.deepEqual((await tones()).slice(-4), [523, 659, 784, 1047]);
+
+  // 7) The sound switch: the clock still runs, silently.
+  await pg.evaluate(() => { window.__tones.length = 0; });
+  await click(startBtn(4));
+  await click(pg.locator('[data-act="workSound"]'));
+  assert.match(await pg.locator('[data-act="workSound"]').innerText(), /🔇/);
+  await pg.clock.runFor(20000);
+  assert.deepEqual(await tones(), [523], "only the start note, played before the switch");
+  await click(pg.locator('[data-act="workPause"]')); await click(pg.locator('[data-act="workCancel"]'));
+  assert.equal(await bar.count(), 0);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("exercise timers: a timer survives a reload, and one that ended while the phone slept ticks its set when the app opens (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startTimedWorkout(ctx), pg = P.page;
+  await pg.locator('[data-act="workStart"][data-ei="1"]').dispatchEvent("click");
+  assert.equal(await pg.locator(".workbar").count(), 1);
+  await pg.reload(); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.render(); });
+  assert.equal(await pg.locator(".workbar").count(), 1, "the timer is still there after a reload");
+  assert.match(await pg.locator(".wb-line").innerText(), /Zone 2 Cardio \(Bike\)/);
+  // Pretend the phone slept for longer than the block, then open the app.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().active.workTimer.startedAt -= 11 * 60 * 1000; c.persist(); });
+  await pg.reload(); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.render(); });
+  for (let i = 0; i < 50; i++) { // the first tick after opening finishes the block
+    if (await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises[1].sets[0].completed === true)) break;
+    await pg.waitForTimeout(100);
+  }
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises[1].sets[0].completed), true, "the block ended while away, so its set is ticked");
+  assert.equal(await pg.locator(".workbar").count(), 0, "the finished timer is gone");
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().active.workTimer ?? null), null);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("cardio is chosen for you: Zone 2 names one activity with the reason, and a ▶ Start timer, never a list to pick from (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  const di = await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), GL = await import("./goals.mjs");
+    PM.buildFromAnswers(c.T(), GL.applyGoalToAnswers({ daysPerWeek: 4, sessionsPerDay: 1, equipment: "Full Gym", injuries: ["Knee"] }, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 }), Date.now());
+    c.persist();
+    const d = c.T().customProgram.days.findIndex(x => x.items.some(it => /^Zone 2 Cardio/.test(it.name)));
+    c.ui.tab = "workouts"; c.actions.startProgramDay({ dataset: { di: String(d) } });
+    return d;
+  });
+  assert.ok(di >= 0);
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  const text = await pg.evaluate(() => document.body.innerText);
+  const m = text.match(/Zone 2 Cardio \(([^)]+)\)/);
+  assert.ok(m, "a Zone 2 block is on the workout");
+  assert.equal(m[1], "Bike", "a hurt knee rules running out, so the whole easy aerobic week is on the bike");
+  assert.match(text, /Your knee rules out running/, "the reason is on the card");
+  assert.ok(!/\bpick (a|any|an)\b|bike, rower or|bike or rower/i.test(text), "no list to pick from");
+  assert.ok(await pg.locator('[data-act="workStart"]').count() >= 1, "and the cardio block has a timer to start");
+  await pg.screenshot({ path: SHOTS + "31-zone2-chosen-390.png" });
+  // The Program page says why too, under the cardio's name.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "programs"; c.render(); });
+  await pg.waitForSelector("#meso");
+  const why = pg.locator(".day-why", { hasText: "Your knee rules out running" }).first();
+  assert.ok(await why.count() >= 1, "the Program page gives the reason under the cardio");
+  await noOverflow(pg, "program why@390");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
