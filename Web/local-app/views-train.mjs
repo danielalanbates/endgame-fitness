@@ -21,6 +21,7 @@ import * as RT from "./rest-timer.mjs";
 import { audioCtx, playTones } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
+import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and the bar (views-work.mjs)
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -107,6 +108,7 @@ export function startScheduled(w) {
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
         ex.sets = rx.sets; ex.coachNote = rx.note;
       } else ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
+      if (p.why) ex.coachNote = p.why; // why this activity was chosen for you, and how to do it
       return ex;
     });
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
@@ -132,7 +134,7 @@ function metconCard(e, ei) {
     const a = e.amrap || { rounds: 0, extra: 0 };
     const per = moves.reduce((s, m) => s + (m.reps || 0), 0);
     const done = e.sets.filter(x => x.completed);
-    return `<section class="card ex">${head}<div class="amrap-score"><span><b>${a.rounds}</b> rounds${a.extra ? ` + ${a.extra} reps` : ""}</span><small>score: ${(a.rounds * per + a.extra).toLocaleString("en-US")} reps${done.length ? " · logged ✓" : ""}</small></div>
+    return `<section class="card ex">${head}${WV.startButton(e, ei)}<div class="amrap-score"><span><b>${a.rounds}</b> rounds${a.extra ? ` + ${a.extra} reps` : ""}</span><small>score: ${(a.rounds * per + a.extra).toLocaleString("en-US")} reps${done.length ? " · logged ✓" : ""}</small></div>
       <div class="row-end"><button class="btn sm" data-act="amrapRound" data-ei="${ei}" data-d="-1">− Round</button><button class="btn sm primary" data-act="amrapRound" data-ei="${ei}" data-d="1">+ Round</button>
       <label class="inline">+<input inputmode="numeric" value="${a.extra || ""}" placeholder="0" data-ei="${ei}" data-change="amrapExtra" aria-label="Extra reps"> reps</label>
       <button class="btn primary" data-act="amrapLog" data-ei="${ei}">Log AMRAP</button></div>
@@ -142,7 +144,7 @@ function metconCard(e, ei) {
   const label = i => e.protocol === "emom" ? `Min ${i + 1}` : isChipper ? `Move ${i + 1}` : `Part ${i + 1}`;
   const chipTarget = i => e.movements[i] ? `${e.movements[i].name}${e.movements[i].reps ? ` × ${e.movements[i].reps}` : ""}` : "";
   const target = (s, i) => isChipper ? esc(chipTarget(i) || moveText) : esc(moveText);
-  return `<section class="card ex">${head}<div class="sets metcon"><div class="sethead"><span>SET</span><span>TARGET</span><span>REPS</span><span></span></div>
+  return `<section class="card ex">${head}${WV.startButton(e, ei)}<div class="sets metcon"><div class="sethead"><span>SET</span><span>TARGET</span><span>REPS</span><span></span></div>
     ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${esc(label(si))}</span><span class="prev">${target(s, si)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? "✓" : ""}</button></div>`).join("")}</div>
     <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : isChipper ? "One pass, for time. Check off each movement as you finish it." : "Complete in order, for time."}</p></section>`;
 }
@@ -166,7 +168,7 @@ function activeWorkout(a) {
   ${liveBossHud()}
   ${CKV.activeNote(a)}
   ${checkHint(done)}
-  ${restBar()}
+  ${timerBars()}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => {
     const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
@@ -177,7 +179,7 @@ function activeWorkout(a) {
     if (e.kind === "metcon") return metconCard(e, ei);
     if (condensed && timed && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
       const s0 = e.sets[0];
-      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check ${nextBox === `${ei}:0` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set" title="Tap when this is done">${s0.completed ? "✓" : ""}</button></div></div><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
+      return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}"><div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}"><input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time"><button class="check ${nextBox === `${ei}:0` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="0" aria-label="Complete set" title="Tap when this is done">${s0.completed ? "✓" : ""}</button></div></div>${WV.startButton(e, ei, true)}<button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div></section>`;
     }
     const targetChip = e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} in reserve${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : "";
     const sugChip = sug && !e.coachNote ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
@@ -185,6 +187,7 @@ function activeWorkout(a) {
     return `<section class="card ex"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip : ""}${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
       <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      ${WV.startButton(e, ei)}
       <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span class="done-col">DONE</span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
@@ -229,6 +232,7 @@ export function ringRest(kind, text) {
   if (text) note(`${kind === "exercise" ? "➡️" : "🔁"} ${text}`);
 }
 function stopRest() { clearInterval(ui.restTimer); ui.rest = null; }
+ui.stopRest = stopRest; // the exercise timer clears a running rest when it starts (views-work.mjs)
 function tickRest() {
   const r = ui.rest;
   if (!r?.endsAt) return clearInterval(ui.restTimer);
@@ -269,6 +273,11 @@ function nextTick(a) {
 function checkHint(done) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
   return `<section class="card tip" role="note"><span>👆 <b>Tap the ✓ box at the end of a row when you finish that set.</b> It logs the set and starts your rest timer (warm-ups and stretches don't need one). Picking your reps in reserve ticks the set too, and the last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+}
+/** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
+function timerBars() {
+  const bars = restBar() + WV.workBar();
+  return bars ? `<div class="timer-bars">${bars}</div>` : "";
 }
 function restBar() {
   const r = ui.rest; if (!r) return "";

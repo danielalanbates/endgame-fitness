@@ -44,7 +44,9 @@ test("weights: defaults go up to the likely max; snapping uses the heaviest owne
   assert.ok(Math.abs(PM.snapToOwned(50, "kettlebell", kg) - 16 * 2.20462) < 0.01);
 });
 test("new gear: cardio machines name Zone 2 work; ball and grip lifts exist; presets unchanged", () => {
-  assert.match(SP.zone2Name(SP.makeCtx({ gear: ["rower", "bike"] })), /bike or rower/);
+  // one purposeful activity, never a "pick any" list (cardio-modality.mjs)
+  const z2 = SP.zone2Name(SP.makeCtx({ gear: ["rower", "bike"] }));
+  assert.match(z2, /^Zone 2 Cardio \((Bike|Rower)\)$/);
   assert.ok(SP.CATALOG.some(m => m.gear.includes("medicineBall")) && SP.CATALOG.some(m => m.gear.includes("gripTrainer")));
   assert.ok(!SP.GEAR["Full Gym"].includes("rower"));
 });

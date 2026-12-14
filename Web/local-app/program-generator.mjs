@@ -13,6 +13,7 @@ import { planFor, parseTarget, newId } from "./plan-text.mjs";
 import { painKey } from "./pain-rules.mjs";
 import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
 import { goalPlan, mixFor, cardioMinutesOf } from "./goal-plan.mjs";
+import * as CM from "./cardio-modality.mjs";
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -414,6 +415,7 @@ function plannerConfig(a, w, extra = {}) {
   return { goal: primary, experience: experienceFor(yearsOf(a)), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [],
     maxHR: a.maxHR || null,
+    goalId: a.pursuitGoal?.id || null, age: Number.isFinite(a.age) ? a.age : null, // cardio-modality.mjs: the goal picks the activity, age gives an estimated heart-rate band
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
@@ -466,7 +468,11 @@ export function pickFinisher(a, w, minutes) {
 export function buildFinisher(a, w, c, minutes, seed) {
   const kind = pickFinisher(a, w, minutes);
   if (kind === "zone2") return SP.zone2(Math.round(minutes), c);
-  if (kind === "intervals") return SP.item({ kind: "intervals", name: "Conditioning Finisher: 30 s hard / 30 s easy (bike, rower or brisk incline walk)", sets: Math.round(minutes), reps: `${Math.round(minutes)}x30s`, minutes: Math.round(minutes), aerobic: Math.round(minutes) * 1.5 });
+  if (kind === "intervals") {
+    const m = SP.modalityFor(c, "finisher", { trained: c.modalityDay?.trained });
+    return SP.item({ kind: "intervals", name: `Conditioning Finisher: 30 s hard / 30 s easy (${m.name})`, why: m.why, how: "Hard is about 8 out of 10 effort for 30 seconds, easy is a slow recovery pace for 30 seconds. Keep every round the same.",
+      sets: Math.round(minutes), reps: `${Math.round(minutes)}x30s`, minutes: Math.round(minutes), aerobic: Math.round(minutes) * 1.5 });
+  }
   return metconItem(kind, { minutes: Math.round(minutes), seed, injuries: a.injuries || [] }) || SP.zone2(Math.round(minutes), c);
 }
 /**
@@ -669,6 +675,7 @@ function buildProgram(a, w, calibration, zone2) {
   const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, 120) : 0; // the goal overrides a daily limit on this one day (recorded in program.overrides)
   const longIdx = longMin > a.sessionLength ? specs.map(s => s.kind).lastIndexOf("zone2") : -1;
   let prevNames = new Set(), liftDay = 0, olympicDone = 0;
+  const around = CM.daysAround(specs, week); // which days have heavy leg training next to them, and how many cardio days came before (cardio-modality.mjs)
   const weekUse = J.newWeekUse(jointOpts(cfg)); // shared across the week's builds: weekly joint repeat limits
   const days = specs.map((spec, i) => {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
@@ -687,7 +694,7 @@ function buildProgram(a, w, calibration, zone2) {
     let sport = lifting && spec.kind === "strength" ? sportFinisher(a, SP.makeCtx(cfg).gear, room - mob - cond - (skill ? 4 : 0)) : null;
     if (sport && mob + cond + (pow ? 4 : 0) + sport.minutes > room) sport = null; // priority blocks win when time is tight
     const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (oly ? oly.minutes : 0) + (sport ? sport.minutes : 0);
-    const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse });
+    const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse, modalityDay: around[i] });
     J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
@@ -1278,6 +1285,7 @@ const TIME_OF_DAY = { accessory: "Midday", zone2: "Afternoon" };
 const DAY_ORDER = ["accessory", "zone2"];
 export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
   const plan = extrasPlan(days, a, w), out = [];
+  let turn = days.filter(d => ["zone2", "intervals", "gentleIntervals", "mixed"].includes(d.kind)).length; // goals that rotate activities keep counting after the main days
   days.forEach((d, i) => {
     out.push(d);
     const room = a.dailyMinutes ? a.dailyMinutes - Math.max(a.sessionLength, Math.ceil(minutesOf(d))) : Infinity;
@@ -1293,7 +1301,7 @@ export function withSecondSessions(days, a, w, cfg, tier, zone2Full) {
       if (a.dailyMinutes) acc.cap = Math.ceil(minutesOf(acc));
       out.push(acc);
     }
-    fitted.forEach((e, j) => out.push(extraSession(e.kind, e.minutes, d, a, w, cfg, tier, i * 4 + j, n + j)));
+    fitted.forEach((e, j) => out.push(extraSession(e.kind, e.minutes, d, a, w, cfg, tier, i * 4 + j, n + j, turn++)));
   });
   return out;
 }
@@ -1318,14 +1326,15 @@ function splitAccessory(d, budget) {
   for (const x of take) d.items.splice(d.items.indexOf(x.it), 1);
   return take.map(x => x.it);
 }
-function extraSession(kind, minutes, d, a, w, cfg, tier, seed, n) {
-  const c = SP.makeCtx({ ...cfg, sessionLength: 30 });
+function extraSession(kind, minutes, d, a, w, cfg, tier, seed, n, turn = 0) {
+  const lifts = d.items.filter(it => it.kind === "lift"), trained = SP.trainedOf(lifts);
+  const c = SP.makeCtx({ ...cfg, sessionLength: 30, modalityDay: { legsSame: lifts.length > 0 && trained !== "upper", legsBefore: false, legsAfter: false, trained, k: turn } }); // the extra cardio goes after the day's lifting
   const tag = TIME_OF_DAY[kind];
   const base = { id: newId(), weekday: d.weekday, day: d.day, intensity: "easy", fatigue: 0, session: n };
   // 30 min is the evidence-based floor for a zone 2 session; older or beginner lifters start at 20. Afternoon: 6+ hours
   // after lifting keeps the interference effect on strength gains small.
   const warm = 5;
-  return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: "Warm-up: Easy Build to Zone 2 (start very easy, raise the pace gradually)", minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
+  return { ...base, label: `${tag} · Zone 2 Cardio`, kind: "zone2", items: [SP.item({ kind: "warmup", name: `Warm-up: Easy Build to Zone 2 (${SP.modalityFor(c, "zone2").name}: start very easy, raise the pace gradually)`, minutes: warm, aerobic: warm }), SP.zone2(minutes - warm, c)] };
 }
 /** Mobility blocks grow with how highly the player ranked mobility/longevity (5–12 min of the main session). */
 const mobilityMinutes = w => Math.round(clamp(w.mobility * 25, 5, 12));

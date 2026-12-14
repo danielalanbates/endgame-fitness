@@ -15,7 +15,7 @@ import * as MC from "./micro-cycle.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 7; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept. BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 8; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list. BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -294,7 +294,9 @@ export function dayPlan(program, dayIndex, week) {
     }
     if (it.kind === "stability" && it.sets) plan.restSec = 30;
     if (it.kind === "metcon") Object.assign(plan, { name: it.name, minutes: it.minutes, rounds: it.rounds, movements: it.movements, restSec: it.restSecs ?? null, sets: it.sets });
-    return { ...plan, kind: it.kind };
+    // the reason an activity was chosen (and how to do it) travels with the plan so the workout card can show it
+    const reason = [it.why, it.how].filter(Boolean).join(" ");
+    return { ...plan, kind: it.kind, ...(reason ? { why: reason } : {}), ...(it.why ? { reason: it.why } : {}) };
   });
 }
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
