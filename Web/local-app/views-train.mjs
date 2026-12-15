@@ -18,7 +18,7 @@ import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./ap
 import * as CKV from "./views-checkin.mjs";
 import * as CK from "./checkins.mjs";
 import * as RT from "./rest-timer.mjs";
-import { audioCtx, playTones } from "./sound.mjs";
+import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
 import * as EF from "./effort.mjs"; // effort boxes: RPE 5-10, stored as reps in reserve (effort.mjs)
@@ -30,6 +30,7 @@ import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and
 import * as CH from "./charts.mjs"; // the volume chart with labelled axes (charts.mjs)
 import * as CAL from "./calendar.mjs"; // done / partly done / missed days for the calendar (calendar.mjs)
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
+import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
 import * as SP from "./smart-planner.mjs";
@@ -216,8 +217,32 @@ function activeWorkout(a) {
   ${timerBars()}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
   ${a.exercises.map((e, ei) => exerciseCard(a, e, ei, { u, condensed, nextBox })).join("")}
-  <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button></div>`;
+  <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button>${autoFinishBar(a)}</div>`;
 }
+// ---------- Every exercise done or skipped: the workout finishes by itself ----------
+const AUTO_FINISH_MS = 4000;
+let autoTimer = null;
+/** The bar that says it is about to happen, with a way out. It is fixed to the bottom of the screen: the last set is at the bottom of the page. */
+function autoFinishBar(a) {
+  if (!ui.autoFinish || ui.autoFinish.id !== a.id || a.noAutoFinish || !AF.workoutResolved(a)) return "";
+  return `<div class="finish-bar" role="status" aria-live="polite"><div><b>🎉 Every exercise is done</b><small>Saving your workout…</small></div><div class="finish-btns"><button class="btn sm" data-act="autoFinishStop">Not yet</button><button class="btn sm primary" data-act="autoFinishNow">Finish now</button></div><i class="finish-timer" style="animation-duration:${AUTO_FINISH_MS}ms" aria-hidden="true"></i></div>`;
+}
+function cancelAutoFinish() { clearTimeout(autoTimer); autoTimer = null; ui.autoFinish = null; }
+/** Called after anything that can complete the last open exercise. Starts the short countdown when the whole workout is done or skipped. */
+function autoFinishCheck() {
+  const a = T().active;
+  if (!a || a.noAutoFinish || ui.autoFinish?.id === a.id || !AF.workoutResolved(a)) return;
+  cancelAutoFinish();
+  ui.autoFinish = { id: a.id };
+  autoTimer = setTimeout(runAutoFinish, AUTO_FINISH_MS);
+  render();
+}
+function runAutoFinish() {
+  const f = ui.autoFinish, a = T().active; cancelAutoFinish();
+  if (!f || !a || a.id !== f.id || a.noAutoFinish || !AF.workoutResolved(a) || ui.sheet) return render(); // undone, cancelled or something else is open: leave it to the player
+  actions.finishWorkout();
+}
+ui.autoFinishCheck = autoFinishCheck;
 /** The ⋯ menu entries every exercise card shares: Skip, Note, Move, Remove. */
 function menuTail(e, ei) {
   return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${SU.isAssisted(e) || SU.boxKind(e) || typeof e.note === "string" ? "" : `<button data-act="noteEx" data-ei="${ei}">Add Note…</button>`}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
@@ -304,7 +329,7 @@ setInterval(() => { const a = T().active, el = document.getElementById("elapsed"
 export function ringRest(kind, text) {
   const s = T().settings, al = RT.alertFor(kind);
   if (s.vibration) navigator.vibrate?.(al.vibrate);
-  if (s.restSound) playTones(al.tones);
+  if (soundIsOn(s)) playTones(al.tones);
   if (text) note(`${kind === "exercise" ? "➡️" : "🔁"} ${text}`);
 }
 function stopRest() { clearInterval(ui.restTimer); ui.rest = null; }
@@ -333,10 +358,11 @@ function afterSetRest(a, ei, quiet = false) {
   if (!s.autoRest) { if (!quiet) note("✓ Done. Rest timers are off in Settings."); return; }
   const d = RT.afterSet(a.exercises, ei, { restSeconds: s.restSeconds, exerciseRestSeconds: s.exerciseRestSeconds ?? 60 });
   if (d.kind !== "none") return startRest(d);
+  if (d.reason === "last" && !a.noAutoFinish && AF.workoutResolved(a)) return; // the "finishing your workout" bar says it
   const text = RT.noteFor(d); if (text && (!quiet || d.reason === "last")) note(text); // no timer: say why (an XP pop-up already showing wins, except for "that was the last exercise")
 }
 // A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
-ui.afterTabata = (a, ei) => afterSetRest(a, ei, true);
+ui.afterTabata = (a, ei) => { afterSetRest(a, ei, true); autoFinishCheck(); };
 /** The next box to tap: the first set not yet ticked in the first exercise that is still open. */
 function nextTick(a) {
   for (let i = 0; i < a.exercises.length; i++) {
@@ -406,7 +432,7 @@ function activeSwaps(e) {
 function exSet(el) { const a = T().active; const e = a.exercises[Number(el.dataset.ei)]; return [a, e, e.sets[Number(el.dataset.si)]]; }
 
 function finishSession(a) {
-  const t = T();
+  const t = T(); cancelAutoFinish();
   // planned + the rep range it was planned to: micro-cycle.mjs compares the next week against these (completed sets only are kept).
   const exercises = a.exercises.map(e => ({ ...e, plannedSets: e.sets.length, targetRepMin: e.targetRepMin ?? null, targetRepMax: e.targetRepMax ?? null,
     sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
@@ -427,10 +453,12 @@ function finishSession(a) {
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
   t.active = null; ui.rest = null;
+  const next = AF.nextWorkout(t, session); // the Workouts page now shows the workout that comes next
+  ui.browseIdx = next ? next.index : null;
   persist();
   saveAnswersToAccount({ edited: false, reason: "workouts" });
   syncSocialProfile();
-  openSheet("summary", { session, res });
+  openSheet("summary", { session, res, next: next?.label || "" });
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */
@@ -463,6 +491,7 @@ actions.painInWorkout = (ei, area) => {
     else skipExercise(a, e, "pain");
   }
   persist();
+  autoFinishCheck(); // everything left was skipped or swapped away: nothing more to do
   return words;
 };
 Object.assign(actions, {
@@ -507,7 +536,10 @@ Object.assign(actions, {
   skipEx(el) {
     const a = T().active, e = a?.exercises[Number(el.dataset.ei)]; if (!e) return;
     skipExercise(a, e, "skipped"); persist(); render(); note(`Skipped ${e.name.replace(/\s*\(.*$/, "")}.`);
+    autoFinishCheck(); // skipping the last open exercise finishes the workout too
   },
+  autoFinishNow() { cancelAutoFinish(); actions.finishWorkout(); },
+  autoFinishStop() { const a = T().active; cancelAutoFinish(); if (a) { a.noAutoFinish = true; persist(); } render(); note("OK. Tap Finish when you are ready."); },
   noteEx(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e) return; if (typeof e.note !== "string") e.note = ""; persist(); render(); },
   boxStep(el) {
     const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e) return;
@@ -541,9 +573,10 @@ Object.assign(actions, {
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
     persist(); render();
+    if (s.completed) autoFinishCheck(); // that may have been the last exercise: the workout finishes itself after a short pause
   },
   usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}); persist(); render(); },
-  deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); },
+  deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); autoFinishCheck(); },
   addSet(el) { const e = T().active.exercises[Number(el.dataset.ei)]; const last = e.sets.at(-1); e.sets.push(last ? { reps: last.reps, weight: last.weight, durationSecs: last.durationSecs, rir: last.rir, ...(last.assistLb > 0 ? { assistLb: last.assistLb } : {}), completed: false } : { reps: 0, weight: 0, completed: false }); persist(); render(); },
   amrapRound(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.rounds = Math.max(0, e.amrap.rounds + Number(el.dataset.d)); persist(); render(); },
   amrapLog(el) {
@@ -623,7 +656,7 @@ Object.assign(actions, {
   },
   finishWorkoutNow() {
     const a = T().active; if (!a) return;
-    const open = a.exercises.reduce((n, e) => n + e.sets.filter(s => !s.completed).length, 0);
+    const open = a.exercises.reduce((n, e) => n + (e.skipped ? 0 : e.sets.filter(s => !s.completed).length), 0); // a skipped exercise was a choice, not a leftover
     finishSession(a);
     if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
@@ -882,9 +915,10 @@ export function trainSheets(s) {
   }
   if (s.name === "summary") {
     const r = s.res, ses = s.session;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><div class="stats3"><div class="stat joy-in" style="--d:.05s"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><p class="congrats joy-in" style="--d:0s">🎉 <b>Workout complete. Great work!</b>${ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p><div class="stats3"><div class="stat joy-in" style="--d:.05s"><small>Volume</small><b>${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}</b></div><div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
     ${r.prs ? `<p class="joy-in" style="--d:.4s">🏆 New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
     ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>🧠 Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
+    ${s.next ? `<p class="next-up"><b>Next workout</b><br><span>${esc(s.next)}</span><br><span class="muted">It is ready on your Workouts page.</span></p>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
     <button class="btn" data-act="shareSession">Share Card</button><button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
   }

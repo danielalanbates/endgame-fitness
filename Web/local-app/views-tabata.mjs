@@ -10,7 +10,7 @@
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as TT from "./tabata-timer.mjs";
 import * as R from "./game-rules.mjs";
-import { audioCtx, playTones } from "./sound.mjs";
+import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 
 let timer = null, lock = null;
 const roundsOf = e => Math.max(1, e.sets?.length || e.rounds || TT.DEFAULTS.rounds);
@@ -28,7 +28,7 @@ function stopClock() { clearInterval(timer); timer = null; letSleep(); }
 function ring(name) {
   const s = T().settings, c = TT.cueFor(name);
   if (s.vibration) globalThis.navigator?.vibrate?.(c.vibrate);
-  if (s.restSound) playTones(c.tones);
+  if (soundIsOn(s)) playTones(c.tones);
 }
 function tick() {
   const tb = ui.tabata;
@@ -63,6 +63,7 @@ function start(e) {
   stopClock();
   ui.tabata = { id: e.id, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1 };
   keepAwake(); timer = setInterval(tick, 200); tick(); render();
+  warnIfMuted(note, T().settings); // silent mode or a blocked browser: say so instead of failing silently
 }
 globalThis.document?.addEventListener?.("visibilitychange", () => { if (!document.hidden && ui.tabata?.running) { tick(); keepAwake(); } });
 
@@ -93,7 +94,7 @@ export function tabataCard(e, ei, head) {
   const plan = planOf(e), tb = ui.tabata?.id === e.id ? ui.tabata : null, started = !!tb, running = !!tb?.running, paused = started && !running;
   const ms = tb ? clockMs(tb) : 0, ro = TT.readout(plan, ms, { started, paused, movements: movesOf(e) });
   const doneN = e.sets.filter(s => s.completed).length, tab = e.tabata || {}, total = TT.repsTotal(tab, doneN || plan.rounds);
-  const soundOn = !!T().settings.restSound, finished = ro.key === "done";
+  const soundOn = soundIsOn(T().settings), finished = ro.key === "done";
   const st = started ? TT.stateAt(plan, ms) : null;
   const buttons = running ? `<button class="btn" data-act="tabataPause" data-ei="${ei}">⏸ Pause</button><button class="btn" data-act="tabataReset" data-ei="${ei}">Reset</button>`
     : finished ? `<button class="btn" data-act="tabataReset" data-ei="${ei}">Run it again</button>`
@@ -126,7 +127,7 @@ Object.assign(actions, {
   tabataPause() { const tb = ui.tabata; if (!tb?.running) return; tb.offsetMs = clockMs(tb); tb.running = false; stopClock(); render(); },
   tabataResume() { const tb = ui.tabata; if (!tb || tb.running) return; audioCtx(); tb.startedAt = Date.now(); tb.lastMs = tb.offsetMs; tb.running = true; keepAwake(); timer = setInterval(tick, 200); render(); },
   tabataReset() { stopClock(); ui.tabata = null; render(); },
-  tabataSound() { const s = T().settings; s.restSound = !s.restSound; persist(); render(); },
+  tabataSound() { const s = T().settings; s.restSound = !soundIsOn(s); persist(); render(); },
   tabataHear(el) { audioCtx(); const c = TT.cueFor(el.dataset.cue); playTones(c.tones); if (T().settings.vibration) globalThis.navigator?.vibrate?.(c.vibrate); },
   tabataLog(el) {
     const x = exAt(el); if (!x) return;

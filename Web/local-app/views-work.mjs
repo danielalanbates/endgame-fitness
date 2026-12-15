@@ -10,7 +10,7 @@
 //    timer is saved with the workout so it survives a page reload. The screen is kept awake while it runs.
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as WT from "./work-timer.mjs";
-import { audioCtx, playTones } from "./sound.mjs";
+import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 
 let timer = null, lock = null;
 const activeWorkout = () => { try { return T()?.active || null; } catch { return null; } };
@@ -26,7 +26,7 @@ function runClock() { clearInterval(timer); keepAwake(); timer = setInterval(tic
 function ring(name) {
   const s = T().settings, c = WT.cueFor(name);
   if (s.vibration && globalThis.navigator?.userActivation?.hasBeenActive !== false) globalThis.navigator?.vibrate?.(c.vibrate);
-  if (s.restSound) playTones(c.tones);
+  if (soundIsOn(s)) playTones(c.tones);
 }
 /** Tick one set of an exercise (this also folds a finished exercise and starts the rest timer); `secs` sets the time it is logged with. */
 function tickSet(ei, si, quiet, secs) {
@@ -86,7 +86,7 @@ export function workBar() {
   const a = activeWorkout(), w = a?.workTimer; if (!w) return "";
   if (w.running && !timer) { w.startedAt = w.startedAt || Date.now(); runClock(); }
   const plan = WT.buildPlan(w.spec), ms = Math.min(clockMs(w), plan.totalMs), ro = WT.readout(w.spec, plan, ms, { paused: !w.running });
-  const soundOn = !!T().settings.restSound, el = ro.st.elapsedSecs;
+  const soundOn = soundIsOn(T().settings), el = ro.st.elapsedSecs;
   const loggable = (w.spec.kind === "steady" || w.spec.kind === "stopwatch") && w.spec.sets.length && el >= 5;
   const buttons = w.running ? `<button class="btn sm" data-act="workPause">⏸ Pause</button>`
     : `<button class="btn sm primary" data-act="workResume">▶ Resume</button>${loggable ? `<button class="btn sm" data-act="workLog">Log ${WT.fmtClock(el)}</button>` : `<button class="btn sm" data-act="workLog">Stop</button>`}<button class="btn sm" data-act="workCancel" aria-label="Cancel the timer without logging">Cancel</button>`;
@@ -105,6 +105,7 @@ function begin(e, ei) {
   ui.stopRest?.(); if (ui.tabata) actions.tabataReset?.();
   a.workTimer = { id: e.id, spec, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1, ticked: [] };
   runClock(); persist(); tick(); render();
+  warnIfMuted(note, T().settings); // silent mode or a blocked browser: say so instead of failing silently
 }
 function end(log) {
   const a = activeWorkout(), w = a?.workTimer; if (!w) return;
@@ -122,5 +123,5 @@ Object.assign(actions, {
   workResume() { const w = activeWorkout()?.workTimer; if (!w || w.running) return; audioCtx(); w.startedAt = Date.now(); w.lastMs = w.offsetMs; w.running = true; runClock(); persist(); render(); },
   workLog() { end(true); },
   workCancel() { end(false); },
-  workSound() { const s = T().settings; s.restSound = !s.restSound; persist(); render(); },
+  workSound() { const s = T().settings; s.restSound = !soundIsOn(s); persist(); render(); },
 });
