@@ -7,6 +7,7 @@ import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, act
 import * as PR from "./pain-rules.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
+import * as RL from "./rolling.mjs";
 import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
@@ -61,7 +62,8 @@ const kindIcon = { strength: "🏋️", mixed: "🏋️", zone2: "🫀", interva
 function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
 function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
-  const weekStartMs = pos?.weekStartMs || PM.weekStart(Date.now());
+  // Days on / days off: "done" means done in the current cycle of days (rolling.mjs), not in a calendar week.
+  const weekStartMs = RL.rollingState(t)?.lapStartMs ?? pos?.weekStartMs ?? PM.weekStart(Date.now());
   const doneDay = (label, weekday, idx) => PM.dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx });
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
@@ -279,8 +281,15 @@ export function equipmentView(title) {
   if (ui.gearDraft && !ui.gearDraft.gear) ui.gearDraft = null; // drafts from the first Equipment build were plain arrays
   const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved) || !saved.skillsAnswered, u = d.unit;
   const groups = [...new Set(PG.GEAR_ITEMS.map(g => g[3]))];
+  const PRESETS = [["Full Gym", "🏋️", "Full gym"], ["Home Gym", "🏠", "Home gym"], ["Minimal", "💪", "Dumbbells & bands"], ["Bodyweight", "🤸", "Bodyweight only"]];
+  const sameAs = name => name === d.preset || (!d.preset && [...presetGear({ equipment: name })].sort().join() === [...d.gear].sort().join());
+  const current = PRESETS.find(([name]) => sameAs(name));
   return `<div class="page">${title("Equipment")}
-  <section class="card"><p class="muted">Tick everything you can train with. Your program only uses these, and "Find substitute" in a workout picks from them too. Bodyweight exercises are always included. For weights, we tick what most ${a.equipment === "Full Gym" ? "gyms" : "homes"} have: untick any you don't.</p>
+  <section class="card equip-quick"><h3>Where are you training?</h3><p class="caption">One tap sets everything for that place. Then save, and the program rebuilds around it. Your place in the mesocycle, history and records are kept.</p>
+  <div class="cards2 equip-presets" role="group" aria-label="Quick equipment setups">${PRESETS.map(([name, icon, label]) => `<button type="button" class="goal ${current?.[0] === name ? "on" : ""}" style="--c:var(--cyan)" data-act="gearPreset" data-p="${name}" aria-pressed="${current?.[0] === name}"><span>${icon}</span><b>${label}</b></button>`).join("")}</div>
+  <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}${dirty && t.customProgram ? " Changes are not saved yet." : ""}</p>
+  ${dirty && t.customProgram ? `<button class="btn primary wide" data-act="gearSaveTop">Save and rebuild my program</button><button class="btn wide" data-act="gearUndoTop">Undo changes</button>` : ""}</section>
+  <section class="card"><p class="muted">Or tick everything you can train with, one by one. Your program only uses these, and "Find substitute" in a workout picks from them too. Bodyweight exercises are always included. For weights, we tick what most ${a.equipment === "Full Gym" ? "gyms" : "homes"} have: untick any you don't.</p>
   ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${icon}</span><span>${esc(name)}</span></label>
     ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
   <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
@@ -288,11 +297,19 @@ export function equipmentView(title) {
   <p class="caption">Your program uses the skills you have (pull-ups, dips, pistols, handstand push-ups, muscle-ups…) and adds a short skill block to lifting days that works toward the next one. ${d.skillsAnswered ? "" : "<b>Save once to turn on skill practice</b>, even if you tick none."}</p>
   <ul class="gear-list"><li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">🤸</span><span>Bodyweight (always)</span></label></li></ul>
   <div class="row2 sticky-save"><button class="btn primary" data-act="gearSave" ${dirty && t.customProgram ? "" : "disabled"}>Save and rebuild my program</button>${dirty ? `<button class="btn" data-act="gearReset">Undo changes</button>` : ""}</div>
-  ${t.customProgram ? `<p class="caption">Rebuilding keeps your workout history, XP, records and streaks. The mesocycle starts again at week 1. Prescribed dumbbell, kettlebell and medicine-ball loads snap to the weights you ticked.</p>` : `<p class="caption">Build your program first (Program tab); it will use this list.</p>`}</section></div>`;
+  ${t.customProgram ? `<p class="caption">Rebuilding keeps your workout history, XP, records, streaks and your place in the mesocycle. Prescribed dumbbell, kettlebell and medicine-ball loads snap to the weights you ticked.</p>` : `<p class="caption">Build your program first (Program tab); it will use this list.</p>`}</section></div>`;
 }
 const draft = () => (ui.gearDraft ||= structuredClone(savedEquip(answersNow(T()))));
 Object.assign(actions, {
   gearReset() { ui.gearDraft = null; render(); },
+  gearUndoTop() { actions.gearReset(); },
+  gearSaveTop() { actions.gearSave(); }, // the same save, offered right under the quick setups so a phone never has to scroll for it
+  gearPreset(el) {
+    const d = draft(), name = el.dataset.p, u = d.unit;
+    d.gear = PG.GEAR_IDS.filter(g => presetGear({ equipment: name }).includes(g));
+    d.weights = Object.fromEntries(d.gear.filter(g => PG.WEIGHT_SETS[g]).map(g => [g, PG.defaultWeights(g, u, name)]));
+    d.preset = name; render();
+  },
   gearWeight(el) {
     const d = draft(), g = el.dataset.g, w = typeof PG.WEIGHT_SETS[g][d.unit][0] === "number" ? Number(el.dataset.w) : el.dataset.w, list = new Set(d.weights[g] || []);
     list.has(w) ? list.delete(w) : list.add(w);
@@ -307,7 +324,8 @@ Object.assign(actions, {
     a.gear = PG.GEAR_IDS.filter(g => d.gear.includes(g));
     a.weights = Object.fromEntries(Object.entries(d.weights).filter(([g, v]) => a.gear.includes(g) && v.length));
     a.weightsUnit = d.unit; a.skills = d.skills; a.skillsAnswered = true;
-    const program = PM.buildFromAnswers(t, a);
+    if (d.preset) a.equipment = d.preset; // a preset also names the place (a bodyweight-only list is empty, so the name is what says so)
+    const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: t.customProgram?.source === "generated" }); // a new place is not a new training block
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.gearDraft = null; persist(); saveAnswersToAccount(); render();
     note("Equipment saved. Your program now uses only what you ticked.");
@@ -318,6 +336,6 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const d = draft(), on = new Set(d.gear);
     if (el.checked) { on.add(el.value); if (PG.WEIGHT_SETS[el.value] && !d.weights[el.value]?.length) d.weights[el.value] = PG.defaultWeights(el.value, d.unit, answersNow(T()).equipment); }
     else { on.delete(el.value); delete d.weights[el.value]; }
-    d.gear = PG.GEAR_IDS.filter(g => on.has(g)); render();
+    d.gear = PG.GEAR_IDS.filter(g => on.has(g)); delete d.preset; render();
   },
 });

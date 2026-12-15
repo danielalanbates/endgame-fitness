@@ -41,8 +41,16 @@ export const TABS = [
 ];
 // Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
 // with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
+// The dragon replaces the weightlifter on the phone's Home tab (Daniel 2026-12-15). It stays invisible until the image is decoded
+// (the html.dragon-ready class, set once below), so a screen redraw can never show it blinking in and out.
+const DRAGON_TAB = `<span class="tab-dragon"><img src="./dragon-logo.webp" alt="" width="28" height="28" decoding="sync"></span>`;
+if (typeof Image !== "undefined" && typeof document !== "undefined") {
+  const im = new Image(), ready = () => document.documentElement.classList.add("dragon-ready");
+  im.src = "./dragon-logo.webp";
+  (im.decode ? im.decode() : Promise.resolve()).then(ready, ready);
+}
 export const PHONE_GROUPS = [
-  ["home", "Home", "🏋️", "var(--red)", ["dashboard"]],
+  ["home", "Home", DRAGON_TAB, "var(--red)", ["dashboard"]],
   ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
   ["progress", "Progress", "📈", "var(--green)", ["progress", "quests", "achievements"]],
   ["community", "Community", "👥", "var(--purple)", ["community"]],

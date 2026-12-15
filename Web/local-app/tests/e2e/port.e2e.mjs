@@ -2090,3 +2090,99 @@ test("cardio is chosen for you: Zone 2 names one activity with the reason, and a
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
+
+test("days on / days off: Day 1 and 2 done means Day 3 is next, even after a rebuild and a new setup; a missed day waits and can be skipped; the dragon is on Home; one-sided moves say each side; a break starts lighter (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  const DAYS = 864e5;
+  // Daniel's case: a 4 on / 1 off program, Day 1 and Day 2 already trained, then the launch rebuild a new release triggers.
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PG = await import("./program-generator.mjs");
+    const t = c.T(), day = 864e5, now = Date.now();
+    PM.buildFromAnswers(t, { ...PG.defaultAnswers(), scheduleMode: "rolling", daysOn: 4, daysOff: 1, sessionsPerDay: 2 }, now - 6 * day);
+    const mains = t.schedule.filter(w => /^Day \d+$/.test(w.dayOfWeek) && !t.customProgram.days[w.dayIndex].session);
+    const done = (w, ago) => ({ id: "s" + ago, date: new Date(now - ago * day + 1000).toISOString(), programName: w.workoutType, dayIndex: w.dayIndex, rollDay: Number(w.dayOfWeek.slice(4)), exercises: [], duration: 3000, completed: true, clientRev: 1, updatedAt: new Date().toISOString() });
+    t.sessions = [done(mains[0], 2), done(mains[1], 1)];
+    t.programModel = 0; PM.ensureProgram(t, { onboarded: true }, now);
+    c.persist(); c.ui.tab = "workouts"; c.ui.browseIdx = null; c.render();
+  });
+  await pg.waitForSelector(".wk-day-pill");
+  const pill = n => pg.locator(".wk-day-pill", { hasText: `Day ${n}:` }).first();
+  assert.match(await pg.locator(".wk-day-pill.today").innerText(), /Day 3/, "today is Day 3, not Day 1 again");
+  assert.match(await pill(1).innerText(), /✓/); assert.match(await pill(2).innerText(), /✓/);
+  assert.doesNotMatch(await pill(3).innerText(), /✓/);
+  assert.equal(await pg.locator(".wk-missed").count(), 0, "nothing is missed: Day 2 was yesterday");
+  assert.match(await pg.locator(".wk-equip").innerText(), /Training with:/);
+  await noOverflow(pg, "workouts rolling@390");
+  await pg.screenshot({ path: SHOTS + "32-rolling-day3-390.png" });
+
+  // The Program page ticks the same days.
+  await gotoTab(pg, "programs"); await pg.waitForSelector("#meso");
+  const dayCard = n => pg.locator("section.card.day", { hasText: `Day ${n}:` }).first();
+  assert.equal(await dayCard(1).locator(".prog-session").first().locator(".tag.green").count(), 1, "Day 1 reads as done");
+  assert.equal(await dayCard(2).locator(".prog-session").first().locator(".tag.green").count(), 1, "Day 2 reads as done");
+  assert.equal(await dayCard(3).locator(".prog-session").first().locator(".tag.green").count(), 0, "Day 3 is not");
+
+  // A new setup rebuilds the program (the days may be renamed) and keeps the place: still Day 3, same mesocycle week.
+  const place = () => pg.evaluate(async () => { const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PT = await import("./plan-text.mjs"), t = c.T(); return { week: PM.mesoPosition(t).week, day: PT.todaysWorkout(t)?.dayOfWeek, equipment: t.programming.equipment, gear: t.programming.gear.length }; });
+  const before = await place();
+  await gotoTab(pg, "equipment"); await pg.waitForSelector(".equip-presets");
+  assert.equal(await pg.locator(".equip-presets button").count(), 4, "four one-tap setups");
+  await noOverflow(pg, "equipment presets@390");
+  await click(pg, '[data-act="gearPreset"][data-p="Bodyweight"]');
+  assert.match(await pg.locator(".equip-presets .goal.on").innerText(), /Bodyweight only/);
+  assert.match(await pg.locator(".equip-quick").innerText(), /not saved yet/);
+  assert.equal(await pg.locator('[data-act="gearSaveTop"]').isVisible(), true, "the save button sits right under the setups");
+  await pg.screenshot({ path: SHOTS + "34-equipment-setups-390.png" });
+  await click(pg, '[data-act="gearSaveTop"]');
+  const after = await place();
+  assert.equal(after.equipment, "Bodyweight"); assert.equal(after.gear, 0);
+  assert.equal(after.week, before.week, "a new place is not a new training block");
+  assert.equal(after.day, "Day 3", "and the cycle is where it was");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.browseIdx = null; c.render(); });
+  assert.match(await pg.locator(".wk-equip").innerText(), /bodyweight only/);
+
+  // A missed day waits and says so; Skip moves on, and a skipped day is not ticked.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); for (const s of c.T().sessions) s.date = new Date(Date.parse(s.date) - 3 * 864e5).toISOString(); c.persist(); c.ui.browseIdx = null; c.render(); });
+  const banner = pg.locator(".wk-missed");
+  assert.equal(await banner.count(), 1);
+  assert.match(await banner.innerText(), /Picking up at Day 3/); assert.match(await banner.innerText(), /nothing was dropped/);
+  await noOverflow(pg, "missed banner@390");
+  await pg.screenshot({ path: SHOTS + "33-missed-banner-390.png" });
+  await click(pg, '[data-act="rollSkip"]');
+  assert.match(await pg.locator(".wk-day-pill.today").innerText(), /Day 4/);
+  assert.equal(await banner.count(), 0);
+  assert.doesNotMatch(await pill(3).innerText(), /✓/, "a skipped day is not ticked");
+
+  // The Home tab is the dragon, drawn, not a weightlifter.
+  const home = pg.locator('.tabbar [data-group="home"]');
+  assert.ok(!(await home.innerText()).includes("🏋"), "no weightlifter on the Home tab");
+  const img = home.locator(".tab-dragon img");
+  assert.equal(await img.count(), 1);
+  assert.ok(await img.evaluate(i => i.complete && i.naturalWidth > 0), "the dragon image loaded");
+  assert.equal(await img.evaluate(i => getComputedStyle(i).opacity), "1", "and is shown");
+  assert.equal(await pg.locator("html.dragon-ready").count(), 1);
+
+  // One-sided moves say each side; a long break starts the first workout lighter, with a note.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); for (const s of c.T().sessions) s.date = new Date(Date.parse(s.date) - 17 * 864e5).toISOString(); c.T().rollSkips = []; c.persist(); c.ui.browseIdx = null; c.render(); });
+  await pg.locator(".wk-sched-card").getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  const away = await pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return a.away ? { days: a.away.days, factor: a.away.factor } : null; });
+  assert.deepEqual(away, { days: 21, factor: 0.9 }, "21 days away: loads start 10% lighter");
+  assert.match(await pg.locator(".checkin-note").first().innerText(), /Welcome back: 21 days/);
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PT = await import("./plan-text.mjs"), a = c.T().active;
+    a.exercises = [{ ...c.makeExercise(PT.parseTarget("Thoracic Rotations 2x10")), kind: "mobility" }, c.makeExercise(PT.parseTarget("Barbell Back Squats 3x8")), c.makeExercise(PT.parseTarget("Dumbbell Walking Lunges 2x10"))];
+    c.render();
+  });
+  const hints = await pg.locator(".side-hint").allInnerTexts();
+  assert.equal(hints.length, 2, "rotations and lunges say it; squats do not");
+  assert.match(hints[0], /Each side: do the full count on the left, then on the right/);
+  assert.match(hints[1], /Each leg/);
+  await noOverflow(pg, "side hint@390");
+  await pg.screenshot({ path: SHOTS + "35-side-hint-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});

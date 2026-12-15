@@ -331,7 +331,12 @@ test("rebuild: continue keeps the mesocycle week, restart goes back to week 1; r
   PMm.buildFromAnswers(t, { ...PGm.defaultAnswers(), scheduleMode: "rolling", daysOn: 2, daysOff: 1 }, later, { continueMeso: false });
   assert.equal(PMm.mesoPosition(t, later).week, 1);
   assert.equal(P.todaysWorkout(t, new Date(later)).dayOfWeek, "Day 1");
-  assert.equal(P.todaysWorkout(t, new Date(later + 2 * DAYMS)), null, "day 3 is a rest day");
+  assert.equal(P.todaysWorkout(t, new Date(later + 2 * DAYMS)).dayOfWeek, "Day 1", "nothing done yet: the plan waits at Day 1, it does not move on without you");
+  const mains = t.schedule.filter(w => /^Day \d+$/.test(w.dayOfWeek) && !t.customProgram.days[w.dayIndex].session);
+  const done = (k, at) => ({ id: `s${k}`, date: new Date(at).toISOString(), programName: mains[k - 1].workoutType, dayIndex: mains[k - 1].dayIndex });
+  t.sessions = [done(1, later), done(2, later + DAYMS)];
+  assert.equal(P.todaysWorkout(t, new Date(later + 2 * DAYMS)), null, "after two training days the third day is a rest day");
+  assert.equal(P.todaysWorkout(t, new Date(later + 3 * DAYMS)).dayOfWeek, "Day 1", "then the cycle starts again");
 });
 test("skipToDeload moves the current calendar week onto the mesocycle deload week and fatigueFlagged detects effort creep", async () => {
   const PMm = await import("../program-model.mjs"), PGm = await import("../program-generator.mjs");

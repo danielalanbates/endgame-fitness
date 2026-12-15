@@ -5,6 +5,23 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.29.0] - 2026-12-15: The cycle remembers where you are, missed days wait, and a few phone fixes
+
+Daniel: "Why's it telling me to do my day 1 strength again", "Are you doing anything with missed workouts", "I already did day 1 and 2 programming, so I'm not sure why it keeps showing up as not being completed yet", "Can we change the emote of the weightlifter to be the dragon in the mobile version?", "It looked like it's asking me to do 20 thoracic extensions. I only did 10... make sure there's a left and right side component for anything you want repeated", "The user needs an easy way to change their equipment on mobile."
+
+### Fixed
+- **Day 1 again.** Days-on / days-off programs now follow what you have done, not the calendar (`rolling.mjs`). Rebuilding the program (every release does it) used to restart the cycle at Day 1; it no longer can. Done marks on the Workouts pills and the Program page now cover the whole current cycle, not just today or a calendar week. Each saved workout also remembers its day number, so a rebuild that renames the days cannot lose your place.
+- A workout is matched to its day, second sessions of a day never move the cycle, and a skipped day is never ticked.
+
+### Added
+- **Missed workouts wait for you.** If a day has been open for a day or more, the Workouts page says "Picking up at Day 3" with a Skip button. Nothing is dropped silently.
+- **Time away** (`away.mjs`): empty calendar weeks no longer count as mesocycle weeks (a two-week trip does not land you in the deload), and the first workout after 8+ days away starts 5-20% lighter with a "Welcome back" note. See `Docs/ROLLING_SCHEDULE.md`.
+- **Each side / leg / arm** (`sides.mjs`): one-sided movements say so everywhere ("2 × 10 each side"), the workout screen tells you to do the full count left, then right, and circuit lunges and climbers say how the count splits. A test sweeps every generated movement.
+- **Equipment on a phone**: one-tap setups (full gym, home gym, dumbbells & bands, bodyweight only) with Save right under them, and a "Training with … Change" line on the Workouts page. A new setup keeps your place in the mesocycle.
+
+### Changed
+- The phone's Home tab shows the dragon instead of the weightlifter (shown only once decoded, so no blinking).
+
 ## [7.28.0] - 2026-12-14: Timers on timed exercises, and cardio that is chosen for you
 
 Daniel: "Ya that works now. It doesn't start a timer though when a user starts a timer exercise, which is needed. And I don't like being told to pick a random zone 2 modality. I want specific elite programming, which is always purposefully chosen"

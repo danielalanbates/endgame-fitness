@@ -3,7 +3,14 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 14, 2026.
+Updated December 15, 2026.
+
+## 2026-12-15: the cycle remembers where you are; missed days; each side; equipment on a phone (7.29.0)
+
+- `rolling.mjs`: days-on / days-off programs follow what was done (next day = the day after the last done or skipped), lap-based done marks, missed-day card + Skip, `rollDay` saved on sessions. `installProgram` keeps `rollingStartDay`. `away.mjs`: empty weeks do not count toward the mesocycle, lighter first workout after 8+ days. `Docs/ROLLING_SCHEDULE.md`.
+- `sides.mjs`: "each side/leg/arm" everywhere a one-sided move shows a count (display only, `MODEL_VERSION` stays 8).
+- Phone: dragon on the Home tab; one-tap equipment setups + "Training with … Change" on Workouts.
+- Open: RPE boxes replacing the ✓ DONE button (design: tap an RPE chip to log the set and finish it); the feedback audit (post-workout "next time harder/easier" and effort answers should change the next sessions); swap two days of the cycle; "just for today" equipment; real-phone check.
 
 ## 2026-12-14: exercise timers and purposeful cardio (7.28.0)
 

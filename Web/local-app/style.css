@@ -121,7 +121,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .page { max-width: 1000px; margin: 0 auto; padding-top: 12px; }
 .tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 20; }
 .tabbar button { border: 0; background: none; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .72rem; color: var(--muted); }
-.tabbar button span { font-size: 1.3rem; } .tabbar button.on { color: var(--c, var(--purple)); font-weight: 700; }
+.tabbar button span { font-size: 1.3rem; }
+.tabbar button .tab-dragon { display: inline-block; width: 28px; height: 28px; line-height: 0; }
+.tabbar button .tab-dragon img { width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+html.dragon-ready .tabbar button .tab-dragon img { opacity: 1; } .tabbar button.on { color: var(--c, var(--purple)); font-weight: 700; }
 .tabbar button { position: relative; min-width: 0; padding: 0 2px; white-space: nowrap; }
 .tabbar button.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--c, var(--purple)); }
 .subtabs { position: sticky; top: 0; z-index: 15; display: flex; gap: 6px; margin: 0 -16px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; overflow-x: auto; scrollbar-width: none;
@@ -533,3 +536,7 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .page { max-width: 1240px; }
   .prog-days-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.equip-presets { margin: .5rem 0; } .equip-quick .btn.wide { margin-top: .5rem; }
+.wk-equip { margin: .25rem 0 .5rem; } .wk-equip .btn.link { padding: 0 .25rem; }
+.side-hint { background: color-mix(in srgb, var(--cyan) 18%, transparent); }
+.wk-missed b { display: block; }
