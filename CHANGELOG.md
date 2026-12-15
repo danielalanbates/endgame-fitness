@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.32.0] - 2026-12-15: The workout finishes itself, and timer sounds can no longer fail silently
+
+Daniel: "The Tabata isn't doing any sounds." and "When a user finishes the last exercise of a workout, and all of them are either skipped or done, it should automatically advance to the next workout, and it should congratulate them." Details: `Docs/AUTO_FINISH.md`.
+
+### Added
+- **Auto-finish** (`auto-finish.mjs`): when every exercise is done or skipped, a green bar ("Every exercise is done, saving your workout…", with Not yet / Finish now) saves the workout after 4 seconds. The summary opens with "Workout complete. Great work!" and names the next workout, and the Workouts page already shows it.
+- A notice when the phone cannot play timer sound (silent mode or a blocked browser) instead of nothing.
+
+### Fixed
+- **Timer sounds default to on.** A saved profile with no sound setting counted as "off", so the Tabata, rest timer and exercise timers were silent for it.
+- **iPhone silent switch:** timers ask Safari for the "playback" audio session (older iPhones: a silent clip), and resume after an interruption.
+- Skipped exercises are no longer counted as "unticked sets left out".
+
 ## [7.31.0] - 2026-12-15: Ramp-up sets with weights, box heights, assisted pull-ups, pain that skips ahead, and a clearer Progress page
 
 Daniel, after Day 3: "the volume per workout graph to have X and Y axis", "different colors based on missed days versus completed days versus days where the user did some", "rename awards achievements", "nothing is actually making the timer start", "warm-up dumbbell press, and there's no weights given", "take out the check mark", "box squat ... needs height of a box prescribed", "number in reserves ... only 'number in' visible", "sometimes it makes a sound effect and pop up ... but not all the time", "assisted pull-ups has a weird dash ... weight should be subtraction", "log pain button ... default to during the exercise", "skip or replace exercises that use the joint", "skip button in the drop-down menu". Details: `Docs/WORKOUT_POLISH.md`.

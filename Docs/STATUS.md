@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 15, 2026.
 
+## 2026-12-15: auto-finish and timer sound (7.32.0)
+
+- `auto-finish.mjs`: all exercises done or skipped → a 4-second bar (Not yet / Finish now) then `finishWorkout`; summary congratulates and names the next workout; `ui.browseIdx` is set to it. `sound.mjs`: `soundOn` (default on), iPhone playback session, `warnIfMuted`. `Docs/AUTO_FINISH.md`.
+- Open: real-phone sound check with the silent switch on; an auto-finish off switch in Settings.
+
 ## 2026-12-15: workout polish (7.31.0)
 
 - `ramp.mjs` (ramp-up sets with weights above their lift), `setup.mjs` (box height, assisted minus weight, notes; `t.setupMemory`), `pain-skip.mjs` (pain from an exercise swaps/skips later joint-loading exercises), `charts.mjs` + `calendar.mjs` (axes; done / partly / missed days with a legend), no ✓ box anywhere (effort boxes everywhere, RIR big), every set pops and sounds, Skip in menus, Awards → Achievements. `MODEL_VERSION` 9. Details: `Docs/WORKOUT_POLISH.md`.

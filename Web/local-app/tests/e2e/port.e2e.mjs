@@ -1389,7 +1389,7 @@ test("the effort boxes: RIR first, the next one ringed with a pointer, a first-w
   await ctx.close();
 });
 
-test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last exercise points to Finish (390, touch)", async () => {
+test("the hint can be dismissed for good ('Got it'), and finishing the last exercise starts the automatic finish (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await seedPlayer(ctx, { checkins: false });
   const P = await newPage(ctx), pg = P.page;
@@ -1408,7 +1408,7 @@ test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last 
   // One exercise left, one set: ticking it says it was the last.
   await pg.evaluate(async () => { const c = await import("./core.mjs"), a = c.T().active; a.exercises = [{ ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }]; c.persist(); c.render(); });
   await pg.locator('.rpe-strip.next [data-r="9"]').click();
-  await pg.locator("#notice").getByText(/Last exercise done\. Tap Finish/).waitFor();
+  await pg.locator(".finish-bar").getByText(/Every exercise is done/).waitFor(); // since 7.32.0 the workout finishes itself (it used to say "Tap Finish")
   assert.equal(await pg.locator(".restbar").count(), 0, "nothing left to rest for");
   assert.deepEqual(P.errors, []);
   await ctx.close();
@@ -2421,6 +2421,115 @@ test("pain from the exercise (390, touch): a Log pain button on every card, 'Dur
   assert.equal(after[1].skipped || !!after[1].swapped, false, "leg curls are left alone");
   assert.equal(after[3].skipped || !!after[3].swapped, false, "squats are left alone");
   await pg.screenshot({ path: SHOTS + "59-pain-skip-result-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+// ---------- 7.32.0: the Tabata always sounds (or says why not); the workout finishes itself when every exercise is done or skipped ----------
+async function startTabataWorkout(ctx) {
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow, .compact-warm-row");
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PT = await import("./plan-text.mjs"), a = c.T().active;
+    const mk = text => { const ex = { ...c.makeExercise(PT.parseTarget(text)), kind: "metcon" }; const rx = PM.prescribeSets(ex, null, null, {}); return Object.assign(ex, { sets: rx.sets, coachNote: rx.note }); };
+    a.exercises = [mk("Tabata: Burpees, Air Squats")];
+    c.persist(); c.render();
+  });
+  return P;
+}
+test("tabata sound: a saved profile with no sound setting still plays every beep, and the button says Sound on (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startTabataWorkout(ctx), pg = P.page;
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); delete c.T().settings.restSound; c.persist(); c.render(); }); // an older saved profile
+  assert.match(await pg.locator('[data-act="tabataSound"]').innerText(), /Sound on/, "no value means on, and the button says so");
+  assert.equal(await pg.locator('[data-act="tabataSound"]').getAttribute("aria-pressed"), "true");
+  await pg.locator('[data-act="tabataStart"]').click();
+  await pg.waitForFunction(() => window.__tones.length >= 1);
+  assert.deepEqual((await pg.evaluate(() => window.__tones.slice(0, 1))), [523], "the get-ready note plays the moment it starts");
+  assert.equal(await pg.locator("#notice").getByText(/can't play sound/).count(), 0, "no warning when sound works");
+  // The switch still works: tap it off, and the next beeps are silent.
+  await pg.locator('[data-act="tabataSound"]').click();
+  assert.match(await pg.locator('[data-act="tabataSound"]').innerText(), /Sound off/);
+  assert.equal(await pg.evaluate(async () => (await import("./core.mjs")).T().settings.restSound), false);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+test("tabata sound: when the phone will not play sound (silent mode, a blocked browser) the app says so instead of failing silently (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { // a speaker that never starts: it stays "suspended" however often it is resumed
+    window.__tones = [];
+    class Muted { constructor() { this.currentTime = 0; this.state = "suspended"; this.destination = {}; } resume() {} createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } createOscillator() { return { type: "", frequency: { value: 0 }, connect() {}, stop() {}, start() {} }; } }
+    window.AudioContext = Muted; window.webkitAudioContext = Muted;
+  });
+  const P = await startTabataWorkout(ctx), pg = P.page;
+  await pg.locator('[data-act="tabataStart"]').click();
+  await pg.locator("#notice").getByText(/can't play sound/).waitFor({ timeout: 4000 });
+  assert.match(await pg.locator("#notice").innerText(), /silent|blocking/);
+  await pg.screenshot({ path: SHOTS + "60-sound-blocked-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("auto-finish: when the last exercise is done or skipped the workout saves itself, congratulates, and lines up the next workout; 'Not yet' keeps it open (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await startRewardsWorkout(ctx), pg = P.page; // two lifts: 3 sets of squats, 2 of leg curls
+  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click");
+  const bar = pg.locator(".finish-bar");
+  for (let si = 0; si < 3; si++) await tap(0, si);
+  assert.equal(await bar.count(), 0, "one exercise left: nothing happens yet");
+  await tap(1, 0);
+  assert.equal(await bar.count(), 0, "one set left");
+  await tap(1, 1);
+  await bar.waitFor();
+  assert.match(await bar.innerText(), /Every exercise is done/);
+  assert.ok(await bar.boundingBox().then(b => b.y >= 0 && b.y + b.height <= 844), "the bar is on screen wherever the page is scrolled");
+  await noOverflow(pg, "finish bar@390");
+  await pg.screenshot({ path: SHOTS + "61-finish-bar-390.png" });
+  // Not yet: it stays open, and it does not come back for this workout.
+  await bar.getByRole("button", { name: "Not yet" }).click();
+  assert.equal(await bar.count(), 0);
+  await new Promise(r => setTimeout(r, 4600));
+  assert.equal(await pg.evaluate(async () => { const c = await import("./core.mjs"); return !!c.T().active && !!c.T().active.noAutoFinish; }), true, "still open, and opted out");
+  await pg.locator('[data-act="reopenEx"][data-ei="1"]').dispatchEvent("click"); // open the folded card, take a set back, then redo it
+  await pg.locator('.rpe-done[data-ei="1"][data-si="1"]').dispatchEvent("click");
+  await tap(1, 1);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await bar.count(), 0, "it does not start the countdown again after Not yet");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+test("auto-finish: skipping the last open exercise finishes the workout by itself; the summary congratulates and the Workouts page shows the next workout (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await startRewardsWorkout(ctx), pg = P.page;
+  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click");
+  const before = await pg.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(); return { sessions: t.sessions.length, dayIndex: t.active.dayIndex, n: t.schedule.length }; });
+  for (let si = 0; si < 3; si++) await tap(0, si);
+  assert.equal(await pg.locator(".finish-bar").count(), 0);
+  await pg.locator("section.ex", { hasText: "Leg Curls" }).locator(".menu summary").click();
+  await pg.locator("section.ex", { hasText: "Leg Curls" }).getByRole("button", { name: "Skip Exercise" }).click();
+  await pg.locator(".finish-bar").waitFor();
+  await pg.locator(".sheet").getByText("Session Complete").waitFor({ timeout: 8000 }); // nobody pressed Finish
+  const sheet = pg.locator(".sheet");
+  assert.match(await sheet.locator(".congrats").innerText(), /Workout complete\. Great work!/);
+  const saved = await pg.evaluate(async () => { const t = (await import("./core.mjs")).T(); const s = t.sessions.at(-1); return { n: t.sessions.length, active: !!t.active, skipped: s.skipped || [], plan: s.plan || null }; });
+  assert.deepEqual([saved.n, saved.active], [before.sessions + 1, false], "saved, and no workout left open");
+  assert.deepEqual(saved.skipped, ["Leg Curls"]);
+  assert.ok(await sheet.locator(".next-up").count() === 1 || before.n < 2, "the summary says which workout is next");
+  await noOverflow(pg, "summary congrats@390");
+  await pg.screenshot({ path: SHOTS + "62-summary-congrats-390.png" });
+  await sheet.getByRole("button", { name: "Done" }).click();
+  // The Workouts page now shows the workout after the one just done.
+  if (before.n >= 2) {
+    const shown = await pg.evaluate(async () => { const c = await import("./core.mjs"); return { idx: c.ui.browseIdx, type: c.T().schedule[c.ui.browseIdx]?.workoutType, done: c.T().schedule.findIndex(w => w.dayIndex === c.T().sessions.at(-1).dayIndex) }; });
+    assert.notEqual(shown.idx, shown.done, "not the workout that was just finished");
+    await pg.locator(".wk-sched-card").getByText(shown.type, { exact: false }).first().waitFor();
+    await pg.getByRole("button", { name: "Start This Workout" }).waitFor();
+  }
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
