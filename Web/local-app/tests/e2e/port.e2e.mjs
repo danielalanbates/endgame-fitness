@@ -151,7 +151,7 @@ test("start and finish a workout with set logging and a progression suggestion",
   const w = row.locator('input[aria-label="Weight"]'), r = row.locator('input[aria-label="Reps"]');
   await w.fill("100"); await w.dispatchEvent("change");
   await r.fill("12"); await r.dispatchEvent("change");
-  await page.locator('.setrow:has(input[aria-label="Weight"])').first().locator('[data-act="toggleSet"]').click();
+  await page.locator('.setrow:has(input[aria-label="Weight"])').first().locator('[data-act="rpe"][data-r="8"]').click();
   await page.waitForSelector('.setrow.done:has(input[aria-label="Weight"])');
   await page.screenshot({ path: SHOTS + "05-active-workout-1280.png" });
   await click(page, '[data-act="finishWorkout"]'); await skipPost(page);
@@ -949,7 +949,7 @@ test("answers given on the computer restore on a new phone after Google sign-in:
   const rowA = A.page.locator('.setrow:has(input[aria-label="Weight"])').first();
   await rowA.locator('input[aria-label="Weight"]').fill("115"); await rowA.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await rowA.locator('input[aria-label="Reps"]').fill("8"); await rowA.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await rowA.locator('[data-act="toggleSet"]').click();
+  await rowA.locator('[data-act="rpe"][data-r="8"]').click();
   const putsBeforeWk = server.puts;
   await click(A.page, '[data-act="finishWorkout"]'); await skipPost(A.page);
   await A.page.getByText("Session Complete").waitFor();
@@ -1170,7 +1170,7 @@ test("check-ins: a tired start trims today's loads and asks for a rep in reserve
   // Do one set, finish: the "How did that go?" sheet comes up.
   const row = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
   await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row.locator('[data-act="toggleSet"]').click();
+  await row.locator('[data-act="rpe"][data-r="8"]').click();
   await click(pg, '[data-act="finishWorkout"]');
   await pg.locator(".sheet").getByText("How did that go?").waitFor();
   await noOverflow(pg, "post check-in@390");
@@ -1212,7 +1212,7 @@ test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it
   const row = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
   await row.locator('input[aria-label="Weight"]').fill("100"); await row.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row.locator('[data-act="toggleSet"]').click();
+  await row.locator('[data-act="rpe"][data-r="8"]').click();
   await click(pg, '[data-act="finishWorkout"]');
   await pg.locator(".sheet").getByText("How did that go?").waitFor();
   await click(pg, '.sheet header [data-act="closeSheet"]'); // back to the workout, not finished
@@ -1236,7 +1236,7 @@ test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it
   const row2 = pg.locator('.setrow:has(input[aria-label="Weight"])').first();
   await row2.locator('input[aria-label="Weight"]').fill("100"); await row2.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await row2.locator('input[aria-label="Reps"]').fill("8"); await row2.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row2.locator('[data-act="toggleSet"]').click();
+  await row2.locator('[data-act="rpe"][data-r="8"]').click();
   await click(pg, '[data-act="finishWorkout"]');
   await pg.getByText("Session Complete").waitFor();
   assert.deepEqual(P.errors, []);
@@ -1354,7 +1354,7 @@ test("the ✓ box: labelled DONE, the next one ringed, a first-workouts hint; ta
   // Before anything is ticked: the hint, the DONE label and one ringed box.
   const tip = pg.locator(".card.tip");
   await tip.waitFor();
-  assert.match(await tip.innerText(), /Tap the ✓ box at the end of a row when you finish that set/);
+  assert.match(await tip.innerText(), /tap how hard it was/);
   assert.ok(await pg.locator(".sethead .done-col").count() >= 1, "the check column is labelled DONE");
   assert.equal(await pg.locator(".check.next").count(), 1, "exactly one box is ringed");
   assert.equal(await pg.locator(".check.next").getAttribute("data-ei"), "0", "the first exercise's box");
@@ -1373,8 +1373,17 @@ test("the ✓ box: labelled DONE, the next one ringed, a first-workouts hint; ta
   const lift = await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises.findIndex(e => e.kind === "lift"));
   assert.ok(lift > 0, "the day has a lift");
   for (let i = 1; i < lift; i++) await pg.locator(".check.next").click();
-  await pg.locator(".check.next").click();
+  // On the lift the ring is on the effort boxes: six of them, "Done? Tap how hard", and one tap finishes the set.
+  assert.equal(await pg.locator(".rpe-strip.next").count(), 1, "exactly one row of effort boxes is ringed");
+  assert.equal(await pg.locator(".rpe-strip.next .rpe-box").count(), 6);
+  assert.match(await pg.locator(".rpe-strip.next .rpe-lead").innerText(), /Done\? Tap how hard/);
+  assert.equal(await pg.locator("select[data-change=\"setRir\"]").count(), 0, "no reps-in-reserve menu: the effort box is the rating");
+  await noOverflow(pg, "effort boxes@390");
+  await pg.screenshot({ path: SHOTS + "36-effort-boxes-390.png" });
+  await pg.locator(".rpe-strip.next .rpe-box", { hasText: "8" }).click();
   await pg.locator(".restbar").getByText(/Rest before set 2 of/).waitFor();
+  assert.equal(await pg.locator(".rpe-done").first().innerText(), "✓ RPE 8", "the box became a green pill");
+  await pg.screenshot({ path: SHOTS + "37-effort-done-390.png" });
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
@@ -1397,7 +1406,7 @@ test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last 
   assert.equal(await pg.locator(".card.tip").count(), 0, "stays dismissed");
   // One exercise left, one set: ticking it says it was the last.
   await pg.evaluate(async () => { const c = await import("./core.mjs"), a = c.T().active; a.exercises = [{ ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }]; c.persist(); c.render(); });
-  await pg.locator(".check.next").click();
+  await pg.locator(".rpe-strip.next .rpe-box", { hasText: "9" }).click();
   await pg.locator("#notice").getByText(/Last exercise done\. Tap Finish/).waitFor();
   assert.equal(await pg.locator(".restbar").count(), 0, "nothing left to rest for");
   assert.deepEqual(P.errors, []);
@@ -1405,7 +1414,7 @@ test("the ✓ hint can be dismissed for good ('Got it'), and finishing the last 
 });
 
 // ---------- Logging: the last set folds the exercise, a new weight carries forward, reps in reserve ticks the set (7.25.0) ----------
-test("logging: no Complete Exercise button; the last set folds the exercise; a new weight carries to the later sets of that exercise; picking reps in reserve ticks the set; rating a cardio block ticks it (390, touch)", async () => {
+test("logging: no Complete Exercise button; the last set folds the exercise; a new weight carries to the later sets of that exercise; an effort box finishes the set and a pill takes it back; rating a cardio block ticks it (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await seedPlayer(ctx, { checkins: false });
   const P = await newPage(ctx), pg = P.page;
@@ -1421,7 +1430,7 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   });
   const wt = (ei, si) => pg.locator(`input[data-change="setWeight"][data-ei="${ei}"][data-si="${si}"]`);
   const setW = async (ei, si, v) => { await wt(ei, si).fill(String(v)); await wt(ei, si).dispatchEvent("change"); };
-  const tap = (ei, si) => pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click");
+  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click"); // an effort box finishes the set
   const ex = i => pg.evaluate(async i => { const e = (await import("./core.mjs")).T().active.exercises[i]; return { closed: !!e.closed, sets: e.sets.map(s => ({ w: s.weight, done: !!s.completed, rir: s.rir })) }; }, i);
 
   // 1) The Complete Exercise button is gone.
@@ -1444,14 +1453,25 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   await setW(0, 1, 80);
   assert.deepEqual((await ex(0)).sets.map(s => s.w), [90, 80, 80], "set 1 was ticked at 90 and stays at 90");
 
-  // 3) Reps in reserve rates a finished set, so choosing it ticks the set and starts the rest timer.
+  // 3) An effort box finishes the set: logged, reps in reserve = 10 minus the RPE, rest timer started. The green pill takes it back.
   assert.equal((await ex(0)).sets[1].done, false);
-  await pg.locator('select[data-change="setRir"][data-ei="0"][data-si="1"]').selectOption("2");
+  assert.equal(await pg.locator('select[data-change="setRir"]').count(), 0, "no reps-in-reserve menu any more");
+  await tap(0, 1, 8);
   const s1 = (await ex(0)).sets[1];
   assert.deepEqual([s1.done, s1.rir], [true, 2]);
   await pg.locator(".restbar").getByText(/Rest before set 3 of 3/).waitFor();
-  await pg.locator('select[data-change="setRir"][data-ei="0"][data-si="1"]').selectOption("");
-  assert.equal((await ex(0)).sets[1].done, true, "clearing it does not untick the set");
+  assert.equal(await pg.locator('.rpe-done[data-ei="0"][data-si="1"]').innerText(), "✓ RPE 8");
+  await pg.locator('.rpe-done[data-ei="0"][data-si="1"]').dispatchEvent("click");
+  const back = (await ex(0)).sets[1];
+  assert.deepEqual([back.done, back.rir], [false, 2], "the pill takes the set back and keeps the effort");
+  await tap(0, 1, 8);
+  assert.equal((await ex(0)).sets[1].done, true);
+  // Finishing the last set while an earlier one is still open does not fold the exercise; finishing the other one does.
+  await tap(1, 1, 5);
+  assert.deepEqual([(await ex(1)).closed, (await ex(1)).sets.map(s => s.done), (await ex(1)).sets[1].rir], [false, [false, true], 5], "the easiest box is 5 in reserve");
+  await tap(1, 0, 10);
+  assert.equal((await ex(1)).sets[0].rir, 0, "RPE 10 is nothing left: 0 in reserve");
+  assert.equal((await ex(1)).closed, true);
 
   // 4) The last set completes the exercise: the card folds into one line.
   assert.equal((await ex(0)).closed, false);
@@ -1459,11 +1479,6 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   assert.equal((await ex(0)).closed, true);
   await pg.locator("section.ex.closed", { hasText: "Barbell Back Squats" }).getByText(/3 sets logged/).waitFor();
   await noOverflow(pg, "folded exercise@390");
-  // Ticking the last set while an earlier one is still open does not fold it.
-  await tap(1, 1);
-  assert.deepEqual([(await ex(1)).closed, (await ex(1)).sets.map(s => s.done)], [false, [false, true]]);
-  await tap(1, 0);
-  assert.equal((await ex(1)).closed, true);
 
   // 5) Rating a cardio block (RPE) means it is done.
   await pg.locator('select[data-change="exEffort"][data-ei="2"]').selectOption("6");
@@ -1743,7 +1758,7 @@ test("rewards: every set pops a +XP bubble with sparkles and quick notes, combos
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await ctx.addInitScript(fakeSpeaker);
   const P = await startRewardsWorkout(ctx), pg = P.page;
-  const tap = (ei, si) => pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click");
+  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click"); // an effort box finishes the set
   const joy = () => pg.evaluate(() => ({ bubbles: [...document.querySelectorAll("#joy .joy-xp")].map(b => ({ main: b.querySelector("b").textContent, sub: b.querySelector("small")?.textContent || "", cls: b.className })), sparks: document.querySelectorAll("#joy .joy-spark").length, stars: document.querySelectorAll("#joy .joy-spark.star").length, left: document.querySelectorAll("#joy > *").length }));
   const tones = () => pg.evaluate(() => window.__tones.slice());
   const state = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { xp: a.xp, combo: a.combo }; });
@@ -1761,7 +1776,7 @@ test("rewards: every set pops a +XP bubble with sparkles and quick notes, combos
   await pg.screenshot({ path: SHOTS + "25-xp-pop-390.png" });
   assert.equal(await pg.evaluate(() => getComputedStyle(document.getElementById("joy")).pointerEvents), "none", "the effects layer takes no taps");
   // The next ✓ box is still the thing under the finger while the bubble is in the air.
-  const hit = await pg.evaluate(() => { const b = document.querySelector('[data-act="toggleSet"][data-ei="0"][data-si="1"]').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-act="toggleSet"]')?.dataset.si; });
+  const hit = await pg.evaluate(() => { const b = document.querySelector('[data-act="rpe"][data-ei="0"][data-si="1"][data-r="8"]').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-act="rpe"]')?.dataset.si; });
   assert.equal(hit, "1");
   await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
   assert.ok(Date.now() - t0 < 1700, `a set's whole effect is over in ${Date.now() - t0} ms`);
@@ -1852,7 +1867,7 @@ test("rewards: with reduce-motion on, nothing flies; the plain +XP text shows as
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   await ctx.addInitScript(fakeSpeaker);
   const P = await startRewardsWorkout(ctx), pg = P.page;
-  await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"]').dispatchEvent("click");
+  await pg.locator('[data-act="rpe"][data-ei="0"][data-si="0"][data-r="8"]').dispatchEvent("click");
   await pg.locator("#notice.show").waitFor();
   assert.match(await pg.locator("#notice").textContent(), /^\+\d+ XP/);
   assert.equal(await pg.locator("#joy .joy-xp, #joy .joy-spark").count(), 0, "no bubbles or sparkles");
@@ -1874,14 +1889,14 @@ test("rewards: if a celebration breaks on someone's phone (no audio, no animatio
   });
   const P = await startRewardsWorkout(ctx), pg = P.page;
   const st = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { done: a.exercises.map(e => e.sets.filter(x => x.completed).length), xp: a.xp }; });
-  await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"]').dispatchEvent("click");
+  await pg.locator('[data-act="rpe"][data-ei="0"][data-si="0"][data-r="8"]').dispatchEvent("click");
   await pg.waitForTimeout(150);
   let s = await st(); assert.deepEqual(s.done, [1, 0], "the tick registered even though the celebration threw"); assert.ok(s.xp > 0, "and its XP counted");
-  assert.equal(await pg.locator('.setrow.done [data-act="toggleSet"][data-ei="0"][data-si="0"]').count() + await pg.locator('[data-act="toggleSet"][data-ei="0"][data-si="0"].on, [data-act="toggleSet"][data-ei="0"][data-si="0"][aria-pressed="true"]').count() > 0, true, "the box shows ticked");
+  assert.equal(await pg.locator('.setrow.done [data-act="toggleSet"][data-ei="0"][data-si="0"]').count() > 0, true, "the effort box shows as done");
   await pg.reload(); await pg.waitForSelector(".shell");
   assert.deepEqual((await st()).done, [1, 0], "it was saved to the phone, not only held in memory");
   // The rest of the workout, then Finish: the summary has the real numbers and the workout is in the history.
-  for (const [ei, si] of [[0, 1], [0, 2], [1, 0], [1, 1]]) { await pg.evaluate(async ([ei, si]) => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.T().active.exercises.forEach(e => { e.closed = false; }); c.render(); }, [ei, si]); await pg.locator(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"]`).dispatchEvent("click"); await pg.waitForTimeout(60); }
+  for (const [ei, si] of [[0, 1], [0, 2], [1, 0], [1, 1]]) { await pg.evaluate(async ([ei, si]) => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.T().active.exercises.forEach(e => { e.closed = false; }); c.render(); }, [ei, si]); await pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="8"]`).dispatchEvent("click"); await pg.waitForTimeout(60); }
   assert.deepEqual((await st()).done, [3, 2]);
   await pg.locator('[data-act="finishWorkout"]').dispatchEvent("click");
   await pg.waitForSelector("#sumXP");
@@ -1947,7 +1962,12 @@ test("exercise timers: a Start button on timed exercises, a bar with its own bee
   await pg.clock.runFor(5000);
   assert.equal(await clockText(), "0:15", "20 s hold, 5 s in");
   await pg.screenshot({ path: SHOTS + "30-work-timer-running-390.png" });
-  assert.equal(await pg.locator(".workbar").boundingBox().then(b => b.y < 120), true, "the bar sits at the top, in view");
+  assert.equal(await pg.locator(".workbar").boundingBox().then(b => b.y >= 0 && b.y + b.height < 844), true, "the bar is in view when it starts");
+  // Scrolled all the way down, the bar stays stuck under the tab row at the top.
+  await pg.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await pg.waitForTimeout(100);
+  assert.equal(await pg.locator(".workbar").boundingBox().then(b => b.y >= 0 && b.y < 120), true, "the bar stays at the top of the screen while the page scrolls");
+  await pg.evaluate(() => window.scrollTo(0, 0));
   await noOverflow(pg, "work bar@390");
   await pg.clock.runFor(15500);
   assert.deepEqual(await done(0), [true, false], "the set ticked itself when the hold ended");
@@ -2183,6 +2203,52 @@ test("days on / days off: Day 1 and 2 done means Day 3 is next, even after a reb
   assert.match(hints[1], /Each leg/);
   await noOverflow(pg, "side hint@390");
   await pg.screenshot({ path: SHOTS + "35-side-hint-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("what you say after a workout changes the next one: 'easier' trims and adds a rep in reserve, 'harder' nudges up, each used once, with a note in the workout (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx, { checkins: false });
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  const answered = post => pg.evaluate(async post => {
+    const c = await import("./core.mjs"), PM = await import("./program-model.mjs"), PG = await import("./program-generator.mjs"), t = c.T();
+    if (!t.customProgram) PM.buildFromAnswers(t, { ...PG.defaultAnswers(), equipment: "Full Gym" }, Date.now() - 864e5);
+    t.active = null; delete t.feedbackUsed;
+    t.sessions = [{ id: "fb-" + post.next, date: new Date(Date.now() - 36e5).toISOString(), programName: "Something else", exercises: [], duration: 3000, completed: true, clientRev: 1, updatedAt: new Date().toISOString(), checkin: { post } }];
+    c.persist(); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.render();
+  }, post);
+  const start = async () => {
+    await pg.getByRole("button", { name: "Start This Workout" }).first().click();
+    await pg.waitForSelector(".setrow, .compact-warm-row");
+    return pg.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(), a = t.active; return { rirs: a.exercises.filter(e => e.kind === "lift" && e.targetRir != null).map(e => e.targetRir), feedback: a.feedback ? { factor: a.feedback.factor, rirAdd: a.feedback.rirAdd } : null, used: t.feedbackUsed || null, note: [...document.querySelectorAll(".checkin-note")].map(n => n.innerText) }; });
+  };
+  const discard = () => pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.render(); });
+
+  await answered({ effort: "right", next: "easier" });
+  const easier = await start();
+  assert.deepEqual(easier.feedback, { factor: 0.95, rirAdd: 1 });
+  assert.equal(easier.used, "fb-easier", "that answer is now used");
+  assert.ok(easier.note.some(n => /easier one after last time/.test(n)), "the workout says why");
+  await noOverflow(pg, "feedback note@390");
+  await pg.screenshot({ path: SHOTS + "38-feedback-easier-390.png" });
+  await discard();
+  const plain = await start();
+  assert.equal(plain.feedback, null, "used once: the next workout is not trimmed again");
+  assert.ok(plain.rirs.length >= 1, "the day has lifts with a reps-in-reserve target");
+  assert.deepEqual(easier.rirs, plain.rirs.map(r => r + 1), "every lift ends one rep further from failure");
+
+  await answered({ effort: "easy", next: "harder" });
+  await discard();
+  const harder = await start();
+  assert.deepEqual(harder.feedback, { factor: 1.025, rirAdd: -1 });
+  assert.deepEqual(harder.rirs, plain.rirs.map(r => Math.max(1, r - 1)), "one rep closer to failure, never closer than 1");
+  assert.ok(harder.note.some(n => /harder one after last time/.test(n)));
+
+  await answered({ effort: "right", next: "same" });
+  await discard();
+  assert.equal((await start()).feedback, null, "'the same' changes nothing");
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });

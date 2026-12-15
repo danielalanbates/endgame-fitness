@@ -21,6 +21,7 @@ import * as RT from "./rest-timer.mjs";
 import { audioCtx, playTones } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
+import * as EF from "./effort.mjs"; // effort boxes: RPE 5-10, stored as reps in reserve (effort.mjs)
 import * as SD from "./sides.mjs"; // "each side / leg / arm" for one-sided movements (sides.mjs)
 import * as RL from "./rolling.mjs"; // where a days-on / days-off player is in their cycle (rolling.mjs)
 import { roundToLoadable } from "./smart-coach.mjs";
@@ -123,15 +124,25 @@ export function startScheduled(w) {
       if (p.why) ex.coachNote = p.why; // why this activity was chosen for you, and how to do it
       return ex;
     });
-    // First workout after a break (8+ days): start lighter and add a rep in reserve; every number can still be edited (away.mjs).
+    // What the player told us changes today's loads before they lift anything. Every number can still be edited.
+    //  • a break of 8+ days: start lighter, one more rep in reserve (away.mjs);
+    //  • what they asked for after the last workout: easier, harder, or "brutal" (checkins.mjs nextAdvice), used once.
+    // A push never stacks on a break; two cautious trims take the more cautious of each.
     const away = program ? AW.layoffTrim(AW.daysAway(t.sessions)) : null;
-    if (away) for (const e of exercises) {
-      if (e.kind && e.kind !== "lift") continue;
-      for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * away.factor, unit(), e.implement || "barbell");
-      if (e.targetRir != null) e.targetRir += away.rirAdd;
+    let fb = program ? CK.nextAdvice(t.sessions, { used: t.feedbackUsed }) : null;
+    if (fb && away && fb.factor > 1) fb = null;
+    const startTrim = CK.combineTrims([away, fb]);
+    if (fb) t.feedbackUsed = fb.id;
+    if (startTrim) {
+      const floor = Number(t.programming?.age) >= 55 ? 2 : 1;
+      for (const e of exercises) {
+        if (e.kind && e.kind !== "lift") continue;
+        if (startTrim.factor !== 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * startTrim.factor, unit(), e.implement || "barbell");
+        if (e.targetRir != null) e.targetRir = startTrim.rirAdd < 0 ? Math.max(Math.min(floor, e.targetRir), e.targetRir + startTrim.rirAdd) : e.targetRir + startTrim.rirAdd;
+      }
     }
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}) };
+      mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
     if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
   };
@@ -192,7 +203,7 @@ function activeWorkout(a) {
   ${a.exercises.map((e, ei) => {
     const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
     const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
-    const timed = e.tracking === "timed";
+    const timed = e.tracking === "timed", rated = EF.isRated(e);
     if (e.closed) { const n = e.sets.filter(x => x.completed).length;
       return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b>✓ ${esc(e.name)}</b><small>${n} set${n === 1 ? "" : "s"} logged${timed ? "" : n ? ` · ${e.sets.filter(x => x.completed).map(x => `${disp(x.weight)}×${x.reps}`).join(", ")}` : ""}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`; }
     if (e.kind === "metcon") return metconCard(e, ei);
@@ -207,12 +218,11 @@ function activeWorkout(a) {
       <div class="ex-head-actions"><button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${/^(warm-?up|skill:)/i.test(e.name) ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${/^(warm-?up|skill:)/i.test(e.name) || e.tracking === "timed" ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip : ""}${e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
-      <div class="sets ${timed ? "timed" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span><span>RIR</span>`}<span class="done-col">DONE</span><span></span></div>
+      <div class="sets ${timed ? "timed" : rated ? "rated" : "plain"}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase()}</span><span>REPS</span>`}<span class="done-col">${rated ? "EFFORT" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => { const prev = last[si]; return `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prev ? (timed ? mmss(prev.durationSecs || 0) : `${disp(prev.weight)}×${prev.reps}`) : "—"}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
-        : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">
-        <select data-change="setRir" data-ei="${ei}" data-si="${si}" aria-label="RIR"><option value="">–</option>${[0, 1, 2, 3, 4, 5].map(r => `<option value="${r}" ${s.rir === r ? "selected" : ""}>${r === 0 ? "0 (to failure)" : `${r} in reserve`}</option>`).join("")}</select>`}
-        <button class="check ${nextBox === `${ei}:${si}` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set" title="Tap when this set is done">${s.completed ? "✓" : ""}</button><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
+        : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">`}
+        ${rated ? effortCell(s, ei, si, nextBox === `${ei}:${si}`) : `<button class="check ${nextBox === `${ei}:${si}` ? "next" : ""}" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete set" title="Tap when this set is done">${s.completed ? "✓" : ""}</button>`}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${condensed ? plates : ""}</div></section>`;
   }).join("")}
@@ -281,6 +291,15 @@ function afterSetRest(a, ei, quiet = false) {
 // A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
 ui.afterTabata = (a, ei) => afterSetRest(a, ei, true);
 /** The next box to tap: the first set not yet ticked in the first exercise that is still open. */
+/**
+ * The end of a set row. Not done: six effort boxes (RPE 5 to 10). Tapping one finishes the set: it is logged, the rest timer starts and
+ * the box turns into a green "✓ RPE 8" pill. Done: that pill, and tapping it takes the set back. The set you are on glows.
+ */
+function effortCell(s, ei, si, next) {
+  const rpe = EF.rpeFromRir(s.rir), at = `data-ei="${ei}" data-si="${si}"`;
+  if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished${rpe ? `, effort ${rpe}` : ""}. Tap to take it back" title="Tap to take this set back">✓${rpe ? ` RPE ${rpe}` : ""}</button>`;
+  return `<div class="rpe-strip ${next ? "next" : ""}" role="group" aria-label="Finish set ${si + 1}: tap how hard it was">${next ? `<span class="rpe-lead">Done? Tap how hard</span>` : ""}${EF.RPE_STEPS.map(r => `<button type="button" class="rpe-box" data-act="rpe" ${at} data-r="${r}" aria-label="Effort ${r}: ${EF.RPE_WORDS[r]}. Finishes the set" title="${EF.RPE_WORDS[r]}">${r === 5 ? "≤5" : r}</button>`).join("")}</div>`;
+}
 function nextTick(a) {
   for (let i = 0; i < a.exercises.length; i++) {
     const x = a.exercises[i]; if (x.closed || x.kind === "metcon") continue;
@@ -291,7 +310,7 @@ function nextTick(a) {
 /** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
 function checkHint(done) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
-  return `<section class="card tip" role="note"><span>👆 <b>Tap the ✓ box at the end of a row when you finish that set.</b> It logs the set and starts your rest timer (warm-ups and stretches don't need one). Picking your reps in reserve ticks the set too, and the last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+  return `<section class="card tip" role="note"><span>👆 <b>When you finish a set, tap how hard it was (the boxes under the row).</b> That finishes the set: it is logged, your rest timer starts and the box turns into a green ✓. 10 = nothing left, 8 = about 2 reps left, ≤5 = easy. Warm-ups, stretches and timed holds just have a plain ✓ box. The last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 /** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
 function timerBars() {
@@ -411,6 +430,13 @@ Object.assign(actions, {
   /** Log every set that has data, then fold the exercise away. */
   hideCheckHint() { T().settings.hintCheck = false; persist(); render(); },
   reopenEx(el) { T().active.exercises[Number(el.dataset.ei)].closed = false; persist(); render(); },
+  /** An effort box: the effort is the reps in reserve (10 minus RPE), and choosing it finishes the set. */
+  rpe(el) {
+    const [, , s] = exSet(el), r = Number(el.dataset.r);
+    if (!Number.isFinite(r)) return;
+    s.rir = EF.rirFromRpe(r);
+    if (!s.completed) actions.toggleSet(el); else { persist(); render(); }
+  },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
     s.completed = !s.completed;

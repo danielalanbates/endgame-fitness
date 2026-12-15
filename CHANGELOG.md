@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.30.0] - 2026-12-15: Tap how hard it was to finish a set, and what you tell us now changes your next workout
+
+Daniel: "We can replace the done button and check marks with RPE / Boxes. I don't know how to communicate visually that selecting it means the sets over but that's the goal", "Are you using user feedback of every single kind to adjust programming".
+
+### Changed
+- **Effort boxes replace the reps-in-reserve menu and the ✓ box on lifting sets.** Six boxes under the row (≤5, 6, 7, 8, 9, 10). Tapping one finishes the set (logged, XP, rest timer) and becomes a green "✓ RPE 8" pill; tap the pill to take the set back. The set you are on is ringed and says "Done? Tap how hard". Warm-ups, mobility, balance and timed sets keep the plain ✓. Reps in reserve is stored as 10 minus the RPE, so progression is unchanged but now has a value on every set. `Docs/EFFORT_BOXES.md`.
+
+### Added
+- **The after-workout answers now do something.** "Next time: easier" (or a brutal workout) starts your next workout 5% lighter with one more rep in reserve; "harder" nudges loads up 2.5% and one rep closer to failure. Used once, with a note in the workout. Before this, they only produced notes on the Program page. The audit of every kind of feedback is in `Docs/EFFORT_BOXES.md`.
+
 ## [7.29.0] - 2026-12-15: The cycle remembers where you are, missed days wait, and a few phone fixes
 
 Daniel: "Why's it telling me to do my day 1 strength again", "Are you doing anything with missed workouts", "I already did day 1 and 2 programming, so I'm not sure why it keeps showing up as not being completed yet", "Can we change the emote of the weightlifter to be the dragon in the mobile version?", "It looked like it's asking me to do 20 thoracic extensions. I only did 10... make sure there's a left and right side component for anything you want repeated", "The user needs an easy way to change their equipment on mobile."
