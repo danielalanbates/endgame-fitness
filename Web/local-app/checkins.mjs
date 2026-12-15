@@ -74,6 +74,28 @@ export function adviceFor(pre) {
   return { score, level: "low", factor: 0.9, rirAdd: 1, text: `Readiness ${score}/100: you're running low. Loads are trimmed 10%. Keep it smooth, stop sets early, or swap in a Recovery Session.${joints}` };
 }
 
+/**
+ * What the player asked for after their last workout, applied once to the next programmed workout (7.30.0; before this the answers
+ * only produced notes). "Next time: easier", or a workout that felt brutal → loads 5% lighter and one more rep in reserve.
+ * "Next time: harder" after a workout that was not already hard → loads 2.5% heavier and one rep closer to failure (never closer than
+ * `floorRir`). "The same" changes nothing. Returns { id, factor, rirAdd, text } or null. `used` is the session already acted on.
+ */
+export function nextAdvice(sessions, { now = Date.now(), used = null } = {}) {
+  const last = withCheckin(sessions).find(s => s.checkin.post && (s.checkin.post.next || s.checkin.post.effort));
+  if (!last || last.id === used || now - new Date(last.date).getTime() > 10 * 864e5) return null;
+  const { next, effort } = last.checkin.post;
+  if (next === "easier" || effort === "brutal")
+    return { id: last.id, factor: 0.95, rirAdd: 1, text: next === "easier" ? "You asked for an easier one after last time: loads start 5% lighter and every set should end with one more rep in reserve." : "Last workout felt brutal: loads start 5% lighter today and every set should end with one more rep in reserve." };
+  if (next === "harder" && effort !== "hard")
+    return { id: last.id, factor: 1.025, rirAdd: -1, text: "You asked for a harder one after last time: loads start 2.5% heavier and each set can finish one rep closer to failure. Back off if form slips." };
+  return null;
+}
+/** Two or more trims at once: the most cautious of each (lowest load, most reps in reserve). One trim alone comes back as it is. */
+export const combineTrims = list => {
+  const t = list.filter(Boolean);
+  return t.length <= 1 ? (t[0] || null) : { factor: Math.min(...t.map(x => x.factor)), rirAdd: Math.max(...t.map(x => x.rirAdd)) };
+};
+
 const EFFORT_RANK = { easy: 1, right: 2, hard: 3, brutal: 4 };
 const withCheckin = sessions => (sessions || []).filter(s => s?.checkin && (s.checkin.pre || s.checkin.post)).sort((a, b) => new Date(b.date) - new Date(a.date));
 /** Averages over the last `days` days of check-ins, for the Progress card. */

@@ -61,7 +61,7 @@ Object.assign(actions, {
     if (!a || !pre) return;
     const advice = CK.adviceFor(pre);
     // A workout after a break was already trimmed when it started (away.mjs): only trim by what the check-in asks for beyond that.
-    const done = a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
+    const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
     if (advice?.factor < 1 && (factor < 1 || rirAdd > 0)) {
       // Trim planned loads a little and ask for a rep in reserve: nothing is skipped, and every number can still be edited.
       for (const e of a.exercises) {
@@ -86,7 +86,7 @@ Object.assign(actions, {
 /** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
 export function activeNote(a) {
   const adv = a?.pre ? CK.adviceFor(a.pre) : null;
-  return `${a?.away ? `<p class="caption checkin-note" role="note">👋 ${esc(a.away.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : ""}`;
+  return `${a?.away ? `<p class="caption checkin-note" role="note">👋 ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">🗣️ ${esc(a.feedback.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : ""}`;
 }
 /** "How you felt" lines for the session summary and the workout detail. */
 export function checkinBlock(session) {

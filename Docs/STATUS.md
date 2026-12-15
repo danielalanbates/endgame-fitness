@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 15, 2026.
 
+## 2026-12-15: effort boxes and feedback that changes the next workout (7.30.0)
+
+- `effort.mjs` + `views-train.mjs`: effort boxes (RPE 5-10) finish a lifting set; stored as `rir = 10 − RPE`. `checkins.mjs` `nextAdvice`: the after-workout "easier / harder / brutal" answers trim or nudge the next programmed workout once. `Docs/EFFORT_BOXES.md` (with the feedback audit).
+- Open: after-workout sharp pain → one-tap pain-plan entry; after-workout energy unused; real-phone check of the boxes.
+
 ## 2026-12-15: the cycle remembers where you are; missed days; each side; equipment on a phone (7.29.0)
 
 - `rolling.mjs`: days-on / days-off programs follow what was done (next day = the day after the last done or skipped), lap-based done marks, missed-day card + Skip, `rollDay` saved on sessions. `installProgram` keeps `rollingStartDay`. `away.mjs`: empty weeks do not count toward the mesocycle, lighter first workout after 8+ days. `Docs/ROLLING_SCHEDULE.md`.

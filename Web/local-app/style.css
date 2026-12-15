@@ -540,3 +540,26 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .wk-equip { margin: .25rem 0 .5rem; } .wk-equip .btn.link { padding: 0 .25rem; }
 .side-hint { background: color-mix(in srgb, var(--cyan) 18%, transparent); }
 .wk-missed b { display: block; }
+/* Effort boxes (7.30.0): finishing a set = tapping how hard it was. Six boxes under the row; the box you tap turns into a green "✓ RPE 8" pill. */
+.sets.rated .sethead, .sets.rated .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) 76px 28px; }
+.sets.plain .sethead, .sets.plain .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) 44px 28px; }
+.sets.rated .setrow .del { grid-column: 6; }
+.setrow .rpe-strip { grid-column: 1 / -1; order: 9; display: flex; align-items: center; gap: 4px; padding: 0 0 6px; }
+.rpe-lead { flex: none; width: 58px; font-size: .66rem; font-weight: 800; line-height: 1.1; color: var(--purple); }
+.rpe-box { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font-weight: 800; font-size: .85rem; }
+.rpe-strip.next .rpe-box { min-height: 44px; font-size: 1rem; border-color: var(--purple); box-shadow: 0 0 0 2px rgb(148 102 237 / .22); }
+.rpe-box:active { transform: scale(.94); background: #2FBF71; border-color: #2FBF71; color: #fff; }
+.setrow .rpe-done { grid-column: 5; min-height: 38px; padding: 0 4px; border-radius: 10px; border: 0; background: #2FBF71; color: #fff; font-weight: 800; font-size: .78rem; white-space: nowrap; }
+@media (max-width: 420px) {
+  .sets.rated .sethead, .sets.rated .setrow { grid-template-columns: 22px minmax(40px, .9fr) minmax(48px, 1fr) minmax(40px, .8fr) 66px 22px; gap: 2px; }
+  .sets.plain .sethead, .sets.plain .setrow { grid-template-columns: 22px minmax(40px, .9fr) minmax(48px, 1fr) minmax(40px, .8fr) 44px 22px; gap: 2px; }
+  .rpe-lead { width: 50px; font-size: .62rem; }
+}
+@media (min-width: 900px) {
+  .workout.condensed .sets.rated .sethead, .workout.condensed .sets.rated .setrow { grid-template-columns: 26px 106px 86px 72px 196px 22px; }
+  .workout.condensed .sets.plain .sethead, .workout.condensed .sets.plain .setrow { grid-template-columns: 26px 106px 86px 72px 30px 22px; }
+  .workout.condensed .setrow .rpe-strip { grid-column: 5; order: 0; padding: 0; gap: 2px; }
+  .workout.condensed .rpe-lead { display: none; }
+  .workout.condensed .rpe-box, .workout.condensed .rpe-strip.next .rpe-box { min-height: 27px; height: 27px; border-radius: 6px; border-width: 1px; font-size: .8rem; }
+  .workout.condensed .setrow .rpe-done { min-height: 27px; height: 27px; border-radius: 6px; font-size: .74rem; }
+}
