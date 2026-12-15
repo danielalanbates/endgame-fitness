@@ -184,7 +184,7 @@ function raidHit(store, id, dmg, t) {
 /** WorkoutSession (training log shape) → evaluated sync session. */
 export function syncSession(session) {
   return { performedAt: Math.floor(new Date(session.date).getTime() / 1000), durationSecs: session.duration || 0,
-    exercises: session.exercises.map(e => ({ key: e.key, name: e.name, category: e.category, sets: e.sets.filter(s => s.completed).map(s => ({ reps: s.reps || 0, weight: s.weight || 0 })) })) };
+    exercises: session.exercises.filter(e => !e.ramp).map(e => ({ key: e.key, name: e.name, category: e.category, sets: e.sets.filter(s => s.completed).map(s => ({ reps: s.reps || 0, weight: s.weight || 0 })) })) };
 }
 
 /** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → raid → achievements. */

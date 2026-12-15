@@ -34,7 +34,7 @@ const BARBELL = `<svg class="ico-barbell" viewBox="0 0 24 24" width="20" height=
 const SIDE_SUB = { goals: "programs" };
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Program", "Program", "📄", "var(--amber)"], ["goals", "Goals", "Goals", "🏆", "var(--amber)"], ["equipment", "Equipment", "Equipment", BARBELL, "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Awards", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
+  ["programs", "Program", "Program", "📄", "var(--amber)"], ["goals", "Goals", "Goals", "🏆", "var(--amber)"], ["equipment", "Equipment", "Equipment", BARBELL, "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Achievements", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
   ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
   ["coach", "Coach", "Coach", "💬", "var(--teal)"],
   ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
@@ -325,7 +325,7 @@ function liveDuelCard() {
   return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">⚔️ ${c.members.length === 2 ? "Live duel" : "Challenge"} · ${esc(c.metric)}</small><small class="muted">${remain}</small></div>
   ${other && c.members.length === 2 ? `<div class="row-between"><b>You ${fmt(mine.score)}</b><b>${fmt(other.score)} ${esc(other.name)}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div>` : `<div class="row-between"><b>You're #${mine.rank} of ${st.length}</b><b>${fmt(mine.score)}</b></div>`}</button>`;
 }
-export const volumeOf = s => s.exercises.reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
+export const volumeOf = s => s.exercises.filter(e => !e.ramp).reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
 export const setsOf = s => s.exercises.reduce((n, e) => n + e.sets.filter(x => x.completed).length, 0);
 export function relTime(d) {
   const days = Math.floor((Date.now() - new Date(d)) / 864e5);
@@ -523,14 +523,17 @@ Object.assign(actions, {
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
-  logPain(el) { const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (e) openSheet("logPain", { exercise: e.baseName || e.name }); },
+  logPain(el) { const ei = Number(el.dataset.ei), e = T().active?.exercises?.[ei]; if (e) openSheet("logPain", { exercise: e.baseName || e.name, ei }); }, // from a workout: "during this exercise" is the default and the exercise (and later ones that load the joint) are skipped or swapped
   savePain() {
-    const p = cur(), exercise = ui.sheet?.exercise || "";
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), timing: val("painTiming"), area: val("painArea") || null, note: val("painNote") }); }
+    const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
+    const skip = Number.isInteger(ei) && !!T().active && !!document.querySelector('[name="painSkip"]')?.checked; // "skip or swap what loads the same joint" (pain-skip.mjs)
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), timing: val("painTiming"), area, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
     const acc = PM.accommodatePain(T(), Date.now());
+    const changes = skip ? actions.painInWorkout?.(ei, area) || "" : "";
     persist(); syncPainLog(p.id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
     closeSheet();
+    if (changes) return note(`Pain logged. ${changes}${acc.changed ? " " + acc.notes[0] : ""}`);
     if (acc.changed) return note(`Pain logged. ${acc.notes[0]}`);
     const r = L.painRestrictions(store, p.id)[PR.painKey(exercise)];
     note(r?.level === "stop" ? "Pain logged. That lift is already out of your program." : r?.level === "watch" ? "Pain logged. That lift is eased until it settles." : "Pain logged.");

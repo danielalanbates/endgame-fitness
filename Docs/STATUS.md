@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 15, 2026.
 
+## 2026-12-15: workout polish (7.31.0)
+
+- `ramp.mjs` (ramp-up sets with weights above their lift), `setup.mjs` (box height, assisted minus weight, notes; `t.setupMemory`), `pain-skip.mjs` (pain from an exercise swaps/skips later joint-loading exercises), `charts.mjs` + `calendar.mjs` (axes; done / partly / missed days with a legend), no ✓ box anywhere (effort boxes everywhere, RIR big), every set pops and sounds, Skip in menus, Awards → Achievements. `MODEL_VERSION` 9. Details: `Docs/WORKOUT_POLISH.md`.
+- Open: real-phone check; rate a timer-finished set without undoing; sync `assistLb` / `setupMemory` to the account; EMOM/AMRAP rounds keep their own flow.
+
 ## 2026-12-15: effort boxes and feedback that changes the next workout (7.30.0)
 
 - `effort.mjs` + `views-train.mjs`: effort boxes (RPE 5-10) finish a lifting set; stored as `rir = 10 − RPE`. `checkins.mjs` `nextAdvice`: the after-workout "easier / harder / brutal" answers trim or nudge the next programmed workout once. `Docs/EFFORT_BOXES.md` (with the feedback audit).

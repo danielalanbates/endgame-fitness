@@ -20,7 +20,7 @@ export function setCheer({ gain = 0, combo = 0, exerciseDone = false } = {}) {
   const tier = exerciseDone || c >= 4 ? 3 : c >= 2 ? 2 : 1;
   const sub = [exerciseDone ? "Exercise complete!" : "", c >= 2 ? `${c >= 4 && !exerciseDone ? "🔥 " : ""}Combo x${c}` : ""].filter(Boolean).join(" · ");
   return {
-    tier, label: `+${g} XP`, sub,
+    tier, label: g > 0 ? `+${g} XP` : "Set logged", sub, // a set that earns no XP (a timed hold, a warm-up) still gets its pop and its notes: every finished set answers the tap
     sparks: [0, 6, 9, 14][tier], palette: ["", "cool", "warm", "gold"][tier], scale: [0, 1, 1.12, 1.25][tier], stars: tier === 3,
     cue: exerciseDone ? "exercise" : c >= 2 ? "combo" : "xp", step: Math.min(Math.max(c - 1, 0), 3),
     vibrate: [0, 30, [30, 40, 30], [40, 50, 40, 50, 80]][tier], ms: [0, 700, 800, 900][tier],

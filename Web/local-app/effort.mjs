@@ -10,5 +10,13 @@ export const RPE_WORDS = { 5: "5 or more reps left: easy", 6: "about 4 reps left
 export const rpeFromRir = rir => (rir == null || rir === "" || !Number.isFinite(Number(rir)) ? null : Math.max(5, Math.min(10, 10 - Math.round(Number(rir)))));
 /** RPE (5..10, anything lower counts as 5) → reps in reserve (0..5). */
 export const rirFromRpe = rpe => Math.max(0, Math.min(5, 10 - Math.round(Number(rpe))));
-/** The exercises that get effort boxes: loaded rep work (lifts, power work, exercises the player added). Mobility, balance, stability and warm-ups keep a plain tick; timed sets tick themselves from the timer. */
-export const isRated = e => e.tracking !== "timed" && (!e.kind || e.kind === "lift" || e.kind === "power") && !/^(warm-?up|skill):/i.test(e.name || "");
+/** The words on a box and a finished set: reps left in the tank (RIR) first, the matching RPE small. 5 or more left reads "5+". */
+export const rirText = rir => (rir == null || rir === "" || !Number.isFinite(Number(rir)) ? "" : Number(rir) >= 5 ? "5+" : String(Math.max(0, Math.round(Number(rir)))));
+/** The six boxes, easiest first (5+ RIR … 0 RIR): [{ r (the RPE the tap sends), rir, label ("5+"), rpe }]. */
+export const BOXES = RPE_STEPS.map(r => ({ r, rir: rirFromRpe(r), label: rirText(rirFromRpe(r)), rpe: r }));
+/**
+ * Which exercises finish with an effort box. Since 7.31.0 every set does (Daniel: "I still want to take out the check mark"):
+ * lifts, power work, skills, warm-up and ramp-up sets, mobility, balance, holds and cardio blocks. Only the club-style blocks
+ * (EMOM / AMRAP / Tabata / chipper) keep their own round-by-round flow.
+ */
+export const isRated = e => !!e && e.kind !== "metcon" && !e.protocol;

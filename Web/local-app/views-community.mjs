@@ -22,7 +22,7 @@ export async function myCardCode() {
   const prs = Object.entries(g.records || {}).map(([k, r]) => ({ x: k, w: Math.max(0, ...Object.entries(r).map(([reps, w]) => R.e1rm(w, Number(reps)))) })).sort((a, b) => b.w - a.w).slice(0, 5);
   const raid = L.currentRaid(store, p.id, t);
   return encodeCard({ v: 1, id: p.id, n: p.name, sy: L.SYMBOLS[p.symbol % 16], ci: p.colorIndex, l: g.level, xp: g.xp, c: L.heroClassFor(g), ti: g.title || undefined,
-    wk: R.weekKey(t), wv: week.reduce((v, s) => v + s.exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? x.reps * x.weight : 0), 0), 0), 0), ww: week.length,
+    wk: R.weekKey(t), wv: week.reduce((v, s) => v + s.exercises.filter(e => !e.ramp).reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? x.reps * x.weight : 0), 0), 0), 0), ww: week.length,
     s: g.streak.current, ls: g.streak.longest, tw: g.totalWorkouts, rd: raid.damage[p.id] || 0, pr: prs, gl: cardGoalLevels(PG.normalizeAnswers(T().programming || {}), g.isPublic), t });
 }
 function addRival(card, source) {
@@ -304,7 +304,7 @@ function challengesPane() {
 function challengeStandings(c) {
   return R.standings(c.members.map(id => {
     const ses = (store.training[id]?.sessions || []).filter(s => { const t = new Date(s.date) / 1000; return t >= c.startsAt && t <= c.endsAt; });
-    const score = c.metric === "Volume" ? ses.reduce((v, s) => v + s.exercises.reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? x.reps * x.weight : 0), 0), 0), 0) : c.metric === "Workouts" ? ses.length : L.calculateStreak(ses);
+    const score = c.metric === "Volume" ? ses.reduce((v, s) => v + s.exercises.filter(e => !e.ramp).reduce((a, e) => a + e.sets.reduce((b, x) => b + (x.completed ? x.reps * x.weight : 0), 0), 0), 0) : c.metric === "Workouts" ? ses.length : L.calculateStreak(ses);
     return { id, name: store.players.find(p => p.id === id)?.name || "Player", score };
   }));
 }

@@ -15,13 +15,19 @@ test("RPE and reps in reserve are the same number seen from two sides", () => {
   for (const r of EF.RPE_STEPS) assert.ok(EF.RPE_WORDS[r], `words for ${r}`);
 });
 
-test("effort boxes are for loaded rep work; everything else keeps a plain tick", () => {
-  assert.equal(EF.isRated({ name: "Barbell Back Squats", kind: "lift", tracking: "weight" }), true);
-  assert.equal(EF.isRated({ name: "Cable Curls", tracking: "weight" }), true, "an exercise the player added has no kind");
-  assert.equal(EF.isRated({ name: "Clean and Jerk", kind: "power" }), true);
-  for (const e of [{ name: "Thoracic Rotations", kind: "mobility" }, { name: "Dead Bug", kind: "stability" }, { name: "Single-Leg Balance", kind: "balance" },
-    { name: "Plank", tracking: "timed" }, { name: "Warm-up: Leg Swings (10 each leg)", kind: "warmup" }, { name: "Skill: Tuck L-Sit Hold", kind: "power" }, { name: "Zone 2 Cardio (Bike)", kind: "cardio", tracking: "timed" }])
-    assert.equal(EF.isRated(e), false, e.name);
+test("every set finishes with an effort box; only the club-style blocks keep their own flow", () => {
+  for (const e of [{ name: "Barbell Back Squats", kind: "lift", tracking: "weight" }, { name: "Cable Curls", tracking: "weight" }, { name: "Clean and Jerk", kind: "power" },
+    { name: "Thoracic Rotations", kind: "mobility" }, { name: "Dead Bug", kind: "stability" }, { name: "Plank", tracking: "timed" }, { name: "Warm-up: Leg Swings (10 each leg)", kind: "warmup" },
+    { name: "Skill: Tuck L-Sit Hold", kind: "power" }, { name: "Zone 2 Cardio (Bike)", kind: "cardio", tracking: "timed" }])
+    assert.equal(EF.isRated(e), true, e.name);
+  for (const e of [{ name: "EMOM 20", kind: "metcon", protocol: "emom" }, { name: "Tabata: Pushups", kind: "metcon", protocol: "tabata" }, { name: "AMRAP 3", protocol: "amrap" }, null])
+    assert.equal(EF.isRated(e), false, e?.name);
+});
+test("the boxes lead with reps in reserve and carry the RPE underneath", () => {
+  assert.deepEqual(EF.BOXES.map(b => b.label), ["5+", "4", "3", "2", "1", "0"]);
+  assert.deepEqual(EF.BOXES.map(b => b.rpe), [5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(EF.BOXES.map(b => b.rir), [5, 4, 3, 2, 1, 0]);
+  assert.equal(EF.rirText(2), "2"); assert.equal(EF.rirText(7), "5+"); assert.equal(EF.rirText(0), "0"); assert.equal(EF.rirText(null), "");
 });
 
 const sess = (id, daysAgo, post, now) => ({ id, date: new Date(now - daysAgo * 864e5).toISOString(), checkin: { post } });

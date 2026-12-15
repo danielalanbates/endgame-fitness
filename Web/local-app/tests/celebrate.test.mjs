@@ -17,7 +17,7 @@ test("a plain set gets a small pop; combos and finished exercises get a bigger o
   assert.deepEqual([a.palette, b.palette, c.palette], ["cool", "warm", "gold"]);
   assert.equal(c.stars, true); assert.equal(a.stars, false);
   assert.deepEqual([a.cue, b.cue, d.cue], ["xp", "combo", "exercise"]);
-  assert.equal(C.setCheer({ gain: 0 }).label, "+0 XP"); assert.equal(C.setCheer({ gain: "x", combo: -3 }).tier, 1, "junk is a plain pop");
+  assert.equal(C.setCheer({ gain: 0 }).label, "Set logged", "a set with no XP still gets its pop"); assert.equal(C.setCheer({ gain: "x", combo: -3 }).tier, 1, "junk is a plain pop");
 });
 
 test("it is fast: every set effect is under a second and the finish effects under two and a half", () => {
