@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.31.0] - 2026-12-15: Ramp-up sets with weights, box heights, assisted pull-ups, pain that skips ahead, and a clearer Progress page
+
+Daniel, after Day 3: "the volume per workout graph to have X and Y axis", "different colors based on missed days versus completed days versus days where the user did some", "rename awards achievements", "nothing is actually making the timer start", "warm-up dumbbell press, and there's no weights given", "take out the check mark", "box squat ... needs height of a box prescribed", "number in reserves ... only 'number in' visible", "sometimes it makes a sound effect and pop up ... but not all the time", "assisted pull-ups has a weird dash ... weight should be subtraction", "log pain button ... default to during the exercise", "skip or replace exercises that use the joint", "skip button in the drop-down menu". Details: `Docs/WORKOUT_POLISH.md`.
+
+### Added
+- **Ramp-up sets with weights** (`ramp.mjs`): the "Ramp-up Sets for X" line becomes real sets (about 50 / 70 / 85% of the first working set) with weight, reps and effort boxes, placed directly above the lift. They never count for volume, XP or records.
+- **Box height** on box squats, pistols, jumps and step-ups, and **assisted pull-ups shown as a minus weight** with a suggested help to edit and a note (`setup.mjs`); both are remembered per exercise.
+- **Log pain button on every exercise**, defaulting to "During this exercise"; it stops that exercise and swaps or skips later ones that load the same joint (`pain-skip.mjs`).
+- **Skip Exercise** in every exercise menu, with Undo.
+- **Volume per Workout chart with labelled axes** (`charts.mjs`) and a **colour-coded calendar with legend** (`calendar.mjs`): done, partly done, missed, rest.
+
+### Changed
+- **No ✓ box any more:** every normal set (warm-ups, timed holds, skills, mobility, cardio too) finishes with the effort boxes. The big number is reps in reserve (RIR), RPE is small; the next set pulses and says "Finished? Tap how many reps you had left (RIR)". The "Target" chip reads "Target: 2 RIR".
+- **Awards is now Achievements.**
+- The timer button says what it does ("▶ Start 3 min timer").
+
+### Fixed
+- A finished set now always pops and sounds; sets that earn no XP (holds, warm-ups) were silent.
+- "Band -Assisted Pull-ups" is "Band-Assisted Pull-ups" (`MODEL_VERSION` 9).
+
 ## [7.30.0] - 2026-12-15: Tap how hard it was to finish a set, and what you tell us now changes your next workout
 
 Daniel: "We can replace the done button and check marks with RPE / Boxes. I don't know how to communicate visually that selecting it means the sets over but that's the goal", "Are you using user feedback of every single kind to adjust programming".

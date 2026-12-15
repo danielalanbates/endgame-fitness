@@ -78,7 +78,7 @@ export function startButton(e, ei, compact = false) {
   const a = activeWorkout(), w = a?.workTimer;
   if (w && w.id === e.id) return compact ? `<span class="chip hint work-running" title="Timer running at the top">⏱</span>` : `<div class="work-start"><small class="muted">⏱ The timer is running at the top of the screen.</small></div>`;
   const spec = WT.timerSpec(e); if (!spec) return "";
-  if (compact) return `<button type="button" class="btn sm icon-sm" data-act="workStart" data-ei="${ei}" aria-label="Start the timer for ${esc(e.name)}" title="${esc(WT.startLabel(spec, e).replace("▶ ", ""))}">▶</button>`;
+  if (compact) return `<button type="button" class="btn sm primary work-start-mini" data-act="workStart" data-ei="${ei}" aria-label="Start the timer for ${esc(e.name)}">${esc(WT.startLabel(spec, e))}</button>`; // a worded button, not a bare ▶: the start must be obvious on the folded warm-up row too
   return `<div class="work-start"><button type="button" class="btn primary" data-act="workStart" data-ei="${ei}">${esc(WT.startLabel(spec, e))}</button></div>`;
 }
 /** The bar at the top of the workout while a timer is on. Also restarts the clock after a page reload. */

@@ -16,7 +16,7 @@ import { settleAway } from "./away.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 8; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list. BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 9; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted". BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -264,7 +264,8 @@ const IMPL_WORDS = /\b(Barbell|Dumbbell|Kettlebell|Cable|Band|Bodyweight|Suspens
 export function displayName(base, implement) {
   const label = IMPLEMENT_LABEL[implement] ?? "";
   if (!label) return base;
-  const rest = base.replace(IMPL_WORDS, "").replace(/\s{2,}/g, " ").trim();
+  if (new RegExp(`^${label}[-–]`, "i").test(base)) return base; // "Band-Assisted Pull-ups" already starts with its implement (it used to come out as "Band -Assisted Pull-ups")
+  const rest = base.replace(IMPL_WORDS, "").replace(/\s{2,}/g, " ").trim().replace(/^[-–\s]+/, "");
   return rest ? `${label} ${rest}` : base;
 }
 /** Implements the player owns for a catalog lift, in catalog order (first = the default). */

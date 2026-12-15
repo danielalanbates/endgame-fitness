@@ -54,12 +54,12 @@ function originOf(el, ei, si) {
 /** The pop for one ticked set: bubble + sparkles + notes. `el` is the tapped ✓ box (or { dataset } when it came from elsewhere). */
 export const cheerSet = safely(function cheerSet({ el, ei, si, gain, combo = 0, exerciseDone = false, counter = true }) {
   const s = T().settings;
-  if (!s.xpPopups || !(gain > 0)) return;
-  const cheer = C.setCheer({ gain, combo, exerciseDone });
+  if (!s.xpPopups) return;
+  const cheer = C.setCheer({ gain: Math.max(0, Number(gain) || 0), combo, exerciseDone }); // every finished set gets its pop and sound, XP or not
   say(`${cheer.label}${cheer.sub ? `, ${cheer.sub}` : ""}`);
   if (soundOn()) play(C.toneFor(cheer.cue, cheer.step));
   if (cheer.tier > 1) buzz(cheer.vibrate);
-  if (counter && ui.xpFrom == null) ui.xpFrom = Math.max(0, (T().active?.xp || 0) - gain); // the workout's XP counter counts up from here (the first tap of a quick run of taps wins)
+  if (counter && gain > 0 && ui.xpFrom == null) ui.xpFrom = Math.max(0, (T().active?.xp || 0) - gain); // the workout's XP counter counts up from here (the first tap of a quick run of taps wins)
   if (!canAnimate()) return note(`${cheer.label}${combo >= 2 ? ` · Combo x${combo}` : ""}`); // plain text, as before
   const { x, y } = originOf(el, ei, si), d = doc(), w = globalThis.innerWidth;
   // The bubble floats up and fades.
