@@ -1,0 +1,88 @@
+// rolling.mjs — where a "days on / days off" player is in their cycle, worked out from what they have done, not from the calendar.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
+//
+// Pure logic, no screens. Why it exists (7.29.0): the old rule counted days from a start date, so
+//  - a rebuild (every release that changes the generator rebuilds saved programs) moved the start date to today and the cycle
+//    jumped back to Day 1, telling a player who had finished Days 1 and 2 to do Day 1 again;
+//  - a day that was missed simply vanished from the cycle;
+//  - "done" marks looked only at today or at a calendar week, which means nothing in a 5-day cycle.
+// Now the next workout is the day after the last one done (or skipped). Rest days (the "off" days) come after the last training
+// day of a cycle. A missed day waits for the player: nothing in the program is silently dropped. Weekly programs (fixed weekdays)
+// are not touched by any of this.
+export const DAY = 864e5;
+const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const dayNo = w => { const m = /^Day (\d+)/i.exec(String(w?.dayOfWeek || "")); return m ? Number(m[1]) : null; };
+
+/** The main session of each training day, in order: [{ k, w }]. Null when the schedule is not a clean Day 1..N list. */
+export function mainDays(t) {
+  const out = [], seen = new Set();
+  for (const w of t?.schedule || []) {
+    const k = dayNo(w);
+    if (!k || seen.has(k) || t.customProgram?.days?.[w.dayIndex]?.session) continue; // second sessions of a day never move the cycle
+    seen.add(k); out.push({ k, w });
+  }
+  out.sort((a, b) => a.k - b.k);
+  const on = Number(t?.cycleDaysOn);
+  return out.length && on >= 1 && out.length === on && out.every((m, i) => m.k === i + 1) ? out : null;
+}
+
+/** Which training day (1..N) a finished session was: the number saved with it (7.29.0 on), else by its name, and its day number when several days share a name. */
+export function dayOfSession(s, mains) {
+  if (Number.isInteger(s?.rollDay) && mains.some(m => m.k === s.rollDay)) return s.rollDay; // survives a rebuild that renames the days
+  const same = mains.filter(m => m.w.workoutType === s?.programName);
+  if (same.length === 1) return same[0].k;
+  if (same.length > 1 && Number.isInteger(s?.dayIndex)) return same.find(m => m.w.dayIndex === s.dayIndex)?.k ?? null;
+  return null;
+}
+
+/**
+ * Today's place in the cycle, or null when the player is not on a rolling program (or the schedule cannot be read that way).
+ *   { on, off, next, k, rest, trainedToday, missed, lapDone, lapStartMs, last, openFrom, entry }
+ *   k: the day to train today (the one done today, if one was) · rest: today is an off day · next: the day after the last one done
+ *   missed: whole days the next day has been waiting · lapDone: Set of day numbers finished in the current cycle
+ *   lapStartMs: when this cycle began (what the Program page checks "done" against) · entry: the schedule entry for k · nextEntry: for next
+ */
+export function rollingState(t, now = Date.now()) {
+  if (t?.scheduleMode !== "rolling") return null;
+  const mains = mainDays(t); if (!mains) return null;
+  const on = mains.length, off = Math.max(0, Number(t.cycleDaysOff) || 0), today = dayStart(now);
+  const events = [];
+  for (const s of t.sessions || []) {
+    const k = dayOfSession(s, mains), at = new Date(s?.date).getTime();
+    if (k && Number.isFinite(at) && at <= now + DAY) events.push({ at, k });
+  }
+  for (const x of t.rollSkips || []) if (mains.some(m => m.k === x.k) && Number.isFinite(x.at)) events.push({ at: x.at, k: x.k, skipped: true });
+  events.sort((a, b) => a.at - b.at);
+
+  let next = 1, openFrom = dayStart(t.rollingStartDay ?? now), lap = new Set(), lapStartMs = null, finished = false, last = null;
+  for (const e of events) {
+    const day = dayStart(e.at);
+    if (finished) { lap = new Set(); lapStartMs = null; finished = false; } // the first day after a finished cycle starts a new one
+    if (lapStartMs == null) lapStartMs = day;
+    if (!e.skipped) lap.add(e.k); // a skipped day is passed over, never ticked
+    last = { k: e.k, day, skipped: !!e.skipped };
+    if (e.k >= on) { finished = true; next = 1; openFrom = e.skipped ? day : day + (off + 1) * DAY; }
+    else { next = e.k + 1; openFrom = e.skipped ? day : day + DAY; }
+  }
+  if (finished && today >= openFrom) { lap = new Set(); lapStartMs = null; } // rest is over: a fresh cycle, nothing ticked yet
+
+  const trainedToday = !!last && !last.skipped && last.day === today;
+  const rest = !trainedToday && today < openFrom;
+  const k = trainedToday ? last.k : rest ? null : next;
+  const missed = !trainedToday && !rest && last ? Math.max(0, Math.round((today - openFrom) / DAY)) : 0;
+  return { on, off, next, k, rest, trainedToday, missed, lapDone: lap, lapStartMs: lapStartMs ?? today, last, openFrom,
+    entry: k ? mains.find(m => m.k === k).w : null, nextEntry: mains.find(m => m.k === next).w };
+}
+
+/** Skip a day: the cycle moves on to the day after it, today. Returns the day number skipped, or null. */
+export function skipDay(t, now = Date.now()) {
+  const r = rollingState(t, now); if (!r || r.rest || r.trainedToday || !r.k) return null;
+  (t.rollSkips ||= []).push({ k: r.k, at: now });
+  if (t.rollSkips.length > 40) t.rollSkips.splice(0, t.rollSkips.length - 40);
+  return r.k;
+}
+
+/** True for a day's main session (not a second session of the same day). */
+export const isMainEntry = (t, w) => !!w && !t?.customProgram?.days?.[w.dayIndex]?.session;
+/** The "Day k" number of a main schedule entry, or null. */
+export const dayNumberOf = (t, w) => (isMainEntry(t, w) ? dayNo(w) : null);

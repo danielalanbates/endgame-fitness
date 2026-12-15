@@ -3,6 +3,9 @@
 // tracking inference (ExerciseLibrary.inferTracking) and today's scheduled workout.
 // Engine-owned: no program definitions live here. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 
+import { rollingState } from "./rolling.mjs";
+import { withSides } from "./sides.mjs";
+
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /** ProgramTargetParser.parse */
@@ -46,7 +49,9 @@ export function parseTarget(raw) {
 export const hasTarget = p => p.sets != null || p.repMin != null || p.seconds != null;
 
 /** PlannedExercise.schemeText: "4 × 8–12", "3 × 30s", "10 min"; metcon/intensifier schemes lead with the protocol. */
-export function schemeText(p) {
+/** One-sided movements say whose count it is: "2 × 10 each side" (sides.mjs). */
+export const schemeText = p => withSides(schemeCore(p), p.protocol ? "" : p.name);
+function schemeCore(p) {
   if (p.protocol === "emom") return `EMOM ${p.rounds || p.minutes}`;
   if (p.protocol === "amrap") return `AMRAP ${p.minutes}`;
   if (p.protocol === "tabata") return `Tabata 8×20s`;
@@ -118,6 +123,8 @@ export const newId = () => (globalThis.crypto?.randomUUID?.() ?? `id-${Date.now(
 export function todaysWorkout(state, now = new Date()) {
   const s = state.schedule || [];
   if (!s.length) return null;
+  const roll = rollingState(state, +now); // generated rolling programs follow what has been done, not the calendar (rolling.mjs)
+  if (roll) return roll.entry;
   const start = new Date((state.scheduleMode === "rolling" && state.rollingStartDay) || state.cycleStartDay || now); start.setHours(0, 0, 0, 0);
   const today = new Date(now); today.setHours(0, 0, 0, 0);
   const diff = Math.round((today - start) / 86400000);

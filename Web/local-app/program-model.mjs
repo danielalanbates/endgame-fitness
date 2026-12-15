@@ -12,6 +12,7 @@ import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, rou
 import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as MC from "./micro-cycle.mjs";
+import { settleAway } from "./away.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -60,7 +61,7 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
   Object.assign(t, { programming: program.requested ? { ...a, ...program.requested } : a, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
     mesoPhases: PG.mesoPhasesFor(program), scheduleMode: rolling ? "rolling" : "weekly", cycleDaysOn: a.daysOn, cycleDaysOff: a.daysOff,
     trainingWeekdays: rolling ? [] : [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
-    rotationIndexed: false, cycleStartDay: keepCycle ? t.cycleStartDay : weekStart(now), rollingStartDay: today.getTime(), programEditedByUser: false, programModel: MODEL_VERSION });
+    rotationIndexed: false, cycleStartDay: keepCycle ? t.cycleStartDay : weekStart(now), rollingStartDay: keepCycle && t.rollingStartDay != null ? t.rollingStartDay : today.getTime(), programEditedByUser: false, programModel: MODEL_VERSION });
   delete t.programConfig;
   delete t.programUpdateNotice;
   return program;
@@ -165,7 +166,8 @@ export function needsRebuild(t) {
  * workout is in progress. Returns true when it changed the player's program.
  */
 export function ensureProgram(t, g, now = Date.now()) {
-  if (!g?.onboarded || t.active || !needsRebuild(t)) return false;
+  const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
+  if (!g?.onboarded || t.active || !needsRebuild(t)) return slid > 0;
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);
