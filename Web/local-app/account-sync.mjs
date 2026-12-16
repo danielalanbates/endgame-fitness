@@ -192,6 +192,8 @@ export function mapLegacySessions(p) {
       date: new Date(s.started).toISOString(),
       programName: String(meta?.programName || s.name || "Workout"),
       notes: meta?.notes ?? undefined,
+      ...(Number.isInteger(meta?.dayIndex) && meta.dayIndex >= 0 && meta.dayIndex < 50 ? { dayIndex: meta.dayIndex } : {}),
+      ...(Number.isInteger(meta?.rollDay) && meta.rollDay >= 1 && meta.rollDay <= 14 ? { rollDay: meta.rollDay } : {}),
       ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
       duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
@@ -307,6 +309,8 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
       const cAt = Date.parse(cs.updatedAt || cs.date) || 0, lAt = Date.parse(ls.updatedAt || ls.date) || 0;
       if (cRev > lRev || (cRev === lRev && cAt > lAt + 1000)) {
         const { flagged, ...clean } = cs;
+        // The account copy has no plan counts or skipped list, and older saves no day number: keep this device's (they place the day in the cycle).
+        for (const k of ["dayIndex", "rollDay", "plan", "skipped", "xpEarned"]) if (clean[k] == null && ls[k] != null) clean[k] = ls[k];
         t.sessions[idx] = clean;
         updated++;
       }
@@ -400,6 +404,9 @@ export function exportAnswers(store, playerId) {
       updatedAt: s.updatedAt || s.date,
       programName: String(s.programName || "Workout").slice(0, 120),
       duration: Number(s.duration) || 60,
+      // which program day it was, so another device (or this one after its storage is cleared) can still place it after a rebuild renames the days
+      ...(Number.isInteger(s.dayIndex) ? { dayIndex: s.dayIndex } : {}),
+      ...(Number.isInteger(s.rollDay) ? { rollDay: s.rollDay } : {}),
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
       ...(CK.normalizeCheckin(s.checkin) ? { checkin: CK.normalizeCheckin(s.checkin) } : {}),
       ...(timed.length ? { timed } : {}),

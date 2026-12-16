@@ -26,13 +26,52 @@ export function mainDays(t) {
   return out.length && on >= 1 && out.length === on && out.every((m, i) => m.k === i + 1) ? out : null;
 }
 
-/** Which training day (1..N) a finished session was: the number saved with it (7.29.0 on), else by its name, and its day number when several days share a name. */
+/** A workout name without the note in brackets at its end: "Upper Body A (Push/Pull Superset)" → "Upper Body A". */
+export const baseLabel = name => String(name ?? "").replace(/\s*\([^()]*\)\s*$/, "").trim().toLowerCase();
+/**
+ * True when a saved workout name is the same program day as a schedule label. A rebuild can change the note in brackets
+ * (7.33.0 dropped "(Push/Pull Superset)" when a hurt elbow took the superset out) without it being another day.
+ */
+export const sameWorkout = (saved, label) => !!saved && !!label && (saved === label || baseLabel(saved) === baseLabel(label));
+
+/**
+ * Which training day (1..N) a finished session was, in this order:
+ *  1. the day number saved with it (7.29.0 on, and stamped on older sessions before every rebuild: stampDays);
+ *  2. its exact name, then its name without the note in brackets (several days with one name: the saved schedule index picks);
+ *  3. the saved schedule index, when that entry is still a main day whose name starts with the same word (so an old
+ *     "Before bed · Breathing" session never lands on a strength day that happens to share its index).
+ * Rebuilds rename days, and before 7.38.0 a renamed day dropped out of the cycle: Daniel's Day 3 did on 2026-12-16.
+ */
 export function dayOfSession(s, mains) {
   if (Number.isInteger(s?.rollDay) && mains.some(m => m.k === s.rollDay)) return s.rollDay; // survives a rebuild that renames the days
-  const same = mains.filter(m => m.w.workoutType === s?.programName);
-  if (same.length === 1) return same[0].k;
-  if (same.length > 1 && Number.isInteger(s?.dayIndex)) return same.find(m => m.w.dayIndex === s.dayIndex)?.k ?? null;
+  for (const match of [m => m.w.workoutType === s?.programName, m => sameWorkout(s?.programName, m.w.workoutType)]) {
+    const same = mains.filter(match);
+    if (same.length === 1) return same[0].k;
+    if (same.length > 1) return Number.isInteger(s?.dayIndex) ? same.find(m => m.w.dayIndex === s.dayIndex)?.k ?? null : null;
+  }
+  if (Number.isInteger(s?.dayIndex)) {
+    const m = mains.find(x => x.w.dayIndex === s.dayIndex), first = v => baseLabel(v).split(/[\s·:]+/)[0];
+    if (m && first(s.programName) && first(s.programName) === first(m.w.workoutType)) return m.k;
+  }
   return null;
+}
+
+/**
+ * Writes the day number (rollDay) onto every finished session that does not have one yet, read against the schedule the
+ * player has now. Run it BEFORE a rebuild replaces the schedule (program-model.mjs installProgram) and on every launch,
+ * so a later rebuild that renames or reorders the days can never take a finished day out of the cycle.
+ * Returns how many sessions were stamped (the caller saves). Weekly programs are left alone.
+ */
+export function stampDays(t) {
+  if (t?.scheduleMode !== "rolling") return 0;
+  const mains = mainDays(t); if (!mains) return 0;
+  let n = 0;
+  for (const s of t.sessions || []) {
+    if (!s || Number.isInteger(s.rollDay)) continue;
+    const k = dayOfSession(s, mains);
+    if (k) { s.rollDay = k; n++; }
+  }
+  return n;
 }
 
 /**
@@ -41,6 +80,7 @@ export function dayOfSession(s, mains) {
  *   k: the day to train today (the one done today, if one was) · rest: today is an off day · next: the day after the last one done
  *   missed: whole days the next day has been waiting · lapDone: Set of day numbers finished in the current cycle
  *   lapStartMs: when this cycle began (what the Program page checks "done" against) · entry: the schedule entry for k · nextEntry: for next
+ *   cycleDone: the last day of the cycle is done and the next cycle opens on openFrom (nextEntry is then the next cycle's Day 1)
  */
 export function rollingState(t, now = Date.now()) {
   if (t?.scheduleMode !== "rolling") return null;
@@ -70,7 +110,10 @@ export function rollingState(t, now = Date.now()) {
   const rest = !trainedToday && today < openFrom;
   const k = trainedToday ? last.k : rest ? null : next;
   const missed = !trainedToday && !rest && last ? Math.max(0, Math.round((today - openFrom) / DAY)) : 0;
-  return { on, off, next, k, rest, trainedToday, missed, lapDone: lap, lapStartMs: lapStartMs ?? today, last, openFrom,
+  // cycleDone: every day of this cycle is behind the player and the next cycle has not opened yet (the rest days after Day N).
+  // The ticks in lapDone belong to the cycle just finished: the Workouts page must not show the next cycle's Day 1 as done.
+  const cycleDone = finished && today < openFrom;
+  return { on, off, next, k, rest, trainedToday, missed, lapDone: lap, lapStartMs: lapStartMs ?? today, last, openFrom, cycleDone,
     entry: k ? mains.find(m => m.k === k).w : null, nextEntry: mains.find(m => m.k === next).w };
 }
 

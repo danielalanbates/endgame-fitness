@@ -35,6 +35,22 @@ For a generated program in rolling mode:
 - **Each side, each leg, each arm** (`sides.mjs`): "Thoracic Rotations 2 × 10" read as 20 reps. `schemeText` now adds "each side/leg/arm" for one-sided movements, the workout screen shows "Each side: do the full count on the left, then on the right", and circuit moves say how the count splits ("Walking Lunge 10 steps (5 each leg)"). Display only: names and history are unchanged, so no `MODEL_VERSION` bump. `tests/sides.test.mjs` sweeps generated programs and the mobility, balance and stability pools: a new one-sided movement without side words fails the test. Add new movements to the regexes in `sides.mjs`.
 - **Equipment on a phone**: "Where are you training?" one-tap setups (full gym, home gym, dumbbells & bands, bodyweight only) at the top of the Equipment tab with the Save button right under them; a "Training with … Change" line on the Workouts page. Saving a new setup keeps your place in the mesocycle (`continueMeso`).
 
+## Progress survives updates (7.38.0, reported Dec 16, 2026)
+
+"It says that I just finished day 1. Every time it updates, I lose my progress in my workouts. I just finished day 4 strength session." His account save held all four days; the app misplaced them.
+
+- **Cause 1, a renamed day.** Days 1 and 2 were saved before 7.29.0, so without `rollDay`; Day 3 was saved as "Upper Body Strength-Endurance A (Push/Pull Superset)". The 7.33.0 elbow rule removed the superset, and the rebuild every release triggers renamed the day to "Upper Body Strength-Endurance A". Name matching failed, so Day 3 dropped out of the cycle and the Program page tick went.
+- **Cause 2, the next cycle's Day 1 looked done.** After Day 4 (the last training day of a 4 on / 1 off cycle), auto-finish browses to the next workout, Day 1, which still showed "✓ Done" from the cycle just finished, and the summary said "Next workout: Day 1". Read together: "you just finished day 1".
+- **Cause 3, the account copy dropped the day.** `sessionsMeta` did not carry `dayIndex` / `rollDay`, so a restore from the account could not place a session after a rename.
+
+Rules now:
+- `dayOfSession`: valid `rollDay` → exact name → `sameWorkout` (name without the trailing note in brackets; `dayIndex` breaks a tie) → `dayIndex` only when that day's name starts with the same word.
+- `stampDays(t)` runs in `installProgram` and `ensureProgram` before the schedule is replaced, so every session carries `rollDay` from then on.
+- `rollingState().cycleDone`: all main days done and the next cycle not open yet. The Workouts page shows "Next cycle · <weekday>" in place of ✓ Done on that page with a caption, and `nextWorkout().opensAt` adds "after your rest day, on <weekday>" to the finish summary.
+- Program page main days tick from `lapDone`.
+- `account-sync.mjs`: `sessionsMeta` keeps `dayIndex` and `rollDay`; `mergeCloudSessions` keeps the device's when a newer cloud copy lacks them.
+- Tests: `tests/progress-survives-updates.test.mjs`.
+
 ## Limits and next steps
 
 - Estimated session minutes still count one side of each one-sided drill; a few minutes at most.
