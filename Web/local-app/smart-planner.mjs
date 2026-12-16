@@ -199,7 +199,7 @@ export function makeCtx(config) {
     modalityDay: c.modalityDay || null, // cardio-modality.mjs daysAround(): the leg training around this day and its place in the week's cardio
   };
 }
-const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || [])];
+const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || []), ...(ctx.flagsFor ? ctx.flagsFor(m.name) : [])]; // web: flagsFor adds the elbow rule (program-generator.mjs injuryFlags)
 /** Drills and warm-up drills: pool flags + the name-based extra flags + keyword rules (web; Swift filtered pool flags only). */
 const drillFlags = (d, ctx) => [...d.flags, ...(ctx.extraFlags[d.name] || []), ...(ctx.flagsFor ? ctx.flagsFor(d.name) : [])];
 

@@ -371,6 +371,21 @@ test("program differs for injuries and age (Program → Build Your Program → R
   assert.deepEqual(errors, []);
 });
 
+test("ticking Elbow under Injuries keeps every press, row, pull-up and curl out of the program, then unticking brings them back (390, touch)", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const elbowMoves = () => page.evaluate(async () => { const t = (await import("./core.mjs")).T(), PG = await import("./program-generator.mjs");
+    return [...new Set(t.customProgram.days.flatMap(d => d.items.map(i => i.name)).filter(n => PG.injuryFlags(n).includes("Elbow")))]; });
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfInjury"][data-v="Elbow"]'));
+  assert.deepEqual(await elbowMoves(), [], "nothing that loads the elbow is left, in lifts, warm-ups, power work or Tabata");
+  assert.ok((await progPrint(page)).lifts.length >= 8, "the program still has plenty of lifts");
+  await gotoTab(page, "programs");
+  assert.match(await page.locator(".content").innerText(), /Elbow: nothing in the program loads those areas \(left out:/, "the Program page says what the elbow kept out");
+  await page.screenshot({ path: SHOTS + "63-elbow-program-390.png", fullPage: true });
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfInjury"][data-v="Elbow"]')); // untick
+  assert.ok((await elbowMoves()).length > 0, "without the injury the pressing and pulling come back");
+  assert.deepEqual(errors, []);
+});
+
 test("Build Your Program: days on / days off and a max daily time, honoured on the Program page", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoTab(page, "programs");
