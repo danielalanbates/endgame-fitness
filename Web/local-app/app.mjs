@@ -80,7 +80,9 @@ async function checkForUpdate() {
   } catch { /* dev has no version.json; stay silent */ }
 }
 if (globalThis.document) {
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
+  // A tab left open for days: when it comes back, moves whose pain has aged out return and injury dates are kept (ensureProgram).
+  const refreshProgram = () => { try { if (store.players?.length && cur() && PM.ensureProgram(T(), G())) { persist(); render(); } } catch { /* the program is rebuilt at the next launch */ } };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); } });
   checkForUpdate();
 }
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${icon}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">➜</span></button>`;

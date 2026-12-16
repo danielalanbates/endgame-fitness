@@ -1,7 +1,8 @@
 // views-pain.mjs — the built-in pain plan sheet and the Program page's form/pain notes. Nothing here emails anyone.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { ui, T, openSheet, esc, actions, render } from "./core.mjs";
+import { ui, T, openSheet, esc, actions, render, persist, note } from "./core.mjs";
 import * as PP from "./pain-plan.mjs";
+import * as IC from "./injury-care.mjs";
 
 const EMOJI = { stop: "⛔", watch: "⚠️", clear: "✅" };
 const dateText = sec => new Date(sec * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" });
@@ -25,7 +26,15 @@ export function painSheets(s) {
     <footer class="row-end">${plan.exercise ? `<button class="btn" data-act="painPlanLog">Log how it feels</button>` : ""}<button class="btn primary" data-act="closeSheet">Done</button></footer></div></div>`;
 }
 
+/** "Is your elbow better?": a card per injury the player ticked that is four weeks old (injury-care.mjs). Shown on Workouts and Program. */
+export function injuryCheckCards() {
+  const t = T(), now = Date.now();
+  return IC.dueAreas(t, now).slice(0, 2).map(a => { const w = IC.weeksSince(t, a, now), lower = esc(a.toLowerCase());
+    return `<section class="card banner injury-check"><div><b>🩹 Is your ${lower} better?</b><small>You marked it as hurt ${w} ${w === 1 ? "week" : "weeks"} ago, so the exercises that load it are out of your program. If it feels fine now, they can come back. General guidance, not medical advice.</small></div><button class="btn sm primary" data-act="injuryBetter" data-v="${esc(a)}">It's better</button><button class="btn sm" data-act="injuryStill" data-v="${esc(a)}">Still hurts</button></section>`; }).join("");
+}
 Object.assign(actions, {
+  injuryBetter(el) { const a = el.dataset.v; if (IC.itsBetter(T(), a)) { persist(); note(`Good. Your ${a.toLowerCase()} is marked better and your program is being rebuilt.`); } render(); },
+  injuryStill(el) { const a = el.dataset.v; if (IC.stillHurts(T(), a)) { persist(); note(`Okay. Your ${a.toLowerCase()} stays out of the program. I'll ask again in 4 weeks.`); } render(); },
   painPlan(el) { openSheet("painPlan", { exercise: el.dataset.ex || null, area: el.dataset.area || null }); },
   painPlanArea(el) { if (ui.sheet?.name !== "painPlan") return; ui.sheet.area = ui.sheet.area === el.dataset.v ? null : el.dataset.v; render(); },
   painPlanLog() { const ex = ui.sheet?.exercise; if (ex) openSheet("logPain", { exercise: ex }); },
