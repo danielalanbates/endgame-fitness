@@ -23,6 +23,8 @@ Findings from a real-browser check (Chromium, real `AudioContext`): the Tabata d
 2. **iPhone silent switch.** Web Audio is muted while the ring/silent switch is on. `audioCtx()` now asks Safari for the "playback" audio session (`navigator.audioSession.type`, Safari 16.4+), and on older iPhones plays a silent looping clip made on the spot. It also resumes a context in the "interrupted" state (after a call).
 3. **Failing silently.** `warnIfMuted` runs 0.7 s after a Tabata or exercise timer starts; if the audio context is still not running it says so in a notice ("The timer can't play sound right now… Tap a beep under 'What the beeps mean' to test it").
 
+4. **Music (7.34.0).** Daniel: "if it is going to pause my now playing, tell it to resume when the sound effect is done." The "playback" session pauses other audio for good (W3C Audio Session note), and 7.32.0 held it, and the looping silent clip, for as long as the page was open. Now `playTones` takes the session only for the length of the beeps (`lease`) and hands it back `SESSION_TAIL_MS` (600 ms) after the last tone (`type = "auto"`, clip paused), which is what lets the music app resume. A fresh session starts its first tone `SESSION_LEAD_S` (0.12 s) late so the first milliseconds are not muted; opening the audio context in a tap takes nothing; the session is also handed back on `pagehide`. Beeps that overlap share one hold. The Settings caption under the sound switch says it. Tests: `tests/sound-session.test.mjs`. Considered and not used: `"transient-solo"` (the spec's "pause others, resume them after"); WebKit may map it to the ring-switch-muted category, which would bring the silent timer back, so it needs a real iPhone to try. A "let music keep playing under the beeps" setting (the `"ambient"` type: never pauses, but the silent switch mutes the beeps) is a possible follow-up.
+
 Not verifiable without a real phone: whether the silent-switch fix works on Daniel's iPhone. The next AI should ask him to try the Tabata with the switch on silent and report what the notice says.
 
 Tests: `tests/auto-finish.test.mjs` (logic, sound default), e2e "tabata sound" ×2 and "auto-finish" ×2 (screenshots 60–62).
@@ -31,4 +33,5 @@ Tests: `tests/auto-finish.test.mjs` (logic, sound default), e2e "tabata sound" �
 
 - A visual flash on phase changes for people who cannot hear the beeps (the card colours already change).
 - A setting to turn auto-finish off for good (today: "Not yet" per workout).
-- Pause the silent clip on older iPhones when no timer is running (it keeps the lock-screen "now playing" tile alive).
+- (Done 7.34.0) The silent clip on older iPhones now plays only while a beep does.
+- Real-phone check that a music app resumes after a beep (Apple Music, Spotify, podcasts differ); try `"transient-solo"` there.

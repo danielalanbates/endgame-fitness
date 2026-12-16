@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: beeps give the music back (7.34.0)
+
+- `sound.mjs`: `lease` / `release` hold the audio session only while tones play (`SESSION_TAIL_MS` 600, `SESSION_LEAD_S` 0.12), `endSession` on `pagehide`, the silent clip only while a beep plays. `tests/sound-session.test.mjs`. Open: real-phone check (silent switch still works? music resumes?); try `"transient-solo"`; a "keep music playing" setting.
+
 ## 2026-12-16: elbow injury drives the programming (7.33.0)
 
 - `injuryFlags` (`program-generator.mjs`) now adds `Elbow` to every elbow-loading move (catalog by `joints.mjs` stress ≥ 0.75, others by words); `smart-planner.mjs` `flagsOf` reads `ctx.flagsFor`. `MODEL_VERSION` 10. `tests/elbow-programming.test.mjs`. Daniel's saved answers list no injury: Elbow has to be ticked under Injuries (or stop-level Elbow pain logged) for it to apply.
