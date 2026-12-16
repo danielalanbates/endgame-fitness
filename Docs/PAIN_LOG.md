@@ -4,7 +4,7 @@ Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Not medical advice. Nothing in the pain flow is sent to a person or an email address (7.25.0).
 
 ## What a player does
-Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity 1–10, when (during / after / next day), optional note. The lift's chip shows the status. The history on the same sheet lists the last 8 entries for that lift, each with Delete.
+Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity 1–10, optional note. (7.36.0: the "when" question is gone. Pain after a set and pain during it have the same programming outcome, and "next day" told the app nothing. New entries are stored as `during`; `after` and `next-day` stay valid for entries logged before, and the server column keeps its check.) The lift's chip shows the status. The history on the same sheet lists the last 8 entries for that lift, each with Delete.
 
 ## Rules (`Web/local-app/pain-rules.mjs`, byte-identical copy in `Server/functions/_lib/pain-rules.mjs`)
 
@@ -16,6 +16,16 @@ Exercise card in Workouts → **Log pain…** → area (or "Not sure"), severity
 | review | severity 7+ in 28 days, or three entries of 4+ in 28 days | the Pain plan says the restriction runs the full four weeks from the latest entry. Nothing is emailed or sent to a person |
 
 Movements match on `painKey(name)`: lower case, single spaces.
+
+## Head pain / migraines (7.36.0)
+
+Daniel, a constant migraine sufferer: "I should be able to log head pain."
+- `Head` is a pain area (`PAIN_AREAS`, both copies of `pain-rules.mjs`) and an injury area (`INJURY_AREAS`, chip "Head / migraines" under Injuries).
+- **Head pain is never blamed on the lift it was logged on:** `restrictionFor` ignores `Head` events, so one migraine cannot stop Leg Curls. It acts through its area: severe (7+) or two moderate (4+) in four weeks is a stop-level area (`stopAreas`), and so is a ticked Head injury.
+- **What a Head stop keeps out** (`injuryFlags`, `HEAD_LIFTS` / `HEAD_WORDS` in `program-generator.mjs`): heavy barbell squats, deadlifts, bench, overhead press and rows, weighted dips and pull-ups (breath-held straining), handstand and pike push-ups (upside down), medicine-ball slams, jumps, burpees and the Olympic lifts (jarring or explosive; box jumps become a medicine-ball chest pass). Dumbbell, machine and cable versions, light work, cardio and mobility stay. Skills: handstand and HSPU steps are blocked.
+- **In a workout** (`pain-skip.mjs`): head pain swaps or skips only the exercises still to come that load Head, and the one it was logged on only if it loads Head itself.
+- The pain plan has head tips, head red flags (a thunderclap or post-blow headache, fever with a stiff neck, confusion, vision loss, one-sided weakness, a new pattern) and its own "coming back" steps. General guidance, not medical advice, not a diagnosis. A constant migraine sufferer should have a doctor's advice on training.
+- Tests: `tests/head-pain.test.mjs`, `Server/tests/pain-api.test.mjs`, three browser tests.
 
 ## The built-in Pain plan (7.25.0)
 

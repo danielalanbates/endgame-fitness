@@ -18,6 +18,7 @@ export const AREA_TIPS = Object.freeze({
   Hip: { avoid: "Skip deep squats, wide-stance work and heavy lunges.", train: "Upper body, easy cycling and short walks are usually fine when they do not hurt.", care: "Gentle hip movement such as glute bridges inside the pain-free range." },
   Neck: { avoid: "Skip heavy shrugs, overhead work and anything that makes you crane your neck.", train: "Lower body and supported upper-body work, keeping your head neutral.", care: "Slow chin tucks and gentle shoulder rolls. Never hold a stretch into pain." },
   Elbow: { avoid: "Skip heavy curls, skull-crushers, dips and hard gripping.", train: "Lighter, higher-rep work with a comfortable grip. Legs and core as usual.", care: "Gentle wrist and forearm movement. Never stretch into pain." },
+  Head: { avoid: "Skip heavy lifting that makes you hold your breath, upside-down positions (handstands, pike push-ups) and jarring jumps while a headache is active or building.", train: "Easy walking, light cycling and steady cardio you could talk through; lighter weights with smooth breathing (breathe out on the effort); mobility and stretching.", care: "Drink water, eat regularly, keep the room cool and the lights low if they bother you, and stop if the pain climbs. Never push through an aura or a headache that is building." },
   Other: { avoid: "Skip any movement that brings the pain on.", train: "Train what does not hurt, in a range where it does not hurt.", care: "Short walks and easy movement help most things settle." },
 });
 
@@ -31,6 +32,23 @@ export const RED_FLAGS = Object.freeze([
   "Chest pain, dizziness or trouble breathing at any time: stop and call emergency services.",
 ]);
 
+/** Extra red flags for one area, shown after the general ones. */
+export const AREA_RED_FLAGS = Object.freeze({
+  Head: [
+    "A sudden, severe headache that peaks within a minute (the worst of your life), or any headache after a blow to the head: call emergency services.",
+    "A headache with fever and a stiff neck, confusion, trouble speaking, loss of vision, or weakness or numbness on one side of the body.",
+    "Headaches that start during exercise for the first time, or a change in your usual migraine pattern: tell your doctor before you train hard again.",
+  ],
+});
+/** Coming back, for the areas where the general steps do not fit. */
+export const AREA_RETURN = Object.freeze({
+  Head: [
+    "Train when your head is clear at rest. If an aura or a headache is building, take an easy walk or skip the day.",
+    "Start with light weights and smooth breathing, never holding your breath.",
+    "Add weight and intensity slowly, a little each session. If a headache starts, stop and log it here.",
+    "Your program leaves heavy straining lifts, upside-down moves and jolting jumps out until your log has been quiet for four weeks.",
+  ],
+});
 /** How to come back after the program has been routing around it. */
 export const RETURN_STEPS = Object.freeze([
   "Wait until the area is quiet at rest and in daily life (stairs, carrying shopping, sleeping).",
@@ -79,14 +97,14 @@ export function painPlan({ exercise = null, area = null, events = [], injuries =
   const recentInArea = !!pickedArea && (events || []).some(e => e.area === pickedArea && now - e.at <= 14 * DAY && e.at <= now + 300);
   const level = key ? (r.level === "stop" || stopAreaNow ? "stop" : r.level) : (stopAreaNow ? "stop" : recentInArea ? "watch" : "clear");
   const severe = !!(r?.review) || (stopAreaNow && (events || []).some(e => e.area === pickedArea && e.severity >= 7 && now - e.at <= 28 * DAY));
-  const lower = pickedArea ? pickedArea.toLowerCase() : "that spot";
+  const lower = pickedArea === "Head" ? "head pain" : pickedArea ? pickedArea.toLowerCase() : "that spot";
   const appDid = [];
   if (level === "stop") {
     if (exercise) appDid.push(`${exercise} is out of your program and out of the swap suggestions, so you will not be asked to do it.`);
-    if (stopAreaNow) appDid.push(`Every lift that loads your ${lower} is routed around too, until the pain log settles.`);
+    if (stopAreaNow) appDid.push(pickedArea === "Head" ? "Heavy straining lifts, upside-down moves and jarring jumps are routed around until the pain log settles." : `Every lift that loads your ${lower} is routed around too, until the pain log settles.`);
     if (severe) appDid.push("Because the pain was severe or kept coming back, the restriction runs for the full four weeks from your latest entry. Testing it early only resets the clock.");
   } else if (level === "watch") {
-    appDid.push(exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
+    appDid.push(pickedArea === "Head" ? "Head pain is not blamed on the lift you were doing, so no single exercise changes. If it is serious or keeps coming back, heavy straining lifts, upside-down moves and jarring jumps are left out for four weeks." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
   } else {
     if (pickedArea && (injuries || []).includes(pickedArea)) appDid.push(`You marked your ${lower} as an injury, so your program steers around it wherever it can.`);
     appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's ⋯ menu and the program adjusts on its own.");
@@ -98,6 +116,6 @@ export function painPlan({ exercise = null, area = null, events = [], injuries =
     headline: level === "stop" ? (exercise ? `${exercise}: stopped for now` : `${pickedArea}: protected for now`)
       : level === "watch" ? (exercise ? `${exercise}: take it easy` : `${pickedArea}: take it easy`) : (exercise ? `${exercise}: no restriction` : "No pain restriction"),
     appDid, avoid: tips.avoid, train: tips.train, care: tips.care,
-    comeBack: [...RETURN_STEPS], redFlags: [...RED_FLAGS],
+    comeBack: [...(AREA_RETURN[pickedArea] || RETURN_STEPS)], redFlags: [...RED_FLAGS, ...(AREA_RED_FLAGS[pickedArea] || [])],
   };
 }

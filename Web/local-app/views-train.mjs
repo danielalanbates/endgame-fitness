@@ -884,17 +884,16 @@ export function trainSheets(s) {
   if (s.name === "logPain") {
     const key = PR.painKey(s.exercise || ""), r = L.painRestrictions(store, cur().id)[key];
     const mine = (T().pain || []).filter(x => x.key === key).sort((a, b) => b.at - a.at).slice(0, 8);
-    const inWorkout = Number.isInteger(s.ei) && !!T().active?.exercises?.[s.ei], guess = inWorkout ? PG.injuryFlags(T().active.exercises[s.ei].baseName || T().active.exercises[s.ei].name).find(a => PR.PAIN_AREAS.includes(a)) || "" : "";
+    const inWorkout = Number.isInteger(s.ei) && !!T().active?.exercises?.[s.ei], guess = inWorkout ? PG.injuryFlags(T().active.exercises[s.ei].baseName || T().active.exercises[s.ei].name).find(a => a !== "Head" && PR.PAIN_AREAS.includes(a)) || "" : "";
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
       ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
       <p class="caption">Repeated or severe pain flags a lift to stop; your program swaps it out automatically. This is not medical advice.</p>
       <label class="field">Where<select name="painArea"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option ${a === guess ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
       <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 2 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
-      <label class="field">When<select name="painTiming"><option value="during" ${inWorkout ? "selected" : ""}>During this exercise</option><option value="after" ${inWorkout ? "" : "selected"}>After the session</option><option value="next-day">Next day</option></select></label>
       ${inWorkout ? `<label class="check-row"><input type="checkbox" name="painSkip" checked> <span><b>Skip or swap this exercise, and any later ones that load the same joint</b><small>Recommended. Anything you have already done stays logged. You can undo a skip from the workout.</small></span></label>` : ""}
       <label class="field">Note<input name="painNote" maxlength="280" placeholder="Optional"></label>
       <button class="btn primary" data-act="savePain">Save pain entry</button>
-      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity} · ${esc(m.timing)}${m.area ? " · " + esc(m.area) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
+      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.area ? " · " + esc(m.area) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
     </div></div>`;
   }
   if (s.name === "howTo") {

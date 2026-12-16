@@ -26,7 +26,7 @@ export const PRIORITIES = [
   { id: "sport", label: "Sport performance", goal: "General Fitness", icon: "⚡" },
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
-export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"];
+export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head"];
 /** Range-of-motion screen areas (WORLD_CLASS_GAPS Objective 4): restricted areas steer mobility drills. */
 export const ROM_AREAS = [["shoulder", "Shoulders"], ["hip", "Hips"], ["ankle", "Ankles"], ["tspine", "Upper back"]];
 /**
@@ -570,7 +570,7 @@ function sportFinisher(a, gear, room) {
   return null;
 }
 /** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
-const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee"];
+const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head"]; // Head: explosive max-effort lifting (migraines)
 export const olympicBlocked = (gear, injuries) => (gear.includes("barbell") ? OLYMPIC_FLAGS.filter(f => injuries.includes(f)) : null);
 function olympicBlock(plan, gear, injuries, k, room) {
   if (!plan?.olympic.length || olympicBlocked(gear, injuries)?.length !== 0 || room < 12) return null;
@@ -578,7 +578,7 @@ function olympicBlock(plan, gear, injuries, k, room) {
   return SP.item({ kind: "power", name, sets: 5, reps: "2", minutes: 12, muscles: {}, olympic: true });
 }
 function powerBlock(ctx) {
-  if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
+  if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip") || ctx.injuries.includes("Head")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
   if (ctx.gear.includes("kettlebell") && !ctx.injuries.includes("Low back")) return SP.item({ kind: "power", name: "Kettlebell Swings (explosive)", sets: 3, reps: "8", minutes: 4, muscles: {} });
   return SP.item({ kind: "power", name: ctx.beginner ? "Low Box Jumps" : "Box Jumps", sets: 3, reps: "3", minutes: 4, muscles: {} });
 }
@@ -1181,7 +1181,26 @@ export function injuryFlags(name) {
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
   if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
   if (loadsElbow(name, m)) out.add("Elbow");
+  if (loadsHead(name, m)) out.add("Head");
   return [...out];
+}
+/**
+ * Head pain / migraines (7.36.0): what can set one off or make it worse is breath-held heavy lifting, upside-down positions and jarring
+ * impact. Those are what a Head injury (or stop-level head pain) keeps out; steady lifting, cardio, mobility and light work stay.
+ * Not medical advice.
+ */
+const HEAD_LIFTS = new Set(["Back Squats", "Barbell Box Squats", "Front Squats", "Deadlifts", "Trap Bar Deadlifts", "Barbell Bench Press", "Overhead Press", "Barbell Rows",
+  "Weighted Dips", "Weighted Pull-ups", "Handstand Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Medicine Ball Slams"]);
+const HEAD_WORDS = /handstand|headstand|pike push|burpee|jump|\bslams?\b|snatch|clean|jerk|sprint|^(?!.*(dumbbell|machine|cable|band|landmine|kettlebell|goblet|neutral|smith)).*(back squat|front squat|box squat|deadlift|bench press|overhead press|barbell row)/i;
+const NOT_HEAD = /scapular|leg swing|romanian|good morning stretch|stiff-leg stretch|cleaning/i;
+const headCache = new Map();
+function loadsHead(name, m) {
+  const key = String(name);
+  if (!headCache.has(key)) {
+    const prep = !m && /^(?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) (.+?)(?: \(.*)?$/.exec(key);
+    headCache.set(key, m ? HEAD_LIFTS.has(key) : prep ? HEAD_LIFTS.has(prep[1]) : HEAD_WORDS.test(key) && !NOT_HEAD.test(key));
+  }
+  return headCache.get(key);
 }
 /**
  * A hurt elbow keeps out every press, row, pull-up, curl and triceps move, not just the seven the Swift tags named (Daniel,

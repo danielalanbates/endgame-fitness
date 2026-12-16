@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: head pain; no "when" question (7.36.0)
+
+- `Head` in `PAIN_AREAS` (web + server copies) and `INJURY_AREAS`; `injuryFlags` Head rule (`HEAD_LIFTS`, `HEAD_WORDS`); `restrictionFor` ignores Head events; `pain-skip.mjs` handles Head; pain-plan tips/red flags; timing optional (default `during`). `tests/head-pain.test.mjs`. Open: the effect on a real migraine sufferer's training needs Daniel's feedback; migraine-specific check-ins (aura, triggers) not built.
+
 ## 2026-12-16: pain exclusions lift by themselves; injury check-in (7.35.0)
 
 - `program-model.mjs`: `refreshPainExpiry`, `trackInjuries`, `clearInjury`; `injury-care.mjs` (`dueAreas`, `stillHurts`, `itsBetter`); `views-pain.mjs` `injuryCheckCards` on Workouts and Program. `tests/injury-care.test.mjs`. Open: the dates are per device (not synced); a "remind me in a week" answer; real-phone check.
