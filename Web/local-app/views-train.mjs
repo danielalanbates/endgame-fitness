@@ -29,6 +29,7 @@ import * as AW from "./away.mjs"; // lighter first workout after a break (away.m
 import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and the bar (views-work.mjs)
 import * as CH from "./charts.mjs"; // the volume chart with labelled axes (charts.mjs)
 import * as CAL from "./calendar.mjs"; // done / partly done / missed days for the calendar (calendar.mjs)
+import { injuryCheckCards } from "./views-pain.mjs"; // "Is your elbow better?" (injury-care.mjs)
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
@@ -103,6 +104,7 @@ export function workoutsView() {
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
   ${missedCard}
+  ${injuryCheckCards()}
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`

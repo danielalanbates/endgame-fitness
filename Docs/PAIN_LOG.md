@@ -36,7 +36,8 @@ Daniel: the app is fully contained; injuries must never be sent to his email. Th
 4. Program: `program-model.mjs` `buildFromAnswers` derives the stop list from `t.pain` and passes it to `program-generator.mjs` `generateProgram(…, { avoid })`, which reaches the planner's `ranked()`. The list is also stored on the program (`customProgram.avoid`) for swap and substitute suggestions. `local-game.mjs` refreshes that list on every log or delete.
 
 ## Not done yet
-- A stop flag does not change the active program until the player rebuilds it (Build Your Program). The Program view says so.
+- (Done 7.35.0) A stop flag used to leave moves out until the next rebuild even after its four weeks ended. `program-model.mjs` `refreshPainExpiry` compares the list the program was built with (`customProgram.avoid`) with today's and rebuilds (mesocycle week kept) when they differ. It runs when the app opens (`ensureProgram`) and when a long-open tab comes back (`visibilitychange` in `app.mjs`); a pain save already rebuilt through `accommodatePain`. The "What your program learned" log says "X is back in your program".
+- (Done 7.35.0) **Ticked injuries are re-checked** (`injury-care.mjs`): `t.injurySince` / `t.injuryAsked` (this device) date each ticked injury (`trackInjuries`, run on every rebuild and at launch). After 28 days a card on Workouts and Program asks "Is your elbow better?": **It's better** (`clearInjury`: un-ticks it, rebuilds, logs it, shows "What changed") or **Still hurts** (asks again in 28 days). Never during a workout. Pain logged in the last four weeks still holds its own moves out after "It's better".
 - Watch-level effects are implemented in 7.8.0 (see `Docs/MICRO_CYCLE.md`).
 
 ## Tests

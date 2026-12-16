@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: pain exclusions lift by themselves; injury check-in (7.35.0)
+
+- `program-model.mjs`: `refreshPainExpiry`, `trackInjuries`, `clearInjury`; `injury-care.mjs` (`dueAreas`, `stillHurts`, `itsBetter`); `views-pain.mjs` `injuryCheckCards` on Workouts and Program. `tests/injury-care.test.mjs`. Open: the dates are per device (not synced); a "remind me in a week" answer; real-phone check.
+
 ## 2026-12-16: beeps give the music back (7.34.0)
 
 - `sound.mjs`: `lease` / `release` hold the audio session only while tones play (`SESSION_TAIL_MS` 600, `SESSION_LEAD_S` 0.12), `endSession` on `pagehide`, the silent clip only while a beep plays. `tests/sound-session.test.mjs`. Open: real-phone check (silent switch still works? music resumes?); try `"transient-solo"`; a "keep music playing" setting.

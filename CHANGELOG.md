@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.35.0] - 2026-12-16: Pain exclusions lift by themselves, and ticked injuries are re-checked every four weeks
+
+Daniel: "How long are injuries going to stay out of the program?" and "Yes, build both of those". Details: `Docs/PAIN_LOG.md`.
+
+### Added
+- **"Is your elbow better?"** (`injury-care.mjs`): four weeks after an injury is ticked under Build Your Program, a card on Workouts and Program asks. "It's better" un-ticks it and brings the moves back; "Still hurts" asks again in four weeks. It never appears during a workout.
+
+### Fixed
+- **Moves kept out by pain now come back on their own** after the four weeks. The program only rebuilt when pain was saved, so a stopped lift stayed out until someone pressed Rebuild. It now rebuilds when the app opens or a long-open tab comes back (`refreshPainExpiry`), keeping the mesocycle week.
+
 ## [7.34.0] - 2026-12-16: Timer beeps pause your music only while they play, then let it resume
 
 Daniel: "if it is going to pause my now playing, tell it to resume when the sound effect is done." Details: `Docs/AUTO_FINISH.md` (Timer sound, item 4).

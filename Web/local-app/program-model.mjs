@@ -62,6 +62,7 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
     mesoPhases: PG.mesoPhasesFor(program), scheduleMode: rolling ? "rolling" : "weekly", cycleDaysOn: a.daysOn, cycleDaysOff: a.daysOff,
     trainingWeekdays: rolling ? [] : [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
     rotationIndexed: false, cycleStartDay: keepCycle ? t.cycleStartDay : weekStart(now), rollingStartDay: keepCycle && t.rollingStartDay != null ? t.rollingStartDay : today.getTime(), programEditedByUser: false, programModel: MODEL_VERSION });
+  trackInjuries(t, now);
   delete t.programConfig;
   delete t.programUpdateNotice;
   return program;
@@ -75,6 +76,44 @@ export function painAvoidKeys(pain, nowSec = Math.floor(Date.now() / 1000)) {
     for (const m of SP.CATALOG)
       if (PG.injuryFlags(m.name).includes(area)) avoid.push(PR.painKey(m.name));
   return [...new Set(avoid)];
+}
+/**
+ * When each injury the player ticked was first noted (`t.injurySince`, ms) and when they last said it still hurts (`t.injuryAsked`),
+ * so injury-care.mjs can ask "is it better?" every four weeks. An injury that is no longer ticked loses its dates.
+ * Returns true when anything changed (the caller saves).
+ */
+export function trackInjuries(t, now = Date.now()) {
+  const areas = t.programming?.injuries || [], since = { ...(t.injurySince || {}) }, asked = { ...(t.injuryAsked || {}) };
+  let changed = false;
+  for (const a of areas) if (!since[a]) { since[a] = now; changed = true; }
+  for (const a of Object.keys(since)) if (!areas.includes(a)) { delete since[a]; delete asked[a]; changed = true; }
+  if (changed) { t.injurySince = since; t.injuryAsked = asked; }
+  return changed;
+}
+/**
+ * A pain "stop" lasts four weeks (pain-rules.mjs), but the program only changed when pain was saved, so the moves it kept out stayed out
+ * until the next rebuild. This compares the list the program was built with (`customProgram.avoid`) with today's, and rebuilds (current
+ * mesocycle week kept) when they differ: moves whose pain has cleared come back on their own. Deferred while a workout is in progress.
+ * Returns true when the program was rebuilt (the caller saves).
+ */
+export function refreshPainExpiry(t, now = Date.now()) {
+  const p = t.customProgram;
+  if (!p || p.source !== "generated" || !t.programming || t.active) return false;
+  const have = new Set(p.avoid || []), want = new Set(painAvoidKeys(t.pain, Math.floor(now / 1000)));
+  if (have.size === want.size && [...have].every(k => want.has(k))) return false;
+  accommodatePain(t, now);
+  return true;
+}
+/** "It's better": un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged in the last four weeks still holds its own moves out. */
+export function clearInjury(t, area, now = Date.now()) {
+  const before = t.customProgram, a = t.programming;
+  if (!before || before.source !== "generated" || !a?.injuries?.includes(area)) return false;
+  const after = buildFromAnswers(t, { ...a, injuries: a.injuries.filter(x => x !== area) }, now, { continueMeso: true });
+  t.prefs ||= {}; t.prefs.log ||= [];
+  t.prefs.log.unshift({ at: now, kind: "injury", text: `Your ${area.toLowerCase()} is marked better, so the moves that load it can come back.` });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  return true;
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
@@ -167,7 +206,8 @@ export function needsRebuild(t) {
  */
 export function ensureProgram(t, g, now = Date.now()) {
   const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
-  if (!g?.onboarded || t.active || !needsRebuild(t)) return slid > 0;
+  if (!g?.onboarded || t.active) return slid > 0;
+  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now); return slid > 0 || noted || lifted; }
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);
