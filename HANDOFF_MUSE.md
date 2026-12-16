@@ -159,5 +159,6 @@ batesai.org/endgamefitness and open on GitHub.
 20. (Done 7.33.0) A hurt elbow keeps every press, row, pull-up, curl and triceps move out (`injuryFlags` in `program-generator.mjs`, `ELBOW_STRESS_LIMIT`; `Docs/PROGRAMMING_MODEL.md`). Next: a banner when an injury removes most of an upper-body day.
 21. (Done 7.34.0) Beeps hold the phone's audio session only while they play and hand it back so music resumes (`sound.mjs` `lease`/`release`; `Docs/AUTO_FINISH.md`). Next: a real-phone check.
 22. (Done 7.35.0) Pain exclusions lift on their own after 4 weeks (`refreshPainExpiry` in `program-model.mjs`), and a ticked injury is re-checked every 4 weeks with "Is your elbow better?" (`injury-care.mjs`, `Docs/PAIN_LOG.md`).
+23. (Done 7.36.0) Head pain (migraines) can be logged and ticked, and never blames a single lift; the pain "when" question is gone (`Docs/PAIN_LOG.md`). Next: ask Daniel how the head-pain rules feel for training.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

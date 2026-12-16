@@ -46,7 +46,7 @@ export function profileStep(a, { all = false } = {}) {
   <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" inputmode="numeric" min="20" max="300" value="${a.dailyMinutes > 0 ? a.dailyMinutes : ""}" placeholder="No limit" data-change="pf" aria-label="Max daily workout time in minutes"></label>
   <p class="caption">Everything that day fits inside it: the main session, warm-up and any extra sessions. Leave it empty and each session is sized to its work. Lift days split work into a second midday session; at most one cardio session a day. Steps walks and breathing drills belong to rest days.</p>
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
-  <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x}</button>`).join("")}</div>
+  <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x === "Head" ? "Head / migraines" : x}</button>`).join("")}</div>
   <p class="caption">Nothing in your program will load a marked area.</p>`;
 }
 function strengthFields(a) {
@@ -110,14 +110,15 @@ function mesoCard(t, program, pos) {
   <div class="row-end"><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
 }
 /** Banners for a program built around a goal: preferences the goal overrode, and what safety limits keep out of it. */
-const CAUSE = { injury: area => `your ${String(area).toLowerCase()} injury`, pain: () => "a movement you marked as painful", equipment: () => "your equipment" };
+const injuryWord = area => (area === "Head" ? "Head pain" : `${area} injury`);
+const CAUSE = { injury: area => (area === "Head" ? "your head pain" : `your ${String(area).toLowerCase()} injury`), pain: () => "a movement you marked as painful", equipment: () => "your equipment" };
 function goalBanners(a, program) {
   if (!a.pursuitGoal) return "";
   const g = GL.goalById(a.pursuitGoal.id), lvl = a.pursuitGoal.level, prev = GL.LEVEL_IDS[GL.LEVEL_IDS.indexOf(lvl) - 1];
   const step = prev ? `<button class="btn" data-act="goalStepDown">Step down to ${esc(GL.levelById(prev).name)}</button>` : "";
   const change = `<button class="btn" data-act="goalChange">Pick a different goal</button>`;
   const over = program.overrides || [], lim = program.limits || [];
-  return `${over.length ? `<section class="card banner goal-override"><div><b>🎯 Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>${esc(g.name)} needs this to be trained properly. If it is too much, step down a level or pick a lighter goal and your own settings come back.</small></div><div class="row-end">${step}${change}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>⚠️ ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : `${l.area} injury`)} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Safety limits are never overridden, so this program trains your goal as far as it safely can. A clinician can tell you what is safe for you. Stepping down a level or picking a lighter goal asks for less of what ${lim.length > 1 ? "these limits rule" : "this limit rules"} out.</small></div><div class="row-end">${step}${change}</div></section>` : ""}`;
+  return `${over.length ? `<section class="card banner goal-override"><div><b>🎯 Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>${esc(g.name)} needs this to be trained properly. If it is too much, step down a level or pick a lighter goal and your own settings come back.</small></div><div class="row-end">${step}${change}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>⚠️ ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : injuryWord(l.area))} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Safety limits are never overridden, so this program trains your goal as far as it safely can. A clinician can tell you what is safe for you. Stepping down a level or picking a lighter goal asks for less of what ${lim.length > 1 ? "these limits rule" : "this limit rules"} out.</small></div><div class="row-end">${step}${change}</div></section>` : ""}`;
 }
 export function programView(title) {
   const t = T(), program = t.customProgram;
