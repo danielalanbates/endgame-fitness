@@ -1180,7 +1180,27 @@ export function injuryFlags(name) {
   const m = SP.CATALOG.find(x => x.name === name);
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
   if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
+  if (loadsElbow(name, m)) out.add("Elbow");
   return [...out];
+}
+/**
+ * A hurt elbow keeps out every press, row, pull-up, curl and triceps move, not just the seven the Swift tags named (Daniel,
+ * 2026-12-16: "am I still gonna get asked to do multiple pushing exercises while I have a hurt elbow on day 1?"). Catalog lifts are
+ * judged by the elbow stress joints.mjs gives them (0 to 3; presses, rows and pull-ups score 1 or more, machine and cable versions
+ * about 0.85, a band row 0.6, flyes 0.5, raises and face pulls 0); anything else (warm-ups, metcon moves, catalog-program names) by words.
+ */
+export const ELBOW_STRESS_LIMIT = 0.75;
+const ELBOW_WORDS = /push.?ups?|\bpress\b|\bdips?\b|pull.?ups?|chin.?ups?|\brows?\b|\bcurls?\b|extensions?|skull|pushdowns?|pulldowns?|handstand|burpee|muscle.?ups?/i;
+const NOT_ELBOW = /scapular|\bleg\b|leg press|calf|hamstring|nordic|back extension|hip extension|reverse hyper|wall slide|reverse snow/i;
+const elbowCache = new Map();
+function loadsElbow(name, m) {
+  const key = String(name);
+  if (!elbowCache.has(key)) {
+    // "Warm-up: Ramp-up Sets for X" / "Practice Set of X" prepare lift X, so they carry X's elbow load (a band row's warm-up is not a row).
+    const prep = !m && /^(?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) (.+?)(?: \(.*)?$/.exec(key), lift = prep && SP.CATALOG.find(x => x.name === prep[1]);
+    elbowCache.set(key, m || lift ? (J.jointProfile(m || lift).Elbow || 0) >= ELBOW_STRESS_LIMIT : ELBOW_WORDS.test(key) && !NOT_ELBOW.test(key));
+  }
+  return elbowCache.get(key);
 }
 const KEYWORD_FLAGS = [
   [/overhead press|military|push press|behind.the.neck|snatch|jerk/i, ["Shoulder", "Neck"]], [/bench press(?!.*dumbbell)|dips?\b/i, ["Shoulder"]],

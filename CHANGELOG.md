@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.33.0] - 2026-12-16: A hurt elbow now keeps every press, row, pull-up and curl out of the program
+
+Daniel: "is the programming more intelligent now, or am I still gonna get asked to do multiple pushing exercises while I have a hurt elbow on day 1?" Details: `Docs/PROGRAMMING_MODEL.md` (Elbow injury).
+
+### Fixed
+- **Elbow injury only removed seven named exercises** (skull crushers, dips, chin-ups…), so Day 1 still had a dumbbell press, rows, push-up warm-ups and Tabata push-ups. `injuryFlags` now flags every move that loads the elbow (catalog lifts by their elbow stress, other names by words), and the planner reads it for catalog lifts too (`flagsOf` in `smart-planner.mjs`). Flyes, lateral raises, face pulls, rear-delt work, band rows, legs, core, cardio and mobility stay.
+- The same flags drive stop-level Elbow pain (`painAvoidKeys`) and the pain skip/swap inside a workout.
+- `MODEL_VERSION` 10: saved programs rebuild; only programs with Elbow ticked change.
+
 ## [7.32.0] - 2026-12-15: The workout finishes itself, and timer sounds can no longer fail silently
 
 Daniel: "The Tabata isn't doing any sounds." and "When a user finishes the last exercise of a workout, and all of them are either skipped or done, it should automatically advance to the next workout, and it should congratulate them." Details: `Docs/AUTO_FINISH.md`.

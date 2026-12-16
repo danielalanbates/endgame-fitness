@@ -3,7 +3,12 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 15, 2026.
+Updated December 16, 2026.
+
+## 2026-12-16: elbow injury drives the programming (7.33.0)
+
+- `injuryFlags` (`program-generator.mjs`) now adds `Elbow` to every elbow-loading move (catalog by `joints.mjs` stress ≥ 0.75, others by words); `smart-planner.mjs` `flagsOf` reads `ctx.flagsFor`. `MODEL_VERSION` 10. `tests/elbow-programming.test.mjs`. Daniel's saved answers list no injury: Elbow has to be ticked under Injuries (or stop-level Elbow pain logged) for it to apply.
+- Open: a one-line banner when an injury (not a goal lift) removes most of an upper-body day; Elbow is judged by one stress threshold, a physio-style review of it is welcome; real-phone check.
 
 ## 2026-12-15: auto-finish and timer sound (7.32.0)
 
