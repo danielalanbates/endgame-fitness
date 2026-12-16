@@ -2490,6 +2490,26 @@ test("tabata sound: when the phone will not play sound (silent mode, a blocked b
   await ctx.close();
 });
 
+test("music: a beep takes the phone's audio session only while it plays and hands it back so the music can resume (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => { // Safari's audio session, recorded: "playback" pauses the player's music, "auto" lets it carry on
+    window.__session = [];
+    Object.defineProperty(navigator, "audioSession", { configurable: true, value: { _t: "auto", get type() { return this._t; }, set type(v) { this._t = v; window.__session.push(v); } } });
+  });
+  await ctx.addInitScript(fakeSpeaker);
+  const P = await startTabataWorkout(ctx), pg = P.page;
+  assert.deepEqual(await pg.evaluate(() => window.__session), [], "opening the workout takes nothing, so the music keeps playing");
+  await pg.locator(".tb-sounds summary").click();
+  await pg.locator('[data-act="tabataHear"]').first().click();
+  await pg.waitForFunction(() => window.__tones.length >= 1);
+  assert.deepEqual(await pg.evaluate(() => window.__session), ["playback"], "held while the beep plays (so the silent switch cannot mute it)");
+  await pg.waitForFunction(() => window.__session.length === 2, null, { timeout: 4000 });
+  assert.deepEqual(await pg.evaluate(() => window.__session), ["playback", "auto"], "handed back a moment after the beep, so the music resumes");
+  assert.match(await (async () => { await gotoTab(pg, "settings"); return pg.locator(".content").innerText(); })(), /pauses it only while the beep plays/);
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
 test("auto-finish: when the last exercise is done or skipped the workout saves itself, congratulates, and lines up the next workout; 'Not yet' keeps it open (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const P = await startRewardsWorkout(ctx), pg = P.page; // two lifts: 3 sets of squats, 2 of leg curls

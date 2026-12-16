@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.34.0] - 2026-12-16: Timer beeps pause your music only while they play, then let it resume
+
+Daniel: "if it is going to pause my now playing, tell it to resume when the sound effect is done." Details: `Docs/AUTO_FINISH.md` (Timer sound, item 4).
+
+### Fixed
+- **The audio session is held only for the beep.** 7.32.0 asked the phone for the "playback" session (so the silent switch cannot mute a timer) and never gave it back, which paused music for good. `sound.mjs` now takes it for the length of the tones and hands it back 0.6 s after the last one, which is the signal for the music app to carry on. Older iPhones: the silent clip plays only while a beep does. Opening the audio context in a tap no longer takes the session.
+- The Settings caption under the timer sounds says what happens to music.
+- Not tested on a real phone: whether Apple Music, Spotify or a podcast app resumes depends on that app.
+
 ## [7.33.0] - 2026-12-16: A hurt elbow now keeps every press, row, pull-up and curl out of the program
 
 Daniel: "is the programming more intelligent now, or am I still gonna get asked to do multiple pushing exercises while I have a hurt elbow on day 1?" Details: `Docs/PROGRAMMING_MODEL.md` (Elbow injury).
