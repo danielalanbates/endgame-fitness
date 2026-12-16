@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: every programmed move can be swapped (7.36.0)
+
+- `move-swap.mjs`: `moveOptions` (circuit-friendly families, same job first, gear from `PM.ownedGear`, injury flags), `swapMove` (same reps, block name rebuilt, `swappedMoves` kept), `searchNames`. Workout screen: "⇄ Swap a move" on EMOM / AMRAP / Tabata / chipper cards; Find Substitute on every exercise card (warm-ups too) with "Or pick any exercise" library search. This workout only. `tests/move-swap.test.mjs`. Open: a program-level swap for circuit moves; let the player change the rep count when swapping; not clicked through in a browser before release.
+
 ## 2026-12-16: pain exclusions lift by themselves; injury check-in (7.35.0)
 
 - `program-model.mjs`: `refreshPainExpiry`, `trackInjuries`, `clearInjury`; `injury-care.mjs` (`dueAreas`, `stillHurts`, `itsBetter`); `views-pain.mjs` `injuryCheckCards` on Workouts and Program. `tests/injury-care.test.mjs`. Open: the dates are per device (not synced); a "remind me in a week" answer; real-phone check.

@@ -36,6 +36,7 @@ import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed a
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
 import * as SP from "./smart-planner.mjs";
 import * as JT from "./joints.mjs";
+import * as MS from "./move-swap.mjs"; // swap a move inside an EMOM, AMRAP, Tabata or chipper; pick any exercise as a substitute (move-swap.mjs)
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -174,8 +175,8 @@ export function startScheduled(w) {
 function metconCard(e, ei) {
   const moves = e.movements || [];
   const moveText = moves.map(m => (m.reps && e.protocol !== "tabata" ? SD.metconMoveText(m.name, m.reps) : m.name)).join(" + ");
-  const head = `<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b></div>
-    <div class="ex-head-actions"><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="skipEx" data-ei="${ei}">Skip Exercise</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
+  const head = `<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${moves.length ? `<button class="linkish sub-btn" data-act="swapMove" data-ei="${ei}">⇄ Swap a move</button>` : ""}</div>
+    <div class="ex-head-actions"><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div>${moves.length ? `<button data-act="swapMove" data-ei="${ei}">Swap a Move…</button>` : ""}<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
     <div class="ex-meta-row"><span class="chip hint">${esc(moveText)}</span><span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span></div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}`;
   if (e.protocol === "tabata") return TV.tabataCard(e, ei, head); // the timer, its beeps and one place for total reps (views-tabata.mjs)
   if (e.protocol === "amrap") {
@@ -291,7 +292,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight">`;
   const prevText = prev => !prev ? "—" : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}`;
   return `<section class="card ex ${e.ramp ? "ramp" : ""}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">⇄ Find substitute</button>`}</div>
-      <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${isWarm ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>`}${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
+      <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed ? "timed" : "rated"}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
@@ -594,7 +595,22 @@ Object.assign(actions, {
   moveEx(el) { const a = T().active, i = Number(el.dataset.ei), j = i + Number(el.dataset.d); if (j < 0 || j >= a.exercises.length) return; [a.exercises[i], a.exercises[j]] = [a.exercises[j], a.exercises[i]]; persist(); render(); },
   removeEx(el) { T().active.exercises.splice(Number(el.dataset.ei), 1); persist(); render(); },
   howTo(el) { openSheet("howTo", { ei: Number(el.dataset.ei) }); },
-  swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei) }); },
+  swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei), q: "" }); },
+  swapAnyPick(el) { // any library exercise, picked from the search under the substitutes
+    const a = T().active, name = el.dataset.name;
+    if (!(ui.library || []).some(x => x.name === name)) return note("That exercise isn't in the library.");
+    const ex = swapInto(a, ui.sheet.ei, name);
+    persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
+  },
+  swapMove(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e?.movements?.length) return; openSheet("swapMove", { ei: Number(el.dataset.ei), mi: e.movements.length === 1 ? 0 : null, q: "" }); },
+  swapMoveWhich(el) { ui.sheet.mi = Number(el.dataset.mi); ui.sheet.q = ""; render(); },
+  swapMovePick(el) {
+    const a = T().active, s = ui.sheet, e = a?.exercises[s.ei], m = e?.movements?.[s.mi], to = el.dataset.name;
+    if (!m) return;
+    if (!moveOpts(e, s.mi).includes(to) && !(ui.library || []).some(x => x.name === to)) return note("That isn't a move you can swap in.");
+    a.exercises[s.ei] = MS.swapMove(e, s.mi, to);
+    persist(); closeSheet(); note(`${to}${m.reps ? ` × ${m.reps}` : ""} replaces ${m.name} in this workout.`);
+  },
   swapActivePick(el) {
     const a = T().active, old = a.exercises[ui.sheet.ei];
     if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't a substitute for this exercise.");
@@ -741,7 +757,23 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   pickerQ(el) { ui.sheet.q = el.value; const list = document.getElementById("pickList"); if (list) list.innerHTML = pickerList(); },
+  swapMoveQ(el) { ui.sheet.q = el.value; const list = document.getElementById("swapAnyList"); if (list) list.innerHTML = anyList("swapMovePick"); },
+  swapAnyQ(el) { ui.sheet.q = el.value; const list = document.getElementById("swapAnyList"); if (list) list.innerHTML = anyList("swapAnyPick"); },
 });
+/** Swap choices for move `mi` of a circuit block: same job first, gear the player has, nothing their injuries rule out. */
+function moveOpts(e, mi) {
+  const p = T().customProgram;
+  return MS.moveOptions(e.movements[mi].name, { gear: p?.config ? PM.ownedGear(p) : null, injuries: p?.answers?.injuries || [], flagsOf: n => PG.injuryFlags(n), exclude: e.movements.map(m => m.name), library: ui.library || [] });
+}
+/** "Or pick any exercise": library search results as buttons for `act`. */
+function anyList(act) {
+  const s = ui.sheet, names = MS.searchNames(s.q, ui.library || []);
+  if (!String(s.q || "").trim()) return `<p class="caption">Type a name to search all ${(ui.library || []).length} exercises.</p>`;
+  return names.length ? names.map(n => `<button class="row-btn" data-act="${act}" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No exercise matches “${esc(s.q.trim())}”.</p>`;
+}
+function anySearch(act, input) {
+  return `<h3 class="sub">Or pick any exercise</h3><input type="search" placeholder="Search exercises" value="${esc(ui.sheet.q || "")}" data-input="${input}" aria-label="Search all exercises"><div id="swapAnyList">${anyList(act)}</div>`;
+}
 function pickerList() {
   const s = ui.sheet, tokens = P.normalizeName(s.q).split(" ").filter(Boolean);
   const all = ui.library.filter(e => (!s.muscle || e.primary.includes(s.muscle)) && (!s.equipment || (e.equipment || "other") === s.equipment) && tokens.every(t => P.normalizeName(e.name).includes(t)));
@@ -875,7 +907,14 @@ export function trainSheets(s) {
   }
   if (s.name === "swapActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header><p class="caption">Equipment taken? Pick one for this workout only. Same movement, equipment you have (set it on the Equipment tab), safe for your marked injuries. Different equipment is listed first.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}${anySearch("swapAnyPick", "swapAnyQ")}</div></div>`;
+  }
+  if (s.name === "swapMove") {
+    const e = T().active?.exercises[s.ei]; if (!e?.movements?.length) return "";
+    const head = t => `<div class="sheet-wrap"><div class="sheet small"><header><h2>${t}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>`;
+    if (s.mi == null || !e.movements[s.mi]) return `${head("Swap a move")}<p class="caption">Which move in ${esc(e.name)}? The reps stay the same, for this workout only.</p>${e.movements.map((m, mi) => `<button class="row-btn" data-act="swapMoveWhich" data-mi="${mi}">${esc(m.name)}${m.reps ? ` × ${m.reps}` : ""}</button>`).join("")}</div></div>`;
+    const m = e.movements[s.mi];
+    return `${head(`Swap ${esc(m.name)}${m.reps ? ` × ${m.reps}` : ""}`)}<p class="caption">For this workout only. The new move keeps ${m.reps ? `${m.reps} reps` : "its place"} and the timer and rounds stay the same. Moves that do the same job are listed first.</p>${moveOpts(e, s.mi).map(n => `<button class="row-btn" data-act="swapMovePick" data-name="${esc(n)}">${esc(n)}${m.reps ? ` × ${m.reps}` : ""}</button>`).join("")}${anySearch("swapMovePick", "swapMoveQ")}</div></div>`;
   }
   if (s.name === "swapProgActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
