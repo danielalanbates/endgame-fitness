@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: every programmed move can be swapped (7.37.0)
+
+- `move-swap.mjs`: `moveOptions` (circuit-friendly families, same job first, gear from `PM.ownedGear`, injury flags), `swapMove` (same reps, block name rebuilt, `swappedMoves` kept), `searchNames`. Workout screen: "⇄ Swap a move" on EMOM / AMRAP / Tabata / chipper cards; Find Substitute on every exercise card (warm-ups too) with "Or pick any exercise" library search. This workout only. `tests/move-swap.test.mjs`. Open: a program-level swap for circuit moves; let the player change the rep count when swapping; not clicked through in a browser before release.
+
 ## 2026-12-16: head pain; no "when" question (7.36.0)
 
 - `Head` in `PAIN_AREAS` (web + server copies) and `INJURY_AREAS`; `injuryFlags` Head rule (`HEAD_LIFTS`, `HEAD_WORDS`); `restrictionFor` ignores Head events; `pain-skip.mjs` handles Head; pain-plan tips/red flags; timing optional (default `during`). `tests/head-pain.test.mjs`. Open: the effect on a real migraine sufferer's training needs Daniel's feedback; migraine-specific check-ins (aura, triggers) not built.
