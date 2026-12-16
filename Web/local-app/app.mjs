@@ -529,7 +529,7 @@ Object.assign(actions, {
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
     const skip = Number.isInteger(ei) && !!T().active && !!document.querySelector('[name="painSkip"]')?.checked; // "skip or swap what loads the same joint" (pain-skip.mjs)
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), timing: val("painTiming"), area, note: val("painNote") }); }
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
     const acc = PM.accommodatePain(T(), Date.now());
     const changes = skip ? actions.painInWorkout?.(ei, area) || "" : "";

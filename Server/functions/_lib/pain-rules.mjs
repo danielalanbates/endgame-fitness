@@ -4,8 +4,10 @@
 // substitute; "review" marks severe or repeated pain, and the app's own pain plan (pain-plan.mjs) says what to do: nothing
 // is sent to a person. Nothing here diagnoses anything.
 export const PAIN_WINDOW_DAYS = 60;
+// Timing is no longer asked (7.36.0): pain after a set and pain during it have the same effect on the program, and "next day" gave no extra
+// information. New entries are stored as "during"; the other two stay valid so entries logged before that still load and sync.
 export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
-export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Other"]);
+export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head", "Other"]);
 const DAY = 86400;
 
 /** Matching key for an exercise: the catalog movement name, case and spacing ignored. */
@@ -20,13 +22,13 @@ export function validatePainEvent(input, now) {
   if (!exercise) fail("exercise");
   const severity = Number(input.severity);
   if (!Number.isInteger(severity) || severity < 1 || severity > 10) fail("severity must be 1 to 10");
-  if (!PAIN_TIMINGS.includes(input.timing)) fail("timing");
+  const timing = input.timing == null || input.timing === "" ? "during" : PAIN_TIMINGS.includes(input.timing) ? input.timing : fail("timing");
   const area = input.area == null || input.area === "" ? null : input.area;
   if (area !== null && !PAIN_AREAS.includes(area)) fail("area");
   const at = Number(input.at);
   if (!Number.isSafeInteger(at) || at < now - 365 * DAY || at > now + 300) fail("time");
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 280) : "";
-  return { id, exercise, key: painKey(exercise), area, severity, timing: input.timing, note, at };
+  return { id, exercise, key: painKey(exercise), area, severity, timing, note, at };
 }
 
 /**
@@ -36,7 +38,8 @@ export function validatePainEvent(input, now) {
  * review: a severe entry, or three moderate ones in 4 weeks: the pain plan says to wait out the full window.
  */
 export function restrictionFor(events, now) {
-  const mine = events.filter(e => now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
+  // Head pain (a migraine, say) is not caused by the exercise it was logged on, so it never stops that one lift; it acts through its area (stopAreas).
+  const mine = events.filter(e => e.area !== "Head" && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
   const within = days => mine.filter(e => now - e.at <= days * DAY);
   const last4 = within(28), reasons = [];
   const severe = last4.filter(e => e.severity >= 7), moderate = last4.filter(e => e.severity >= 4);

@@ -2422,7 +2422,8 @@ test("pain from the exercise (390, touch): a Log pain button on every card, 'Dur
   await pg.locator(".pain-btn").first().click();
   const sheet = pg.locator(".sheet");
   await sheet.getByText(/^Pain: /).waitFor();
-  assert.equal(await sheet.locator('select[name="painTiming"]').inputValue(), "during", "default: during this exercise");
+  assert.equal(await sheet.locator('select[name="painTiming"]').count(), 0, "no 'When' question: pain after a set and during it do the same thing, and 'next day' told the app nothing");
+  assert.ok(await sheet.locator('select[name="painArea"] option', { hasText: "Head" }).count() > 0, "head pain can be logged");
   assert.equal(await sheet.locator('select[name="painArea"]').inputValue(), "Shoulder", "the joint is guessed from the exercise");
   assert.equal(await sheet.locator('input[name="painSkip"]').isChecked(), true, "skip/swap is on by default");
   await noOverflow(pg, "pain sheet@390");
@@ -2436,6 +2437,30 @@ test("pain from the exercise (390, touch): a Log pain button on every card, 'Dur
   assert.equal(after[1].skipped || !!after[1].swapped, false, "leg curls are left alone");
   assert.equal(after[3].skipped || !!after[3].swapped, false, "squats are left alone");
   await pg.screenshot({ path: SHOTS + "59-pain-skip-result-390.png" });
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("head pain (390, touch): it can be logged from a workout; only heavy-strain and upside-down moves still to come are swapped or skipped, never the lift it was logged on", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const P = await startSetupWorkout(ctx), pg = P.page;
+  await pg.evaluate(async () => {
+    const c = await import("./core.mjs"), a = c.T().active;
+    const lift = (name, n, w) => ({ ...c.makeExercise({ name }), kind: "lift", planned: true, sets0: n, restSec: 90, sets: Array.from({ length: n }, () => ({ reps: 8, weight: w, completed: false })) });
+    a.exercises = [lift("Leg Curls", 3, 50), lift("Lateral Raises", 3, 15), lift("Barbell Back Squats", 3, 100), lift("Pike Push-ups", 3, 0)];
+    c.persist(); c.render();
+  });
+  await pg.locator(".pain-btn").first().click();
+  const sheet = pg.locator(".sheet");
+  await sheet.getByText(/^Pain: /).waitFor();
+  await sheet.locator('select[name="painArea"]').selectOption("Head");
+  await sheet.locator('select[name="painSeverity"]').selectOption("6");
+  await noOverflow(pg, "head pain sheet@390");
+  await pg.screenshot({ path: SHOTS + "65-head-pain-390.png" });
+  await click(pg, '[data-act="savePain"]');
+  await pg.locator("#notice").getByText(/Pain logged/).waitFor();
+  const after = await pg.evaluate(async () => (await import("./core.mjs")).T().active.exercises.map(e => !!e.skipped || !!e.swappedFrom));
+  assert.deepEqual(after, [false, false, true, true], `leg curls and raises stay; squats and pike push-ups go: ${JSON.stringify(after)}`);
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
@@ -2513,6 +2538,18 @@ test("injury check-in: four weeks after an injury is ticked the app asks 'Is you
   assert.equal(await page.locator(".injury-check").count(), 0);
   assert.ok((await elbowMoves()).length > 0, "It's better: presses, rows and pull-ups are back");
   assert.equal(await page.evaluate(async () => (await import("./core.mjs")).T().programming.injuries.includes("Elbow")), false, "and the injury is no longer ticked");
+  assert.deepEqual(errors, []);
+});
+test("Head / migraines can be ticked under Injuries: no heavy barbell, upside-down or jolting move is left, and the chip says Head / migraines (390, touch)", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const headMoves = () => page.evaluate(async () => { const t = (await import("./core.mjs")).T(), PG = await import("./program-generator.mjs");
+    return [...new Set(t.customProgram.days.flatMap(d => d.items.map(i => i.name)).filter(n => PG.injuryFlags(n).includes("Head")))]; });
+  await rebuildFromProfile(page, async () => {
+    assert.ok(await page.locator('.sheet [data-act="pfInjury"][data-v="Head"]').innerText().then(x => /Head \/ migraines/.test(x)), "the chip is labelled for people with migraines");
+    await click(page, '.sheet [data-act="pfInjury"][data-v="Head"]');
+  });
+  assert.deepEqual(await headMoves(), []);
+  await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfInjury"][data-v="Head"]')); // untick
   assert.deepEqual(errors, []);
 });
 test("pain that has aged out lifts by itself when the app is opened: a lift stopped four weeks ago is back with no rebuild (390, touch)", async () => {

@@ -5,7 +5,7 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.36.0] - 2026-12-16: Swap any programmed exercise, including the moves inside EMOMs, AMRAPs and other circuits
+## [7.37.0] - 2026-12-16: Swap any programmed exercise, including the moves inside EMOMs, AMRAPs and other circuits
 
 Daniel: "I need you to add the ability to swap out exercises for EMOMs, AMRAPs, etc. All exercises that are programmed should be swappable. And today, instead of doing 12 sit-ups, I am doing 12 hanging leg raises."
 
@@ -16,6 +16,17 @@ Daniel: "I need you to add the ability to swap out exercises for EMOMs, AMRAPs, 
 ### Not changed
 - The saved program: these swaps are for the workout in progress. A "Swap in My Program" for circuit moves is the next step.
 - Not tested in a browser or on a phone before release; unit tests only.
+
+## [7.36.0] - 2026-12-16: Head pain can be logged, and the "when" question is gone
+
+Daniel: "I should be able to log head pain as a constant migraine sufferer", and "Adding a pain note for next day doesn't make any sense ... pain after the set and during the set should have the same programming outcome." Details: `Docs/PAIN_LOG.md`.
+
+### Added
+- **Head** as a pain area and as an injury ("Head / migraines" under Injuries). Head pain is never blamed on the lift it was logged on; serious or repeated head pain, or a ticked Head injury, keeps out heavy barbell straining lifts, upside-down moves, jumps and Olympic lifts for four weeks, with head-specific pain-plan tips and red flags.
+- In a workout, head pain swaps or skips only later exercises that can set a headache off.
+
+### Removed
+- The **When** question (during / after / next day) on the Log pain sheet. New entries are stored as "during"; older entries still load.
 
 ## [7.35.0] - 2026-12-16: Pain exclusions lift by themselves, and ticked injuries are re-checked every four weeks
 

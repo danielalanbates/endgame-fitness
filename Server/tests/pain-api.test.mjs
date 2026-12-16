@@ -96,3 +96,12 @@ test("the server copy of the shared pain rules is byte-identical to the web copy
   const server = readFileSync(new URL("../functions/_lib/pain-rules.mjs", import.meta.url), "utf8");
   assert.equal(server, web);
 });
+
+test("head pain with no 'when' answer is accepted and stored as during (7.36.0: the app no longer asks)", async () => {
+  const { db } = setup();
+  const { timing, ...noTiming } = event({ exercise: "Back Squat", area: "Head", severity: 6 });
+  const out = await logPain(db, "a", { event: noTiming }, NOW);
+  assert.equal(out.events.at(-1)?.timing ?? out.events[0].timing, "during");
+  assert.equal(out.events.some(e => e.area === "Head"), true);
+  assert.equal(out.restrictions["back squat"], undefined, "head pain never stops the lift it was logged on");
+});
