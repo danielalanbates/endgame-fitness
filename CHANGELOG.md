@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.53.0] - 2026-12-17: Bigger text, bigger buttons and a bigger logo on a Mac
+
+Daniel, after 7.49.0: "Some of the buttons are still too small on Mac. And I think the text should be one font bigger across the board. And I would like the logo to be larger as well to fill the sidebar."
+
+### Changed
+- Mac / wide screens (900 x 560 and up) only; phones are unchanged.
+- Text is one size bigger everywhere: the desktop base size went from 15 px to 16 px, so every rem-sized label, heading and button grows with it.
+- Every button that measured under about 32 px tall at 1440 x 900 is taller now: small buttons (Add Set, Log pain, Condensed, Warm-ups done, Got it, Previous/Next) 30 to 36 px; program-day Start, Swap and "?" 26 to 34 px; reps-left boxes 27 to 32-36 px; equipment and safety-gear chips 21 to 32-34 px; day pills 26 to 34 px; the condensed More button 30 to 36 px; sidebar menu items 36 to 42 px; the fold arrow 24 to 30 px; previous-set and delete-set targets 24-27 to 32 px.
+- The sidebar dragon logo now fills the sidebar width (180 px, was 56 px) with the name under it. On short windows it shrinks so the menu still fits, and the sidebar scrolls if needed.
+- New block "Mac / wide screen text, buttons and logo (7.53.0)" at the end of style.css; tests/mac-text-buttons-logo.test.mjs.
+
 ## [7.52.0] - 2026-12-17: Rest days say how long the walk is before you start
 
 Daniel: the rest-day walk is meant to be 20 minutes, but that isn't written anywhere until you tap Start; if the expectation were calories, show a generic rest-day calorie goal instead (he doesn't track steps).
