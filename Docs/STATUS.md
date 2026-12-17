@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Bigger streak icon and edge-to-edge logo on a Mac (7.54.0)
+- Daniel: streak icon still tiny; dragon should fill the sidebar column's width. app.mjs sidebar now uses `<img class="side-logo">` (not dragon()) and wraps the footer emoji in `.sf-ic`. New last desktop block in style.css crops the logo with object-fit cover to the dragon (aspect 390/508), cancels sidebar padding, shrinks via `min(260px, max(110px, 100vh - 640px))`, and enlarges the streak, timer, arrow and chip icons. Phones unchanged.
+- Remaining small emoji on wide screens are inside small running text (achievement rewards, level lines); enlarge those only if he asks. tests/mac-streak-logo.test.mjs.
+
 ## 2026-12-17: Bigger text, buttons and logo on a Mac (7.53.0)
 - Daniel: buttons still too small on a Mac, text one size bigger, logo to fill the sidebar. Desktop base text 15 to 16 px; new desktop-only block at the very end of style.css ("Mac / wide screen text, buttons and logo (7.53.0)") raises every button under ~32 px to 32-42 px; sidebar logo is dragon(180) in app.mjs, stacked above the name and capped to the sidebar width and window height. Phones unchanged.
 - The block is last on purpose: earlier compact desktop rules (lines ~490-690) shrink controls, so new size rules for wide screens go in it. tests/mac-text-buttons-logo.test.mjs checks it. To re-measure, probe every clickable under 36 px tall at 1440 x 900.
