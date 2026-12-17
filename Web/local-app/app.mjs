@@ -441,7 +441,9 @@ let rendering = false, renderAgain = false;
 function doRender() {
   if (rendering) { renderAgain = true; return; }
   rendering = true;
-  try { paint(); } finally { rendering = false; }
+  try { paint(); }
+  catch (e) { if (typeof window !== "undefined" && !window.__egfReady && window.__egfLaunchProblem) { console.error(e); window.__egfLaunchProblem(e); } else throw e; } // never a silent "Loading…"
+  finally { rendering = false; }
   if (renderAgain) { renderAgain = false; doRender(); }
 }
 function paint() {
@@ -460,6 +462,7 @@ function paint() {
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
   root.innerHTML = html; ui.paintedStage = ui.stage;
+  if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
   runAfterRender();
@@ -627,7 +630,7 @@ let authPromise = null;
 function checkAuth() { return (authPromise ||= doCheckAuth()); }
 async function doCheckAuth() {
   try { const r = await api("me"); ui.user = r.user; } catch { ui.user = null; }
-  if (ui.user) {
+  if (ui.user) try { // a restore/merge error must not block the launch: the app opens with what this device has
     const key = ui.user.membership_user_id || ui.user.id;
     let id = store.membershipLinks[key];
     if (!id || !store.players.some(p => p.id === id)) {
@@ -673,13 +676,19 @@ async function doCheckAuth() {
     ui.restoreFailed = !L.game(store, id).onboarded && !!ui.cloudError;
     // A restored account has answers but no program on this device yet: build it from them (never re-onboard).
     if (PM.ensureProgram(L.training(store, id), L.game(store, id))) persist();
+  } catch (e) {
+    console.error("Account restore failed; opening with this device's data", e);
+    const id = store.currentPlayerId;
+    ui.restoreFailed = !!id && !L.game(store, id).onboarded; // not onboarded yet: offer Try again instead of re-asking
   }
   ui.authChecked = true;
 }
 async function afterLaunch() {
-  if (!ui.authChecked) await checkAuth();
-  if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
-  route(); handleDeepLinks();
+  try {
+    if (!ui.authChecked) await checkAuth();
+    if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
+    route(); handleDeepLinks();
+  } catch (e) { console.error(e); if (typeof window !== "undefined" && window.__egfLaunchProblem) window.__egfLaunchProblem(e); } // launch-guard.mjs shows it
 }
 /** A ⋯ menu opens below its button, lined up with the button's right edge. Near a screen edge it is moved or flipped so it
  *  stays fully visible, and scrolls if it is taller than the room it has. */

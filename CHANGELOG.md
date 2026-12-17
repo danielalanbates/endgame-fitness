@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.48.0] - 2026-12-17: The app never sits on "Loading…" with no way out
+
+Daniel (on his Mac, right after 7.43.0 to 7.46.0 went out): "it's also not loading".
+
+### Fixed
+- **A problem while starting left the app on "Loading…" for good.** Any error while restoring a signed-in account, routing, or drawing the first screen stopped the launch with nothing on screen to say so.
+  - New `launch-guard.mjs`, loaded before `app.mjs` and importing nothing, so it still runs if a module fails to load. If the app hasn't drawn a real screen 15 seconds after opening, or an error happens before then, it shows **"Endgame Fitness didn't start"** with **Load the newest version** (clears this app's offline copies and service worker, then reloads from the server), **Try again**, what went wrong, and help@batesai.org.
+  - A failed account restore or merge no longer blocks the launch: the app opens with what this device has (and a player who isn't set up yet gets the "Couldn't load your account" Try again screen, as before).
+- The cause of Daniel's hang wasn't found from outside: batesai.org served 7.46.0 and then 7.47.0 normally to a new player. If it happens again, the new screen names the error.
+
+### Tests
+- `tests/launch-guard.test.mjs`: 4 new tests (script order, shipped in the build and service worker, app.mjs wiring, the guard screen with a fake browser). 566 of 566 pass.
+
 ## [7.47.0] - 2026-12-17: Workouts can go on to the next microcycle
 
 Daniel: "the workouts tab only shows 1 microcycle at a time. i can't go on to the next micro cycle".
