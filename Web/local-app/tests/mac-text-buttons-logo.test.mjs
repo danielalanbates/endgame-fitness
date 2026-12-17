@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-const app = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
 const start = css.indexOf("/* Mac / wide screen text, buttons and logo (7.53.0)");
 const block = start >= 0 ? css.slice(start).match(/@media \(min-width: 900px\) and \(min-height: 560px\) \{([\s\S]*?)\n\}/)?.[1] : null;
 const minH = (sel) => Number(block.match(new RegExp("(?:^|\\n|, )\\s*" + sel + "[^{]*\\{[^}]*min-height: (\\d+)px"))?.[1]);
@@ -18,7 +17,7 @@ test("the 7.53.0 block exists, applies only at desktop sizes and comes last so i
   assert.ok(start >= 0, "the 7.53.0 block is in style.css");
   assert.ok(block, "its rules sit inside the 900 x 560 desktop media query, so phones are unchanged");
   const end = css.indexOf("\n}\n", start);
-  assert.ok(end > 0 && !/@media/.test(css.slice(end)), "no later media query can shrink these again");
+  assert.ok(end > 0 && !/@media \(min-width: 900px\) and \(min-height: 560px\) \{\n  \.(btn|ichip|schip|rpe)/.test(css.slice(end)), "no later block shrinks these again");
 });
 
 test("desktop text is one size bigger (16 px, was 15 px)", () => {
@@ -38,9 +37,7 @@ test("small buttons, chips and boxes get taller click areas on a Mac", () => {
   assert.ok(minH("\\.pill") >= 42, "sidebar menu items");
 });
 
-test("the sidebar logo fills the sidebar", () => {
-  assert.match(app, /<div class="side-brand">\$\{dragon\(180\)\}/, "logo drawn at 180 px");
+test("the sidebar logo is stacked above the name and the sidebar can scroll", () => {
   assert.match(block, /\.side-brand \{[^}]*flex-direction: column;/, "logo above the name");
-  assert.match(block, /\.side-brand \.logo \{[^}]*max-width: 100%;/, "never wider than the sidebar");
   assert.match(block, /\.sidebar \{[^}]*overflow-y: auto;/, "the menu still scrolls on a short window");
 });

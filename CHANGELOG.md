@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.54.0] - 2026-12-17: Bigger streak icon and an edge-to-edge logo on a Mac
+
+Daniel, after 7.53.0: "The streak icon is still very tiny on Mac." and "Like the dragon to be so large that the image is filling the width of the column."
+
+### Changed
+- Mac / wide screens (900 x 560 and up) only; phones are unchanged.
+- The sidebar's 🔥 streak and 📊 week icons are their own 24 px glyphs (were 16 px, inside 13 px text).
+- Other small icons on wide screens are bigger too: the dashboard and community streak numbers, the workout timer ⏱, the ◀ ▶ arrows, and chips.
+- The sidebar dragon now spans the full sidebar width, edge to edge, cropped to the dragon itself (the picture has empty space at its sides): 200 x 260 px, was 180 x 180. Menu spacing is a little tighter so the whole menu and the streak still fit at 900 px tall; on shorter windows the logo shrinks.
+- New block "Mac / wide screen streak icon, other small icons and edge-to-edge logo (7.54.0)" at the end of style.css; tests/mac-streak-logo.test.mjs.
+
 ## [7.53.0] - 2026-12-17: Bigger text, bigger buttons and a bigger logo on a Mac
 
 Daniel, after 7.49.0: "Some of the buttons are still too small on Mac. And I think the text should be one font bigger across the board. And I would like the logo to be larger as well to fill the sidebar."

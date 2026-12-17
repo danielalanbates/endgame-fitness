@@ -753,7 +753,6 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 @media (min-width: 900px) and (min-height: 560px) {
   .sidebar { overflow-y: auto; }
   .side-brand { flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 1.15rem; margin-bottom: 14px; }
-  .side-brand .logo { max-width: 100%; max-height: max(80px, calc(100vh - 680px)); }
   .pill { min-height: 42px; padding: 6px 12px; font-size: .95rem; }
   .pill.sub { min-height: 38px; }
   .btn { min-height: 40px; }
@@ -774,4 +773,25 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .workout.condensed .rpe-box, .workout.condensed .rpe-strip.next .rpe-box { min-height: 32px; height: 32px; font-size: .88rem; }
   .rpe-strip.mini .rpe-box b { font-size: .9rem; }
   .workout.condensed .inline-sets .rpe-box { width: 32px; }
+}
+/* Mac / wide screen streak icon, other small icons and edge-to-edge logo (7.54.0). Daniel, after 7.53.0: "The streak icon is
+   still very tiny on Mac" (the sidebar's 🔥 and 📊 were 16 px, in 13 px text) and "Like the dragon to be so large that the image
+   is filling the width of the column". The logo is cropped to the dragon itself (the picture has empty space on both sides) and
+   spans the whole sidebar, edge to edge; on a window shorter than 900 px it shrinks so the whole menu and the streak still fit, and the
+   sidebar scrolls. Placed last so it wins; phones never match this query and are unchanged. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .side-brand { margin: -12px -10px 8px; gap: 2px; }
+  .sidebar nav { gap: 2px; }
+  .sidebar .pill { min-height: 40px; }
+  .side-foot { padding-top: 8px; }
+  .side-logo { display: block; height: min(260px, max(110px, calc(100vh - 640px))); width: auto; max-width: 100%; aspect-ratio: 390 / 508; object-fit: cover; object-position: center; }
+  .side-foot { font-size: .86rem; gap: 6px; }
+  .side-foot > div:not(.caption) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-foot .sf-ic { font-size: 1.5rem; line-height: 1; vertical-align: -4px; margin-right: 2px; }
+  .tstat b { font-size: 1.35rem; }
+  .pcard-head .right b { font-size: 1.35rem; }
+  .wk-head-left small { font-size: .95rem; }
+  .btn.icon { font-size: 1.15rem; }
+  .wk-cycle-nav .btn { font-size: .95rem; }
+  .chip { font-size: .9rem; }
 }
