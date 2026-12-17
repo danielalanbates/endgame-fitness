@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: launch guard, never stuck on "Loading…" (7.48.0)
+
+- Daniel said the app was "not loading" on his Mac at 7:12 PM Dec 16 (PT), while 7.46.0 was live and 7.47.0 was deploying. From the cloud test browser both versions loaded for a new player; his saved data wasn't available to test, so the root cause is still unknown.
+- `launch-guard.mjs` (no imports, script tag before `app.mjs`): until `window.__egfReady` is set, an error (including a module that fails to load) shows the "didn't start" screen after 1.5 s, and a slow start shows it after 15 s. Buttons: Load the newest version (`loadNewest`: delete `endgame-local-*` caches, unregister the service worker, reload with `?fresh=`), Try again. `app.mjs`: `paint` sets `__egfReady` once a non-start stage is drawn; `doRender` reports a paint error before that via `__egfLaunchProblem`; `afterLaunch` catches; the account-restore part of `doCheckAuth` is in a try/catch and opens with local data. Open: a real-browser look at the guard screen (no Playwright browser in the build container); find the real cause from the error text if Daniel sees the screen.
+
 ## 2026-12-17: Workouts can go on to the next microcycle (7.47.0)
 
 - `rolling.mjs` (bottom): `cycleDays` (on + off, or 7 × weeks), `cyclesAhead` (to the end of one mesocycle, 4..12), `defaultCycle` (1 after the last day of a rolling cycle), `cycleStartMs` / `cycleDayMs` (dates of a future cycle; a missed day pushes it later), `stepDay` (◀ ▶ cross cycles), `cycleLabel`. `views-train.mjs` `workoutsView`: `ui.browseCycle` (0 = this one), `.wk-cycle-nav` bar above the pills, `plansFor(t, w, at)` plans a future day for its own mesocycle week, `startable()` hides Start/Skip/ticks on look-ahead pages except the next workout; `finishSession` and `skipConfirm` reset `ui.browseCycle`. CSS block "Workouts: microcycle bar (7.47.0)". `tests/workouts-microcycles.test.mjs`. Open: real-browser / real-phone look; looking back at past microcycles (with what was actually logged) is not built; Start on a look-ahead day (train ahead) is not offered.
