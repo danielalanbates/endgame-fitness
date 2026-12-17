@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.42.0] - 2026-12-17: Cooldown mobility moves are one set
+
+Daniel: "Why is thoracic rotations 2 sets of 10? ... As a cooldown, it should just be 1 set." And: "If the programming was supposed to be 20 reps, that makes more sense, but I just keep it as one set still."
+
+### Changed
+- **Mobility moves that close a training day are one set** (after lifting, zone 2, intervals, or a goal's mobility block on a lifting day): "Thoracic Rotations 1 × 10 each side", "Hip Flexor Stretch 1 × 45s each side". The reps or hold per set are unchanged. `smart-planner.mjs` (`drills(..., cooldown)`, `oneSet`), `program-generator.mjs`.
+- `MODEL_VERSION` 10 → 11, so saved generated programs rebuild with one-set cooldowns (the mesocycle week is kept, as with every model bump).
+
+### Not changed
+- Mobility days, recovery days and a flexibility goal's "Strength + Mobility" day keep 2 sets: there the mobility is the day's main work.
+- Balance and core drills, exercise names (saved history keys on names) and workout history.
+- Not tested in a browser or on a phone; unit tests only.
+
 ## [7.41.0] - 2026-12-17: The check-in questions are asked once a day
 
 Daniel: "it's asking me how i slept for my 2nd session of the day. past the first session, the answers should just be saved and it should not ask questions again before the session". Details: `Docs/CHECKINS.md` ("Asked once a day").

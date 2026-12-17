@@ -403,7 +403,11 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   }
   return items;
 }
-export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false) {
+/** A mobility scheme done as a single set: "2x10" -> "1x10", "2x45s" -> "1x45s". The reps or hold per set stay the same. */
+export const oneSet = scheme => String(scheme).replace(/^\s*\d+\s*x\s*/i, "1x");
+/** cooldown: these drills close a day whose main work is done (lifting, cardio, intervals), so mobility moves are one set
+ *  (7.39.0: "Thoracic Rotations 2 x 10" as a cooldown read as too much). Mobility and recovery days keep their 2 sets. */
+export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false, cooldown = false) {
   if (minutes < 2) return [];
   const ok = d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
   // ROM screen steering (WORLD_CLASS_GAPS Objective 4): restricted areas go first, stable order otherwise.
@@ -427,7 +431,7 @@ export function drills(minutes, balance, stability, offset, ctx, used, coreFirst
     counters[kind] = n + 1;
     if (used.has(d.name)) continue;
     used.add(d.name);
-    const it = item({ kind, name: d.name, reps: d.scheme, minutes: t });
+    const it = item({ kind, name: d.name, reps: cooldown && kind === "mobility" ? oneSet(d.scheme) : d.scheme, minutes: t });
     if (kind === "stability" && d.name !== "Glute Bridge Hold") { it.sets = parseInt(d.scheme.split("x")[0], 10) || 0; it.muscles = { Core: 1 }; }
     items.push(it);
     spent += t;
@@ -538,7 +542,7 @@ export function build(spec, ctx, avoid = new Set()) {
       budget = len - finisher - liftWarmupMinutes(len, ctx);
       items = strengthItems(pats, spec.variant, spec.intensity, budget, ctx, used);
       items = [...liftWarmup(items, ctx, len), ...items];
-      items = items.concat(drills(finisher, ctx.goal === "Longevity", false, spec.variant * 3, ctx, used, ctx.jointSafe && noCoreLift()));
+      items = items.concat(drills(finisher, ctx.goal === "Longevity", false, spec.variant * 3, ctx, used, ctx.jointSafe && noCoreLift(), true));
       const shown = spec.intensity === "heavy" && !items.some(it => it.heavyLoad) ? "endurance" : spec.intensity;
       label = spec.label ?? strengthLabel(groups[0], shown, spec.variant);
       if (spec.label == null && items.some(it => it.superset)) label += " (Push/Pull Superset)";
@@ -562,7 +566,7 @@ export function build(spec, ctx, avoid = new Set()) {
           z = rest - items.filter(it => it.kind === "stability").reduce((a, it) => a + it.minutes, 0);
         }
         items.push(zone2(z, ctx));
-        items = items.concat(drills(fin, ctx.goal === "Longevity", false, spec.variant * 2 + 5, ctx, used, ctx.jointSafe && noCore));
+        items = items.concat(drills(fin, ctx.goal === "Longevity", false, spec.variant * 2 + 5, ctx, used, ctx.jointSafe && noCore, true));
         label = `Strength + Zone 2 ${LETTERS[spec.variant % 6]}`;
       }
       break;
@@ -571,7 +575,7 @@ export function build(spec, ctx, avoid = new Set()) {
       const mob = len >= 40 ? (ctx.healthGoal ? 10 : 5) : 0, b = len >= 30 ? 5 : 3;
       const zm = modalityFor(ctx, zone2Role(ctx));
       items = [item({ kind: "warmup", name: `Warm-up: Easy Build to Zone 2 (${zm.name}: start very easy, raise the pace gradually)`, minutes: b, aerobic: b }), zone2(len - mob - b, ctx)];
-      items = items.concat(drills(mob, ctx.goal === "Longevity", false, spec.variant * 4 + 1, ctx, used));
+      items = items.concat(drills(mob, ctx.goal === "Longevity", false, spec.variant * 4 + 1, ctx, used, false, true));
       label = ctx.goal === "Longevity" && mob > 0 ? "Zone 2 + Mobility & Balance" : (mob > 0 ? "Zone 2 + Mobility" : "Zone 2 Cardio");
       break;
     }
@@ -586,7 +590,7 @@ export function build(spec, ctx, avoid = new Set()) {
       items.push(item({ kind: "warmup", name: `Warm-up: ${BUILD_UPS}`, minutes: 1, warmDrill: true }));
       items.push(item({ kind: "intervals", name: `VO2max Intervals: ${hard} min hard / ${easy} min easy (${vm.name})`, why: vm.why, how: `Go hard but even: about 8 out of 10 effort for each ${hard} minutes, the last one as strong as the first. Keep the easy minutes truly easy.`, sets: n, reps: `${n}x${hard * 60}s`, minutes: block, aerobic: n * hard * 2 + n * easy }),
         item({ kind: "cardio", name: "Easy Cool-down", minutes: cool, aerobic: cool }));
-      items = items.concat(drills(Math.min(bal, Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used));
+      items = items.concat(drills(Math.min(bal, Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used, false, true));
       label = ctx.goal === "Longevity" && items.some(it => it.kind === "balance") ? "VO2max Intervals + Balance" : "VO2max Intervals";
       break;
     }
@@ -597,7 +601,7 @@ export function build(spec, ctx, avoid = new Set()) {
       items = items.concat(warmDrillItems([4], 2, ctx, new Set([BUILD_UPS])));
       items.push(item({ kind: "intervals", name: "Uphill Walk Intervals: 1 min brisk / 2 min easy", sets: n, reps: `${n}x60s`, minutes: block, aerobic: n * 4 }),
         item({ kind: "cardio", name: "Easy Cool-down", minutes: cool, aerobic: cool }));
-      items = items.concat(drills(Math.min(Math.max(bal, 2.5), Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used));
+      items = items.concat(drills(Math.min(Math.max(bal, 2.5), Math.max(0, len - warm - cool - block)), true, false, spec.variant * 2 + 3, ctx, used, false, true));
       label = items.some(it => it.kind === "balance") ? "Gentle Intervals + Balance" : "Gentle Intervals";
       break;
     }
