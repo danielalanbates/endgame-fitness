@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.41.0] - 2026-12-17: The check-in questions are asked once a day
+
+Daniel: "it's asking me how i slept for my 2nd session of the day. past the first session, the answers should just be saved and it should not ask questions again before the session". Details: `Docs/CHECKINS.md` ("Asked once a day").
+
+### Changed
+- **The "Quick check-in" before a workout opens only for the day's first workout.** Its answers are saved for the day (`t.dayCheckin`), and later workouts that day use them with no sheet: they trim loads the same way and say "Using your check-in from earlier today." when they do. Skipping the questions also counts for the day, so they are not asked again until tomorrow. A workout finished earlier today with answers (another device, or before this version) counts too. The after-workout questions are unchanged.
+
+### Tests
+- `tests/checkins.test.mjs`: 3 new tests (reuse later the same day and not past midnight, a skipped day stays quiet, today's finished sessions count and yesterday's don't).
+- `tests/e2e/port.e2e.mjs`: a new browser test (second workout today opens with no sheet and the same answers; tomorrow asks again), and the skip helper now skips only when the sheet is there.
+
+### Not changed
+- No stored data was changed on the server. Unit tests only: the browser suite could not run in this container (no Chromium), and nothing was checked on a phone.
+
 ## [7.40.0] - 2026-12-16: The "new version" prompt fits phones and waits for your workout to end
 
 Daniel: "The reload button should be different for mobile versions."

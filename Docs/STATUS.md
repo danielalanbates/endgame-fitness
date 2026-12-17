@@ -3,7 +3,12 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 16, 2026.
+Updated December 17, 2026.
+
+## 2026-12-17: check-in asked once a day (7.41.0)
+
+- The before-workout "Quick check-in" opens only for the day's first workout; later workouts that day reuse its answers (or stay quiet if it was skipped). `checkins.mjs` `dayCheckin` / `rememberDay`, `Docs/CHECKINS.md`.
+- Not run: the browser suite (no Chromium in the container) and a real-phone check.
 
 ## 2026-12-16: phone-sized update prompt (7.40.0)
 

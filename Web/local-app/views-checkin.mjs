@@ -9,7 +9,39 @@ import { roundToLoadable } from "./smart-coach.mjs";
 export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
 /** Light sessions are not asked about. */
 export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk"].includes(w.workoutType));
-export function askBefore() { if (checkinsOn()) openSheet("preCheck", { d: {} }); else render(); }
+/**
+ * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking;
+ * if the questions were skipped, they are not asked again until tomorrow (checkins.mjs dayCheckin).
+ */
+export function askBefore() {
+  if (!checkinsOn()) return render();
+  const today = CK.dayCheckin(T());
+  if (!today) return openSheet("preCheck", { d: {} });
+  if (today.pre) return usePre(today.pre, { reused: true });
+  render();
+}
+/** Put the answers on the open workout: a low readiness trims planned loads a little and asks for a rep in reserve. */
+function usePre(pre, { reused = false } = {}) {
+  const a = T().active;
+  if (!a || !pre) return render();
+  pre = { ...pre }; delete pre.trim;
+  const advice = CK.adviceFor(pre);
+  // A workout after a break was already trimmed when it started (away.mjs): only trim by what the check-in asks for beyond that.
+  const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
+  if (advice?.factor < 1 && (factor < 1 || rirAdd > 0)) {
+    // Trim planned loads a little and ask for a rep in reserve: nothing is skipped, and every number can still be edited.
+    for (const e of a.exercises) {
+      if (e.kind && e.kind !== "lift") continue;
+      if (factor < 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * factor, unit(), e.implement || "barbell");
+      if (e.targetRir != null) e.targetRir += rirAdd;
+    }
+    pre.trim = advice.factor;
+  }
+  a.pre = pre;
+  persist(); render();
+  if (advice?.factor < 1) note(reused ? `Using your check-in from earlier today. ${advice.text}` : advice.text);
+  else if (advice && !reused) note(advice.text);
+}
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
 const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
@@ -18,7 +50,7 @@ export function checkinSheets(s) {
   if (s.name === "preCheck") {
     const d = s.d;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">✕</button></header>
-    <p class="caption">A few taps so today's workout fits how you feel. Every answer is optional, and you can turn this off in Settings.</p>
+    <p class="caption">A few taps so today's workouts fit how you feel. Asked once a day: later workouts today use these answers. Every answer is optional, and you can turn this off in Settings.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
     <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
@@ -54,25 +86,15 @@ Object.assign(actions, {
     const a = el.dataset.v; d.areas = (d.areas || []).includes(a) ? d.areas.filter(x => x !== a) : [...(d.areas || []), a];
     render();
   },
-  ckPreSkip() { closeSheet(); },
+  ckPreSkip() {
+    const t = T(); closeSheet();
+    if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: not asked again today
+  },
   ckPreSave() {
-    const t = T(), a = t.active, pre = CK.normalizePre(ui.sheet?.d);
+    const t = T(), pre = CK.normalizePre(ui.sheet?.d);
     closeSheet();
-    if (!a || !pre) return;
-    const advice = CK.adviceFor(pre);
-    // A workout after a break was already trimmed when it started (away.mjs): only trim by what the check-in asks for beyond that.
-    const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
-    if (advice?.factor < 1 && (factor < 1 || rirAdd > 0)) {
-      // Trim planned loads a little and ask for a rep in reserve: nothing is skipped, and every number can still be edited.
-      for (const e of a.exercises) {
-        if (e.kind && e.kind !== "lift") continue;
-        if (factor < 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * factor, unit(), e.implement || "barbell");
-        if (e.targetRir != null) e.targetRir += rirAdd;
-      }
-      pre.trim = advice.factor;
-    }
-    a.pre = pre; persist(); render();
-    if (advice) note(advice.text);
+    t.dayCheckin = CK.rememberDay(pre); persist(); // later workouts today reuse these answers (or skip, when none were given)
+    usePre(pre);
   },
   ckPostSkip() { closeSheet(); actions.finishWorkoutNow(); },
   ckPostSave() {

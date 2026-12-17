@@ -53,6 +53,36 @@ export function normalizeCheckin(c) {
   return pre || post ? { ...(pre ? { pre } : {}), ...(post ? { post } : {}) } : undefined;
 }
 
+/** Local calendar day "YYYY-MM-DD" (same as calendar.mjs dayKey; kept here so this module stays dependency-free). */
+export const localDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/**
+ * The "before" questions are asked once a day (7.41.0). Daniel: "it's asking me how i slept for my 2nd session of the day.
+ * past the first session, the answers should just be saved and it should not ask questions again before the session".
+ * Returns what the day's first check-in said, or null when today has none yet (ask):
+ *  - { pre }            answered today: reuse these answers (without the first workout's `trim`; each workout works out its own);
+ *  - { skipped: true }  the questions were skipped today: don't ask again.
+ * Sources, newest first: `t.dayCheckin` ({ day, pre } | { day, skipped }, written when the sheet is answered or skipped), then a
+ * session finished today that carries `checkin.pre` (covers a workout synced from another device or saved before 7.41.0).
+ */
+export function dayCheckin(t, { now = Date.now() } = {}) {
+  const today = localDay(now), saved = t?.dayCheckin;
+  const strip = p => { const pre = normalizePre(p); if (pre) delete pre.trim; return pre; };
+  if (saved && saved.day === today) {
+    const pre = strip(saved.pre);
+    if (pre) return { pre };
+    if (saved.skipped) return { skipped: true };
+  }
+  const sessions = Array.isArray(t?.sessions) ? t.sessions : [];
+  const hit = sessions.filter(s => s?.checkin?.pre && s.date && localDay(new Date(s.date).getTime()) === today).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+  const pre = hit ? strip(hit.checkin.pre) : null;
+  return pre ? { pre } : null;
+}
+/** What to keep on the player after the sheet: the day and the answers (or that they were skipped). */
+export function rememberDay(pre, { now = Date.now() } = {}) {
+  const p = normalizePre(pre); if (p) delete p.trim;
+  return p ? { day: localDay(now), pre: p } : { day: localDay(now), skipped: true };
+}
+
 const SLEEP_SCORE = { lt5: 0.1, "5-6": 0.55, "7-8": 1, "9+": 1 }, SORE_SCORE = { none: 1, muscles: 0.6, joints: 0.3 }, STRESS_SCORE = { low: 1, medium: 0.6, high: 0.2 };
 /** Readiness 0 to 100 from whatever was answered (energy counts most), or null when nothing was. */
 export function readiness(pre) {
