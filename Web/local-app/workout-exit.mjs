@@ -2,7 +2,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 //
 // Pure logic, no screens. Daniel (2026-12-16): "there's no way to stop a workout in progress. pressing close and finish both don't
-// work". Until 7.38.0, Close only hid the workout ("kept open") and Finish with nothing ticked did the same, so the "Workout in
+// work". Until 7.41.0, Close only hid the workout ("kept open") and Finish with nothing ticked did the same, so the "Workout in
 // progress" banner never went away. The only way out was Discard, inside the ⋯ menu. Now:
 //  - Close asks: Finish and save (when something was done), End without saving, or Keep it for later (the old Close).
 //  - Finish with nothing done offers to end the workout instead of keeping it open.
