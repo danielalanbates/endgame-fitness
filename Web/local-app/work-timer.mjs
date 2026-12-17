@@ -5,17 +5,20 @@
 // What the app does when you start a timed exercise (a plank, a 25 minute Zone 2 block, a stretch, an interval session):
 //  - A STEADY block (hold, cardio, stretch) counts down the time on the next set and ticks that set when it ends.
 //  - INTERVALS count down every hard part and every easy part in turn, and tick each set as its hard part ends.
-//  - An AMRAP counts down its minutes; an EMOM beeps every minute and says which minute it is. Both leave the score to you.
+//  - An AMRAP counts down its minutes; an EMOM ticks 3-2-1 and beeps at the start of every minute and says which minute it is.
+//    Both leave the score to you.
+//  - Every countdown is coloured by the time left in the part you are in (green, amber, red for the last 10 seconds; see
+//    timeLeftLevel in tabata-timer.mjs). An EMOM colours each minute, so it goes green to red once a minute.
 //  - A STOPWATCH (a hold or a cardio set with no target, or a chipper for time) counts up and logs what you did.
 //  - Rep drills (leg swings, scapular push-ups) get no timer: they are done by reps, not by the clock. Tabata has its own timer.
 // The beeps are the same language as the Tabata timer: high rising = go, low falling = easy, short ticks = about to change,
 // a rising run = finished. Time is a number of milliseconds since the timer first started (pauses are taken out), so a phone
 // that slept catches up the moment the app is shown again.
-import { CUES as TABATA } from "./tabata-timer.mjs";
+import { CUES as TABATA, timeLeftLevel } from "./tabata-timer.mjs";
 
 export const CUES = {
   ready: TABATA.ready, tick: TABATA.tick, work: TABATA.work, warn: TABATA.warn, rest: TABATA.rest, last: TABATA.last, done: TABATA.done,
-  minute: { label: "New minute", means: "one clear mid beep at the start of every EMOM minute", tones: [{ hz: 880, at: 0, len: 0.22, type: "triangle" }], vibrate: 160 },
+  minute: { label: "New minute", means: "two rising beeps at the start of every EMOM minute, after 3-2-1 ticks", tones: [{ hz: 880, at: 0, len: 0.14, type: "triangle" }, { hz: 1175, at: 0.17, len: 0.4, type: "triangle" }], vibrate: [120, 60, 200] },
   half: { label: "Halfway", means: "two soft notes at the halfway point of a long block", tones: [{ hz: 587, at: 0, len: 0.14 }, { hz: 740, at: 0.2, len: 0.3 }], vibrate: [90, 60, 90] },
   oneMin: { label: "One minute left", means: "three soft low notes with a minute to go", tones: [{ hz: 440, at: 0, len: 0.12 }, { hz: 440, at: 0.2, len: 0.12 }, { hz: 440, at: 0.4, len: 0.12 }], vibrate: [80, 60, 80, 60, 80] },
 };
@@ -125,7 +128,7 @@ export function stateAt(plan, ms) {
 /**
  * Every beep after `fromMs` up to and including `toMs`: [{ at, cue }]. Pass fromMs = -1 on the first call so time zero is included.
  *  - the get-ready part: one soft note, then 3-2-1 ticks; each hard part: GO (the last one gets three quick beeps), low ticks at
- *    the end; each easy part: falling beeps, then ticks before the next hard part; EMOM: one beep a minute; long blocks: a
+ *    the end; each easy part: falling beeps, then ticks before the next hard part; EMOM: 3-2-1 ticks and a beep every minute; long blocks: a
  *    "halfway" chime and a "one minute left" chime; the end: the rising run.
  */
 export function cuesBetween(plan, fromMs, toMs) {
@@ -134,10 +137,10 @@ export function cuesBetween(plan, fromMs, toMs) {
   for (const s of plan.segs) {
     let start = s.phase === "prep" ? "ready" : s.phase === "easy" ? "rest" : emom ? (s === lastWork ? "last" : "minute") : works.length > 1 && s === lastWork ? "last" : "work";
     if (inRange(s.startMs)) out.push({ at: s.startMs, cue: start });
-    const quietEnd = s.phase === "work" && ((emom && s !== lastWork) || plan.countUp); // an EMOM minute hands over to the next beep; a stopwatch has no end to count down to
+    const quietEnd = s.phase === "work" && plan.countUp; // a stopwatch has no end to count down to (an EMOM minute ticks 3-2-1 into the next one)
     if (!quietEnd) for (const k of [3, 2, 1]) {
       const at = s.endMs - k * 1000;
-      if (at > s.startMs && inRange(at)) out.push({ at, cue: s.phase === "work" ? "warn" : "tick" });
+      if (at > s.startMs && inRange(at)) out.push({ at, cue: s.phase === "work" && !(emom && s !== lastWork) ? "warn" : "tick" }); // into a new EMOM minute: the high "go is coming" ticks
     }
     if (s.phase === "work" && works.length === 1 && !emom && !plan.countUp) {
       if (s.secs >= 480) { const at = s.startMs + Math.round(s.secs / 2) * 1000; if (inRange(at)) out.push({ at, cue: "half" }); }
@@ -148,7 +151,10 @@ export function cuesBetween(plan, fromMs, toMs) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** What the bar says at `ms`: the big word, the clock digits, the second line, the colour key and how far through. */
+/**
+ * What the bar says at `ms`: the big word, the clock digits, the second line, the colour key, how far through, and `left`, the
+ * time-left band of the part you are in ("plenty" | "low" | "final"; "open" for a stopwatch with no time cap; null outside work).
+ */
 export function readout(spec, plan, ms, { paused = false } = {}) {
   const st = stateAt(plan, ms), many = spec.work.length > 1;
   const pausedWord = w => (paused ? `PAUSED · ${w}` : w);
@@ -165,7 +171,8 @@ export function readout(spec, plan, ms, { paused = false } = {}) {
   else if (spec.kind === "amrap") line = `AMRAP ${spec.minutes} min${moveLine()}`;
   else if (spec.countUp) line = spec.minutes ? `${spec.label}: stop when you finish` : `${spec.label}: stop when you are done`;
   else if (spec.sets.length) line = `${spec.label}${spec.sets[0] != null ? ` · set ${spec.sets[0] + 1}` : ""}`;
-  return { key: spec.word === "STEADY" ? "steady" : "work", word, clock: left, line, pct: st.pct, st };
+  const band = spec.countUp ? (spec.minutes ? timeLeftLevel(st.leftSecs, spec.work[0]) : "open") : timeLeftLevel(st.leftSecs, spec.work[st.n - 1]);
+  return { key: spec.word === "STEADY" ? "steady" : "work", left: band, word, clock: left, line, pct: st.pct, st };
 }
 
 /** The sets whose hard part is over at `ms` (set index list, in order): the timer ticks these. */

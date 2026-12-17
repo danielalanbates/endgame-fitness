@@ -336,7 +336,7 @@ setInterval(() => { const a = T().active, el = document.getElementById("elapsed"
 export function ringRest(kind, text) {
   const s = T().settings, al = RT.alertFor(kind);
   if (s.vibration) navigator.vibrate?.(al.vibrate);
-  if (soundIsOn(s)) playTones(al.tones);
+  if (soundIsOn(s)) playTones(al.tones, s);
   if (text) note(`${kind === "exercise" ? "➡️" : "🔁"} ${text}`);
 }
 function stopRest() { clearInterval(ui.restTimer); ui.rest = null; }
@@ -360,7 +360,7 @@ function startRest(d) {
 globalThis.document?.addEventListener?.("visibilitychange", () => { if (!document.hidden && ui.rest?.endsAt) tickRest(); });
 /** After a set is ticked on exercise `ei`: starts the right timer (or none). Rules: rest-timer.mjs. */
 function afterSetRest(a, ei, quiet = false) {
-  stopRest(); audioCtx();
+  stopRest(); audioCtx(T().settings);
   const s = T().settings;
   if (!s.autoRest) { if (!quiet) note("✓ Done. Rest timers are off in Settings."); return; }
   const d = RT.afterSet(a.exercises, ei, { restSeconds: s.restSeconds, exerciseRestSeconds: s.exerciseRestSeconds ?? 60 });

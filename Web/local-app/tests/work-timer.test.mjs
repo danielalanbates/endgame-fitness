@@ -85,13 +85,60 @@ test("AMRAP counts down its minutes and leaves the score to you; EMOM beeps ever
   assert.equal(count(ac, "half"), 1); assert.equal(count(ac, "oneMin"), 1); assert.equal(ac.at(-1).cue, "done");
   const em = W.timerSpec(ex({ kind: "metcon", protocol: "emom", minutes: 10, movements: [{ name: "Squats", reps: 10 }], sets: sets(10, 0) }));
   const ec = cuesOf(em);
-  assert.equal(count(ec, "minute"), 9);
+  assert.equal(count(ec, "minute"), 9, "a beep at the start of every minute after the first");
   assert.equal(count(ec, "last"), 1);
-  assert.equal(count(ec, "tick"), 3, "ticks only before the first minute");
-  assert.equal(count(ec, "warn"), 3, "and before the very end");
+  assert.equal(count(ec, "tick"), 30, "3-2-1 before the first minute and before each of the 9 new minutes");
+  assert.equal(count(ec, "warn"), 3, "low ticks only before the very end");
+  for (let m = 1; m <= 9; m++) { // every minute boundary: three ticks, then the minute beep, right on the minute
+    const at = (10 + m * 60) * 1000;
+    assert.deepEqual(ec.filter(c => c.at > at - 4000 && c.at <= at).map(c => c.cue), ["tick", "tick", "tick", m < 9 ? "minute" : "last"], `minute ${m + 1}`);
+  }
+  assert.ok(W.CUES.minute.tones.length >= 2, "the minute beep is two notes, easy to hear over music");
+  assert.ok(W.CUES.minute.tones.every(t => (t.gain ?? 0.6) <= 0.6), "at the same modest volume as the other beeps");
   assert.deepEqual(em.sets, [], "EMOM never ticks the minutes: the reps are yours to log");
   const plan = W.buildPlan(em);
   assert.match(W.readout(em, plan, (10 + 65) * 1000).line, /Minute 2 of 10 · Squats/);
+});
+
+test("timed work is coloured by the time left: green, amber, red for the last 10 seconds", () => {
+  const em = W.timerSpec(ex({ kind: "metcon", protocol: "emom", minutes: 3, movements: [{ name: "Squats", reps: 10 }], sets: sets(3, 0) })), ep = W.buildPlan(em);
+  const band = (spec, plan, ms) => W.readout(spec, plan, ms).left ?? null;
+  assert.equal(band(em, ep, 5000), null, "no band during the get-ready (it keeps its yellow)");
+  assert.equal(band(em, ep, (10 + 1) * 1000), "plenty", "59 s left in minute 1");
+  assert.equal(band(em, ep, (10 + 31) * 1000), "low", "29 s left");
+  assert.equal(band(em, ep, (10 + 49.5) * 1000), "low", "the clock still reads 0:11");
+  assert.equal(band(em, ep, (10 + 50) * 1000), "final", "the clock reads 0:10: red");
+  assert.equal(W.readout(em, ep, (10 + 50) * 1000).clock, "0:10", "the number still shows");
+  assert.equal(band(em, ep, (10 + 61) * 1000), "plenty", "a new minute starts green again");
+  assert.equal(band(em, ep, (10 + 175) * 1000), "final", "the last minute ends red");
+  const am = W.timerSpec(ex({ kind: "metcon", protocol: "amrap", minutes: 12, sets: [] })), ap = W.buildPlan(am);
+  assert.equal(band(am, ap, (10 + 600) * 1000), "plenty", "2 minutes left of a 12 minute AMRAP");
+  assert.equal(band(am, ap, (10 + 670) * 1000), "low", "50 s left: amber covers at most the last minute");
+  assert.equal(band(am, ap, (10 + 715) * 1000), "final");
+  const plank = W.timerSpec(ex({ name: "Plank", sets: sets(1, 45) })), pp = W.buildPlan(plank);
+  assert.deepEqual([12, 30, 38, 49].map(s => band(plank, pp, s * 1000)), ["plenty", "low", "low", "final"]);
+  const iv = W.timerSpec(ex({ kind: "intervals", name: "Finisher: 30 s hard / 30 s easy", sets: sets(4, 30) })), ip = W.buildPlan(iv);
+  assert.equal(band(iv, ip, (5 + 25) * 1000), "final", "the hard part's last 10 seconds");
+  assert.equal(band(iv, ip, (5 + 35) * 1000), null, "the easy part keeps its blue");
+  const cap = W.timerSpec(ex({ kind: "metcon", protocol: "chipper", minutes: 10, sets: sets(3, 0) })), cp = W.buildPlan(cap);
+  assert.equal(band(cap, cp, (5 + 595) * 1000), "final", "a time cap counts up but still turns red near the cap");
+  const sw = W.timerSpec(ex({ name: "Dead Hang", sets: sets(1, 0) }));
+  assert.equal(band(sw, W.buildPlan(sw), 20000), "open", "a plain stopwatch has nothing running out");
+});
+
+test("the time-left colours are wired in, and win over the phase colours", () => {
+  const read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+  const css = read("../style.css"), work = read("../views-work.mjs"), tabata = read("../views-tabata.mjs");
+  for (const band of ["plenty", "low", "final"]) {
+    for (const box of ["workbar", "tabata"]) {
+      const at = css.indexOf(`.${box}[data-left="${band}"]`);
+      assert.ok(at > 0, `${box} has a ${band} colour`);
+      assert.ok(at > css.indexOf(`.${box}[data-phase="work"]`), `${box} ${band} comes after the phase colour, so it wins`);
+    }
+  }
+  assert.match(css, /\.workbar\[data-left="final"\][^{]*\{[^}]*box-shadow/, "the last 10 seconds also get a ring, not colour alone");
+  assert.match(work, /data-left="\$\{ro\.left/); assert.match(work, /dataset\.left = band/);
+  assert.match(tabata, /data-left="\$\{ro\.left/); assert.match(tabata, /dataset\.left = band/);
 });
 
 test("a stopwatch counts up and has no countdown to the end", () => {

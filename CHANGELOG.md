@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.39.0] - 2026-12-16: Timers show the time left in colour, EMOMs count you into every minute, and beeps no longer stop your music
+
+Daniel: "Emoms and all times workouts need different colors to represent time left. Last 10 seconds should be red. Emoms should make sounds every minute", and "It still isn't resuming what was currently playing". Details: `Docs/WORK_TIMER.md`, `Docs/TABATA_TIMER.md`, `Docs/AUTO_FINISH.md` (Timer sound, item 5).
+
+### Added
+- **Time-left colours** on every countdown (holds, cardio blocks, interval hard parts, AMRAP, EMOM, time-capped blocks and Tabata WORK): green with plenty left, amber in the last stretch (at most the last minute), **red for the last 10 seconds** with a white ring. An EMOM goes green to red every minute. The clock number always shows. Get ready, easy/rest and done keep their colours; a stopwatch with no cap stays teal.
+- **Settings → "Beep even with the silent switch on (pauses your music)"**, off by default.
+- **EMOM minute sound:** 3-2-1 ticks before every new minute, then two rising beeps on the minute (it was one short beep with no warning). Same volume as the other beeps; follows the Timer sounds switch and plays over your music (see Fixed).
+
+### Fixed
+- **Music and podcasts no longer stop for timer beeps.** 7.34.0 handed the phone's audio back after each beep, but iPhone browsers hand it back without telling the music app it may carry on, so the music stayed paused. Beeps now play over the music instead (iPhone "ambient" audio), so it never stops. With the silent switch on the beeps are then silent; the new setting above makes them heard on silent, and then each beep pauses the music again and you press play. Not tested on a real phone.
+
 ## [7.38.0] - 2026-12-16: An update never sends a days-on / days-off program back to Day 1
 
 Daniel, after finishing Day 4: "it says that I just finished day 1. Every time it updates, I lose my progress in my workouts." His account save had all four days (Dec 13 to 16); nothing was lost. The app was misplacing them. Details: `Docs/ROLLING_SCHEDULE.md` ("Progress survives updates").

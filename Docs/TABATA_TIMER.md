@@ -55,3 +55,7 @@ Changing the 20/10/8 pattern: `buildPlan` already takes `{ prep, work, rest, rou
 2. Remember a player's Tabata total as "last time" on the card.
 3. Let a player pick other patterns (30/15, 40/20) from the card; `buildPlan` supports it, the card and `metconSets` assume 20/10.
 4. EMOM and intervals blocks could use the same clock and beeps.
+
+## Time-left colour (7.39.0)
+
+WORK is green, then red for its last 10 seconds (with a white ring), instead of red the whole time; REST stays blue and GET READY yellow. Same rule as the exercise timers: `timeLeftLevel` in `tabata-timer.mjs`, `readout().left`, `data-left` on `.tabata`.

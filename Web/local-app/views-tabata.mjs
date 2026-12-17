@@ -28,7 +28,7 @@ function stopClock() { clearInterval(timer); timer = null; letSleep(); }
 function ring(name) {
   const s = T().settings, c = TT.cueFor(name);
   if (s.vibration) globalThis.navigator?.vibrate?.(c.vibrate);
-  if (soundIsOn(s)) playTones(c.tones);
+  if (soundIsOn(s)) playTones(c.tones, s);
 }
 function tick() {
   const tb = ui.tabata;
@@ -54,11 +54,12 @@ function paint(e, plan, ms) {
   const card = globalThis.document?.querySelector?.(`[data-tabata="${e.id}"]`); if (!card) return;
   const ro = TT.readout(plan, ms, { started: true, paused: false, movements: movesOf(e) }), box = card.querySelector(".tabata");
   if (box.dataset.phase !== ro.key) box.dataset.phase = ro.key;
+  const band = ro.left || ""; if ((box.dataset.left || "") !== band) box.dataset.left = band; // time-left colour in WORK: green, then red for the last 10 s
   setText(card.querySelector(".tb-word"), ro.word); setText(card.querySelector(".tb-clock"), ro.clock); setText(card.querySelector(".tb-line"), ro.line);
   const bar = card.querySelector(".tb-bar span"); if (bar) bar.style.width = `${ro.pct}%`;
 }
 function start(e) {
-  audioCtx(); // unlocked inside the tap, or phones stay silent
+  audioCtx(T().settings); // unlocked inside the tap, or phones stay silent
   ui.stopWork?.(); // one timer at a time: a running exercise timer (views-work.mjs) stops
   stopClock();
   ui.tabata = { id: e.id, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1 };
@@ -108,7 +109,7 @@ export function tabataCard(e, ei, head) {
     : !started ? `<button class="btn" data-act="tabataLog" data-ei="${ei}" data-rounds="${plan.rounds}">Did it without the timer? Log it</button>` : "";
   const field = (k, label, ph) => `<label>${label}<input inputmode="numeric" placeholder="${ph}" value="${tab[k] || ""}" data-change="tabataReps" data-field="${k}" data-ei="${ei}" aria-label="${esc(label)}"></label>`;
   return `<section class="card ex tabata-card" data-tabata="${esc(e.id)}">${head}
-    <div class="tabata" data-phase="${ro.key}" role="timer" aria-label="Tabata timer">
+    <div class="tabata" data-phase="${ro.key}" data-left="${ro.left || ""}" role="timer" aria-label="Tabata timer">
       <div class="tb-word">${esc(ro.word)}</div><div class="tb-clock">${esc(ro.clock)}</div><div class="tb-line">${esc(ro.line)}</div>
       <div class="tb-bar" aria-hidden="true"><span style="width:${ro.pct}%"></span></div>
       <div class="tb-btns">${buttons}<button class="btn sm" data-act="tabataSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${soundOn ? "🔊 Sound on" : "🔇 Sound off"}</button></div>
@@ -125,10 +126,10 @@ export function tabataCard(e, ei, head) {
 Object.assign(actions, {
   tabataStart(el) { const x = exAt(el); if (x) start(x.e); },
   tabataPause() { const tb = ui.tabata; if (!tb?.running) return; tb.offsetMs = clockMs(tb); tb.running = false; stopClock(); render(); },
-  tabataResume() { const tb = ui.tabata; if (!tb || tb.running) return; audioCtx(); tb.startedAt = Date.now(); tb.lastMs = tb.offsetMs; tb.running = true; keepAwake(); timer = setInterval(tick, 200); render(); },
+  tabataResume() { const tb = ui.tabata; if (!tb || tb.running) return; audioCtx(T().settings); tb.startedAt = Date.now(); tb.lastMs = tb.offsetMs; tb.running = true; keepAwake(); timer = setInterval(tick, 200); render(); },
   tabataReset() { stopClock(); ui.tabata = null; render(); },
   tabataSound() { const s = T().settings; s.restSound = !soundIsOn(s); persist(); render(); },
-  tabataHear(el) { audioCtx(); const c = TT.cueFor(el.dataset.cue); playTones(c.tones); if (T().settings.vibration) globalThis.navigator?.vibrate?.(c.vibrate); },
+  tabataHear(el) { audioCtx(T().settings); const c = TT.cueFor(el.dataset.cue); playTones(c.tones, T().settings); if (T().settings.vibration) globalThis.navigator?.vibrate?.(c.vibrate); },
   tabataLog(el) {
     const x = exAt(el); if (!x) return;
     stopClock(); if (ui.tabata?.id === x.e.id) ui.tabata = null;

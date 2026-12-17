@@ -186,6 +186,13 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .workbar[data-phase="steady"] { background: #0F7F74; color: #fff; }
 .workbar[data-phase="rest"] { background: #2B7FD0; color: #fff; }
 .workbar[data-phase="done"] { background: #1E8C69; color: #fff; }
+/* Time left (7.39.0, timeLeftLevel in tabata-timer.mjs): green with plenty left, amber in the last stretch, red for the last 10 seconds.
+   An EMOM does this every minute. The clock number always shows, so colour is never the only signal; amber takes dark text for contrast. */
+.workbar[data-left="plenty"] { background: #15803D; color: #fff; }
+.workbar[data-left="low"] { background: #F59E0B; color: #1D1D1F; }
+.workbar[data-left="final"] { background: #D92D20; color: #fff; }
+.workbar[data-left="open"] { background: #0F7F74; color: #fff; } /* a stopwatch with no time cap counts up: nothing is running out */
+.workbar[data-left="final"] { box-shadow: inset 0 0 0 3px #fff, 0 2px 8px rgb(0 0 0 / .18); } /* a second, non-colour sign for the last 10 seconds: a white ring */
 .wb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wb-word { font-weight: 800; letter-spacing: .08em; font-size: .85rem; }
 .wb-clock { font-size: 2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -281,6 +288,10 @@ button.check:empty::before { content: "✓"; opacity: .3; }
 .tabata[data-phase="work"] { background: #E5362C; color: #fff; }
 .tabata[data-phase="rest"] { background: #2B7FD0; color: #fff; }
 .tabata[data-phase="done"] { background: #1E8C69; color: #fff; }
+/* Tabata WORK by time left (7.39.0): green, then red for the last 10 seconds with a white ring. After the phase colours so it wins. */
+.tabata[data-left="plenty"] { background: #15803D; color: #fff; }
+.tabata[data-left="low"] { background: #F59E0B; color: #1D1D1F; }
+.tabata[data-left="final"] { background: #D92D20; color: #fff; box-shadow: inset 0 0 0 3px #fff; }
 .tb-word { font-weight: 800; letter-spacing: .1em; font-size: 1.05rem; }
 .tb-clock { font-size: clamp(3.6rem, 22vw, 5.5rem); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .tb-line { font-size: .95rem; min-height: 1.3em; }
