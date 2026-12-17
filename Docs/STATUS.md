@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Workouts can go on to the next microcycle (7.47.0)
+
+- `rolling.mjs` (bottom): `cycleDays` (on + off, or 7 × weeks), `cyclesAhead` (to the end of one mesocycle, 4..12), `defaultCycle` (1 after the last day of a rolling cycle), `cycleStartMs` / `cycleDayMs` (dates of a future cycle; a missed day pushes it later), `stepDay` (◀ ▶ cross cycles), `cycleLabel`. `views-train.mjs` `workoutsView`: `ui.browseCycle` (0 = this one), `.wk-cycle-nav` bar above the pills, `plansFor(t, w, at)` plans a future day for its own mesocycle week, `startable()` hides Start/Skip/ticks on look-ahead pages except the next workout; `finishSession` and `skipConfirm` reset `ui.browseCycle`. CSS block "Workouts: microcycle bar (7.47.0)". `tests/workouts-microcycles.test.mjs`. Open: real-browser / real-phone look; looking back at past microcycles (with what was actually logged) is not built; Start on a look-ahead day (train ahead) is not offered.
+
 ## 2026-12-17: Mac workout menu and column width (7.46.0)
 
 - `views-train.mjs` `activeWorkout`: the header ⋯ is now `<details class="menu wk-menu">` with a hidden-on-phones "More" label. `style.css` block "Active workout on a Mac / wide screen (7.46.0)" (after the 1240 px media query): framed summary at every width; at 900×560+ `.page.workout` max 960 px and `.workout:not(.condensed) .sets` max 720 px. Test: `tests/mac-workout-layout.test.mjs`.

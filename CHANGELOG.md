@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.47.0] - 2026-12-17: Workouts can go on to the next microcycle
+
+Daniel: "the workouts tab only shows 1 microcycle at a time. i can't go on to the next micro cycle".
+
+### Fixed
+- **Workouts was stuck in one microcycle.** ▶ on the last day wrapped back to Day 1 of the same cycle, and every day was planned for this week of the mesocycle, so there was no way to see what comes next.
+  - A new bar above the day pills: **◀ Previous · "Next microcycle · Starts Sat, Dec 19 · Meso wk 2/6" · Next ▶**. It looks ahead to the end of one mesocycle (4 to 12 microcycles).
+  - The day arrows now cross over: ▶ on the last day opens the next microcycle's Day 1, ◀ on Day 1 goes back to the previous one's last day.
+  - A later microcycle shows each day's date and is planned for the mesocycle week it falls in (its sets, reps in reserve and deload).
+  - Look-ahead days have no Start, Skip or ✓ ticks, and say "A look ahead … It opens once this microcycle is done". The one exception is the next workout itself.
+  - After the last day of a days-on / days-off cycle, Workouts opens on the next microcycle (its Day 1 with "Next cycle · <weekday>"). Going back one microcycle shows the cycle just finished with every day ticked.
+- A microcycle is the days on plus the days off (5 days for 4 on / 1 off), or a calendar week for a weekly program.
+
+### Tests
+- `tests/workouts-microcycles.test.mjs`: 6 new tests (cycle length, arrows crossing cycles, Daniel's 4 on / 1 off dates after Day 4, mid-cycle and missed-day start dates, later cycles planned for later mesocycle weeks, the page wiring). `tests/workouts-day-groups.test.mjs` updated for the new arrows. 562 of 562 pass.
+- The Workouts page was rendered in Node (no browser in this container) at 1440 and 390 px widths and stepped through: opens on the next microcycle after Day 4, ◀ ▶ and the bar move between cycles, dates and mesocycle weeks change, Start only on the next workout.
+
+### Not checked
+- Not seen in a real browser, Mac or phone: no Chromium in the build container.
+
 ## [7.46.0] - 2026-12-17: The workout menu shows on a Mac, and the workout keeps a readable width
 
 Daniel: "there's no menu icon on mac. and the exercise columns gets strethced too wide".

@@ -459,6 +459,15 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .wk-sched-head > div { min-width: 0; flex: 1 1 auto; }
 .wk-sched-head .btn.icon { flex: none; }
 
+/* Workouts: microcycle bar (7.47.0). ◀ Previous · "Next microcycle · Starts Mon, Dec 21 · Meso wk 3/5" · Next ▶, one row at every width. */
+.wk-cycle-nav { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; }
+.wk-cycle-nav > .btn { flex: none; white-space: nowrap; }
+.wk-cycle-nav > .btn:disabled { opacity: .4; }
+.wk-cycle-label { flex: 1 1 auto; min-width: 0; text-align: center; line-height: 1.2; }
+.wk-cycle-label b { display: block; font-size: .92rem; }
+.wk-cycle-label small { color: var(--muted); font-size: .78rem; }
+@media (max-width: 380px) { .wk-cycle-word { display: none; } }
+.wk-preview-note { margin-top: 8px; }
 /* Workouts: one card per day; each of the day's sessions is a block with its exercises and its own Start button. */
 .wk-session { display: flex; flex-direction: column; }
 .wk-session > .btn.wide { margin-top: auto; }

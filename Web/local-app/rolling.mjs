@@ -152,3 +152,59 @@ export function dayGroups(t) {
 }
 /** Which day group holds schedule entry `idx` (a place in `t.schedule`); -1 when none does. */
 export const groupIndexOf = (groups, idx) => (groups || []).findIndex(g => g.entries.some(e => e.idx === idx));
+
+// ---- Browsing microcycles on the Workouts page (7.47.0) ----
+// Daniel (2026-12-16): "the workouts tab only shows 1 microcycle at a time. i can't go on to the next micro cycle". The page showed the
+// schedule's days once (◀ ▶ wrapped from the last day back to Day 1 of the same cycle), always planned for today's mesocycle week.
+// Now ui.browseCycle says which microcycle the page shows: 0 is the current one, 1 the next, and so on. A future cycle's days are
+// planned for the mesocycle week they will most likely fall in (cycleDayMs), so the loads, sets and deloads of later weeks show.
+// One microcycle is one pass through the schedule: the days on plus the days off for a days-on / days-off program, a calendar
+// week (or the weeks the schedule spans, "Wk 2 · Monday") for a weekly one.
+const mondayOf = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+export const CYCLES_AHEAD_MIN = 4, CYCLES_AHEAD_MAX = 12;
+
+/** Days in one microcycle. */
+export function cycleDays(t) {
+  if (t?.scheduleMode === "rolling") return Math.max(1, (Number(t.cycleDaysOn) || 0) + Math.max(0, Number(t.cycleDaysOff) || 0)) || 7;
+  const weeks = Math.max(1, ...(t?.schedule || []).map(w => Number(/Wk (\d+)/i.exec(String(w?.dayOfWeek || ""))?.[1]) || 1));
+  return 7 * weeks;
+}
+/** How many microcycles ahead the page lets the player look: to the end of one mesocycle (at least 4, at most 12). */
+export function cyclesAhead(t) {
+  const weeks = t?.customProgram?.meso?.weeks?.length || 0;
+  return Math.min(CYCLES_AHEAD_MAX, Math.max(CYCLES_AHEAD_MIN, Math.ceil((weeks * 7) / cycleDays(t))));
+}
+/**
+ * The microcycle the page opens on. After the last day of a days-on / days-off cycle (its rest days), the next workout is the next
+ * cycle's Day 1, so the page opens on the next cycle: the cycle just finished keeps its ticks, the next one starts clean.
+ */
+export const defaultCycle = (t, now = Date.now()) => (rollingState(t, now)?.cycleDone ? 1 : 0);
+/** First day (local midnight) of microcycle `c` ahead (c ≥ 1); null for the current one, which runs on today's dates. */
+export function cycleStartMs(t, c, now = Date.now()) {
+  if (!(c >= 1)) return null;
+  const L = cycleDays(t), r = rollingState(t, now), today = dayStart(now);
+  if (r) {
+    // The next cycle opens after the days still to train in this one and the rest days (a missed day waits, so it pushes it later).
+    const next = r.cycleDone ? r.openFrom
+      : Math.max(dayStart(r.lapStartMs) + L * DAY, today + (r.on - r.lapDone.size + r.off + (r.trainedToday ? 1 : 0)) * DAY);
+    return dayStart(next + (c - 1) * L * DAY + 12 * 36e5); // + 12 h, then back to midnight: a clock change never moves the day
+  }
+  return mondayOf(mondayOf(now) + c * L * DAY + 12 * 36e5);
+}
+/** The date to plan day page `idx` of microcycle `c` for (today for the current cycle). */
+export function cycleDayMs(t, c, idx, now = Date.now()) {
+  const start = cycleStartMs(t, c, now);
+  if (start == null) return now;
+  if (t?.scheduleMode === "rolling") return dayStart(start + Math.max(0, idx) * DAY + 12 * 36e5);
+  return start; // a weekly program's whole week sits in one mesocycle week
+}
+/** ◀ ▶ one day: past the last day into the next microcycle's first, before the first into the previous one's last. */
+export function stepDay(pos, d, pages, maxAhead) {
+  let cycle = Math.max(0, pos?.cycle || 0), idx = (pos?.idx || 0) + d;
+  const n = Math.max(1, pages);
+  if (idx >= n) { if (cycle < maxAhead) { cycle++; idx = 0; } else idx = n - 1; }
+  else if (idx < 0) { if (cycle > 0) { cycle--; idx = n - 1; } else idx = 0; }
+  return { cycle, idx };
+}
+/** "This microcycle", "Next microcycle", "3 microcycles ahead". */
+export const cycleLabel = c => (c <= 0 ? "This microcycle" : c === 1 ? "Next microcycle" : `${c} microcycles ahead`);
