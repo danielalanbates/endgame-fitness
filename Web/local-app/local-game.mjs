@@ -36,6 +36,17 @@ export async function pinHash(id, pin) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id}:${pin}`));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+/** Google profile picture (Daniel, 2026-12-17: "integrate the google user's profile pic when they're logged in").
+ *  /api/endgame/me returns the signed-in member's own picture address. It shows only on the player linked to that
+ *  account, only while that player keeps "Use my Google picture" on (default on), and only for a Google-hosted https
+ *  address. The address is never saved on this device or in the account backup: it comes from /me on each launch. */
+export const GOOGLE_PICTURE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/[^\s"'<>\\]{1,1900}$/;
+export function googlePictureFor(store, p, user, { ignoreSetting = false } = {}) {
+  if (!p?.id || !user || (!ignoreSetting && p.useGooglePic === false)) return null;
+  const url = typeof user.avatar_url === "string" ? user.avatar_url : "";
+  if (!GOOGLE_PICTURE.test(url)) return null;
+  return store?.membershipLinks?.[user.membership_user_id || user.id] === p.id ? url : null;
+}
 export function validatePlayerName(store, name, exceptId) {
   const n = String(name || "").trim();
   if (!n) return "Pick a name.";

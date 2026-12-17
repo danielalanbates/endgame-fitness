@@ -5,6 +5,21 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.55.0] - 2026-12-17: Your Google profile picture when you're signed in
+
+Daniel: "can we integrate the google user's profile pic when they're logged in?"
+
+### Added
+- Signed in with Google, your player shows your Google profile picture everywhere the player picture shows (player picker, Settings, Community card, player profile, edit sheet).
+- Only on the player linked to your account; other household players keep their own pictures.
+- Edit player has "Use my Google picture" (on by default) to switch back to your own photo, emoji or symbol.
+- If the picture can't load (offline, expired), your own picture shows instead.
+
+### Notes
+- BatesAI sign-in already saves the picture (users.avatar_url). `/api/endgame/me` now returns it as `avatar_url`, only for a Google-hosted https address, to that same member only. It is never saved on the device, in the account backup or in any ef_ table.
+- launch-guard.mjs ignores image load errors, so a picture that fails never shows the "didn't start" screen.
+- Tests: Server/tests/google-picture.test.mjs, Web/local-app/tests/google-picture.test.mjs.
+
 ## [7.54.0] - 2026-12-17: Bigger streak icon and an edge-to-edge logo on a Mac
 
 Daniel, after 7.53.0: "The streak icon is still very tiny on Mac." and "Like the dragon to be so large that the image is filling the width of the column."

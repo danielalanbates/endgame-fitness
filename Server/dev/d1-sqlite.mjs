@@ -7,7 +7,7 @@ export function memoryD1(path = ":memory:") {
   raw.exec("PRAGMA foreign_keys=ON");
   // Stand-ins for the two batesai.org membership tables the API reads. The website owns the real ones.
   raw.exec(
-    "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL,name TEXT);" +
+    "CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT NOT NULL,name TEXT,avatar_url TEXT);" +
       "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at INTEGER NOT NULL)",
   );
   const statement = (sql, args) => ({

@@ -48,7 +48,8 @@ function show() {
 function soon() { setTimeout(show, ERROR_GRACE_MS); }
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   // Capture phase also sees a module or stylesheet that failed to load.
-  addEventListener("error", e => { if (ready()) return; problems.push(describe(e)); soon(); }, true);
+  // A picture that fails (e.g. a Google profile picture) never stops the app from starting, so images don't count.
+  addEventListener("error", e => { if (ready() || e.target?.tagName === "IMG") return; problems.push(describe(e)); soon(); }, true);
   addEventListener("unhandledrejection", e => { if (ready()) return; problems.push(describe(e)); soon(); });
   setTimeout(show, LAUNCH_WAIT_MS);
   /** app.mjs calls this when starting fails in a way it caught. */
