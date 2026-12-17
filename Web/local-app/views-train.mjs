@@ -84,7 +84,7 @@ export function workoutsView() {
   const todayStr = new Date().toDateString();
   const weekdayOf = w => String(w.dayOfWeek || "").split("·")[0].trim() || null;
   const doneToday = (label, w) => t.sessions.some(s => {
-    if (new Date(s.date).toDateString() !== todayStr || s.programName !== label) return false;
+    if (new Date(s.date).toDateString() !== todayStr || !RL.sameWorkout(s.programName, label)) return false;
     const di = w?.dayIndex, wd = weekdayOf(w || {});
     if (Number.isInteger(s.dayIndex) && Number.isInteger(di)) return s.dayIndex === di;
     if (!wd || /^Day \d+$/i.test(wd)) return true;
@@ -95,6 +95,9 @@ export function workoutsView() {
   const doneMark = (label, w) => { const k = roll && RL.dayNumberOf(t, w); return k ? roll.lapDone.has(k) : doneToday(label, w); };
   const dayName = ms => new Date(ms).toLocaleDateString(undefined, { weekday: "long" });
   const missedCard = roll && !t.active && roll.missed >= 1 && roll.entry ? `<section class="card banner wk-missed"><div><b>Picking up at Day ${roll.k}: ${esc(roll.entry.workoutType)}</b><small>You last trained ${dayName(roll.last.day)}${roll.last.skipped ? " (you skipped that day)" : ""}. Your plan waited for you, so nothing was dropped.${AW.layoffTrim(AW.daysAway(t.sessions)) ? " Loads start a little lighter today." : ""} Not up for it? Skip it and move on.</small></div><button class="btn sm" data-act="rollSkip">Skip Day ${roll.k}</button></section>` : "";
+  // After the last day of a cycle the page shows the next cycle's Day 1 (auto-finish.mjs). Its tick from the cycle just finished
+  // made it read as "you just finished Day 1" (Daniel, 2026-12-16), so that page says when it opens instead.
+  const upcoming = w => !!roll?.cycleDone && w === roll.nextEntry;
   const restNext = roll?.rest && roll.nextEntry ? ` Next up: Day ${roll.next}, ${esc(roll.nextEntry.workoutType)}, on ${dayName(roll.openFrom)}.` : "";
   const dayPills = pages.length > 1 ? `<div class="wk-day-strip" role="tablist" aria-label="Schedule days">${pages.map((p, idx) => {
     const rawDay = String(p.w.dayOfWeek || `Day ${idx + 1}`).split("·")[0].trim();
@@ -109,10 +112,11 @@ export function workoutsView() {
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
+    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
       ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
       <div class="row-between wk-ex-bar"><h4>Exercises (${plansFor(t, page.w).length})</h4>${page.w.estimatedDuration ? `<small class="muted">~${Math.round(page.w.estimatedDuration)} min</small>` : ""}</div>
       <ul class="list wk-plan-list">${plansFor(t, page.w).map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
+      ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}
       <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button></section>
       ${extras.length ? `<section class="card wk-extras"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label, { dayOfWeek: x.d.weekday, dayIndex: x.di }) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}</div>`}
   <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
@@ -461,7 +465,8 @@ function finishSession(a) {
   persist();
   saveAnswersToAccount({ edited: false, reason: "workouts" });
   syncSocialProfile();
-  openSheet("summary", { session, res, next: next?.label || "" });
+  const nextWhen = next?.opensAt ? `, after your rest day${next.restDays > 1 ? "s" : ""}, on ${new Date(next.opensAt).toLocaleDateString(undefined, { weekday: "long" })}` : "";
+  openSheet("summary", { session, res, next: next ? `${next.label}${nextWhen}` : "" });
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */

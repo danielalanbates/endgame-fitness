@@ -10,6 +10,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Mac sidebar: Goals is no longer indented.** Daniel: "why is goals indented on mac". It was drawn as a sub-item of Program (the `sub` class: 18 px left margin, smaller text) when it moved under Program on 2026-12-13. It still sits right under Program, now lined up with every other section. Phones were never affected (bottom tabs). The browser suite now checks that every sidebar item starts at the same left edge.
 
+## [7.38.0] - 2026-12-16: An update never sends a days-on / days-off program back to Day 1
+
+Daniel, after finishing Day 4: "it says that I just finished day 1. Every time it updates, I lose my progress in my workouts." His account save had all four days (Dec 13 to 16); nothing was lost. The app was misplacing them. Details: `Docs/ROLLING_SCHEDULE.md` ("Progress survives updates").
+
+### Fixed
+- **A rebuild that renames a day no longer unticks it.** The elbow rebuild (7.33.0) renamed "Upper Body Strength-Endurance A (Push/Pull Superset)" to "Upper Body Strength-Endurance A", so Day 3, saved before `rollDay` existed, no longer matched any day. Sessions now match a day by its name without the note in brackets too (`sameWorkout`), and by schedule position only when the name still starts the same way.
+- **Every session is pinned to its day before a rebuild.** `stampDays` writes `rollDay` onto older sessions in `installProgram` and `ensureProgram`, so later renames cannot move them.
+- **"Day 1" after the last day of a cycle says it is the next cycle.** The Workouts page showed the new cycle's Day 1 with "✓ Done" from the cycle just finished. It now shows "Next cycle · Friday" and "All 4 days of this cycle are done. This is Day 1 of your next cycle, after your rest day: Friday." The finish summary says "Next workout: Day 1 … after your rest day, on Friday".
+- **The Program page ticks main days from the cycle**, not from today's name and schedule index.
+- **The account save carries each session's day** (`dayIndex`, `rollDay` in `sessionsMeta`), so a phone restored from the account places every workout, and a newer account copy without them keeps the device's.
+
+### Tests
+- `tests/progress-survives-updates.test.mjs` (6 tests, built from Daniel's week): a rebuild, a save → reload → migrate, a rename of every day, a restore from the account and a stale account copy all keep Days 1 to 4 done. All 6 fail on 7.37.0.
+
+### Not changed
+- No stored data was changed on the server. Not tested in a browser or on a phone before release; unit tests only.
+
 ## [7.37.0] - 2026-12-16: Swap any programmed exercise, including the moves inside EMOMs, AMRAPs and other circuits
 
 Daniel: "I need you to add the ability to swap out exercises for EMOMs, AMRAPs, etc. All exercises that are programmed should be swappable. And today, instead of doing 12 sit-ups, I am doing 12 hanging leg raises."

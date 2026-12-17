@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: an update never sends a rolling program back to Day 1 (7.38.0)
+
+- `rolling.mjs`: `baseLabel`, `sameWorkout` (name without the trailing note in brackets), `stampDays` (writes `rollDay` on older sessions), `dayOfSession` falls back to `dayIndex` only when the first word matches, `rollingState.cycleDone`. Called from `installProgram` / `ensureProgram`. `views-train.mjs` "Next cycle · <weekday>" on the next cycle's Day 1; `auto-finish.mjs` `nextWorkout().opensAt`; `views-programming.mjs` main days tick from `lapDone`; `account-sync.mjs` syncs `dayIndex` / `rollDay`. `tests/progress-survives-updates.test.mjs`. Daniel's account data was complete; nothing written to D1. Open: real-phone check; a sync of `rollSkips` to the account.
+
 ## 2026-12-16: every programmed move can be swapped (7.37.0)
 
 - `move-swap.mjs`: `moveOptions` (circuit-friendly families, same job first, gear from `PM.ownedGear`, injury flags), `swapMove` (same reps, block name rebuilt, `swappedMoves` kept), `searchNames`. Workout screen: "⇄ Swap a move" on EMOM / AMRAP / Tabata / chipper cards; Find Substitute on every exercise card (warm-ups too) with "Or pick any exercise" library search. This workout only. `tests/move-swap.test.mjs`. Open: a program-level swap for circuit moves; let the player change the rep count when swapping; not clicked through in a browser before release.
