@@ -61,8 +61,9 @@ export function isCondensedWorkout(t = T()) {
 }
 
 // ================= Workouts =================
+/** One page per training day: all of a day's sessions under one "Day X" header (rolling.mjs dayGroups). ui.browseIdx is a page index. */
 function schedulePages(t) {
-  return t.schedule.map(w => ({ w }));
+  return RL.dayGroups(t);
 }
 /** Planned exercises for a schedule entry: the generated program's day for the current mesocycle week, else its saved plan. */
 function plansFor(t, w) {
@@ -76,14 +77,11 @@ export function workoutsView() {
   const condensed = isCondensedWorkout(t);
   const pages = schedulePages(t);
   const today = P.todaysWorkout(t);
-  if (ui.browseIdx == null) ui.browseIdx = Math.max(0, pages.findIndex(p => p.w === today));
+  const isTodayPage = p => !!today && p.entries.some(e => e.w === today);
+  if (ui.browseIdx == null) ui.browseIdx = Math.max(0, pages.findIndex(isTodayPage));
   const i = Math.min(ui.browseIdx, Math.max(0, pages.length - 1)), page = pages[i];
   const pos = PM.mesoPosition(t);
   const live = t.active ? t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0) : 0;
-  const extras = [];
-  if (page?.w?.dayIndex != null && t.customProgram?.days) {
-    for (let j = page.w.dayIndex + 1; j < t.customProgram.days.length && t.customProgram.days[j].session; j++) extras.push({ di: j, d: t.customProgram.days[j] });
-  }
   const todayStr = new Date().toDateString();
   const weekdayOf = w => String(w.dayOfWeek || "").split("·")[0].trim() || null;
   const doneToday = (label, w) => t.sessions.some(s => {
@@ -102,12 +100,26 @@ export function workoutsView() {
   // made it read as "you just finished Day 1" (Daniel, 2026-12-16), so that page says when it opens instead.
   const upcoming = w => !!roll?.cycleDone && w === roll.nextEntry;
   const restNext = roll?.rest && roll.nextEntry ? ` Next up: Day ${roll.next}, ${esc(roll.nextEntry.workoutType)}, on ${dayName(roll.openFrom)}.` : "";
+  // One pill per day ("Day 3 ✓"); the day's sessions are named on its page, not in the strip.
+  const dayTitle = (p, idx) => p.key || (p.entries.length > 1 ? `Day ${idx + 1}` : p.w.workoutType);
   const dayPills = pages.length > 1 ? `<div class="wk-day-strip" role="tablist" aria-label="Schedule days">${pages.map((p, idx) => {
-    const rawDay = String(p.w.dayOfWeek || `Day ${idx + 1}`).split("·")[0].trim();
+    const rawDay = p.key || `Day ${idx + 1}`;
     const shortDay = /^Day\s+\d+/i.test(rawDay) ? rawDay : rawDay.slice(0, 3);
-    const isTod = p.w === today, isCur = idx === i, isDone = doneMark(p.w.workoutType, p.w);
-    return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}: ${esc(p.w.workoutType)}${isDone ? " ✓" : ""}</button>`;
+    const isTod = isTodayPage(p), isCur = idx === i, isDone = doneMark(p.w.workoutType, p.w);
+    const names = p.entries.map(e => e.w.workoutType).join(" + ");
+    return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}" title="${esc(`${rawDay}: ${names}`)}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}${isDone ? " ✓" : ""}</button>`;
   }).join("")}</div>` : "";
+  // The day's sessions, each with its exercises and its own Start button, under the one day header. The first session not done yet
+  // gets the primary button; the main session keeps "Start This Workout", a second session says "Start Session 2".
+  const firstOpen = page ? page.entries.findIndex(e => !doneMark(e.w.workoutType, e.w)) : -1;
+  const sessionBlock = (e, n) => {
+    const plan = plansFor(t, e.w), done = doneMark(e.w.workoutType, e.w), main = e.w === page.w;
+    const meta = [plural(plan.length, "exercise"), e.w.estimatedDuration ? `~${Math.round(e.w.estimatedDuration)} min` : ""].filter(Boolean).join(" · ");
+    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done && page.entries.length > 1 ? ` <span class="tag green">✓ Done</span>` : ""}</h4><small class="muted">${meta}</small></div>
+      <ul class="list wk-plan-list">${plan.map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
+      <button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${main ? "Start This Workout" : `Start Session ${n + 1}`}</button></div>`;
+  };
+  const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(e.w.estimatedDuration) || 0), 0)) : 0;
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
@@ -115,13 +127,10 @@ export function workoutsView() {
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
+    : `${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">▶</button></div>
       ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
-      <div class="row-between wk-ex-bar"><h4>Exercises (${plansFor(t, page.w).length})</h4>${page.w.estimatedDuration ? `<small class="muted">~${Math.round(page.w.estimatedDuration)} min</small>` : ""}</div>
-      <ul class="list wk-plan-list">${plansFor(t, page.w).map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
-      ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}
-      <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button>${SKV.skipButton(t, page.w)}</section>
-      ${extras.length ? `<section class="card wk-extras"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label, { dayOfWeek: x.d.weekday, dayIndex: x.di }) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}</div>`}
+      <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${SKV.skipButton(t, page.w)}
+      ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}</section></div>`}
   <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
   ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">🚶 Start Recovery Session</button>` : ""}</div></div>`;
 }
@@ -465,7 +474,8 @@ function finishSession(a) {
   }
   t.active = null; ui.rest = null;
   const next = AF.nextWorkout(t, session); // the Workouts page now shows the workout that comes next
-  ui.browseIdx = next ? next.index : null;
+  const nextPage = next ? RL.groupIndexOf(schedulePages(t), next.index) : -1; // pages are days now: the day that holds the next workout
+  ui.browseIdx = nextPage >= 0 ? nextPage : null;
   persist();
   saveAnswersToAccount({ edited: false, reason: "workouts" });
   syncSocialProfile();
@@ -507,8 +517,8 @@ actions.painInWorkout = (ei, area) => {
   return words;
 };
 Object.assign(actions, {
-  browse(el) { ui.browseIdx = ((ui.browseIdx || 0) + Number(el.dataset.d) + T().schedule.length) % T().schedule.length; render(); },
-  jumpPage(el) { ui.browseIdx = Math.max(0, Math.min(T().schedule.length - 1, Number(el.dataset.i) || 0)); render(); },
+  browse(el) { const n = schedulePages(T()).length || 1; ui.browseIdx = ((ui.browseIdx || 0) + Number(el.dataset.d) + n) % n; render(); },
+  jumpPage(el) { ui.browseIdx = Math.max(0, Math.min(schedulePages(T()).length - 1, Number(el.dataset.i) || 0)); render(); },
   toggleCondensed() { const t = T(); t.settings = t.settings || {}; t.settings.condensedWorkout = !isCondensedWorkout(t); persist(); render(); },
   foldEx(el) { const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (e) { e.closed = true; persist(); render(); } },
   foldDone() { const a = T().active; if (!a) return; for (const e of a.exercises) if (e.sets.length && e.sets.every(s => s.completed)) e.closed = true; persist(); render(); },

@@ -129,3 +129,26 @@ export function skipDay(t, now = Date.now()) {
 export const isMainEntry = (t, w) => !!w && !t?.customProgram?.days?.[w.dayIndex]?.session;
 /** The "Day k" number of a main schedule entry, or null. */
 export const dayNumberOf = (t, w) => (isMainEntry(t, w) ? dayNo(w) : null);
+
+/** The day a schedule entry belongs to: "Day 2", "Monday" (older saves write "Monday · afternoon" for a second session). */
+export const dayKeyOf = w => String(w?.dayOfWeek || "").split("·")[0].trim();
+/**
+ * The schedule grouped by training day, in schedule order: [{ key, w, entries: [{ w, idx }] }]. `idx` is the entry's place in
+ * `t.schedule`; `w` is the day's main session. A day's sessions sit next to each other in the schedule (the generator puts a
+ * day's extra sessions right after its main one), so neighbours with the same day label, or a second session, join the day.
+ * Daniel (2026-12-16): "under workouts, i want all of a day's sessions to be combined under 'day x'. i don't want different
+ * headers for each session." The Workouts page browses these groups, one header and one day pill per day.
+ */
+export function dayGroups(t) {
+  const out = [];
+  (t?.schedule || []).forEach((w, idx) => {
+    const key = dayKeyOf(w), last = out[out.length - 1];
+    const second = !!t?.customProgram?.days?.[w?.dayIndex]?.session;
+    if (last && ((key && key === last.key) || (second && (!key || !last.key)))) last.entries.push({ w, idx });
+    else out.push({ key, w, entries: [{ w, idx }] });
+  });
+  for (const g of out) g.w = (g.entries.find(e => isMainEntry(t, e.w)) || g.entries[0]).w;
+  return out;
+}
+/** Which day group holds schedule entry `idx` (a place in `t.schedule`); -1 when none does. */
+export const groupIndexOf = (groups, idx) => (groups || []).findIndex(g => g.entries.some(e => e.idx === idx));
