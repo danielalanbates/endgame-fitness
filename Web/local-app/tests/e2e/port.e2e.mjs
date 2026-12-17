@@ -243,7 +243,7 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
     await page.screenshot({ path: SHOTS + "42-implement-chips-1280.png" });
   }
   // Close asks how to end the workout: keep it for later brings the banner, Resume brings it back. Finish with nothing ticked offers
-  // to end it, and End clears "Workout in progress" (7.39.0: before that Close and Finish only hid it, so it could never be stopped).
+  // to end it, and End clears "Workout in progress" (7.43.0: before that Close and Finish only hid it, so it could never be stopped).
   await click(page, '[data-act="closeWorkout"]');
   await page.locator(".alert.end-workout").getByText("End this workout?").waitFor();
   await click(page, '.alert.end-workout [data-act="endWorkoutKeep"]');
