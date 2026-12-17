@@ -12,7 +12,19 @@ function silentClip() {
   return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
 }
 /**
- * Music and the audio session. iPhones keep Web Audio silent while the ring/silent switch is on, which is how a timer ends up "doing no
+ * Music and the audio session (7.39.0: beeps now play OVER the player's music by default).
+ * Why 7.34.0 did not bring the music back (Daniel, 2026-12-16: "It still isn't resuming what was currently playing"): WebKit, the engine
+ * of every iPhone browser, gives the audio session back with no "notify others" flag (AudioSessionCocoa.mm, setActive:NO withOptions:0),
+ * so iOS never tells Music, Spotify or a podcast app that it may carry on. Once a page has paused someone's music, the page cannot restart
+ * it. WebKit maps the page types to iPhone categories as: "playback" = Playback (pauses other audio), "transient" and "ambient" = Ambient
+ * (mixes with other audio, but the ring/silent switch mutes it), "transient-solo" = SoloAmbient (pauses other audio), and "auto" with only
+ * Web Audio = Ambient. So there are two honest choices, and Settings lets the player pick:
+ *  - DEFAULT, "mix": the session is "ambient". Beeps play over the music, which never stops. With the silent switch on, beeps are silent.
+ *  - "Beep even on silent" (settings.beepOnSilent): the old 7.34.0 way below. Beeps are heard on silent, but each beep pauses the music
+ *    and the player has to press play again.
+ * The "mix" way never plays the silent clip either (an <audio> element playing takes the Playback category, which pauses the music).
+ *
+ * The "Beep even on silent" way: iPhones keep Web Audio silent while the ring/silent switch is on, which is how a timer ends up "doing no
  * sounds", so while a beep plays the page asks for the "playback" audio session (Safari 16.4+; older iPhones need a silent clip
  * playing). That session also PAUSES whatever the player was listening to. So the session is only held for the beep: `lease` takes it,
  * and a short time after the last tone ends `release` hands it back ("auto", clip paused), which is the signal that lets the music
@@ -20,7 +32,19 @@ function silentClip() {
  */
 export const SESSION_TAIL_MS = 600; // how long after the last tone ends the session is handed back
 export const SESSION_LEAD_S = 0.12; // a fresh session gets a moment to switch on before the first tone, or its first few milliseconds can be muted
-let held = false, releaseTimer = null, busyUntil = 0;
+let held = false, releaseTimer = null, busyUntil = 0, loud = false;
+/** "Beep even with the silent switch on" (Settings → off by default): only then may a beep pause the player's music. */
+export const loudOn = settings => settings?.beepOnSilent === true;
+/** The screens pass the player's settings in; a call without them keeps the last choice (a fresh page starts on "mix"). */
+const useSettings = settings => { if (settings && typeof settings === "object") loud = loudOn(settings); };
+/** True while beeps mix with other audio (the default). */
+export const mixing = () => !loud;
+/** Mix with the music: hand back a held session first, then ask for "ambient". True when the type had to change (give it a moment). */
+function mix() {
+  if (held) release();
+  try { const se = session(); if (se && se.type !== "ambient") { se.type = "ambient"; return true; } } catch { /* not supported */ }
+  return false;
+}
 const session = () => globalThis.navigator?.audioSession || null;
 const oldIphone = () => !session() && /iP(hone|ad|od)/.test(globalThis.navigator?.userAgent || "") && !!globalThis.Audio;
 /** True while the page is holding the audio session (and so may be pausing the player's music). */
@@ -56,9 +80,10 @@ function unlockClip() {
   } catch { hold = null; }
 }
 /** One shared audio context, created and resumed inside a tap (phones keep it silent otherwise). It does not take the audio session: only a beep does. */
-export const audioCtx = () => {
+export const audioCtx = settings => {
+  useSettings(settings);
   try {
-    unlockClip();
+    if (loud) unlockClip(); else mix();
     audio ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)();
     if (audio.state !== "running") audio.resume?.(); // "suspended", or "interrupted" after a call on an iPhone
     return audio;
@@ -68,13 +93,20 @@ export const audioCtx = () => {
 export function warnIfMuted(say, settings) {
   if (!soundOn(settings)) return;
   globalThis.setTimeout?.(() => {
-    if (!audio || audio.state !== "running") say("The timer can't play sound: your phone may be on silent, or the browser is blocking it. Tap a beep under “What the beeps mean” to test.");
+    if (!audio || audio.state !== "running") say("The timer can't play sound: your phone may be on silent, or the browser is blocking it. Tap a beep under “What the beeps mean” to test, or turn on Settings → “Beep even with the silent switch on”.");
   }, 700);
 }
-/** Play tones: [{ hz, at, len, type?, gain? }] with `at` and `len` in seconds. `type` is the wave shape (default a soft sine). The audio session is held only for the tones. */
-export function playTones(tones) {
+/**
+ * Play tones: [{ hz, at, len, type?, gain? }] with `at` and `len` in seconds. `type` is the wave shape (default a soft sine). `settings`
+ * (optional) picks the music behaviour: by default the tones mix over the player's music; with "Beep even on silent" the audio session is
+ * held only for the tones.
+ */
+export function playTones(tones, settings) {
+  useSettings(settings);
+  const switched = loud ? false : mix(); // before the context, so a type that had to change still gets its moment
   const c = audioCtx(); if (!c || !tones?.length) return;
-  const lead = lease(Math.max(...tones.map(t => t.at + t.len + 0.05)) * 1000 + SESSION_LEAD_S * 1000) ? SESSION_LEAD_S : 0;
+  const fresh = loud ? lease(Math.max(...tones.map(t => t.at + t.len + 0.05)) * 1000 + SESSION_LEAD_S * 1000) : switched;
+  const lead = fresh ? SESSION_LEAD_S : 0;
   const t0 = c.currentTime + lead;
   for (const t of tones) {
     const o = c.createOscillator(), g = c.createGain(); o.type = t.type || "sine"; o.frequency.value = t.hz; o.connect(g); g.connect(c.destination);

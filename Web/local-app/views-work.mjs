@@ -26,7 +26,7 @@ function runClock() { clearInterval(timer); keepAwake(); timer = setInterval(tic
 function ring(name) {
   const s = T().settings, c = WT.cueFor(name);
   if (s.vibration && globalThis.navigator?.userActivation?.hasBeenActive !== false) globalThis.navigator?.vibrate?.(c.vibrate);
-  if (soundIsOn(s)) playTones(c.tones);
+  if (soundIsOn(s)) playTones(c.tones, s);
 }
 /** Tick one set of an exercise (this also folds a finished exercise and starts the rest timer); `secs` sets the time it is logged with. */
 function tickSet(ei, si, quiet, secs) {
@@ -67,6 +67,7 @@ function paint(w, plan, ms) {
   const bar = globalThis.document?.querySelector?.(".workbar"); if (!bar) return;
   const ro = WT.readout(w.spec, plan, ms, { paused: false });
   if (bar.dataset.phase !== ro.key) bar.dataset.phase = ro.key;
+  const band = ro.left || ""; if ((bar.dataset.left || "") !== band) bar.dataset.left = band; // time-left colour: green, amber, red for the last 10 s
   setText(bar.querySelector(".wb-word"), ro.word); setText(bar.querySelector(".wb-clock"), ro.clock); setText(bar.querySelector(".wb-line"), ro.line);
   const fill = bar.querySelector(".wb-bar span"); if (fill) fill.style.width = `${ro.pct}%`;
 }
@@ -90,7 +91,7 @@ export function workBar() {
   const loggable = (w.spec.kind === "steady" || w.spec.kind === "stopwatch") && w.spec.sets.length && el >= 5;
   const buttons = w.running ? `<button class="btn sm" data-act="workPause">⏸ Pause</button>`
     : `<button class="btn sm primary" data-act="workResume">▶ Resume</button>${loggable ? `<button class="btn sm" data-act="workLog">Log ${WT.fmtClock(el)}</button>` : `<button class="btn sm" data-act="workLog">Stop</button>`}<button class="btn sm" data-act="workCancel" aria-label="Cancel the timer without logging">Cancel</button>`;
-  return `<div class="workbar" data-phase="${ro.key}" role="timer" aria-label="Exercise timer">
+  return `<div class="workbar" data-phase="${ro.key}" data-left="${ro.left || ""}" role="timer" aria-label="Exercise timer">
     <div class="wb-top"><span class="wb-word">${esc(ro.word)}</span><b class="wb-clock">${esc(ro.clock)}</b>
       <span class="wb-btns">${buttons}<button class="btn sm" data-act="workSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${soundOn ? "🔊" : "🔇"}</button></span></div>
     <div class="wb-line">${esc(ro.line)}</div>
@@ -101,7 +102,7 @@ export function workBar() {
 function begin(e, ei) {
   const a = activeWorkout(), spec = WT.timerSpec(e); if (!a || !spec) return;
   if (a.workTimer && a.workTimer.id !== e.id) { const o = findById(a.workTimer.id); return note(`A timer is already on${o ? ` for ${o.e.name.replace(/\s*\(.*$/, "")}` : ""}. Stop it first.`); }
-  audioCtx(); // unlocked inside the tap, or phones stay silent
+  audioCtx(T().settings); // unlocked inside the tap, or phones stay silent
   ui.stopRest?.(); if (ui.tabata) actions.tabataReset?.();
   a.workTimer = { id: e.id, spec, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1, ticked: [] };
   runClock(); persist(); tick(); render();
@@ -120,7 +121,7 @@ ui.stopWork = () => { const a = activeWorkout(); if (a?.workTimer) { stopClock()
 Object.assign(actions, {
   workStart(el) { const a = activeWorkout(), ei = Number(el.dataset.ei), e = a?.exercises[ei]; if (e) begin(e, ei); },
   workPause() { const w = activeWorkout()?.workTimer; if (!w?.running) return; w.offsetMs = clockMs(w); w.running = false; stopClock(); persist(); render(); },
-  workResume() { const w = activeWorkout()?.workTimer; if (!w || w.running) return; audioCtx(); w.startedAt = Date.now(); w.lastMs = w.offsetMs; w.running = true; runClock(); persist(); render(); },
+  workResume() { const w = activeWorkout()?.workTimer; if (!w || w.running) return; audioCtx(T().settings); w.startedAt = Date.now(); w.lastMs = w.offsetMs; w.running = true; runClock(); persist(); render(); },
   workLog() { end(true); },
   workCancel() { end(false); },
   workSound() { const s = T().settings; s.restSound = !soundIsOn(s); persist(); render(); },

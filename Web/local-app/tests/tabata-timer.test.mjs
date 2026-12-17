@@ -132,3 +132,13 @@ test("the Tabata card has no per-round reps boxes and never asks for 8 numbers",
   assert.match(src, /data-field="\$\{k\}"/);
   assert.deepEqual([...src.matchAll(/field\("(\w+)"/g)].map(m => m[1]), ["total", "low", "high"], "three boxes: total, lowest, highest");
 });
+
+test("the Tabata WORK part is coloured by time left: green, then red for the last 10 seconds", () => {
+  const plan = TT.buildPlan(), at = s => TT.readout(plan, s * 1000, { started: true });
+  assert.equal(at(11).left, "plenty", "19 s left of round 1");
+  assert.equal(at(20).left, "final", "10 s left");
+  assert.equal(at(20).clock, "10", "the number still shows");
+  assert.equal(at(31).left, undefined, "REST keeps its blue");
+  assert.equal(TT.timeLeftLevel(11, 60), "low"); assert.equal(TT.timeLeftLevel(31, 60), "plenty"); assert.equal(TT.timeLeftLevel(60, 600), "low");
+  assert.equal(TT.timeLeftLevel(61, 600), "plenty"); assert.equal(TT.timeLeftLevel(0, 0), "final");
+});

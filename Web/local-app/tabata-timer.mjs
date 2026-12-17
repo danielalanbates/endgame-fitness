@@ -10,6 +10,20 @@
 // Time is always a number of milliseconds since the timer first started (pauses are taken out), so a phone that slept
 // catches up the moment the app is shown again.
 
+/**
+ * Time left as a colour band, shared by every countdown clock (this one and work-timer.mjs), so a glance tells you how long is left:
+ *  "plenty" (green), "low" (amber: the second half of a part, at most its last minute), "final" (red: the last 10 seconds).
+ * `leftSecs` is the whole seconds the clock shows (rounded up), so red starts the moment it reads 10. Parts of 20 s or less go
+ * green, then red. The number always shows too: the colour is never the only signal.
+ */
+export const FINAL_SECS = 10;
+export function timeLeftLevel(leftSecs, partSecs) {
+  const left = Math.max(0, Number(leftSecs) || 0);
+  if (left <= FINAL_SECS) return "final";
+  const low = Math.min(60, Math.max(FINAL_SECS, Math.round((Number(partSecs) || 0) / 2)));
+  return left <= low ? "low" : "plenty";
+}
+
 export const DEFAULTS = Object.freeze({ prep: 10, work: 20, rest: 10, rounds: 8 });
 const clampInt = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
@@ -68,7 +82,7 @@ export function cuesBetween(plan, fromMs, toMs) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** What the screen says at `ms` (or when it has not started): the big word, the round line, the clock digits. */
+/** What the screen says at `ms` (or when it has not started): the big word, the round line, the clock digits, and (in WORK) the time-left band. */
 export function readout(plan, ms, { started = false, paused = false, movements = [] } = {}) {
   const name = round => { const n = movements.length; return n ? movements[(round - 1) % n] : ""; };
   const tail = round => (name(round) ? ` · ${name(round)}` : "");
@@ -78,7 +92,7 @@ export function readout(plan, ms, { started = false, paused = false, movements =
   if (st.done) return { key: "done", word: "DONE!", clock: "0", line: `${plan.rounds} rounds complete`, pct: 100 };
   if (st.phase === "prep") return { key: "prep", word: pausedWord("GET READY"), clock: String(st.leftSecs), line: `Round 1 of ${plan.rounds} next${tail(1)}`, pct: st.pct };
   if (st.phase === "rest") return { key: "rest", word: pausedWord("REST"), clock: String(st.leftSecs), line: `Next: round ${st.round + 1} of ${plan.rounds}${tail(st.round + 1)}`, pct: st.pct };
-  return { key: "work", word: pausedWord("WORK"), clock: String(st.leftSecs), line: `Round ${st.round} of ${plan.rounds}${tail(st.round)}${st.round === plan.rounds ? " · last one!" : ""}`, pct: st.pct };
+  return { key: "work", left: timeLeftLevel(st.leftSecs, plan.work), word: pausedWord("WORK"), clock: String(st.leftSecs), line: `Round ${st.round} of ${plan.rounds}${tail(st.round)}${st.round === plan.rounds ? " · last one!" : ""}`, pct: st.pct };
 }
 export const fmtClock = secs => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, "0")}`;
 
