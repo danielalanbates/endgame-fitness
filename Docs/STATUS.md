@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Close and Finish can end a workout (7.43.0)
+
+- `workout-exit.mjs` (`exitChoices`, `endWithoutSaving`) and the `endWorkout` sheet in `views-train.mjs`: Close, Finish with nothing logged and the banner End button all ask "End this workout?" (save / end without saving / keep it for later). Before, Close and Finish only set `ui.workoutClosed`, so a workout with nothing logged could only be ended with ⋯ → Discard Workout. `tests/workout-exit.test.mjs`. Open: a real-phone check.
+
 ## 2026-12-17: one-set cooldown mobility (7.42.0)
 
 - `smart-planner.mjs`: `drills(..., coreFirst, cooldown)` and `oneSet()`. Mobility drills that close a strength, mixed (not the flexibility "Strength + Mobility" block), zone 2, intervals or gentle intervals day, and the goal mobility block added to lifting days in `program-generator.mjs`, are one set ("1x10", "1x45s"). Mobility and recovery days keep the pool's 2 sets. Minutes per drill unchanged (2.5). `MODEL_VERSION` 11. `tests/cooldown-one-set.test.mjs`. Open: balance and core drills in cooldowns still use their pool schemes; ask Daniel if he wants those trimmed too.
