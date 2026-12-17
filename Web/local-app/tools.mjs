@@ -80,3 +80,52 @@ export function plannedSets(ex, sessions, excludingId) {
     return { reps: ex.targetRepMin ?? 0, weight: ex.targetLoadLb ?? 0, completed: false };
   });
 }
+
+// ---------- Session headline (7.50.0): what a finished workout's row shows on Home and in the summary ----------
+// Daniel (Dec 17 2026): "The Home Screen shouldn't show pounds next to cardio sessions but maybe distance".
+// The app logs cardio as time (durationSecs, or the block's planned minutes), not distance, so a cardio
+// session shows its distance only when a set carries one (distanceM, metres) and its cardio time otherwise.
+const AEROBIC_NAME = /\b(cardio|zone 2|bike|cycle|cycling|row|rower|rowing|run|running|jog|walk|swim|elliptical|stair|stairs|ski|treadmill|jump rope)\b/i;
+/** A cardio exercise: kind cardio / intervals / walk, or an aerobic name. Warm-ups never count. */
+export const isCardioExercise = e => !!e && e.kind !== "warmup" && !/^warm-up\b/i.test(e.name || "") &&
+  (["cardio", "intervals", "walk"].includes(e.kind) || AEROBIC_NAME.test(e.name || ""));
+const done = x => x && x.completed !== false;
+/** Pounds lifted (completed sets, ramp-up sets left out). */
+export const liftVolume = s => (s?.exercises || []).filter(e => !e.ramp).reduce((v, e) => v + (e.sets || []).reduce((a, x) => a + (done(x) ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
+/** Seconds of cardio in a session: logged times, else the block's planned minutes for blocks with a completed set. */
+export function cardioSeconds(s) {
+  let secs = 0;
+  for (const e of s?.exercises || []) {
+    if (!isCardioExercise(e)) continue;
+    const sets = (e.sets || []).filter(done);
+    const logged = sets.reduce((a, x) => a + (Number(x.durationSecs) || 0), 0);
+    secs += logged > 0 ? logged : sets.length && Number(e.minutes) > 0 ? Number(e.minutes) * 60 : 0;
+  }
+  return secs;
+}
+/** Metres of cardio, from sets that carry a distance (distanceM). 0 when none do. */
+export const cardioMeters = s => (s?.exercises || []).filter(isCardioExercise).reduce((m, e) => m + (e.sets || []).filter(done).reduce((a, x) => a + (Number(x.distanceM) || 0), 0), 0);
+/** A cardio session: some cardio was done and either nothing was lifted, or cardio filled most of the session
+ *  (a 5-minute cool-down after a strength day does not make it a cardio session). */
+export function isCardioSession(s) {
+  const c = cardioSeconds(s) + (cardioMeters(s) > 0 ? 1 : 0);
+  if (!(c > 0)) return false;
+  if (liftVolume(s) <= 0) return true;
+  const total = Number(s?.duration) || 0;
+  return total > 0 && cardioSeconds(s) >= 0.6 * total;
+}
+/** "32 min", "1 h 5 min"; "under 1 min" for a few seconds. */
+export const fmtMinutes = secs => { const m = Math.round((Number(secs) || 0) / 60); if (m < 1) return "under 1 min"; return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+/** "3.1 mi" / "5 km": miles when weights are in lb, kilometres when in kg. */
+export const fmtDistance = (meters, unit) => { const v = unit === "kg" ? meters / 1000 : meters / 1609.344; return `${(Math.round(v * 10) / 10).toLocaleString("en-US")} ${unit === "kg" ? "km" : "mi"}`; };
+/** The headline of a finished workout: { label, value }. Cardio sessions: distance, else cardio time. Sessions
+ *  with nothing lifted (mobility, recovery): their length. Everything else: pounds (or kg) lifted, as before. */
+export function sessionHeadline(s, unit) {
+  if (isCardioSession(s)) {
+    const m = cardioMeters(s);
+    return m > 0 ? { label: "Distance", value: fmtDistance(m, unit) } : { label: "Cardio", value: fmtMinutes(cardioSeconds(s)) };
+  }
+  const v = liftVolume(s);
+  if (v <= 0 && Number(s?.duration) > 0) return { label: "Time", value: fmtMinutes(s.duration) };
+  return { label: "Volume", value: fmtWeight(v, unit) };
+}

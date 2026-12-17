@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: cardio on Home shows time or distance, not pounds (7.50.0)
+- Daniel: Home shouldn't show pounds next to cardio sessions, maybe distance. `tools.mjs` `sessionHeadline(s, unit)` picks the right-hand number of Home's Recent Workouts rows and the Session Complete sheet's first stat: cardio session (cardio done and nothing lifted, or cardio ≥ 60 % of `duration`) → distance if sets carry `distanceM`, else cardio minutes (logged `durationSecs`, else the block's planned `minutes`); nothing lifted → session length; otherwise pounds/kg as before. `tests/session-headline.test.mjs`.
+- Open: cardio sets have no distance field in the workout screen, so distance never shows yet. Adding a distance box to cardio sets (miles for lb users, km for kg) would make it show. Other lists (History sheet, player profile) don't show pounds per session, so they were left alone. Browser suite not run (no Chromium in the container).
+
 ## 2026-12-17: Bigger icons on a Mac (7.49.0)
 - Daniel found the icons still small on a Mac after 7.46.0. A new desktop-only block at the end of the 7.46.0 workout block in style.css ("Icons on a Mac / wide screen (7.49.0)") enlarges the sidebar emoji, the exercise "?", the exercise "⋯", the fold arrow, the delete-set "×" and the More button's "⋯". Phones unchanged.
 - If more icons read small, add them to that block; tests/mac-icons.test.mjs checks sizes.
