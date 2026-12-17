@@ -5,6 +5,7 @@ import * as G from "./game-rules.mjs";
 import * as LQ from "./lifetime-quests.mjs";
 import { seasonAt, tierForXp, rewardFor } from "./seasons.mjs";
 import { validatePainEvent, restrictionsByKey } from "./pain-rules.mjs";
+import { holdInputs } from "./pain-hold.mjs";
 
 export const STORE_KEY = "endgamefitness.mac-port.v1";
 export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🐇", "🐢", "🐾", "☀️"];
@@ -134,9 +135,10 @@ export function removePain(store, id, eventId, now = Math.floor(Date.now() / 100
   t.pain = (t.pain || []).filter(e => e.id !== eventId);
   t.painDeleted = [...new Set([...(t.painDeleted || []), eventId])].slice(-500);
 }
-/** exercise key → restriction (stop / watch / review) for this player, as of now. */
+/** exercise key → restriction (stop / watch / review) for this player, as of now: hold length by goal level, minus areas the check-ins released (pain-hold.mjs). */
 export function painRestrictions(store, id, now = Math.floor(Date.now() / 1000)) {
-  return restrictionsByKey(training(store, id).pain || [], now);
+  const h = holdInputs(training(store, id), now * 1000);
+  return restrictionsByKey(h.pain, now, { holdDays: h.holdDays });
 }
 /** Ranked lifetime quests: pays XP and posts to the feed for every new rank. Returns the new ranks. */
 export function checkLifetime(store, id, t = Math.floor(Date.now() / 1000)) {

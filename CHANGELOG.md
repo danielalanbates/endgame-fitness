@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.51.0] - 2026-12-17: Check-ins decide when hurt moves come back; the hold depends on your goal; no "It's better" button
+
+Daniel: "we need to take into consideration how the user feels (pain or no pain) from check ins before programming micro cycle 3. I don't think we need a it's better button. I would also alter the duration of injury avoidance based on the goal. For a CrossFit beginner 28 days is fine. For a CrossFit games athlete goal, it should be minimal as to not affect training quality as much".
+
+### Changed
+- How long a pain "stop" keeps moves out now follows the goal level the program is built at: beginner 28 days, intermediate 21, advanced 14, competitor (for example CrossFit Games level) 7. With no goal: under 1 training year 28, under 3 years 21, otherwise 14. The "take it easy" window is half the hold, never under a week. Reasoning is in `pain-hold.mjs` and `Docs/PAIN_LOG.md`.
+- Check-ins count: "Sharp pain" after a workout counts like a severe entry for the areas named, "Mild ache" like a moderate one, and "Joints sore" before a workout as mild. Pain named after a workout takes the moves that load that area out at once (the program refreshes when the workout is saved).
+- Clean check-ins (no pain there) bring a held area back early: once the last report is at least half a hold old (never under 4 days) and two clean check-ins followed it.
+- Moves only come back at the start of a microcycle (rolling: the start of the current cycle; weekly: Monday), so a cycle is never reshuffled halfway. New pain still takes moves out at once.
+- The pain plan sheet uses the player's hold, counts check-in pain, and says the moves come back at the start of the first microcycle after the date, or sooner if check-ins say it feels fine.
+
+### Removed
+- The "Is your elbow better?" card with "It's better" and "Still hurts" (`injury-care.mjs` removed). A ticked injury now comes off on its own at the start of a microcycle once it has been ticked for a full hold and the check-ins in that hold were clean (at least two, none naming that area, no pain logged there). With check-ins turned off it stays until it is un-ticked under Build Your Program.
+
+### Notes
+- `pain-rules.mjs` takes an optional `holdDays` (default 28); the server copy is identical and never passes it, so the account's restrictions are unchanged. No saved data changes, and generated programs for players without pain are unchanged (`MODEL_VERSION` stays 11).
+- `tests/pain-hold.test.mjs` (replaces `tests/injury-care.test.mjs`).
+
 ## [7.50.0] - 2026-12-17: Cardio on Home shows time or distance, not pounds
 
 Daniel: "The Home Screen shouldn't show pounds next to cardio sessions but maybe distance".

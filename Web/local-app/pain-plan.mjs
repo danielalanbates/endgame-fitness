@@ -46,7 +46,7 @@ export const AREA_RETURN = Object.freeze({
     "Train when your head is clear at rest. If an aura or a headache is building, take an easy walk or skip the day.",
     "Start with light weights and smooth breathing, never holding your breath.",
     "Add weight and intensity slowly, a little each session. If a headache starts, stop and log it here.",
-    "Your program leaves heavy straining lifts, upside-down moves and jolting jumps out until your log has been quiet for four weeks.",
+    "Your program leaves heavy straining lifts, upside-down moves and jolting jumps out until your log has been quiet for your full hold (4 weeks for a beginner, less at higher goal levels).",
   ],
 });
 /** How to come back after the program has been routing around it. */
@@ -67,12 +67,13 @@ export function areaOf(events, key) {
  * When the restriction should lift if no new pain is logged: the first day (seconds) on which the status is no longer
  * stop (for a stop) or clear (for a watch). Null if it is not restricted or does not lift within 120 days.
  */
-export function clearsOn(events, now, { key = null, area = null } = {}) {
+export function clearsOn(events, now, { key = null, area = null, holdDays = PR.DEFAULT_HOLD_DAYS } = {}) {
   const mine = (events || []).filter(e => (!key || e.key === key));
+  const watch = PR.watchDaysFor(holdDays);
   const status = at => {
-    if (key) return PR.restrictionFor(mine, at).level;
-    const stop = area && PR.stopAreas(mine, at).includes(area);
-    return stop ? "stop" : mine.some(e => e.area === area && at - e.at <= 14 * DAY && e.at <= at + 300) ? "watch" : "clear";
+    if (key) return PR.restrictionFor(mine, at, { holdDays }).level;
+    const stop = area && PR.stopAreas(mine, at, { holdDays }).includes(area);
+    return stop ? "stop" : mine.some(e => e.area === area && at - e.at <= watch * DAY && e.at <= at + 300) ? "watch" : "clear";
   };
   const start = status(now);
   if (start === "clear") return null;
@@ -88,29 +89,33 @@ export function clearsOn(events, now, { key = null, area = null } = {}) {
  * Returns { level, area, headline, appDid[], avoid, train, care, comeBack[], redFlags[], clearsOn } with `level` one of
  * "stop" | "watch" | "clear" (`injuries` are the areas the player marked in their answers) and `severe` true when the pain was severe or kept coming back (the old "review").
  */
-export function painPlan({ exercise = null, area = null, events = [], injuries = [], now = Math.floor(Date.now() / 1000) } = {}) {
+export function painPlan({ exercise = null, area = null, events = [], checkins = [], injuries = [], holdDays = PR.DEFAULT_HOLD_DAYS, now = Math.floor(Date.now() / 1000) } = {}) {
+  // `checkins`: pain named in check-ins (pain-hold.mjs checkinEvents). They act through their area only, never on one lift.
+  // `holdDays`: how long a stop lasts for this player's goal level (pain-hold.mjs holdDaysFor).
   const key = exercise ? PR.painKey(exercise) : null;
   const mine = (events || []).filter(e => !key || e.key === key);
-  const r = key ? PR.restrictionFor(mine, now) : null;
+  const r = key ? PR.restrictionFor(mine, now, { holdDays }) : null;
+  const areaEvents = [...(events || []), ...(checkins || [])];
   const pickedArea = AREAS.includes(area) ? area : areaOf(events, key);
-  const stopAreaNow = !!pickedArea && PR.stopAreas(events || [], now).includes(pickedArea);
-  const recentInArea = !!pickedArea && (events || []).some(e => e.area === pickedArea && now - e.at <= 14 * DAY && e.at <= now + 300);
+  const stopAreaNow = !!pickedArea && PR.stopAreas(areaEvents, now, { holdDays }).includes(pickedArea);
+  const recentInArea = !!pickedArea && areaEvents.some(e => e.area === pickedArea && now - e.at <= PR.watchDaysFor(holdDays) * DAY && e.at <= now + 300);
   const level = key ? (r.level === "stop" || stopAreaNow ? "stop" : r.level) : (stopAreaNow ? "stop" : recentInArea ? "watch" : "clear");
-  const severe = !!(r?.review) || (stopAreaNow && (events || []).some(e => e.area === pickedArea && e.severity >= 7 && now - e.at <= 28 * DAY));
+  const severe = !!(r?.review) || (stopAreaNow && areaEvents.some(e => e.area === pickedArea && e.severity >= 7 && now - e.at <= holdDays * DAY));
   const lower = pickedArea === "Head" ? "head pain" : pickedArea ? pickedArea.toLowerCase() : "that spot";
   const appDid = [];
   if (level === "stop") {
     if (exercise) appDid.push(`${exercise} is out of your program and out of the swap suggestions, so you will not be asked to do it.`);
     if (stopAreaNow) appDid.push(pickedArea === "Head" ? "Heavy straining lifts, upside-down moves and jarring jumps are routed around until the pain log settles." : `Every lift that loads your ${lower} is routed around too, until the pain log settles.`);
-    if (severe) appDid.push("Because the pain was severe or kept coming back, the restriction runs for the full four weeks from your latest entry. Testing it early only resets the clock.");
+    if (severe) appDid.push(`Because the pain was severe or kept coming back, the restriction runs for your full hold of ${holdDays} days from your latest entry, unless your check-ins say it feels fine sooner. Testing it early only resets the clock.`);
+    appDid.push("Your check-ins count: pain you name after a workout keeps the restriction on, and check-ins with no pain there can bring the moves back early. Changes that bring moves back wait for the start of your next microcycle.");
   } else if (level === "watch") {
-    appDid.push(pickedArea === "Head" ? "Head pain is not blamed on the lift you were doing, so no single exercise changes. If it is serious or keeps coming back, heavy straining lifts, upside-down moves and jarring jumps are left out for four weeks." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
+    appDid.push(pickedArea === "Head" ? "Head pain is not blamed on the lift you were doing, so no single exercise changes. If it is serious or keeps coming back, heavy straining lifts, upside-down moves and jarring jumps are left out for your full hold." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
   } else {
     if (pickedArea && (injuries || []).includes(pickedArea)) appDid.push(`You marked your ${lower} as an injury, so your program steers around it wherever it can.`);
     appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's ⋯ menu and the program adjusts on its own.");
   }
   const tips = AREA_TIPS[pickedArea] || AREA_TIPS.Other;
-  const when = level === "clear" ? null : clearsOn(events, now, key ? { key } : { area: pickedArea });
+  const when = level === "clear" ? null : clearsOn(key ? events : areaEvents, now, key ? { key, holdDays } : { area: pickedArea, holdDays });
   return {
     level, severe, area: pickedArea, exercise, clearsOn: when,
     headline: level === "stop" ? (exercise ? `${exercise}: stopped for now` : `${pickedArea}: protected for now`)

@@ -2558,29 +2558,17 @@ test("tabata sound: when the phone will not play sound (silent mode, a blocked b
   await ctx.close();
 });
 
-test("injury check-in: four weeks after an injury is ticked the app asks 'Is your elbow better?'; Still hurts waits, It's better brings the moves back (390, touch)", async () => {
+test("no 'It's better' button (7.51.0): a ticked injury four weeks old shows no injury card on Workouts or Program, and stays ticked until the check-ins clear it (390, touch)", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   const elbowMoves = () => page.evaluate(async () => { const t = (await import("./core.mjs")).T(), PG = await import("./program-generator.mjs");
     return [...new Set(t.customProgram.days.flatMap(d => d.items.map(i => i.name)).filter(n => PG.injuryFlags(n).includes("Elbow")))]; });
-  const ageInjury = days => page.evaluate(async d => { const c = await import("./core.mjs"), t = c.T(); t.injurySince.Elbow = Date.now() - d * 86400000; delete t.injuryAsked.Elbow; c.persist(); c.render(); }, days);
   await rebuildFromProfile(page, () => click(page, '.sheet [data-act="pfInjury"][data-v="Elbow"]'));
   assert.deepEqual(await elbowMoves(), []);
+  await page.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(); t.injurySince.Elbow = Date.now() - 29 * 86400000; c.persist(); c.render(); });
   await gotoTab(page, "workouts");
-  assert.equal(await page.locator(".injury-check").count(), 0, "not asked right after ticking it");
-  await ageInjury(29);
-  assert.match(await page.locator(".injury-check").first().innerText(), /Is your elbow better\?[\s\S]*4 weeks ago/);
-  await noOverflow(page, "injury check-in card");
-  await page.screenshot({ path: SHOTS + "64-injury-check-390.png" });
-  await click(page, '[data-act="injuryStill"][data-v="Elbow"]');
-  assert.equal(await page.locator(".injury-check").count(), 0, "Still hurts: the card goes away");
-  assert.deepEqual(await elbowMoves(), [], "and nothing comes back");
-  await ageInjury(29);
+  assert.equal(await page.locator('.injury-check, [data-act="injuryBetter"], [data-act="injuryStill"]').count(), 0, "no card and no It's better button on Workouts");
   await gotoTab(page, "programs");
-  assert.equal(await page.locator(".injury-check").count(), 1, "the Program page asks too");
-  await click(page, '[data-act="injuryBetter"][data-v="Elbow"]');
-  assert.equal(await page.locator(".injury-check").count(), 0);
-  assert.ok((await elbowMoves()).length > 0, "It's better: presses, rows and pull-ups are back");
-  assert.equal(await page.evaluate(async () => (await import("./core.mjs")).T().programming.injuries.includes("Elbow")), false, "and the injury is no longer ticked");
+  assert.equal(await page.locator('.injury-check, [data-act="injuryBetter"], [data-act="injuryStill"]').count(), 0, "nor on the Program page");
   assert.deepEqual(errors, []);
 });
 test("Head / migraines can be ticked under Injuries: no heavy barbell, upside-down or jolting move is left, and the chip says Head / migraines (390, touch)", async () => {

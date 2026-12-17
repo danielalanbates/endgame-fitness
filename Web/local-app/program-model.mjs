@@ -11,6 +11,7 @@ import * as J from "./joints.mjs";
 import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
+import * as PH from "./pain-hold.mjs";
 import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
@@ -72,17 +73,30 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
 }
 /** Pain "stop" keys for a rebuild: the flagged movements, plus every catalog lift that loads a stop-level
  *  area (pain-rules.mjs stopAreas): a hurt shoulder routes around every shoulder-loading lift, not just the
- *  one named lift. The list travels with the program so swap and substitute suggestions respect it too. */
-export function painAvoidKeys(pain, nowSec = Math.floor(Date.now() / 1000)) {
-  const avoid = PR.avoidKeys(PR.restrictionsByKey(pain || [], nowSec));
-  for (const area of PR.stopAreas(pain || [], nowSec))
-    for (const m of SP.CATALOG)
-      if (PG.injuryFlags(m.name).includes(area)) avoid.push(PR.painKey(m.name));
+ *  one named lift. The list travels with the program so swap and substitute suggestions respect it too.
+ *  opts (pain-hold.mjs): `holdDays` how long a stop lasts (28 by default), `extra` check-in pain events (they act through their
+ *  area only), `boundarySec` the start of this microcycle: whatever was held then stays held until the next cycle starts. */
+export function painAvoidKeys(pain, nowSec = Math.floor(Date.now() / 1000), { holdDays = PR.DEFAULT_HOLD_DAYS, extra = [], boundarySec = null } = {}) {
+  const avoid = [];
+  const at = sec => {
+    avoid.push(...PR.avoidKeys(PR.restrictionsByKey(pain || [], sec, { holdDays })));
+    for (const area of PR.stopAreas([...(pain || []), ...extra], sec, { holdDays }))
+      for (const m of SP.CATALOG)
+        if (PG.injuryFlags(m.name).includes(area)) avoid.push(PR.painKey(m.name));
+  };
+  at(nowSec);
+  if (boundarySec != null && boundarySec < nowSec) at(boundarySec);
   return [...new Set(avoid)];
 }
+/** The pain "stop" keys for player `t` now: hold length by goal level, check-ins counted, releases at the start of a microcycle (pain-hold.mjs). */
+export function holdAvoidKeys(t, now = Date.now()) {
+  const h = PH.holdInputs(t, now);
+  return painAvoidKeys(h.pain, Math.floor(now / 1000), { holdDays: h.holdDays, extra: h.checkins, boundarySec: h.boundary });
+}
 /**
- * When each injury the player ticked was first noted (`t.injurySince`, ms) and when they last said it still hurts (`t.injuryAsked`),
- * so injury-care.mjs can ask "is it better?" every four weeks. An injury that is no longer ticked loses its dates.
+ * When each injury the player ticked was first noted (`t.injurySince`, ms), so pain-hold.mjs can let it come off once the check-ins
+ * have been clean for a full hold. `t.injuryAsked` is from the old "Is it better?" card (before 7.51.0) and is only tidied away here.
+ * An injury that is no longer ticked loses its dates.
  * Returns true when anything changed (the caller saves).
  */
 export function trackInjuries(t, now = Date.now()) {
@@ -94,7 +108,7 @@ export function trackInjuries(t, now = Date.now()) {
   return changed;
 }
 /**
- * A pain "stop" lasts four weeks (pain-rules.mjs), but the program only changed when pain was saved, so the moves it kept out stayed out
+ * A pain "stop" lasts a hold (pain-hold.mjs: 28 days for a beginner down to 7 for a competitor), but the program only changed when pain was saved, so the moves it kept out stayed out
  * until the next rebuild. This compares the list the program was built with (`customProgram.avoid`) with today's, and rebuilds (current
  * mesocycle week kept) when they differ: moves whose pain has cleared come back on their own. Deferred while a workout is in progress.
  * Returns true when the program was rebuilt (the caller saves).
@@ -102,7 +116,7 @@ export function trackInjuries(t, now = Date.now()) {
 export function refreshPainExpiry(t, now = Date.now()) {
   const p = t.customProgram;
   if (!p || p.source !== "generated" || !t.programming || t.active) return false;
-  const have = new Set(p.avoid || []), want = new Set(painAvoidKeys(t.pain, Math.floor(now / 1000)));
+  const have = new Set(p.avoid || []), want = new Set(holdAvoidKeys(t, now));
   if (have.size === want.size && [...have].every(k => want.has(k))) return false;
   accommodatePain(t, now);
   return true;
@@ -119,13 +133,23 @@ export function refreshSkipVolume(t, now = Date.now()) {
   buildFromAnswers(t, t.programming, now, { continueMeso: true });
   return true;
 }
-/** "It's better": un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged in the last four weeks still holds its own moves out. */
-export function clearInjury(t, area, now = Date.now()) {
+/**
+ * Ticked injuries whose check-ins have been clean for a full hold come off on their own at the start of a microcycle
+ * (pain-hold.mjs injuriesToRelease; the "It's better" button is gone, 7.51.0). Returns true when any came off (the caller saves).
+ */
+export function releaseInjuries(t, now = Date.now()) {
+  let any = false;
+  for (const area of PH.injuriesToRelease(t, now))
+    any = clearInjury(t, area, now, `Your check-ins have said your ${area.toLowerCase()} feels fine, so the moves that load it are back. Tick it again under Build Your Program if it starts to hurt.`) || any;
+  return any;
+}
+/** Un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged within its hold still keeps its own moves out. */
+export function clearInjury(t, area, now = Date.now(), text = `Your ${area.toLowerCase()} is marked better, so the moves that load it can come back.`) {
   const before = t.customProgram, a = t.programming;
   if (!before || before.source !== "generated" || !a?.injuries?.includes(area)) return false;
   const after = buildFromAnswers(t, { ...a, injuries: a.injuries.filter(x => x !== area) }, now, { continueMeso: true });
   t.prefs ||= {}; t.prefs.log ||= [];
-  t.prefs.log.unshift({ at: now, kind: "injury", text: `Your ${area.toLowerCase()} is marked better, so the moves that load it can come back.` });
+  t.prefs.log.unshift({ at: now, kind: "injury", text });
   t.prefs.log = t.prefs.log.slice(0, 20);
   t.lastRebuild = { at: now, changes: explainChanges(before, after) };
   return true;
@@ -139,7 +163,7 @@ export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   const zone2 = PG.zone2Adjustment(t.sessions);
   // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
   // swap and substitute suggestions respect it too (tests: program-pain.test.mjs).
-  const avoid = painAvoidKeys(t.pain, Math.floor(now / 1000));
+  const avoid = holdAvoidKeys(t, now);
   const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid });
   built.avoid = avoid;
   if (skipVolume !== 1) built.skipVolume = skipVolume;
@@ -148,10 +172,10 @@ export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
 /** Plain-words lines for what a pain accommodation changed, for the "What your program learned" log.
  *  Only pain-driven changes are blamed on pain: a lift goes out because its own reports stopped it, or
  *  because it loads a stop-level area; anything else that moved is a training change, and says so. */
-function accommodationNotes(before, after, pain, nowSec) {
+function accommodationNotes(before, after, pain, nowSec, { holdDays = PR.DEFAULT_HOLD_DAYS, extra = [], released = [] } = {}) {
   const was = new Set(lifts(before).map(it => it.name)), is = new Set(lifts(after).map(it => it.name));
   const removed = [...was].filter(n => !is.has(n)), added = [...is].filter(n => !was.has(n));
-  const areas = PR.stopAreas(pain || [], nowSec);
+  const areas = PR.stopAreas([...(pain || []), ...extra], nowSec, { holdDays });
   const latestArea = key => { const evs = (pain || []).filter(e => e.key === key && e.area); return evs.length ? evs.sort((a, b) => b.at - a.at)[0].area : null; };
   const patternOf = n => SP.CATALOG.find(m => m.name === n)?.pattern;
   const pool = [...added], out = [];
@@ -159,7 +183,9 @@ function accommodationNotes(before, after, pain, nowSec) {
   // that held their slot steps aside without its own note (the "What changed" card lists it).
   for (const name of [...pool]) {
     if (!(before.avoid || []).includes(PR.painKey(name))) continue;
-    out.push(`${name} is back in your program — the pain reports that kept it out have cleared.`);
+    const fine = PG.injuryFlags(name).find(f => released.includes(f));
+    out.push(fine ? `${name} is back in your program — your check-ins say your ${fine.toLowerCase()} feels fine.`
+      : `${name} is back in your program — the pain reports that kept it out have cleared.`);
     pool.splice(pool.indexOf(name), 1);
     const standIn = removed.findIndex(r => patternOf(r) && patternOf(r) === patternOf(name));
     if (standIn >= 0) removed.splice(standIn, 1);
@@ -194,7 +220,8 @@ export function accommodatePain(t, now = Date.now()) {
   const after = buildFromAnswers(t, t.programming, now, { continueMeso: true });
   const afterNames = after.days.map(d => d.items.filter(i => i.kind === "lift").map(i => i.name).join("|")).join(";");
   if (beforeNames === afterNames) return { changed: false, notes: [] };
-  const notes = accommodationNotes(before, after, t.pain || [], Math.floor(now / 1000));
+  const h = PH.holdInputs(t, now);
+  const notes = accommodationNotes(before, after, h.pain, Math.floor(now / 1000), { holdDays: h.holdDays, extra: h.checkins, released: h.released });
   t.prefs ||= {}; t.prefs.log ||= [];
   for (const text of notes) t.prefs.log.unshift({ at: now, kind: "pain", text });
   t.prefs.log = t.prefs.log.slice(0, 20);
@@ -227,7 +254,7 @@ export function ensureProgram(t, g, now = Date.now()) {
   const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
   if (!g?.onboarded || t.active) return slid > 0;
   const stamped = stampDays(t) > 0; // sessions saved before 7.29.0, or restored from the account, get their day number (rolling.mjs)
-  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now), eased = !lifted && refreshSkipVolume(t, now); return slid > 0 || stamped || noted || lifted || eased; }
+  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), healed = releaseInjuries(t, now), lifted = refreshPainExpiry(t, now), eased = !lifted && refreshSkipVolume(t, now); return slid > 0 || stamped || noted || healed || lifted || eased; }
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);

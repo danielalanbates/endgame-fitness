@@ -15,7 +15,7 @@ test("a severe entry stops the lift and its area, names the date it lifts, and s
   assert.equal(plan.level, "stop"); assert.equal(plan.severe, true); assert.equal(plan.area, "Knee");
   assert.ok(plan.clearsOn > NOW + 20 * DAY && plan.clearsOn <= NOW + 28 * DAY, "about four weeks from the entry");
   assert.match(plan.appDid.join(" "), /out of your program/); assert.match(plan.appDid.join(" "), /every lift that loads your knee/i);
-  assert.match(plan.appDid.join(" "), /full four weeks/);
+  assert.match(plan.appDid.join(" "), /full hold of 28 days/); // 28 by default; the app passes the goal-level hold (pain-hold.mjs)
   assert.match(plan.headline, /stopped for now/);
   assert.equal(plan.avoid, PP.AREA_TIPS.Knee.avoid);
 });
