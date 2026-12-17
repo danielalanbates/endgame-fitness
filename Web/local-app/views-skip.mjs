@@ -85,7 +85,7 @@ Object.assign(actions, {
     let painLogged = false;
     const r = SW.applySkip(t, d, { logPain: ev => { L.logPain(store, id, ev); painLogged = true; } });
     if (!r.ok) return note(r.why);
-    ui.browseIdx = null;
+    ui.browseIdx = null; ui.browseCycle = null;
     persist();
     if (painLogged) syncPainLog(id);
     saveAnswersToAccount({ edited: false, reason: "answers" }); // the skip log rides with the saved answers (account-sync.mjs)

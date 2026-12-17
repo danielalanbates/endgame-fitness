@@ -62,7 +62,7 @@ test("the Workouts page is wired to days: one header, one pill per day, every se
   assert.match(v, /<b>\$\{esc\(dayTitle\(page, i\)\)\}<\/b>/, "the card header is the day");
   assert.match(v, /page\.entries\.map\(sessionBlock\)/, "each session is a block inside the day card");
   assert.match(v, /data-act="startPage" data-i="\$\{e\.idx\}"/, "Start starts that session's schedule entry");
-  assert.match(v, /\n {2}browse\(el\) \{ const n = schedulePages\(T\(\)\)\.length/, "◀ ▶ step through days");
+  assert.match(v, /\n {2}browse\(el\) \{[^\n]*\n {4}const t = T\(\), r = RL\.stepDay\(\{ cycle: ui\.browseCycle \|\| 0, idx: ui\.browseIdx \|\| 0 \}, Number\(el\.dataset\.d\), schedulePages\(t\)\.length/, "◀ ▶ step through days (and on into the next microcycle, 7.47.0)");
   assert.match(v, /\n {2}jumpPage\(el\) \{ ui\.browseIdx = Math\.max\(0, Math\.min\(schedulePages\(T\(\)\)\.length - 1/);
   assert.match(v, /RL\.groupIndexOf\(schedulePages\(t\), next\.index\)/, "after finishing, the next workout's day opens");
 });

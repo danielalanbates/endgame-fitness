@@ -51,6 +51,10 @@ Rules now:
 - `account-sync.mjs`: `sessionsMeta` keeps `dayIndex` and `rollDay`; `mergeCloudSessions` keeps the device's when a newer cloud copy lacks them.
 - Tests: `tests/progress-survives-updates.test.mjs`.
 
+## Browsing microcycles (7.47.0)
+
+Daniel: "the workouts tab only shows 1 microcycle at a time. i can't go on to the next micro cycle". Workouts now has a microcycle bar (◀ Previous · Next ▶) and the day arrows cross into the next or previous cycle (`rolling.mjs` `stepDay`). A future cycle's start is `cycleStartMs`: `openFrom` after a finished cycle, otherwise the later of (this cycle's start + on + off days) and (today + days still to train + rest days), so a missed day pushes it back. Each look-ahead day is planned for its own mesocycle week (`cycleDayMs` → `PM.workoutPlan(t, dayIndex, at)`), and has no Start except the next workout. After Day N the page opens on the next microcycle (`defaultCycle`).
+
 ## Limits and next steps
 
 - Estimated session minutes still count one side of each one-sided drill; a few minutes at most.
