@@ -29,8 +29,8 @@ const dayLabel = w => String(w?.dayOfWeek || "").split("·")[0].trim();
  */
 export function nextWorkout(t, session, now = Date.now()) {
   const sched = t?.schedule || []; if (!sched.length) return null;
-  let w = null;
-  try { w = rollingState(t, now)?.nextEntry || null; } catch { w = null; }
+  let w = null, roll = null;
+  try { roll = rollingState(t, now); w = roll?.nextEntry || null; } catch { w = null; }
   if (!w) { // a weekly program: the entry after the one just done
     const i = sched.findIndex(x => (Number.isInteger(session?.dayIndex) ? x.dayIndex === session.dayIndex : x.workoutType === session?.programName));
     if (i < 0 || sched.length < 2) return null;
@@ -38,5 +38,7 @@ export function nextWorkout(t, session, now = Date.now()) {
   }
   const index = sched.indexOf(w); if (index < 0) return null;
   const day = dayLabel(w);
-  return { index, workout: w, label: [day, w.workoutType].filter(Boolean).join(" · ") };
+  // opensAt: the cycle just finished, so the next workout (the next cycle's Day 1) waits for the rest day(s).
+  const opensAt = roll?.cycleDone && roll.off > 0 ? roll.openFrom : null;
+  return { index, workout: w, label: [day, w.workoutType].filter(Boolean).join(" · "), opensAt, restDays: opensAt ? roll.off : 0 };
 }

@@ -13,6 +13,7 @@ import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
+import { stampDays, sameWorkout } from "./rolling.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -58,6 +59,7 @@ export function installProgram(t, program, now = Date.now(), { continueMeso = fa
   const a = program.answers, rolling = a.scheduleMode === "rolling";
   const keepCycle = continueMeso && t.cycleStartDay != null;
   const today = new Date(now); today.setHours(0, 0, 0, 0);
+  stampDays(t); // pin each finished session to its day number while the old schedule still names it: the rebuild may rename days (rolling.mjs)
   Object.assign(t, { programming: program.requested ? { ...a, ...program.requested } : a, customProgram: program, schedule: PG.toSchedule(program), programName: PROGRAM_NAME,
     mesoPhases: PG.mesoPhasesFor(program), scheduleMode: rolling ? "rolling" : "weekly", cycleDaysOn: a.daysOn, cycleDaysOff: a.daysOff,
     trainingWeekdays: rolling ? [] : [...new Set(program.days.map(d => d.weekday).filter(Boolean))],
@@ -207,7 +209,8 @@ export function needsRebuild(t) {
 export function ensureProgram(t, g, now = Date.now()) {
   const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
   if (!g?.onboarded || t.active) return slid > 0;
-  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now); return slid > 0 || noted || lifted; }
+  const stamped = stampDays(t) > 0; // sessions saved before 7.29.0, or restored from the account, get their day number (rolling.mjs)
+  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now); return slid > 0 || stamped || noted || lifted; }
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);
@@ -651,7 +654,7 @@ const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "
  *  no weekday to match, so they fall back to the exact schedule index when both sides recorded it. */
 export function dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex }) {
   return (t.sessions || []).some(s => {
-    if (!s || s.programName !== label || !(new Date(s.date).getTime() >= weekStartMs)) return false;
+    if (!s || !sameWorkout(s.programName, label) || !(new Date(s.date).getTime() >= weekStartMs)) return false; // a rebuild may change the note in brackets
     if (Number.isInteger(s.dayIndex) && Number.isInteger(dayIndex)) return s.dayIndex === dayIndex;
     if (!weekday || /^Day \d+$/i.test(weekday)) return true;
     return WEEKDAY_NAMES[new Date(s.date).getDay()] === weekday;

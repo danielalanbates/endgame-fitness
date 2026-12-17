@@ -64,7 +64,7 @@ function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
 function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
   // Days on / days off: "done" means done in the current cycle of days (rolling.mjs), not in a calendar week.
-  const weekStartMs = RL.rollingState(t)?.lapStartMs ?? pos?.weekStartMs ?? PM.weekStart(Date.now());
+  const roll = RL.rollingState(t), weekStartMs = roll?.lapStartMs ?? pos?.weekStartMs ?? PM.weekStart(Date.now());
   const doneDay = (label, weekday, idx) => PM.dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx });
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
@@ -78,7 +78,9 @@ function dayCard(t, program, di, week, today, pos) {
   for (let j = di + 1; j < program.days.length && program.days[j].session; j++) later.push(j);
   const mins = j => Math.round(PG.minutesOf(PG.dayForWeek(program, j, week)));
   const total = mins(di) + later.reduce((m, j) => m + mins(j), 0);
-  const mainDone = doneDay(d.label, d.weekday, di);
+  // Days on / days off: a main day is done when the cycle has it (by day number, rolling.mjs), so a rebuild that renames the day keeps the tick.
+  const dayNo = roll && !d.session ? Number(/^Day (\d+)$/i.exec(String(d.weekday || ""))?.[1]) : NaN;
+  const mainDone = Number.isInteger(dayNo) && dayNo > 0 ? roll.lapDone.has(dayNo) : doneDay(d.label, d.weekday, di);
   const extraDone = later.map(j => doneDay(program.days[j].label, program.days[j].weekday, j));
   const allDone = mainDone && extraDone.every(Boolean);
   const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${done ? ` <span class="tag green">✓ Done</span>` : ""}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
