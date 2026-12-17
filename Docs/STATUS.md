@@ -5,6 +5,9 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: one-set cooldown mobility (7.42.0)
+
+- `smart-planner.mjs`: `drills(..., coreFirst, cooldown)` and `oneSet()`. Mobility drills that close a strength, mixed (not the flexibility "Strength + Mobility" block), zone 2, intervals or gentle intervals day, and the goal mobility block added to lifting days in `program-generator.mjs`, are one set ("1x10", "1x45s"). Mobility and recovery days keep the pool's 2 sets. Minutes per drill unchanged (2.5). `MODEL_VERSION` 11. `tests/cooldown-one-set.test.mjs`. Open: balance and core drills in cooldowns still use their pool schemes; ask Daniel if he wants those trimmed too.
 ## 2026-12-17: check-in asked once a day (7.41.0)
 
 - The before-workout "Quick check-in" opens only for the day's first workout; later workouts that day reuse its answers (or stay quiet if it was skipped). `checkins.mjs` `dayCheckin` / `rememberDay`, `Docs/CHECKINS.md`.
