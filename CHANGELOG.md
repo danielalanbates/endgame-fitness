@@ -5,7 +5,7 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.43.0] - 2026-12-17: Skip a workout, with a reason that reshapes the program
+## [7.44.0] - 2026-12-17: Skip a workout, with a reason that reshapes the program
 
 Daniel: "there needs to be an option to skip a workout and the user should have to say why and choose from a list. the list should effect the program in the future. and i would like a pop up window with a thinking animation while the software remakes the program for the user." Details and the training science behind each rule: `Docs/SKIP_WORKOUT.md`.
 
@@ -21,6 +21,24 @@ Daniel: "there needs to be an option to skip a workout and the user should have 
 ### Tests
 - `tests/skip-workout.test.mjs` (11 tests): every reason's effect, a rolling skip that keeps Days 1 and 2 done through a forced rebuild, the weekly calendar, the lighter-load trims being used up, volume coming back after 4 weeks, and the account round trip.
 
+## [7.43.0] - 2026-12-17: Close and Finish can end a workout in progress
+
+Daniel: "there's no way to stop a workout in progress. pressing close and finish both don't work".
+
+### Fixed
+- **Close and Finish never ended a workout with nothing logged.** Both buttons worked, but by design Close only hid the workout and Finish with nothing ticked did the same, so "Workout in progress" stayed and the only way out was ⋯ → Discard Workout. Now both open an "End this workout?" choice (`workout-exit.mjs`, sheet `endWorkout`):
+  - nothing logged: **End workout** (clears the workout in progress) or **Keep going / Keep it for later**;
+  - sets logged: **Finish and save N sets** (the normal finish, with its check-in and summary), **End without saving (deletes N sets)**, or **Keep it for later**.
+- The "Workout in progress" banners on Workouts and the dashboard have an **End** button beside Resume.
+- Ending without saving changes only the workout in progress: saved workouts, the place in the program, XP and quests stay as they were. It also stops the rest, work and Tabata timers and any pending auto-finish.
+
+### Tests
+- `tests/workout-exit.test.mjs`: 5 new tests (the choices with and without sets, ending keeps saved workouts, the cycle and XP, and the Close / Finish / banner wiring, which fails on 7.42.0).
+- `tests/e2e/port.e2e.mjs`: the Close / Finish browser test now goes through the new choice (keep it for later, then Finish with nothing ticked and End).
+- Checked by hand in headless Chromium at 1280×800 and 390×844 (phone, touch): Close → keep → banner → End; Finish with nothing → End; Close with sets → Finish and save → check-in → saved (1 session); Close with sets → End without saving (saved count unchanged). No page errors, nothing wider than the screen. The Playwright suite itself could not run here.
+
+### Not changed
+- No stored data was changed on the server. Nothing was checked on a real phone.
 ## [7.42.0] - 2026-12-17: Cooldown mobility moves are one set
 
 Daniel: "Why is thoracic rotations 2 sets of 10? ... As a cooldown, it should just be 1 set." And: "If the programming was supposed to be 20 reps, that makes more sense, but I just keep it as one set still."

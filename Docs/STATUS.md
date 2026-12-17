@@ -5,6 +5,14 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: skip a workout, with a reason that reshapes the program (7.44.0, waits for Daniel's yes)
+
+- `skip-reasons.mjs` (rules), `skip-workout.mjs` (applies them), `views-skip.mjs` (reason sheet and dragon pop-up). `program-model.mjs` `volumeFactor` in `buildFromAnswers` and `refreshSkipVolume` in `ensureProgram`; `views-train.mjs` button, tag, `rollSkip` and `t.skipTrim` in `startScheduled`; `calendar.mjs`; `account-sync.mjs` syncs `workoutSkips` and `rollSkips`. See `Docs/SKIP_WORKOUT.md`. Not seen in a real browser yet: no Playwright in the build container.
+
+## 2026-12-17: Close and Finish can end a workout (7.43.0)
+
+- `workout-exit.mjs` (`exitChoices`, `endWithoutSaving`) and the `endWorkout` sheet in `views-train.mjs`: Close, Finish with nothing logged and the banner End button all ask "End this workout?" (save / end without saving / keep it for later). Before, Close and Finish only set `ui.workoutClosed`, so a workout with nothing logged could only be ended with ⋯ → Discard Workout. `tests/workout-exit.test.mjs`. Open: a real-phone check.
+
 ## 2026-12-17: one-set cooldown mobility (7.42.0)
 
 - `smart-planner.mjs`: `drills(..., coreFirst, cooldown)` and `oneSet()`. Mobility drills that close a strength, mixed (not the flexibility "Strength + Mobility" block), zone 2, intervals or gentle intervals day, and the goal mobility block added to lifting days in `program-generator.mjs`, are one set ("1x10", "1x45s"). Mobility and recovery days keep the pool's 2 sets. Minutes per drill unchanged (2.5). `MODEL_VERSION` 11. `tests/cooldown-one-set.test.mjs`. Open: balance and core drills in cooldowns still use their pool schemes; ask Daniel if he wants those trimmed too.
@@ -19,10 +27,6 @@ Updated December 17, 2026.
 ## 2026-12-16: time-left colours; EMOM minute ticks (7.39.0)
 
 - `timeLeftLevel` (`tabata-timer.mjs`, shared): `final` ≤ 10 s on the clock, `low` ≤ half the part (max 60 s), else `plenty`. `readout().left` in `work-timer.mjs` (EMOM per minute, cap for time-capped stopwatches, `open` for plain stopwatches) and `tabata-timer.mjs` (WORK only); `data-left` on `.workbar` / `.tabata`, colours in `style.css`. EMOM: `cuesBetween` ticks 3-2-1 (`tick`) before every minute; `CUES.minute` is two notes. Tests in `work-timer.test.mjs`, `tabata-timer.test.mjs`. Music: `sound.mjs` now mixes by default (`type = "ambient"`, no silent clip) because WebKit deactivates the session without `NotifyOthersOnDeactivation`, so paused music can never be resumed by a page (`Docs/AUTO_FINISH.md` item 5); `settings.beepOnSilent` keeps the old hold-and-release way. Open: real-phone check of the colours in sunlight, of beeps over music, and of the silent switch; the rest timer between sets is not coloured (Daniel asked about timed workouts).
-
-## 2026-12-17: skip a workout, with a reason that reshapes the program (7.43.0, waits for Daniel's yes)
-
-- `skip-reasons.mjs` (rules), `skip-workout.mjs` (applies them), `views-skip.mjs` (reason sheet and dragon pop-up). `program-model.mjs` `volumeFactor` in `buildFromAnswers` and `refreshSkipVolume` in `ensureProgram`; `views-train.mjs` button, tag, `rollSkip` and `t.skipTrim` in `startScheduled`; `calendar.mjs`; `account-sync.mjs` syncs `workoutSkips` and `rollSkips`. See `Docs/SKIP_WORKOUT.md`. Not seen in a real browser yet: no Playwright in the build container.
 
 ## 2026-12-16: an update never sends a rolling program back to Day 1 (7.38.0)
 

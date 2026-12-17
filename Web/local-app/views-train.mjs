@@ -31,6 +31,7 @@ import * as CH from "./charts.mjs"; // the volume chart with labelled axes (char
 import * as CAL from "./calendar.mjs"; // done / partly done / missed days for the calendar (calendar.mjs)
 import { injuryCheckCards } from "./views-pain.mjs"; // "Is your elbow better?" (injury-care.mjs)
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
+import * as WX from "./workout-exit.mjs"; // Close and Finish: save, end without saving, or keep it for later (workout-exit.mjs)
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
@@ -108,7 +109,7 @@ export function workoutsView() {
     return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}: ${esc(p.w.workoutType)}${isDone ? " ✓" : ""}</button>`;
   }).join("")}</div>` : "";
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button></div>
-  ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><button class="btn primary" data-act="resumeWorkout">Resume</button></div>` : ""}
+  ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
   ${injuryCheckCards()}
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
@@ -220,7 +221,7 @@ function activeWorkout(a) {
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
   const nextBox = nextTick(a);
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>⏱ <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
-  <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Mark all warm-up drills done and fold them">Warm-ups done</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">Fold done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="Leave it open and come back any time">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
+  <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Mark all warm-up drills done and fold them">Warm-ups done</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">Fold done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button><details class="menu"><summary aria-label="Workout options">⋯</summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="End this workout, save it, or keep it for later">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
   ${liveBossHud()}
   ${CKV.activeNote(a)}
   ${checkHint(done)}
@@ -531,7 +532,19 @@ Object.assign(actions, {
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
   startSteps() { startScheduled({ workoutType: "Steps Walk", exercises: ["Easy Walk 20 min"], estimatedDuration: 20 }); },
-  closeWorkout() { ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume any time."); },
+  /** Close asks how to end it (workout-exit.mjs). Until 7.42.0 it only hid the workout, so it could never be stopped (Daniel, 2026-12-16). */
+  closeWorkout() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
+  /** "End" on the "Workout in progress" banner: the same choice, without going back into the workout first. */
+  endWorkoutAsk() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
+  endWorkoutKeep() { closeSheet(); if (!T().active) return render(); ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume it any time from Workouts or the dashboard."); },
+  endWorkoutSave() { closeSheet(); ui.workoutClosed = false; if (T().active) actions.finishWorkout(); },
+  /** End without saving: only the workout in progress goes. Saved workouts, the cycle and XP are untouched. */
+  endWorkoutDiscard() {
+    const t = T(); cancelAutoFinish(); stopRest(); ui.stopWork?.(); ui.tabata = null;
+    const dropped = WX.endWithoutSaving(t);
+    ui.sheet = null; ui.workoutClosed = false; persist(); render();
+    if (dropped >= 0) note(dropped ? `Workout ended. ${plural(dropped, "logged set")} not saved.` : "Workout ended. Nothing was saved.");
+  },
   resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); },
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
@@ -671,7 +684,7 @@ Object.assign(actions, {
   finishWorkout() {
     const a = T().active;
     const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
-    if (!done) { ui.workoutClosed = true; render(); return note("Nothing ticked off yet, so the workout stays open. Resume it from Workouts or the dashboard."); }
+    if (!done) return openSheet("endWorkout", { from: "finish" }); // nothing to save: offer to end it (it used to stay open, so Finish seemed to do nothing)
     if (CKV.checkinsOn(T()) && CKV.askAbout({ dayIndex: a.dayIndex, workoutType: a.name })) return openSheet("postCheck", { d: {} }); // saved by finishWorkoutNow
     actions.finishWorkoutNow();
   },
@@ -902,6 +915,11 @@ Object.assign(actions, {
 export function trainSheets(s) {
   const skip = SKV.skipSheets(s); if (skip) return skip;
   if (s.name === "tool") return toolSheet(s);
+  if (s.name === "endWorkout") {
+    const a = T().active; if (!a) return "";
+    const x = WX.exitChoices(a, s.from);
+    return `<div class="alert-wrap"><div class="alert end-workout" role="dialog" aria-label="${esc(x.title)}"><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.choices.map(c => `<button class="btn ${c.kind}" data-act="${c.act}">${esc(c.label)}</button>`).join("")}</div></div>`;
+  }
   if (s.name === "replaceWorkout") return `<div class="alert-wrap"><div class="alert"><h3>Workout in progress</h3><p>Starting ${esc(s.title)} would replace the workout you have going. Its logged sets would be deleted.</p><button class="btn primary" data-act="resumeCurrent">Resume Current Workout</button><button class="btn danger" data-act="discardAndStart">Discard and Start New</button></div></div>`;
   if (s.name === "picker") {
     const muscles = [...new Set(ui.library.flatMap(e => e.primary))].sort(), equip = [...new Set(ui.library.map(e => e.equipment || "other"))].sort();

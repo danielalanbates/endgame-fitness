@@ -350,6 +350,8 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .changes ul { margin: 6px 0 0; padding-left: 18px; }
 .caption.coach { margin: 6px 0 0; }
 .build-card .big-icon { font-size: 48px; }
+.banner > .banner-btns { flex: none; min-width: 0; display: flex; gap: 8px; } /* End + Resume on "Workout in progress" */
+.alert.end-workout .btn { width: 100%; white-space: normal; } /* Close / Finish: save, end without saving, keep it for later */
 .banner.changes { flex-direction: column; align-items: stretch; } .banner.changes > .btn { align-self: flex-end; }
 
 .gear-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }

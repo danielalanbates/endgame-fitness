@@ -242,15 +242,22 @@ test("Equipment tab: untick gear → program rebuilt without it; Find substitute
     await page.locator(".card.ex b", { hasText: new RegExp("^" + label + " ") }).first().waitFor();
     await page.screenshot({ path: SHOTS + "42-implement-chips-1280.png" });
   }
-  // Close keeps the workout open; Resume brings it back; Finish with nothing ticked just closes (no popups).
+  // Close asks how to end the workout: keep it for later brings the banner, Resume brings it back. Finish with nothing ticked offers
+  // to end it, and End clears "Workout in progress" (7.43.0: before that Close and Finish only hid it, so it could never be stopped).
   await click(page, '[data-act="closeWorkout"]');
+  await page.locator(".alert.end-workout").getByText("End this workout?").waitFor();
+  await click(page, '.alert.end-workout [data-act="endWorkoutKeep"]');
   await page.locator(".banner").getByText("Workout in progress").waitFor();
   await click(page, '.banner [data-act="resumeWorkout"]');
   await page.waitForSelector(".wk-head");
   await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active.exercises.forEach(e => e.sets.forEach(s => { s.completed = false; })); c.render(); });
+  const savedBefore = await page.evaluate(async () => (await import("./core.mjs")).T().sessions.length);
   await click(page, '[data-act="finishWorkout"]');
-  await page.locator(".banner").getByText("Workout in progress").waitFor();
-  assert.ok(await page.evaluate(async () => !!(await import("./core.mjs")).T().active), "still resumable");
+  await page.locator('.alert.end-workout [data-act="endWorkoutDiscard"]').getByText("End workout").waitFor();
+  await click(page, '.alert.end-workout [data-act="endWorkoutDiscard"]');
+  assert.equal(await page.evaluate(async () => (await import("./core.mjs")).T().active), null, "End stops the workout");
+  assert.equal(await page.locator(".banner", { hasText: "Workout in progress" }).count(), 0, "ended: no banner left");
+  assert.equal(await page.evaluate(async () => (await import("./core.mjs")).T().sessions.length), savedBefore, "saved workouts untouched");
   await page.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.render(); });
   assert.deepEqual(errors, []);
 });
