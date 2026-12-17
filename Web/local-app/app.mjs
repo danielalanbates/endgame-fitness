@@ -30,8 +30,8 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
 // A barbell (there is no barbell emoji): plates and collars on a bar, drawn in the text colour. Used as the Equipment icon.
 const BARBELL = `<svg class="ico-barbell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 9.5v5M5.5 7v10M18.5 7v10M21.5 9.5v5M5.5 12h13"/></svg>`;
-// Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), shown as a sub-item of it.
-const SIDE_SUB = { goals: "programs" };
+// Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), lined up with the other sections, not indented
+// (Daniel 2026-12-16: "why is goals indented on mac").
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
   ["programs", "Program", "Program", "📄", "var(--amber)"], ["goals", "Goals", "Goals", "🏆", "var(--amber)"], ["equipment", "Equipment", "Equipment", BARBELL, "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Achievements", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
@@ -167,7 +167,7 @@ function finishOnboarding() {
 // ---------- Shell ----------
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand">${dragon(56)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand">${dragon(56)}<b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div>🔥 ${streak} day streak</div><div class="green">📊 ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {

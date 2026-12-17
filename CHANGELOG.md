@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Mac sidebar: Goals is no longer indented.** Daniel: "why is goals indented on mac". It was drawn as a sub-item of Program (the `sub` class: 18 px left margin, smaller text) when it moved under Program on 2026-12-13. It still sits right under Program, now lined up with every other section. Phones were never affected (bottom tabs). The browser suite now checks that every sidebar item starts at the same left edge.
+
 ## [7.38.0] - 2026-12-16: An update never sends a days-on / days-off program back to Day 1
 
 Daniel, after finishing Day 4: "it says that I just finished day 1. Every time it updates, I lose my progress in my workouts." His account save had all four days (Dec 13 to 16); nothing was lost. The app was misplacing them. Details: `Docs/ROLLING_SCHEDULE.md` ("Progress survives updates").
