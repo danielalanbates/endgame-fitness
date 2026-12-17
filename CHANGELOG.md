@@ -5,6 +5,21 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.46.0] - 2026-12-17: The workout menu shows on a Mac, and the workout keeps a readable width
+
+Daniel: "there's no menu icon on mac. and the exercise columns gets strethced too wide".
+
+### Fixed
+- **The workout ⋯ menu was easy to miss on a Mac.** On wide screens it was a bare grey dot glyph, 28×24 px in the condensed layout, with no frame, beside the framed Condensed, Close and Finish buttons. It is now a framed button that reads **⋯ More** on a Mac (same height as the buttons beside it) and a framed ⋯ on a phone. It still holds Fold Completed Exercises, Expand All Exercises and Discard Workout, and its list opens right under it.
+- **Exercise rows stretched across the whole window.** At 1440 px wide each exercise card was 1,192 px, and in the detailed layout the weight and reps boxes were about 360 px each and the reps-left (RIR) boxes over 1,100 px. On a Mac (900 px wide and 560 px tall or more) the workout is now one column at most 960 px wide, and the detailed set rows stop at 720 px, like the condensed ones already did. Phones are unchanged.
+
+### Tests
+- `tests/mac-workout-layout.test.mjs`: 2 new tests (the labelled, framed menu with Discard inside it; the 960 px column and the 720 px detailed rows).
+- `tests/e2e/port.e2e.mjs` in headless Chromium: 62 of 64 pass. The two that fail (the Tabata colour check and the music audio-session check) fail the same way on 7.43.0 and 7.44.0 in this browser (checked before rebasing), so they are not from this change.
+- Checked by hand in headless Chromium at 1440×900, 1920×1080, 1280×800 (light and dark) and 390×844: the More button is visible and opens its menu, the column is centred and capped, the phone layout matches 7.45.0. No page errors.
+
+### Not changed
+- Skipping a workout is Skip This Workout (7.44.0, on the Workouts card). Nothing was checked on a real Mac or phone.
 ## [7.45.0] - 2026-12-17: Workouts shows one "Day X" header per day
 
 Daniel: "under workouts, i want all of a day's sessions to be combined under 'day x'. i don't want different headers for each session".

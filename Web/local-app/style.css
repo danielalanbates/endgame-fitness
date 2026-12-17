@@ -574,6 +574,22 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .page { max-width: 1240px; }
   .prog-days-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* Active workout on a Mac / wide screen (7.46.0). The workout ⋯ menu (Fold, Expand, Discard) is a framed button that
+   reads "⋯ More" next to Close and Finish, so it can be found; on a phone it stays a framed ⋯ the size of a tap. The page
+   is one readable column: before this the set rows stretched across the whole window (inputs 360 px wide, the
+   reps-left boxes over 1,100 px). */
+.menu.wk-menu summary { min-width: 44px; min-height: 44px; padding: 0 12px; gap: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-weight: 700; font-size: 1rem; margin: 4px 4px 4px 0; display: inline-flex; align-items: center; justify-content: center; }
+.menu.wk-menu summary > span[aria-hidden] { font-size: 1.3rem; line-height: 1; letter-spacing: 1px; }
+.menu.wk-menu[open] summary { border-color: var(--purple); color: var(--purple); }
+.menu.wk-menu .wk-menu-label { display: none; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .page.workout { max-width: 960px; }
+  .menu.wk-menu summary, .workout.condensed .menu.wk-menu summary { min-height: 38px; min-width: 0; padding: 0 12px; font-size: .9rem; }
+  .workout.condensed .menu.wk-menu summary { min-height: 30px; padding: 0 10px; font-size: .82rem; }
+  .menu.wk-menu .wk-menu-label { display: inline; }
+  .menu.wk-menu > div { top: calc(100% + 2px); }
+  .workout:not(.condensed) .sets { max-width: 720px; }
+}
 .equip-presets { margin: .5rem 0; } .equip-quick .btn.wide { margin-top: .5rem; }
 .wk-equip { margin: .25rem 0 .5rem; } .wk-equip .btn.link { padding: 0 .25rem; }
 .side-hint { background: color-mix(in srgb, var(--cyan) 18%, transparent); }
