@@ -534,7 +534,7 @@ Object.assign(actions, {
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
   startSteps() { startScheduled({ workoutType: "Steps Walk", exercises: ["Easy Walk 20 min"], estimatedDuration: 20 }); },
-  /** Close asks how to end it (workout-exit.mjs). Until 7.41.0 it only hid the workout, so it could never be stopped (Daniel, 2026-12-16). */
+  /** Close asks how to end it (workout-exit.mjs). Until 7.42.0 it only hid the workout, so it could never be stopped (Daniel, 2026-12-16). */
   closeWorkout() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
   /** "End" on the "Workout in progress" banner: the same choice, without going back into the workout first. */
   endWorkoutAsk() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },

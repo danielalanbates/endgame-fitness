@@ -1,6 +1,6 @@
 // workout-exit.test.mjs — a workout in progress can always be stopped: Close asks how to end it, and Finish with nothing logged offers
 // to end it. Built from Daniel's report on 2026-12-16: "there's no way to stop a workout in progress. pressing close and finish both
-// don't work". Until 7.41.0 Close only hid the workout and Finish with nothing ticked did the same, so "Workout in progress" never went.
+// don't work". Until 7.42.0 Close only hid the workout and Finish with nothing ticked did the same, so "Workout in progress" never went.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -55,7 +55,7 @@ test("ending without saving clears only the workout in progress: saved workouts,
   assert.equal(WX.endWithoutSaving(t), -1, "nothing to end");
 });
 
-test("the workout screen wires Close and Finish to the choice (on 7.41.0 both only hid the workout)", () => {
+test("the workout screen wires Close and Finish to the choice (on 7.42.0 both only hid the workout)", () => {
   const v = src("views-train.mjs");
   const close = v.match(/\n {2}closeWorkout\(\)\s*\{[^\n]*/)?.[0] || "";
   assert.match(close, /openSheet\("endWorkout"/, "Close opens the end-workout choice");
