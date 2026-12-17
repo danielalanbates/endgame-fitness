@@ -108,7 +108,7 @@ Object.assign(actions, {
 /** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
 export function activeNote(a) {
   const adv = a?.pre ? CK.adviceFor(a.pre) : null;
-  return `${a?.away ? `<p class="caption checkin-note" role="note">👋 ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">🗣️ ${esc(a.feedback.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : ""}`;
+  return `${a?.away ? `<p class="caption checkin-note" role="note">👋 ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">🗣️ ${esc(a.feedback.text)}</p>` : ""}${a?.skipTrim?.text ? `<p class="caption checkin-note" role="note">🐉 ${esc(a.skipTrim.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : ""}`;
 }
 /** "How you felt" lines for the session summary and the workout detail. */
 export function checkinBlock(session) {

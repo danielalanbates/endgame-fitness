@@ -37,6 +37,8 @@ import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip w
 import * as SP from "./smart-planner.mjs";
 import * as JT from "./joints.mjs";
 import * as MS from "./move-swap.mjs"; // swap a move inside an EMOM, AMRAP, Tabata or chipper; pick any exercise as a substitute (move-swap.mjs)
+import * as SKV from "./views-skip.mjs"; // "Skip This Workout": a reason from a list, then the dragon pop-up while the program is remade (views-skip.mjs)
+import * as SR from "./skip-reasons.mjs"; // what a skip changes; here: the lighter loads after a tired or sick skip
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -112,12 +114,12 @@ export function workoutsView() {
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
+    : `${dayPills}<div class="wk-idle-grid ${extras.length ? "has-extras" : ""}"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous workout">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(page.w.workoutType)}</b>${SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${esc(page.w.dayOfWeek)} ${page.w === today ? `<span class="tag">TODAY</span>` : ""} · ${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next workout">▶</button></div>
       ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
       <div class="row-between wk-ex-bar"><h4>Exercises (${plansFor(t, page.w).length})</h4>${page.w.estimatedDuration ? `<small class="muted">~${Math.round(page.w.estimatedDuration)} min</small>` : ""}</div>
       <ul class="list wk-plan-list">${plansFor(t, page.w).map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${page.w.notes ? `<p class="caption">${esc(page.w.notes)}</p>` : ""}
       ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}
-      <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button></section>
+      <button class="btn primary wide" data-act="startPage" data-i="${i}">Start This Workout</button>${SKV.skipButton(t, page.w)}</section>
       ${extras.length ? `<section class="card wk-extras"><h3>Today's Extra Sessions</h3><p class="caption">Built into your daily time budget for 2+ sessions/day.</p>${extras.map(x => `<div class="row-between"><span><b>${esc(x.d.label)}</b>${doneToday(x.d.label, { dayOfWeek: x.d.weekday, dayIndex: x.di }) ? ` <span class="tag green">✓ Done</span>` : ""}<small>${Math.round(PG.minutesOf(x.d))} min · ${x.d.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</small></span><button class="btn sm primary" data-act="startProgramDay" data-di="${x.di}">Start</button></div>`).join("")}</section>` : ""}</div>`}
   <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
   ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">🚶 Start Recovery Session</button>` : ""}</div></div>`;
@@ -152,8 +154,9 @@ export function startScheduled(w) {
     // A push never stacks on a break; two cautious trims take the more cautious of each.
     const away = program ? AW.layoffTrim(AW.daysAway(t.sessions)) : null;
     let fb = program ? CK.nextAdvice(t.sessions, { used: t.feedbackUsed }) : null;
-    if (fb && away && fb.factor > 1) fb = null;
-    const startTrim = CK.combineTrims([away, fb]);
+    const skipped = program ? SR.takeSkipTrim(t) : null; // a skip for "too tired", "sick", "achy" or "too hard": lighter next time (skip-reasons.mjs)
+    if (fb && (away || skipped) && fb.factor > 1) fb = null;
+    const startTrim = CK.combineTrims([away, fb, skipped]);
     if (fb) t.feedbackUsed = fb.id;
     if (startTrim) {
       const floor = Number(t.programming?.age) >= 55 ? 2 : 1;
@@ -165,7 +168,7 @@ export function startScheduled(w) {
     }
     RP.placeRamps(exercises, { unit: unit() }); // "Ramp-up Sets for X" become sets with weights, right above X (ramp.mjs); after the trims so they follow today's loads
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
+      mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
     if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
   };
@@ -518,12 +521,7 @@ Object.assign(actions, {
     persist(); render();
   },
   expandAllEx() { const a = T().active; if (!a) return; for (const e of a.exercises) e.closed = false; persist(); render(); },
-  rollSkip() {
-    const k = RL.skipDay(T());
-    if (!k) return;
-    ui.browseIdx = null; persist(); render();
-    note(`Skipped Day ${k}. On to the next one.`);
-  },
+  rollSkip() { actions.skipOpen(); }, // the missed-day card's Skip asks why too (views-skip.mjs)
   startPage(el) { startScheduled(T().schedule[Number(el.dataset.i)]); },
   startProgramDay(el) {
     const t = T(), di = Number(el.dataset.di), d = t.customProgram?.days?.[di];
@@ -902,6 +900,7 @@ Object.assign(actions, {
 
 // ================= Sheets =================
 export function trainSheets(s) {
+  const skip = SKV.skipSheets(s); if (skip) return skip;
   if (s.name === "tool") return toolSheet(s);
   if (s.name === "replaceWorkout") return `<div class="alert-wrap"><div class="alert"><h3>Workout in progress</h3><p>Starting ${esc(s.title)} would replace the workout you have going. Its logged sets would be deleted.</p><button class="btn primary" data-act="resumeCurrent">Resume Current Workout</button><button class="btn danger" data-act="discardAndStart">Discard and Start New</button></div></div>`;
   if (s.name === "picker") {

@@ -14,6 +14,7 @@ import * as PR from "./pain-rules.mjs";
 import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
+import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -106,6 +107,18 @@ export function refreshPainExpiry(t, now = Date.now()) {
   accommodatePain(t, now);
   return true;
 }
+/**
+ * A "too hard" skip lowers weekly volume for four weeks (skip-reasons.mjs volumeFactor). When the factor the program was built with
+ * differs from today's (a skip aged out), rebuild with the current mesocycle week kept, so the sets build back up on their own.
+ * Returns true when the program was rebuilt (the caller saves).
+ */
+export function refreshSkipVolume(t, now = Date.now()) {
+  const p = t.customProgram;
+  if (!p || p.source !== "generated" || !t.programming || t.active) return false;
+  if ((p.skipVolume ?? 1) === volumeFactor(t.workoutSkips, now)) return false;
+  buildFromAnswers(t, t.programming, now, { continueMeso: true });
+  return true;
+}
 /** "It's better": un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged in the last four weeks still holds its own moves out. */
 export function clearInjury(t, area, now = Date.now()) {
   const before = t.customProgram, a = t.programming;
@@ -119,13 +132,17 @@ export function clearInjury(t, area, now = Date.now()) {
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
-  const calibration = PG.calibrateGroups(t.sessions);
+  // "Workouts are too hard" skips in the last 4 weeks scale every muscle's weekly sets down (skip-reasons.mjs volumeFactor); MEV floors
+  // and MRV caps still hold. The factor travels with the program so ensureProgram can rebuild when it lapses.
+  const skipVolume = volumeFactor(t.workoutSkips, now);
+  const calibration = scaleCalibration(PG.calibrateGroups(t.sessions), skipVolume);
   const zone2 = PG.zone2Adjustment(t.sessions);
   // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
   // swap and substitute suggestions respect it too (tests: program-pain.test.mjs).
   const avoid = painAvoidKeys(t.pain, Math.floor(now / 1000));
   const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid });
   built.avoid = avoid;
+  if (skipVolume !== 1) built.skipVolume = skipVolume;
   return installProgram(t, applyLearned(built, t.prefs), now, opts);
 }
 /** Plain-words lines for what a pain accommodation changed, for the "What your program learned" log.
@@ -210,7 +227,7 @@ export function ensureProgram(t, g, now = Date.now()) {
   const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
   if (!g?.onboarded || t.active) return slid > 0;
   const stamped = stampDays(t) > 0; // sessions saved before 7.29.0, or restored from the account, get their day number (rolling.mjs)
-  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now); return slid > 0 || stamped || noted || lifted; }
+  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), lifted = refreshPainExpiry(t, now), eased = !lifted && refreshSkipVolume(t, now); return slid > 0 || stamped || noted || lifted || eased; }
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);

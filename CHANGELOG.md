@@ -5,6 +5,22 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.43.0] - 2026-12-17: Skip a workout, with a reason that reshapes the program
+
+Daniel: "there needs to be an option to skip a workout and the user should have to say why and choose from a list. the list should effect the program in the future. and i would like a pop up window with a thinking animation while the software remakes the program for the user." Details and the training science behind each rule: `Docs/SKIP_WORKOUT.md`.
+
+### Added
+- **Skip This Workout** under Start This Workout (and behind the missed-day card's Skip). A reason must be picked from seven: too tired or sore, sick, pain or injury (where and how bad), no time today, workouts too long, workouts too hard, away from my gym. The sheet shows what that reason will change before you confirm.
+- **The program learns from the reason.** Tired: next workout 10% lighter with a rep more in reserve. Sick: two lighter workouts. Two tired/sick skips in two weeks bring the deload forward. Pain: logged on that joint, and at "hurts a lot" the program is rebuilt without exercises that load it for about 4 weeks. Too long, or two busy days in two weeks: the daily time limit drops 15 minutes and the program is rebuilt shorter. Too hard: weekly sets per muscle drop 10% (to 70% at most) for 4 weeks, then come back by themselves. Away: nothing changes.
+- **A dragon pop-up** (the app's green dragon) bobs and glows while "Remaking your program…" plays, then lists what changed. Reduced motion gets a short pause and no movement.
+- Skipped days show on the calendar, "Skipped today" shows on a weekly plan, and the skip log (and days-on/off skips) sync with your account.
+
+### Unchanged
+- A skip never resets or misplaces progress: finished days stay done and keep their day numbers, and the skipped day is never ticked. The default program is the same, so `MODEL_VERSION` did not change.
+
+### Tests
+- `tests/skip-workout.test.mjs` (11 tests): every reason's effect, a rolling skip that keeps Days 1 and 2 done through a forced rebuild, the weekly calendar, the lighter-load trims being used up, volume coming back after 4 weeks, and the account round trip.
+
 ## [7.42.0] - 2026-12-17: Cooldown mobility moves are one set
 
 Daniel: "Why is thoracic rotations 2 sets of 10? ... As a cooldown, it should just be 1 set." And: "If the programming was supposed to be 20 reps, that makes more sense, but I just keep it as one set still."
