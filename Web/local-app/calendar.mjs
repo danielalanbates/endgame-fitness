@@ -87,7 +87,7 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
   const sessions = (t?.sessions || []).map(s => ({ s, at: new Date(s?.date).getTime() })).filter(x => Number.isFinite(x.at)).sort((a, b) => a.at - b.at);
   const byDay = new Map();
   for (const x of sessions) { const k = dayKey(x.at); (byDay.get(k) || byDay.set(k, []).get(k)).push(x.s); }
-  const skips = new Set((t?.rollSkips || []).map(x => dayKey(x.at)));
+  const skips = new Set([...(t?.rollSkips || []), ...(t?.workoutSkips || [])].map(x => dayKey(x.at))); // days-on/off skips and skips with a reason (skip-workout.mjs)
   const weekdays = t?.scheduleMode === "rolling" ? null : plannedWeekdays(t);
   for (let d = dayStart(fromMs); d <= toMs && d <= today; d += DAY) {
     const k = dayKey(d), list = byDay.get(k);

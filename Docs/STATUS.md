@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: skip a workout, with a reason that reshapes the program (7.44.0, waits for Daniel's yes)
+
+- `skip-reasons.mjs` (rules), `skip-workout.mjs` (applies them), `views-skip.mjs` (reason sheet and dragon pop-up). `program-model.mjs` `volumeFactor` in `buildFromAnswers` and `refreshSkipVolume` in `ensureProgram`; `views-train.mjs` button, tag, `rollSkip` and `t.skipTrim` in `startScheduled`; `calendar.mjs`; `account-sync.mjs` syncs `workoutSkips` and `rollSkips`. See `Docs/SKIP_WORKOUT.md`. Not seen in a real browser yet: no Playwright in the build container.
+
 ## 2026-12-17: Close and Finish can end a workout (7.43.0)
 
 - `workout-exit.mjs` (`exitChoices`, `endWithoutSaving`) and the `endWorkout` sheet in `views-train.mjs`: Close, Finish with nothing logged and the banner End button all ask "End this workout?" (save / end without saving / keep it for later). Before, Close and Finish only set `ui.workoutClosed`, so a workout with nothing logged could only be ended with ⋯ → Discard Workout. `tests/workout-exit.test.mjs`. Open: a real-phone check.

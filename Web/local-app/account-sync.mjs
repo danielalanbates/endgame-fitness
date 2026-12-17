@@ -9,6 +9,7 @@ import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as CK from "./checkins.mjs";
 import { byId, dayKey } from "./engine.mjs";
+import { cleanSkips } from "./skip-reasons.mjs";
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
 const GOAL = { balanced: "General Fitness", strength: "Get Stronger", muscle: "Build Muscle" };
@@ -225,6 +226,9 @@ export function applyMapped(store, playerId, mapped) {
   if (Array.isArray(mapped.portMeta?.deletedSessions)) t.deletedSessions = [...mapped.portMeta.deletedSessions];
   const restoredWeighins = cleanWeighins(mapped.portMeta?.weighins);
   if (restoredWeighins.length) t.weighins = restoredWeighins;
+  const restoredSkips = cleanSkips(mapped.portMeta?.workoutSkips), restoredRoll = cleanRollSkips(mapped.portMeta?.rollSkips);
+  if (restoredSkips.length) t.workoutSkips = restoredSkips;
+  if (restoredRoll.length) t.rollSkips = restoredRoll;
   importSessions(store, playerId, mapped.sessions);
   return true;
 }
@@ -282,6 +286,11 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
   t.deletedSessions = [...allDeleted].slice(-500);
   const mergedWeighins = cleanWeighins([...(t.weighins || []), ...cleanWeighins(cloudPlayer.port?.weighins)]);
   if (mergedWeighins.length || (t.weighins || []).length) t.weighins = mergedWeighins;
+  // Skipped workouts (skip-workout.mjs) and skipped days-on/off days (rolling.mjs): a skip on one device is a skip on every device.
+  const skips = mergeByTime(cleanSkips(t.workoutSkips), cleanSkips(cloudPlayer.port?.workoutSkips), 60);
+  if (skips.length) t.workoutSkips = skips;
+  const roll = mergeByTime(cleanRollSkips(t.rollSkips), cleanRollSkips(cloudPlayer.port?.rollSkips), 40);
+  if (roll.length) t.rollSkips = roll;
 
   let deleted = 0, added = 0, updated = 0;
   const beforeLen = t.sessions.length;
@@ -413,7 +422,7 @@ export function exportAnswers(store, playerId) {
     };
   }
   const deletedSessions = Array.isArray(t.deletedSessions) ? t.deletedSessions.slice(-500) : [];
-  const weighins = cleanWeighins(t.weighins);
+  const weighins = cleanWeighins(t.weighins), workoutSkips = cleanSkips(t.workoutSkips), rollSkips = cleanRollSkips(t.rollSkips);
   return {
     version: 2,
     profile: t.profile,
@@ -425,8 +434,17 @@ export function exportAnswers(store, playerId) {
     ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
     ...(deletedSessions.length ? { deletedSessions } : {}),
     ...(weighins.length ? { weighins } : {}),
+    ...(workoutSkips.length ? { workoutSkips } : {}),
+    ...(rollSkips.length ? { rollSkips } : {}),
   };
 }
+/** Days-on / days-off skips ({ k, at }, rolling.mjs skipDay): validated, oldest first, the newest 40. */
+export function cleanRollSkips(list) {
+  return (Array.isArray(list) ? list : []).filter(x => x && Number.isInteger(x.k) && x.k > 0 && x.k < 100 && Number.isSafeInteger(x.at) && x.at > 0)
+    .map(x => ({ k: x.k, at: x.at })).sort((a, b) => a.at - b.at).slice(-40);
+}
+/** Two skip lists as one: one entry per moment (same `at` is the same skip), oldest first, the newest `cap`. */
+const mergeByTime = (a, b, cap) => [...new Map([...a, ...b].map(x => [x.at, x])).values()].sort((x, y) => x.at - y.at).slice(-cap);
 /**
  * Weigh-in log entries ({d: "YYYY-MM-DD", lb, at}): validated, one per date (latest write wins),
  * oldest first, capped at a year. Shared by the port payload, the cloud merge and the log UI.
