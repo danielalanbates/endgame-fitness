@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.50.0] - 2026-12-17: Cardio on Home shows time or distance, not pounds
+
+Daniel: "The Home Screen shouldn't show pounds next to cardio sessions but maybe distance".
+
+### Fixed
+- Home's Recent Workouts: a cardio session shows its cardio time (for example "35 min"), or its distance in mi / km when a set carries one, instead of "0 lbs". A strength day with a short cool-down still shows pounds lifted. Mobility and recovery sessions with nothing lifted show their length.
+- The Session Complete sheet's first stat follows the same rule (Cardio / Distance / Time / Volume).
+- `tools.mjs` `sessionHeadline`, `isCardioSession`, `cardioSeconds`, `cardioMeters`, `fmtMinutes`, `fmtDistance`; `tests/session-headline.test.mjs`. No saved data changes.
+- Distance is not logged anywhere yet (cardio sets store time only), so today every cardio session shows time. A set with `distanceM` (metres) would show distance.
+
 ## [7.49.0] - 2026-12-17: Bigger icons on a Mac
 
 Daniel, after 7.46.0: "the icons are still small on mac".
