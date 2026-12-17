@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Workouts shows one "Day X" header per day (7.45.0)
+
+- `views-train.mjs` `workoutsView` browses days, not sessions: `schedulePages` = `rolling.mjs` `dayGroups`. One pill and one card header per day; each session is a block (exercises + its own Start, `startPage` with the schedule index) inside the day card. "Today's Extra Sessions" card removed. `ui.browseIdx` is a page (day) index; `finishSession` maps `nextWorkout().index` with `groupIndexOf`. CSS `.wk-session`, `.wk-sessions.multi` (side by side at 900px+ in condensed). `tests/workouts-day-groups.test.mjs`. Skip a Workout's Skip button and Skipped tag sit under / beside the day header. Open: real-browser and real-phone look.
+
 ## 2026-12-17: skip a workout, with a reason that reshapes the program (7.44.0, live on batesai.org since Dec 17, commit bc1a044)
 
 - `skip-reasons.mjs` (rules), `skip-workout.mjs` (applies them), `views-skip.mjs` (reason sheet and dragon pop-up). `program-model.mjs` `volumeFactor` in `buildFromAnswers` and `refreshSkipVolume` in `ensureProgram`; `views-train.mjs` button, tag, `rollSkip` and `t.skipTrim` in `startScheduled`; `calendar.mjs`; `account-sync.mjs` syncs `workoutSkips` and `rollSkips`. See `Docs/SKIP_WORKOUT.md`. Not seen in a real browser yet: no Playwright in the build container.

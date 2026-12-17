@@ -25,7 +25,7 @@ export const workoutResolved = a => !!a && (a.exercises || []).length > 0 && a.e
 const dayLabel = w => String(w?.dayOfWeek || "").split("·")[0].trim();
 /**
  * What comes after `session` (already saved on `t`): { index, workout, label } or null when it cannot be told.
- * `index` is the position in `t.schedule`, which is what the Workouts page browses by.
+ * `index` is the position in `t.schedule`; the Workouts page shows the day that holds it (rolling.mjs groupIndexOf).
  */
 export function nextWorkout(t, session, now = Date.now()) {
   const sched = t?.schedule || []; if (!sched.length) return null;

@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.45.0] - 2026-12-17: Workouts shows one "Day X" header per day
+
+Daniel: "under workouts, i want all of a day's sessions to be combined under 'day x'. i don't want different headers for each session".
+
+### Changed
+- **One page, one header and one day pill per training day.** The Workouts page browsed the schedule one session at a time, so a two-a-day showed "Day 1: Full Body…" and "Day 1: Afternoon · Zone 2…" as separate pills and pages, and the extra session showed again in a "Today's Extra Sessions" card. Now:
+  - the strip has one pill per day ("Day 3", "Day 1 ✓"; weekly programs "Mon", "Tue"), with the day's sessions in its tooltip;
+  - the card header is the day ("Day 2", TODAY, ✓ Done, "2 sessions · ~104 min · 2 of 4 · Meso wk …");
+  - each of the day's sessions is a block inside that card: its name, exercises, minutes and its own Start button ("Start This Workout" for the main session, "Start Session 2" for the next). The first session not done yet gets the primary button. On wide screens (condensed layout) a day's sessions sit side by side;
+  - ◀ ▶ step through days; after a workout the page opens on the day that holds the next workout;
+  - the separate "Today's Extra Sessions" card is gone (its sessions are in the day card);
+  - Skip a Workout (7.44.0): "Skip This Workout" sits under the day's sessions and "Skipped today" beside the day header.
+- `rolling.mjs`: `dayKeyOf`, `dayGroups` (schedule grouped by day: neighbours with the same day label, or a second session, join the day; `w` is the main session, `entries[].idx` the place in `t.schedule`) and `groupIndexOf`. `ui.browseIdx` is now a day (page) index.
+- Day numbering and done marks are unchanged: a day's ✓ still follows its main session (rolling cycle, 7.38.0 progress fix).
+
+### Tests
+- `tests/workouts-day-groups.test.mjs`: 4 new tests (rolling and weekly grouping, older "Monday · afternoon" saves, the next workout's day, and the page wiring; the wiring test fails on 7.43.0).
+- `tests/e2e/port.e2e.mjs`: the rolling-days test finds pills by "Day N" (no ": name" any more). The Playwright suite could not run here (no Chromium in the container).
+- The page was rendered in Node for rolling and weekly two-a-day programs and checked by reading the HTML; not looked at in a real browser or on a phone.
 ## [7.44.0] - 2026-12-17: Skip a workout, with a reason that reshapes the program
 
 Daniel: "there needs to be an option to skip a workout and the user should have to say why and choose from a list. the list should effect the program in the future. and i would like a pop up window with a thinking animation while the software remakes the program for the user." Details and the training science behind each rule: `Docs/SKIP_WORKOUT.md`.

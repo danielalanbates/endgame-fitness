@@ -2188,7 +2188,7 @@ test("days on / days off: Day 1 and 2 done means Day 3 is next, even after a reb
     c.persist(); c.ui.tab = "workouts"; c.ui.browseIdx = null; c.render();
   });
   await pg.waitForSelector(".wk-day-pill");
-  const pill = n => pg.locator(".wk-day-pill", { hasText: `Day ${n}:` }).first();
+  const pill = n => pg.locator(".wk-day-pill", { hasText: new RegExp(`Day ${n}(?!\\d)`) }).first(); // one pill per day since 7.45.0 ("Day 3 ✓")
   assert.match(await pg.locator(".wk-day-pill.today").innerText(), /Day 3/, "today is Day 3, not Day 1 again");
   assert.match(await pill(1).innerText(), /✓/); assert.match(await pill(2).innerText(), /✓/);
   assert.doesNotMatch(await pill(3).innerText(), /✓/);

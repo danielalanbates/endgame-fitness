@@ -459,13 +459,20 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .wk-sched-head > div { min-width: 0; flex: 1 1 auto; }
 .wk-sched-head .btn.icon { flex: none; }
 
+/* Workouts: one card per day; each of the day's sessions is a block with its exercises and its own Start button. */
+.wk-session { display: flex; flex-direction: column; }
+.wk-session > .btn.wide { margin-top: auto; }
+.wk-session + .wk-session { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.wk-session .wk-ex-bar h4 { margin: 6px 0; }
 .wk-idle.condensed .wk-sched-card { padding: 10px 14px; margin: 6px 0; }
 .wk-idle.condensed .wk-ex-bar h4 { margin: 4px 0; font-size: .92rem; }
 .wk-idle.condensed .wk-plan-list { margin: 2px 0 8px; }
 .wk-idle.condensed .wk-plan-list li { padding: 4px 0; font-size: .9rem; align-items: center; }
 .wk-idle.condensed .scheme-pill { background: rgb(148 102 237 / .12); color: var(--text); font-weight: 600; padding: 1px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
 @media (min-width: 900px) {
-  .wk-idle.condensed .wk-idle-grid.has-extras { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+  /* A day with two or more sessions: the sessions side by side inside the one day card (7.45.0, one header per day). */
+  .wk-idle.condensed .wk-sessions.multi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: stretch; }
+  .wk-idle.condensed .wk-sessions.multi .wk-session + .wk-session { border-top: 0; margin-top: 0; padding-top: 0; border-left: 1px solid var(--line); padding-left: 16px; }
   .wk-idle.condensed .wk-idle-grid .card { margin: 4px 0; }
   .wk-idle.condensed .wk-quick-actions { display: flex; gap: 8px; margin-top: 6px; }
   .wk-idle.condensed .wk-quick-actions .btn { min-height: 36px; font-size: .9rem; padding: 5px 14px; }
