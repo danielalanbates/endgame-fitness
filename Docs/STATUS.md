@@ -5,6 +5,9 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 16, 2026.
 
+## 2026-12-16: phone-sized update prompt (7.40.0)
+
+- `update-bar.mjs`: `updateBusy` (workout in progress or running Tabata), `showUpdateBar` (ready, not dismissed, not busy), `updateBarHtml` ("Update" on phones, "Reload" on the sidebar layout, "Not now"). `.updatebar` is `position: fixed` (it was a flex child of `.shell`, so it became a column): above the tab bar on phones, top right on big screens. The service worker's `controllerchange` no longer reloads during a workout; it sets `ui.updateReady` instead. `tests/update-bar.test.mjs`. Open: check on a real phone and as an installed home-screen app.
 ## 2026-12-16: time-left colours; EMOM minute ticks (7.39.0)
 
 - `timeLeftLevel` (`tabata-timer.mjs`, shared): `final` ≤ 10 s on the clock, `low` ≤ half the part (max 60 s), else `plenty`. `readout().left` in `work-timer.mjs` (EMOM per minute, cap for time-capped stopwatches, `open` for plain stopwatches) and `tabata-timer.mjs` (WORK only); `data-left` on `.workbar` / `.tabata`, colours in `style.css`. EMOM: `cuesBetween` ticks 3-2-1 (`tick`) before every minute; `CUES.minute` is two notes. Tests in `work-timer.test.mjs`, `tabata-timer.test.mjs`. Music: `sound.mjs` now mixes by default (`type = "ambient"`, no silent clip) because WebKit deactivates the session without `NotifyOthersOnDeactivation`, so paused music can never be resumed by a page (`Docs/AUTO_FINISH.md` item 5); `settings.beepOnSilent` keeps the old hold-and-release way. Open: real-phone check of the colours in sunlight, of beeps over music, and of the silent switch; the rest timer between sets is not coloured (Daniel asked about timed workouts).

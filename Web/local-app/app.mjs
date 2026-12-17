@@ -9,6 +9,7 @@ import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
 import * as PM from "./program-model.mjs";
 import { WAIVER } from "./waiver.mjs";
+import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
@@ -65,7 +66,7 @@ const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLOR
 export { badge };
 export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;
 export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
-const updateBar = () => `<div class="updatebar"><span>A new version is ready.</span><button class="btn sm" data-act="reloadApp">Reload</button></div>`;
+const safeT = () => { try { return T(); } catch { return null; } }; // the update prompt asks whether a workout is in progress
 /** Nudge a reload when a newer release is live: SPA pages otherwise keep running stale code for weeks. */
 async function checkForUpdate() {
   const now = Date.now();
@@ -76,7 +77,7 @@ async function checkForUpdate() {
     if (!r.ok) return;
     const v = await r.json();
     if (!ui.bootCommit) ui.bootCommit = v.commit;
-    else if (v.commit && v.commit !== ui.bootCommit) { ui.updateReady = true; render(); }
+    else if (v.commit && v.commit !== ui.bootCommit) { ui.updateReady = true; ui.updateDismissed = false; render(); } // "Not now" lasts until the next check (15 min, on return to the app)
   } catch { /* dev has no version.json; stay silent */ }
 }
 if (globalThis.document) {
@@ -454,7 +455,7 @@ function paint() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${ui.updateReady ? updateBar() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -472,6 +473,7 @@ Object.assign(actions, {
   skipRestore() { ui.restoreFailed = false; route(); },
   tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
   reloadApp() { location.reload(); },
+  dismissUpdate() { ui.updateDismissed = true; render(); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
@@ -708,7 +710,7 @@ function boot() {
   addEventListener("offline", () => { ui.online = false; });
   addEventListener("hashchange", handleDeepLinks);
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
-  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } }); }
+  if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; if (updateBusy(safeT(), ui)) { ui.updateReady = true; ui.updateDismissed = false; render(); return; } reloaded = true; location.reload(); }); } // mid-workout: wait and offer the update when it's done (update-bar.mjs)
   checkAuth().then(() => { if (ui.stage === "signin") route(); });
   handleDeepLinks(); // captures ?party= before any sign-in screen so it survives the OAuth round-trip
   render();
