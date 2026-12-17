@@ -70,3 +70,40 @@ test("check-ins survive the cloud save: exported with the session, read back, ju
   assert.deepEqual(back.checkin, checkin);
   void store;
 });
+
+// ---------- Asked once a day (7.40.0) ----------
+// Daniel: "it's asking me how i slept for my 2nd session of the day. past the first session, the answers should just be saved
+// and it should not ask questions again before the session".
+const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).getTime(); // local time, like the phone
+
+test("once a day: no check-in yet today means ask; answers from earlier today are reused, without the first workout's trim", () => {
+  const morning = at(2026, 12, 16, 6, 30), evening = at(2026, 12, 16, 18);
+  assert.equal(CK.dayCheckin({}, { now: morning }), null, "nothing saved: ask");
+  const t = { dayCheckin: CK.rememberDay({ energy: 2, sleep: "5-6", stress: "high", trim: 0.9 }, { now: morning }) };
+  assert.equal(t.dayCheckin.day, "2026-12-16");
+  assert.equal(t.dayCheckin.pre.trim, undefined, "the trim belongs to the workout, not the day");
+  assert.deepEqual(CK.dayCheckin(t, { now: evening }), { pre: { energy: 2, sleep: "5-6", stress: "high" } }, "second session: reuse, don't ask");
+  assert.equal(CK.dayCheckin(t, { now: at(2026, 12, 17, 0, 5) }), null, "just past midnight it's a new day: ask again");
+});
+
+test("once a day: skipping the questions counts as today's check-in, so later sessions don't ask either", () => {
+  const t = { dayCheckin: CK.rememberDay(null, { now: at(2026, 12, 16, 7) }) };
+  assert.deepEqual(t.dayCheckin, { day: "2026-12-16", skipped: true });
+  assert.deepEqual(CK.dayCheckin(t, { now: at(2026, 12, 16, 19) }), { skipped: true });
+  assert.deepEqual(CK.rememberDay({ energy: 9 }, { now: at(2026, 12, 16, 7) }), { day: "2026-12-16", skipped: true }, "nothing valid answered counts as skipped");
+  assert.equal(CK.dayCheckin(t, { now: at(2026, 12, 17, 7) }), null, "tomorrow asks again");
+});
+
+test("once a day: a workout finished earlier today with answers (another device, or before 7.40.0) also counts", () => {
+  const first = { id: "a", date: new Date(at(2026, 12, 16, 6)).toISOString(), checkin: { pre: { energy: 4, sleep: "7-8", trim: 0.95 }, post: { effort: "hard" } } };
+  const second = { id: "b", date: new Date(at(2026, 12, 16, 12)).toISOString(), checkin: { pre: { energy: 1 } } };
+  const yesterday = { id: "y", date: new Date(at(2026, 12, 15, 20)).toISOString(), checkin: { pre: { energy: 5 } } };
+  const now = at(2026, 12, 16, 18);
+  assert.deepEqual(CK.dayCheckin({ sessions: [second, yesterday, first] }, { now }), { pre: { energy: 4, sleep: "7-8" } }, "the day's first answers win");
+  assert.equal(CK.dayCheckin({ sessions: [yesterday] }, { now }), null, "yesterday's answers don't carry over");
+  assert.equal(CK.dayCheckin({ sessions: [{ id: "p", date: new Date(at(2026, 12, 16, 6)).toISOString(), checkin: { post: { effort: "easy" } } }] }, { now }), null, "only 'before' answers count");
+  // A stale day on the player falls back to today's sessions; today's saved answers win over a session's.
+  assert.deepEqual(CK.dayCheckin({ dayCheckin: { day: "2026-12-15", pre: { energy: 5 } }, sessions: [first] }, { now }), { pre: { energy: 4, sleep: "7-8" } });
+  assert.deepEqual(CK.dayCheckin({ dayCheckin: { day: "2026-12-16", pre: { energy: 3 } }, sessions: [first] }, { now }), { pre: { energy: 3 } });
+  assert.equal(CK.dayCheckin({ dayCheckin: { day: "2026-12-16", pre: { energy: "junk" } } }, { now }), null, "junk is not an answer");
+});

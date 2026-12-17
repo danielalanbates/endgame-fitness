@@ -56,7 +56,12 @@ function watch(page) {
 async function newPage(ctx) { const page = await ctx.newPage(); const errors = watch(page); return { page, errors }; }
 const click = (page, sel) => page.locator(sel).first().click();
 // Quick check-ins (before / after a workout) are optional sheets; the flows below that aren't about them skip them.
-const skipPre = page => click(page, '.sheet [data-act="ckPreSkip"]');
+// Asked once a day (7.40.0): after the day's first skip or answers, later workouts open with no sheet. The sheet and the
+// workout render together, so wait for either and skip only if the sheet is there.
+const skipPre = async page => {
+  await page.waitForSelector('.sheet [data-act="ckPreSkip"], section.ex, .card.ex');
+  if (await page.locator('.sheet [data-act="ckPreSkip"]').count()) await click(page, '.sheet [data-act="ckPreSkip"]');
+};
 const skipPost = page => click(page, '.sheet [data-act="ckPostSkip"]');
 async function noOverflow(page, label) {
   const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -1211,6 +1216,37 @@ test("check-ins: a tired start trims today's loads and asks for a rep in reserve
   await gotoTab(pg, "programs");
   await pg.locator(".checkin-flag").getByText(/sharp pain/i).waitFor();
   await noOverflow(pg, "program notes@390");
+  assert.deepEqual(P.errors, []);
+  await ctx.close();
+});
+
+test("check-ins: asked once a day; the second workout today reuses the morning's answers with no questions (390, touch)", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await seedPlayer(ctx);
+  const P = await newPage(ctx), pg = P.page;
+  await pg.goto(BASE); await pg.waitForSelector(".shell");
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.locator(".sheet").getByText("Quick check-in").waitFor();
+  await pg.locator(".sheet").getByText(/Asked once a day/).waitFor();
+  for (const [k, v] of [["energy", "2"], ["sleep", "5-6"], ["stress", "medium"]]) await click(pg, `.sheet [data-act="ckPick"][data-k="${k}"][data-v="${v}"]`);
+  await click(pg, '.sheet [data-act="ckPreSave"]');
+  await pg.waitForFunction(() => !document.querySelector(".sheet"));
+  const first = await pg.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(); return { pre: t.active.pre, day: t.dayCheckin }; });
+  assert.equal(first.pre.sleep, "5-6"); assert.equal(first.day.pre.sleep, "5-6"); assert.equal(first.day.pre.trim, undefined);
+  // Second session of the day: plant known loads, start it, and no sheet comes up; the same answers trim it the same way.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"); c.T().active = null; c.persist(); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.waitForSelector(".setrow");
+  assert.equal(await pg.locator(".sheet").count(), 0, "no check-in sheet for the second workout today");
+  const second = await pg.evaluate(async () => (await import("./core.mjs")).T().active.pre);
+  assert.equal(second.sleep, "5-6"); assert.equal(second.energy, 2); assert.equal(second.stress, "medium");
+  assert.equal(second.trim, first.pre.trim, "trimmed the same as the first workout");
+  await pg.locator(".checkin-note").getByText(/Loads are trimmed/).waitFor();
+  // Tomorrow: asked again.
+  await pg.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(); t.active = null; t.dayCheckin.day = "2000-01-01"; c.persist(); c.ui.tab = "workouts"; c.render(); });
+  await pg.getByRole("button", { name: "Start This Workout" }).click();
+  await pg.locator(".sheet").getByText("Quick check-in").waitFor();
   assert.deepEqual(P.errors, []);
   await ctx.close();
 });
