@@ -18,6 +18,7 @@ import { title, hero, stepper, segmented, volumeOf, setsOf, relTime } from "./ap
 import * as CKV from "./views-checkin.mjs";
 import * as CK from "./checkins.mjs";
 import * as RT from "./rest-timer.mjs";
+import * as RD from "./rest-day.mjs";
 import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
@@ -136,7 +137,7 @@ export function workoutsView() {
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
-  ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
+  ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
     : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">◀</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">✓ Done</span>` : ""}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">▶</button></div>
       ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
@@ -561,7 +562,7 @@ Object.assign(actions, {
   },
   startEmpty() { startScheduled(null); },
   startRecovery() { startScheduled({ workoutType: RECOVERY, exercises: ["Brisk Walk 20 min", "Mobility Flow 10 min", "Foam Rolling 5 min"], estimatedDuration: 35 }); },
-  startSteps() { startScheduled({ workoutType: "Steps Walk", exercises: ["Easy Walk 20 min"], estimatedDuration: 20 }); },
+  startSteps() { startScheduled(RD.restWalkSession()); },
   /** Close asks how to end it (workout-exit.mjs). Until 7.42.0 it only hid the workout, so it could never be stopped (Daniel, 2026-12-16). */
   closeWorkout() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
   /** "End" on the "Workout in progress" banner: the same choice, without going back into the workout first. */

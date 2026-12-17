@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.52.0] - 2026-12-17: Rest days say how long the walk is before you start
+
+Daniel: the rest-day walk is meant to be 20 minutes, but that isn't written anywhere until you tap Start; if the expectation were calories, show a generic rest-day calorie goal instead (he doesn't track steps).
+
+### Changed
+- The Workouts rest-day card now reads "Today's target: an easy 20-minute walk, at a pace where you can talk. It's optional, helps you recover and adds no training load." The button says "Start 20-Min Walk" (was "Start Steps Walk").
+- Minutes, not calories or steps: the program never programs a rest day, and the only thing on it is this fixed 20-minute easy walk. The app tracks no calorie burn and no steps, so a calorie or step goal would be a number nothing measures. `rest-day.mjs` holds the walk once, so the card and the session Start opens can't disagree.
+
+### Notes
+- The session keeps its "Steps Walk" type, so check-ins still skip it and history matches older walks. No saved data changes; `MODEL_VERSION` stays 11. `tests/rest-day.test.mjs`.
+
 ## [7.51.0] - 2026-12-17: Check-ins decide when hurt moves come back; the hold depends on your goal; no "It's better" button
 
 Daniel: "we need to take into consideration how the user feels (pain or no pain) from check ins before programming micro cycle 3. I don't think we need a it's better button. I would also alter the duration of injury avoidance based on the goal. For a CrossFit beginner 28 days is fine. For a CrossFit games athlete goal, it should be minimal as to not affect training quality as much".

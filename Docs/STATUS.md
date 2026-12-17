@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: rest days write out the walk's target (7.52.0)
+- Daniel: the rest-day walk's 20 minutes only showed after Start Walk. `rest-day.mjs` (new, pure): `REST_WALK` (Easy Walk, 20 min), `restWalkSession()` (what Start opens, type still "Steps Walk"), `restDayTarget()` / `restDayWhy` / `restWalkButton()`. `views-train.mjs` rest-day card and `startSteps` use it. Target is minutes because nothing programs a rest day beyond this fixed walk and the app tracks no calories or steps. `tests/rest-day.test.mjs`.
+- Open: if a calorie-burn goal is wanted later, it needs a burn source first (a wearable connection); a real-phone look at the card wording.
+
 ## 2026-12-17: check-ins decide when hurt moves come back, hold by goal level, no "It's better" (7.51.0)
 - Daniel asked why microcycle 2 had no chest and two shoulder sessions: not a bug. His logged elbow (8/10) and neck (9/10) pain held every press and overhead press out, so the shoulder slots filled with lateral raises. He then asked for check-ins to count before the next microcycle, no "It's better" button, and a hold length by goal.
 - `pain-hold.mjs` (new, pure): `HOLD_DAYS` beginner 28 / intermediate 21 / advanced 14 / competitor 7 (`holdDaysFor`), `checkinReadings` + `checkinEvents` (sharp 7, mild 4, joints-sore-before 3; a day's copied "before" answers count once), `cycleStartSec` (rolling lap start, at most one cycle back; weekly Monday), `holdInputs` (early release: last report ≥ `earliestReleaseDays` = max(4, hold/2) before the cycle start and ≥ 2 clean check-ins after it), `injuriesToRelease` (ticked injury off after a full hold of clean check-ins).
