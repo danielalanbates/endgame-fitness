@@ -530,7 +530,9 @@ test("every screen renders at 1280/390/360 with no errors, no overflow, labels i
     if (sidebarSize(w, h)) {
       const labels = await page.locator(".sidebar nav [data-act=tab]").allInnerTexts();
       assert.deepEqual(labels.map(s => s.replace(/^[^\p{L}\d]+/u, "").trim()), TABS.map(t => t[1]));
-      assert.equal(await page.locator(".sidebar nav [data-tab=goals].sub").count(), 1, "Goals is shown as a sub-item right under Program (the label order above checks the position)");
+      assert.equal(await page.locator(".sidebar nav .pill.sub").count(), 0, "Goals sits right under Program (the label order above checks the position) but is not indented");
+      const lefts = await page.locator(".sidebar nav [data-act=tab]").evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
+      assert.equal(new Set(lefts).size, 1, `every sidebar item starts at the same left edge @${w}x${h}: ${lefts}`);
       assert.equal(await page.locator(".sidebar nav [data-tab=equipment] svg.ico-barbell").count(), 1, "Equipment shows a barbell");
       assert.ok(!(await page.locator(".tabbar").isVisible()) && !(await page.locator(".subtabs").count() && await page.locator(".subtabs").isVisible()), `no phone bars @${w}x${h}`);
     } else {

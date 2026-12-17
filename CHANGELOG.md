@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Mac sidebar: Goals is no longer indented.** Daniel: "why is goals indented on mac". It was drawn as a sub-item of Program (the `sub` class: 18 px left margin, smaller text) when it moved under Program on 2026-12-13. It still sits right under Program, now lined up with every other section. Phones were never affected (bottom tabs). The browser suite now checks that every sidebar item starts at the same left edge.
+
 ## [7.37.0] - 2026-12-16: Swap any programmed exercise, including the moves inside EMOMs, AMRAPs and other circuits
 
 Daniel: "I need you to add the ability to swap out exercises for EMOMs, AMRAPs, etc. All exercises that are programmed should be swappable. And today, instead of doing 12 sit-ups, I am doing 12 hanging leg raises."
