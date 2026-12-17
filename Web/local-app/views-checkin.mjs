@@ -10,7 +10,7 @@ export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
 /** Light sessions are not asked about. */
 export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk"].includes(w.workoutType));
 /**
- * Asked once a day, before the day's first workout (7.40.0). Later workouts that day reuse those answers without asking;
+ * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking;
  * if the questions were skipped, they are not asked again until tomorrow (checkins.mjs dayCheckin).
  */
 export function askBefore() {

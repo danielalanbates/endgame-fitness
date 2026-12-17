@@ -5,7 +5,7 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.40.0] - 2026-12-17: The check-in questions are asked once a day
+## [7.41.0] - 2026-12-17: The check-in questions are asked once a day
 
 Daniel: "it's asking me how i slept for my 2nd session of the day. past the first session, the answers should just be saved and it should not ask questions again before the session". Details: `Docs/CHECKINS.md` ("Asked once a day").
 
@@ -19,6 +19,17 @@ Daniel: "it's asking me how i slept for my 2nd session of the day. past the firs
 ### Not changed
 - No stored data was changed on the server. Unit tests only: the browser suite could not run in this container (no Chromium), and nothing was checked on a phone.
 
+## [7.40.0] - 2026-12-16: The "new version" prompt fits phones and waits for your workout to end
+
+Daniel: "The reload button should be different for mobile versions."
+
+### Fixed
+- **Phones:** the "A new version is ready" bar was squeezed into a thin purple column beside the page. It is now a card that floats just above the bottom tabs, with a thumb-sized **Update** button (48 px) and **Not now**. "Update" replaces "Reload", which means nothing in the app installed on the home screen. Timers stay visible at the top.
+- **Big screens:** the same bug made a narrow column left of the sidebar; it is now a small card at the top right, still worded "Reload".
+- **Never mid-workout:** the prompt waits until the workout is finished. A new release used to reload the page by itself the moment it arrived, even during a set; now it waits and shows the prompt after the workout. `update-bar.mjs`.
+
+### Not changed
+- Not seen in a real browser or on a phone before release (no browser in the build container); unit tests only.
 ## [7.39.0] - 2026-12-16: Timers show the time left in colour, EMOMs count you into every minute, and beeps no longer stop your music
 
 Daniel: "Emoms and all times workouts need different colors to represent time left. Last 10 seconds should be red. Emoms should make sounds every minute", and "It still isn't resuming what was currently playing". Details: `Docs/WORK_TIMER.md`, `Docs/TABATA_TIMER.md`, `Docs/AUTO_FINISH.md` (Timer sound, item 5).

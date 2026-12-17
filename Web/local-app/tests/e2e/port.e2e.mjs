@@ -56,7 +56,7 @@ function watch(page) {
 async function newPage(ctx) { const page = await ctx.newPage(); const errors = watch(page); return { page, errors }; }
 const click = (page, sel) => page.locator(sel).first().click();
 // Quick check-ins (before / after a workout) are optional sheets; the flows below that aren't about them skip them.
-// Asked once a day (7.40.0): after the day's first skip or answers, later workouts open with no sheet. The sheet and the
+// Asked once a day (7.41.0): after the day's first skip or answers, later workouts open with no sheet. The sheet and the
 // workout render together, so wait for either and skip only if the sheet is there.
 const skipPre = async page => {
   await page.waitForSelector('.sheet [data-act="ckPreSkip"], section.ex, .card.ex');

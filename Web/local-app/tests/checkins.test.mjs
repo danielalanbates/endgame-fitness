@@ -71,7 +71,7 @@ test("check-ins survive the cloud save: exported with the session, read back, ju
   void store;
 });
 
-// ---------- Asked once a day (7.40.0) ----------
+// ---------- Asked once a day (7.41.0) ----------
 // Daniel: "it's asking me how i slept for my 2nd session of the day. past the first session, the answers should just be saved
 // and it should not ask questions again before the session".
 const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).getTime(); // local time, like the phone
@@ -94,7 +94,7 @@ test("once a day: skipping the questions counts as today's check-in, so later se
   assert.equal(CK.dayCheckin(t, { now: at(2026, 12, 17, 7) }), null, "tomorrow asks again");
 });
 
-test("once a day: a workout finished earlier today with answers (another device, or before 7.40.0) also counts", () => {
+test("once a day: a workout finished earlier today with answers (another device, or before 7.41.0) also counts", () => {
   const first = { id: "a", date: new Date(at(2026, 12, 16, 6)).toISOString(), checkin: { pre: { energy: 4, sleep: "7-8", trim: 0.95 }, post: { effort: "hard" } } };
   const second = { id: "b", date: new Date(at(2026, 12, 16, 12)).toISOString(), checkin: { pre: { energy: 1 } } };
   const yesterday = { id: "y", date: new Date(at(2026, 12, 15, 20)).toISOString(), checkin: { pre: { energy: 5 } } };

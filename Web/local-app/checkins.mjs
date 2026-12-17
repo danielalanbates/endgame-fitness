@@ -56,13 +56,13 @@ export function normalizeCheckin(c) {
 /** Local calendar day "YYYY-MM-DD" (same as calendar.mjs dayKey; kept here so this module stays dependency-free). */
 export const localDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /**
- * The "before" questions are asked once a day (7.40.0). Daniel: "it's asking me how i slept for my 2nd session of the day.
+ * The "before" questions are asked once a day (7.41.0). Daniel: "it's asking me how i slept for my 2nd session of the day.
  * past the first session, the answers should just be saved and it should not ask questions again before the session".
  * Returns what the day's first check-in said, or null when today has none yet (ask):
  *  - { pre }            answered today: reuse these answers (without the first workout's `trim`; each workout works out its own);
  *  - { skipped: true }  the questions were skipped today: don't ask again.
  * Sources, newest first: `t.dayCheckin` ({ day, pre } | { day, skipped }, written when the sheet is answered or skipped), then a
- * session finished today that carries `checkin.pre` (covers a workout synced from another device or saved before 7.40.0).
+ * session finished today that carries `checkin.pre` (covers a workout synced from another device or saved before 7.41.0).
  */
 export function dayCheckin(t, { now = Date.now() } = {}) {
   const today = localDay(now), saved = t?.dayCheckin;
