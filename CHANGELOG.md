@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.49.0] - 2026-12-17: Bigger icons on a Mac
+
+Daniel, after 7.46.0: "the icons are still small on mac".
+
+### Fixed
+- At desktop widths (900 x 560 and up) the small icons get bigger glyphs and click areas: sidebar emoji 13.5 px to about 19.5 px; the exercise card's "?" 12 px to about 16 px in a 34 x 34 button; its "⋯" menu about 20 px to about 25 px in a 40 x 34 area; the fold arrow 11 x 13 px to 24 x 24 px; the delete-set "×" 15 px to about 20 px; the "⋯" on the workout's More button is bolder and bigger.
+
+### Tests
+- tests/mac-icons.test.mjs checks the desktop block and each icon's size.
+
+### Not changed
+- Phones look the same: every rule sits inside the desktop media query.
+
 ## [7.48.0] - 2026-12-17: The app never sits on "Loading…" with no way out
 
 Daniel (on his Mac, right after 7.43.0 to 7.46.0 went out): "it's also not loading".

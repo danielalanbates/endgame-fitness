@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Bigger icons on a Mac (7.49.0)
+- Daniel found the icons still small on a Mac after 7.46.0. A new desktop-only block at the end of the 7.46.0 workout block in style.css ("Icons on a Mac / wide screen (7.49.0)") enlarges the sidebar emoji, the exercise "?", the exercise "⋯", the fold arrow, the delete-set "×" and the More button's "⋯". Phones unchanged.
+- If more icons read small, add them to that block; tests/mac-icons.test.mjs checks sizes.
+
 ## 2026-12-17: launch guard, never stuck on "Loading…" (7.48.0)
 
 - Daniel said the app was "not loading" on his Mac at 7:12 PM Dec 16 (PT), while 7.46.0 was live and 7.47.0 was deploying. From the cloud test browser both versions loaded for a new player; his saved data wasn't available to test, so the root cause is still unknown.
