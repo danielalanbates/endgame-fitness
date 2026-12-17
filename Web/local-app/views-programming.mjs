@@ -5,6 +5,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
+import * as PH from "./pain-hold.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as RL from "./rolling.mjs";
@@ -12,7 +13,6 @@ import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
 import { checkinBanners } from "./views-checkin.mjs";
-import { injuryCheckCards } from "./views-pain.mjs";
 import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
 
@@ -134,10 +134,10 @@ export function programView(title) {
   const prev = t.previousProgram, changes = t.lastRebuild?.changes;
   const fatigue = !pos?.deload ? PM.fatigueFlagged(t) : [];
   // Lifts in this program that the pain log has flagged to stop (your program swaps them out when pain is logged).
-  const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(t.pain || [], Math.floor(Date.now() / 1000))));
+  const nowSec = Math.floor(Date.now() / 1000), hold = PH.holdInputs(t, nowSec * 1000); // hold length by goal level (pain-hold.mjs)
+  const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
   return `<div class="page">${title("Program")}
-  ${injuryCheckCards()}
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"} · ${esc(a.equipment)}</small></div></div>
   <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${label(id).icon} ${esc(label(id).label)}</span>`).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>

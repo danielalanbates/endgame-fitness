@@ -29,7 +29,6 @@ import * as AW from "./away.mjs"; // lighter first workout after a break (away.m
 import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and the bar (views-work.mjs)
 import * as CH from "./charts.mjs"; // the volume chart with labelled axes (charts.mjs)
 import * as CAL from "./calendar.mjs"; // done / partly done / missed days for the calendar (calendar.mjs)
-import { injuryCheckCards } from "./views-pain.mjs"; // "Is your elbow better?" (injury-care.mjs)
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
 import * as WX from "./workout-exit.mjs"; // Close and Finish: save, end without saving, or keep it for later (workout-exit.mjs)
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
@@ -136,7 +135,6 @@ export function workoutsView() {
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? "▤ Condensed" : "☰ Detailed"}</button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
-  ${injuryCheckCards()}
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>😴 Rest day</b><small>An easy steps walk counts toward daily steps, not training load.${restNext}</small></div><button class="btn sm primary" data-act="startSteps">Start Steps Walk</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
@@ -724,6 +722,8 @@ Object.assign(actions, {
     const a = T().active; if (!a) return;
     const open = a.exercises.reduce((n, e) => n + (e.skipped ? 0 : e.sets.filter(s => !s.completed).length), 0); // a skipped exercise was a choice, not a leftover
     finishSession(a);
+    // Pain named in the after-workout check-in counts at once: what loads that area leaves the program now (pain-hold.mjs).
+    try { if (PM.refreshPainExpiry(T())) persist(); } catch { /* rebuilt at the next launch */ }
     if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
   summaryDone() { const lv = ui.sheet?.res?.levelUp; closeSheet(); if (lv) openSheet("levelup", { level: lv }); else actions.goalProgressCheck?.(); },
