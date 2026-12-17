@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Mac workout menu and column width (7.46.0)
+
+- `views-train.mjs` `activeWorkout`: the header ⋯ is now `<details class="menu wk-menu">` with a hidden-on-phones "More" label. `style.css` block "Active workout on a Mac / wide screen (7.46.0)" (after the 1240 px media query): framed summary at every width; at 900×560+ `.page.workout` max 960 px and `.workout:not(.condensed) .sets` max 720 px. Test: `tests/mac-workout-layout.test.mjs`.
+- Skip This Workout (7.44.0) is on the Workouts card, not in this menu; if Daniel wants Skip in the workout ⋯ too, add it to the `wk-menu` list.
+
 ## 2026-12-17: Workouts shows one "Day X" header per day (7.45.0)
 
 - `views-train.mjs` `workoutsView` browses days, not sessions: `schedulePages` = `rolling.mjs` `dayGroups`. One pill and one card header per day; each session is a block (exercises + its own Start, `startPage` with the schedule index) inside the day card. "Today's Extra Sessions" card removed. `ui.browseIdx` is a page (day) index; `finishSession` maps `nextWorkout().index` with `groupIndexOf`. CSS `.wk-session`, `.wk-sessions.multi` (side by side at 900px+ in condensed). `tests/workouts-day-groups.test.mjs`. Skip a Workout's Skip button and Skipped tag sit under / beside the day header. Open: real-browser and real-phone look.
