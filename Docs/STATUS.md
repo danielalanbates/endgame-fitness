@@ -5,6 +5,10 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Bigger text, buttons and logo on a Mac (7.53.0)
+- Daniel: buttons still too small on a Mac, text one size bigger, logo to fill the sidebar. Desktop base text 15 to 16 px; new desktop-only block at the very end of style.css ("Mac / wide screen text, buttons and logo (7.53.0)") raises every button under ~32 px to 32-42 px; sidebar logo is dragon(180) in app.mjs, stacked above the name and capped to the sidebar width and window height. Phones unchanged.
+- The block is last on purpose: earlier compact desktop rules (lines ~490-690) shrink controls, so new size rules for wide screens go in it. tests/mac-text-buttons-logo.test.mjs checks it. To re-measure, probe every clickable under 36 px tall at 1440 x 900.
+
 ## 2026-12-17: rest days write out the walk's target (7.52.0)
 - Daniel: the rest-day walk's 20 minutes only showed after Start Walk. `rest-day.mjs` (new, pure): `REST_WALK` (Easy Walk, 20 min), `restWalkSession()` (what Start opens, type still "Steps Walk"), `restDayTarget()` / `restDayWhy` / `restWalkButton()`. `views-train.mjs` rest-day card and `startSteps` use it. Target is minutes because nothing programs a rest day beyond this fixed walk and the app tracks no calories or steps. `tests/rest-day.test.mjs`.
 - Open: if a calorie-burn goal is wanted later, it needs a burn source first (a wearable connection); a real-phone look at the card wording.

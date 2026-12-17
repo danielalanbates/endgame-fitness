@@ -543,7 +543,7 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
    Phones keep the roomy touch layout: every rule here requires min-height 560px, so a phone in
    landscape (wide but short) is untouched. */
 @media (min-width: 900px) and (min-height: 560px) {
-  html, body { font-size: 15px; line-height: 1.35; }
+  html, body { font-size: 16px; line-height: 1.35; } /* 7.53.0: was 15px; Daniel wanted the text one size bigger on a Mac */
   .page { max-width: 1120px; padding-top: 8px; }
   .page-title { font-size: 1.4rem; }
   h2 { font-size: 1.15rem; } h3 { font-size: 1rem; } h4 { font-size: .92rem; }
@@ -745,3 +745,33 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 @keyframes skip-step { 0% { opacity: 0; transform: translateY(8px); } 6%, 28% { opacity: 1; transform: none; } 33%, 100% { opacity: 0; transform: translateY(-8px); } }
 @keyframes skip-step-last { 0% { opacity: 0; transform: translateY(8px); } 6%, 100% { opacity: 1; transform: none; } }
 @keyframes skip-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+/* Mac / wide screen text, buttons and logo (7.53.0). Daniel, after 7.49.0: some buttons were still too small on a Mac, the
+   text should be one size bigger everywhere, and the logo should fill the sidebar. The desktop text size above went from 15 to
+   16 px, so every rem size grows one step. Here every button that measured under about 32 px tall at 1440 x 900 gets a taller
+   click area and bigger type, and the sidebar logo is as wide as the sidebar (shrinking on short windows so the menu still fits).
+   Placed last so it wins over the earlier compact desktop rules; phones never match this query and are unchanged. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .sidebar { overflow-y: auto; }
+  .side-brand { flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 1.15rem; margin-bottom: 14px; }
+  .side-brand .logo { max-width: 100%; max-height: max(80px, calc(100vh - 680px)); }
+  .pill { min-height: 42px; padding: 6px 12px; font-size: .95rem; }
+  .pill.sub { min-height: 38px; }
+  .btn { min-height: 40px; }
+  .btn.sm { min-height: 36px; min-width: 36px; padding: 4px 12px; font-size: .88rem; }
+  .workout.condensed .menu.wk-menu summary { min-height: 36px; padding: 0 12px; font-size: .88rem; }
+  .ichip, .workout.condensed .ichip, .prog-days-grid .card.day .ichip { min-height: 32px; padding: 4px 12px; font-size: .86rem; }
+  .schip, .workout.condensed .schip { min-height: 34px; padding: 4px 10px; font-size: .86rem; }
+  .prog-days-grid .card.day .btn.sm, .workout.condensed .ex-foot .btn.sm { min-height: 34px; min-width: 34px; padding: 3px 10px; font-size: .86rem; }
+  .wchip { min-height: 38px; }
+  .wk-day-pill { min-height: 34px; padding: 5px 12px; font-size: .86rem; }
+  .sub-btn, .workout.condensed .ex-title-line .sub-btn { min-height: 28px; font-size: .88rem; }
+  .card.ex .fold-btn { min-width: 30px; min-height: 30px; }
+  .workout .setrow .prev, .workout.condensed .setrow .prev { min-height: 32px; font-size: .85rem; }
+  .workout.condensed .setrow .del { min-height: 32px; }
+  .workout.condensed .setrow input, .workout.condensed .setrow select { min-height: 32px; height: 32px; font-size: .9rem; }
+  .workout.condensed .setrow .check { height: 32px; }
+  .rpe-box, .rpe-strip.mini .rpe-box { min-height: 36px; }
+  .workout.condensed .rpe-box, .workout.condensed .rpe-strip.next .rpe-box { min-height: 32px; height: 32px; font-size: .88rem; }
+  .rpe-strip.mini .rpe-box b { font-size: .9rem; }
+  .workout.condensed .inline-sets .rpe-box { width: 32px; }
+}
