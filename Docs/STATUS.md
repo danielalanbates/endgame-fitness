@@ -5,7 +5,7 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
-## 2026-12-17: skip a workout, with a reason that reshapes the program (7.44.0, waits for Daniel's yes)
+## 2026-12-17: skip a workout, with a reason that reshapes the program (7.44.0, live on batesai.org since Dec 17, commit bc1a044)
 
 - `skip-reasons.mjs` (rules), `skip-workout.mjs` (applies them), `views-skip.mjs` (reason sheet and dragon pop-up). `program-model.mjs` `volumeFactor` in `buildFromAnswers` and `refreshSkipVolume` in `ensureProgram`; `views-train.mjs` button, tag, `rollSkip` and `t.skipTrim` in `startScheduled`; `calendar.mjs`; `account-sync.mjs` syncs `workoutSkips` and `rollSkips`. See `Docs/SKIP_WORKOUT.md`. Not seen in a real browser yet: no Playwright in the build container.
 
