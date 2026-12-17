@@ -62,7 +62,15 @@ const groupLast = {};
 const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
 
 export const AVATAR_MAX_KB = 50;
-const badge = (p, size = 84) => p ? `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : esc(p.avatarEmoji || L.SYMBOLS[p.symbol % 16])}</span>` : "";
+/** Player picture: the Google picture (signed-in account's own player, see L.googlePictureFor) sits on top of the
+ *  player's own photo/emoji/symbol, which shows instead whenever there's no Google picture or it fails to load. */
+const badge = (p, size = 84) => {
+  if (!p) return "";
+  const own = p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : esc(p.avatarEmoji || L.SYMBOLS[p.symbol % 16]);
+  const g = L.googlePictureFor(store, p, ui.user);
+  const pic = g && !ui.failedPictures?.has(g) ? `<img src="${esc(g)}" alt="" class="badge-img gpic" referrerpolicy="no-referrer" loading="lazy">` : "";
+  return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
+};
 export { badge };
 export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;
 export const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
@@ -392,8 +400,10 @@ function playerEditor(s) {
   const sym = s.symbol ?? p?.symbol ?? 0, col = s.color ?? p?.colorIndex ?? 0;
   const emoji = s.emoji !== undefined ? s.emoji : p?.avatarEmoji || "", img = s.img !== undefined ? s.img : p?.avatarImg || "";
   const badges = p ? unlockedBadges(L.game(store, p.id)) : [];
+  const canGoogle = !!L.googlePictureFor(store, p, ui.user, { ignoreSetting: true }), useG = s.gpic ?? p?.useGooglePic !== false;
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${p ? "Edit player" : "New player"}</h2></header>
-  <div class="center">${badge({ symbol: sym, colorIndex: col, avatarEmoji: emoji, avatarImg: img }, 84)}</div>
+  <div class="center">${badge({ id: p?.id, useGooglePic: canGoogle && useG, symbol: sym, colorIndex: col, avatarEmoji: emoji, avatarImg: img }, 84)}</div>
+  ${canGoogle ? `<label class="toggle"><span>Use my Google picture</span><input type="checkbox" name="useGooglePic" data-change="pedGoogle" ${useG ? "checked" : ""}></label><p class="caption">From the Google account you signed in with. Turn it off to use the picture below.</p>` : ""}
   <h3>Profile picture</h3><div class="row2"><label class="field">Any emoji<input name="pemoji" value="${esc(emoji)}" maxlength="16" placeholder="Type or paste an emoji" data-input="pedEmoji"></label>
   <label class="btn file-btn">📷 Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" data-change="pedPhoto" hidden></label></div>
   ${img ? `<button class="btn sm" data-act="pedClearPhoto">Remove photo</button>` : ""}<p class="caption">Photos are shrunk to 128 × 128 and must end up under ${AVATAR_MAX_KB} KB. They stay on this device (and your account backup).</p>
@@ -497,6 +507,7 @@ Object.assign(actions, {
     const avatarEmoji = (s.emoji !== undefined ? s.emoji : existing?.avatarEmoji || "").trim() || null, avatarImg = (s.img !== undefined ? s.img : existing?.avatarImg) || null;
     if (existing) {
       Object.assign(existing, { name, symbol, colorIndex, avatarEmoji, avatarImg });
+      if (document.querySelector('[name="useGooglePic"]')) existing.useGooglePic = checked("useGooglePic"); // only offered on the signed-in account's player
       if (!usePin) existing.pinHash = null; else if (pin) existing.pinHash = await L.pinHash(existing.id, pin);
     } else {
       const p = L.addPlayer(store, { name, symbol, colorIndex }); Object.assign(p, { avatarEmoji, avatarImg });
@@ -714,6 +725,9 @@ function boot() {
   document.addEventListener("change", onChange);
   document.addEventListener("input", onInput);
   document.addEventListener("contextmenu", onContext);
+  // A Google picture that won't load (expired address, offline, blocked): drop it so the player's own picture shows,
+  // and don't ask for it again this visit.
+  document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
   document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
   addEventListener("online", () => { ui.online = true; });
   addEventListener("offline", () => { ui.online = false; });
@@ -738,6 +752,7 @@ export async function shrinkAvatar(file) {
   throw Error(`Couldn't get that photo under ${AVATAR_MAX_KB} KB.`);
 }
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
+  pedGoogle(el) { Object.assign(ui.sheet, { gpic: el.checked, draftName: val("pname"), usePin: checked("usePin") }); render(); },
   async pedPhoto(el) { const f = el.files?.[0]; if (!f) return; try { const img = await shrinkAvatar(f); Object.assign(ui.sheet, { img, emoji: "", draftName: val("pname") }); render(); } catch (e) { note(e.message); } },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, { pedEmoji: el => { ui.sheet.emoji = el.value; } });

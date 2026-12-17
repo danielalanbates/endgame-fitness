@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 17, 2026.
 
+## 2026-12-17: Google profile picture when signed in (7.55.0)
+- Daniel asked to show the Google user's profile picture when logged in. The website's Google sign-in (website repo, functions/api/auth) already stores `claims.picture` in `users.avatar_url` (only backfilled when empty, never refreshed). `Server/functions/api/endgame/[[path]].js` `accountPicture()` reads it for `GET me` only (separate try/catch query, so a missing column means "no picture", never a failed sign-in) and passes it on only if it matches `GOOGLE_PICTURE` (https, *.googleusercontent.com).
+- Web: `local-game.mjs` `googlePictureFor(store, p, user)` (player linked via `store.membershipLinks`, `p.useGooglePic !== false`). `app.mjs` `badge()` overlays `<img class="badge-img gpic" referrerpolicy="no-referrer">` on the player's own picture; a capture `error` listener removes a failed one and remembers it in `ui.failedPictures`. Edit player has a "Use my Google picture" toggle (only the boolean is saved). launch-guard ignores IMG errors.
+- Not tested: a real Google sign-in and real picture load in a browser (needs a person); browser e2e suite not run here. Friends never see the Google picture (it isn't sent to social). Possible follow-up in the website repo: refresh `avatar_url` on each Google sign-in so a changed picture updates.
+
 ## 2026-12-17: Bigger streak icon and edge-to-edge logo on a Mac (7.54.0)
 - Daniel: streak icon still tiny; dragon should fill the sidebar column's width. app.mjs sidebar now uses `<img class="side-logo">` (not dragon()) and wraps the footer emoji in `.sf-ic`. New last desktop block in style.css crops the logo with object-fit cover to the dragon (aspect 390/508), cancels sidebar padding, shrinks via `min(260px, max(110px, 100vh - 640px))`, and enlarges the streak, timer, arrow and chip icons. Phones unchanged.
 - Remaining small emoji on wide screens are inside small running text (achievement rewards, level lines); enlarge those only if he asks. tests/mac-streak-logo.test.mjs.

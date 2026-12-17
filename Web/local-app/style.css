@@ -391,6 +391,8 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 .weights.skills { padding-left: 0; }
 
 .badge-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.badge-av { position: relative; overflow: hidden; }
+.badge-img.gpic { position: absolute; inset: 0; }
 .av-btn { background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; color: inherit; font: inherit; }
 .linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted; }
 .ach-reward { color: var(--purple) !important; font-weight: 600; }

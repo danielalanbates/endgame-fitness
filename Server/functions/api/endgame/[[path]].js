@@ -108,6 +108,19 @@ async function session(request, env) {
     expires_at: identity.expires_at,
   };
 }
+/** The signed-in member's own Google profile picture (2026-12-17), for /me only. BatesAI sign-in already saves it on
+ *  users.avatar_url. Only a Google-hosted https address is passed on, it goes back to that same member only, and it is
+ *  never copied into ef_ tables, saves or social profiles. Any problem reading it just means "no picture". */
+export const GOOGLE_PICTURE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/[^\s"'<>\\]{1,1900}$/;
+export async function accountPicture(db, membershipUserId) {
+  try {
+    const row = await db.prepare("SELECT avatar_url FROM users WHERE id=?").bind(membershipUserId).first();
+    const url = typeof row?.avatar_url === "string" ? row.avatar_url.trim() : "";
+    return GOOGLE_PICTURE.test(url) ? url : null;
+  } catch {
+    return null;
+  }
+}
 export function validMutation(request) {
   return (
     request.headers.get("Origin") === ORIGIN &&
@@ -198,7 +211,7 @@ export async function onRequest({ request, env, params }) {
     const user = await session(request, env);
     if (!user)
       return reply({ error: "Sign in with your BatesAI account to continue" }, 401);
-    if (path === "me" && request.method === "GET") return reply({ user });
+    if (path === "me" && request.method === "GET") return reply({ user: { ...user, avatar_url: await accountPicture(env.DB, user.membership_user_id) } });
     if (path === "logout" && request.method === "POST") {
       const token = authToken(request);
       await env.DB.prepare("DELETE FROM sessions WHERE token_hash=?")
