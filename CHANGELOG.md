@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.66.0] - 2026-12-18: Bands are used last; equipment ticks say what they mean
+
+Daniel: dumbbells and barbells selected, pressed build-my-program again, and the program still showed Band Rows — "aren't bands typically worse for hypertrophy and training in general compared to free weights? Wouldn't the program code recognize that it should use bands last or least often?"
+
+### Fixed
+- Weekly joint limits and the already-used-today filter no longer promote band work over an available free-weight option for the same movement (a beginner's second vertical-pull slot could get Band Lat Pulldowns while Lat Pulldowns was already in the program). The slot now hands over to the fallback movement instead. Joint protection is unchanged: when safety itself rules the free weights out — a hurt elbow flags every loaded row — Band Rows remains the gentle row, as before.
+- The Equipment tab now says when nothing is saved yet: the ticks shown are the equipment preset, and every preset except Bodyweight only includes resistance bands. Unticking bands and saving was already enough to keep every band exercise out (including learned swaps); the tab just never said the preset was deciding.
+- "Why this program" now names the equipment that actually decided it: the ticked list when there is one (with bands-last stated), or the preset — bands included — when nothing is ticked yet.
+- `MODEL_VERSION` 13: saved programs rebuild once (mesocycle week kept) so the bands-last rule reaches existing players.
+
 ## [7.65.0] - 2026-12-18: Conditions in the before-workout check-in
 
 Daniel: "In the intro questionnaire to workout I would like to be able to select headache migraine dizzy sleepy sick and a variety of sick conditions, to alter that days programming intelligently."
