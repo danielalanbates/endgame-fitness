@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.59.0] - 2026-12-18: Coach notes say why a day looks the way it does
+
+Daniel asked why microcycle 2 had no chest work and two shoulder sessions. The answer was his elbow pain holding presses out, but the app never said so. From his world-class list: "one line on why today looks the way it does".
+
+### Added
+- Every day on Workouts has a coach note under its header: the main reason in one plain line ("Presses, rows, pulldowns and more are held out for your elbow until about Jan 7."), the rest under "Why else" (which lifts are held out, when they come back, the mesocycle week, the goal).
+- Reasons, strongest first: pain or a ticked injury holding lifts out of that day; a deload or peak week (and whether skips moved it up); week 1 again after skips; a lighter or heavier next workout (today's check-in, a skip, a break, last workout's feedback); fewer weekly sets after a "too hard" skip; shorter sessions after a skip for time; your own swaps; the mesocycle week; why a cardio day's activity was picked; your equipment.
+- Exercises that stand in for held-out lifts say what they replace ("Stands in for Chest-Supported Rows while your elbow settles."); your swaps say what they replace; lifts with recent pain say why they lost a set.
+- `coach-notes.mjs` (pure, nothing saved or sent) and `tests/coach-notes.test.mjs` (11 tests).
 ## [7.58.0] - 2026-12-18: Feels native on phones
 
 Daniel picked "Feels native: installable to the home screen, works offline at the gym, haptics, lock-screen timers."
