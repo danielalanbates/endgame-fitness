@@ -999,3 +999,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 @media (max-width: 420px) { .sets.timed.cardio .sethead, .sets.timed.cardio .setrow { grid-template-columns: 22px minmax(44px, .9fr) minmax(52px, 1fr) minmax(44px, .8fr) minmax(40px, .7fr) 40px 22px; gap: 2px; } }
 @media (min-width: 900px) { .workout.condensed .sets.timed.cardio .sethead, .workout.condensed .sets.timed.cardio .setrow { grid-template-columns: 26px 110px 96px 80px 64px 30px 22px; } }
 .caption.cardio-pace { margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+
+/* Exercise demos (exercise-demos.mjs): the app's own animated figure, drawn in SVG with theme colours. */
+.ex-demo { margin: 0 0 12px; padding: 8px 8px 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); text-align: center; }
+.ex-demo .ex-demo-svg { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto; }
+.ex-demo figcaption { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+.ex-demo-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ex-demo-pair small { display: block; color: var(--muted); font-size: .75rem; }

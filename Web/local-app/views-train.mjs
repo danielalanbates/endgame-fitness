@@ -10,6 +10,7 @@ import * as SG from "./safety-gear.mjs";
 import * as LN from "./learning.mjs";
 import * as PG from "./program-generator.mjs";
 import * as EG from "./exercise-guides.mjs";
+import * as ED from "./exercise-demos.mjs"; // the app's own animated movement demos (exercise-demos.mjs)
 import * as SCI from "./science.mjs";
 import * as AS from "./account-sync.mjs";
 import * as X from "./tools.mjs";
@@ -1018,8 +1019,10 @@ export function trainSheets(s) {
     if (!e) return "";
     const entry = (e.exerciseID && ui.libraryById.get(e.exerciseID)) || ui.libraryByName.get(P.normalizeName(e.baseName || e.name)) || null;
     const dir = EG.directionsFor(e, entry);
+    const reduced = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const demo = ED.demoBlock(e.baseName || e.name, { reduced }) || (dir?.name ? ED.demoBlock(dir.name, { reduced }) : "");
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(dir?.name || e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-    ${dir ? `${dir.cue ? `<p class="card soft"><b>Cue:</b> ${esc(dir.cue)}</p>` : ""}
+    ${demo}${dir ? `${dir.cue ? `<p class="card soft"><b>Cue:</b> ${esc(dir.cue)}</p>` : ""}
       ${dir.steps?.length ? `<h4>Steps</h4><ol>${dir.steps.map(i => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
       ${dir.safety ? `<p class="caption safety-note">${I("warning")} ${esc(dir.safety)}</p>` : ""}
       ${dir.easier ? `<p class="caption"><b>Easier:</b> ${esc(dir.easier)}</p>` : ""}
