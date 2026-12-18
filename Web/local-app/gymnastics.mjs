@@ -26,6 +26,16 @@ export const LADDER = {
   backLever: ["Skin-the-Cat", 3, "3", BAR, ["Shoulder"], "pullUp"],
   ropeClimb: ["Seated Rope Pull-ups", 3, "3", ["rope"], ["Shoulder"], "pullUp"],
 };
+/** The LADDER row behind a programmed drill name ("Skill: Tuck L-Sit Hold", with or without a qualifier like
+ *  " (each leg)"), or null. Lets the rest of the app — injury flags, pain stops, substitutes — see a drill as the
+ *  movement it is instead of an unknown name (Daniel, 2026-12-18: an L-sit drill stayed in the workout with live
+ *  inputs while the app said not to do it for an injury). */
+export function drillRow(name) {
+  const base = String(name || "").replace(/^\s*skill:\s*/i, "").replace(/\s*\(.+\)\s*$/, "").trim().toLowerCase();
+  if (!base) return null;
+  for (const [skill, row] of Object.entries(LADDER)) if (String(row[0]).toLowerCase() === base) return { skill, row };
+  return null;
+}
 /** Skills to practise, in order: not yet owned, gear present, injury-safe, prerequisite owned. */
 export function skillTargets(skills = [], gear = [], injuries = []) {
   return SKILL_IDS.filter(id => {

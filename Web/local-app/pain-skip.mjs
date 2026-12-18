@@ -46,6 +46,30 @@ export function planPainChanges(exercises, ei, area, h = {}) {
   return out;
 }
 
+/**
+ * Exercises a fresh workout folds away before the first set (Daniel, 2026-12-18): a pain "stop" on the lift,
+ * or a ticked injury the stale day plan still contains. The workout screen already says these are held out
+ * (the "Pain: removed from your program" chip, the Program page banner), so showing them with live inputs
+ * next to that message is what confused him. Returns [{ ei, reason: "pain"|"injury" }] in workout order.
+ * Metcon blocks keep their own flow (the move is swapped, the block is not folded), and ramp-up lines follow
+ * their lift in a second pass. Callers mark the exercises skipped + closed; every entry is undoable.
+ */
+export function planStartSkips(exercises, { levelsOf = () => null, injuries = [], flagsOf = () => [] } = {}) {
+  const out = [], skip = new Set();
+  exercises.forEach((e, ei) => {
+    if (!e || e.skipped || e.closed || e.kind === "metcon" || e.protocol || e.ramp) return;
+    const name = e.baseName || e.name;
+    if (levelsOf(name) === "stop") { out.push({ ei, reason: "pain" }); skip.add(ei); return; }
+    if (flagsOf(name).some(f => injuries.includes(f))) { out.push({ ei, reason: "injury" }); skip.add(ei); }
+  });
+  exercises.forEach((e, ei) => {
+    if (!e || e.skipped || e.closed || !e.ramp || !e.rampFor || skip.has(ei)) return;
+    const target = exercises.findIndex((x, xi) => xi !== ei && !x.ramp && (x.baseName || x.name) === e.rampFor && (skip.has(xi) || x.skipped));
+    if (target >= 0) out.push({ ei, reason: out.find(o => o.ei === target)?.reason || exercises[target].skipReason || "pain" });
+  });
+  return out;
+}
+
 /** The sentence for the pop-up: "Skipped Box Pistol Squats, swapped Overhead Press for Landmine Press." */
 export function painNote(plan, exercises, area) {
   if (!plan.length) return "";
