@@ -151,23 +151,11 @@ export const ACHIEVEMENTS = [
   ["level_50", "Legend", "Reach level 50", "legendary", 1000, s => s.level >= 50],
   ["first_friend", "Party of Two", "Share this device with another player", "common", 50, s => s.friendCount >= 1],
   ["guild_join", "Banner Raised", "Join or found a household guild", "common", 75, s => s.inGuild],
-  ["raid_slayer", "Raid Slayer", "Help defeat a weekly raid boss", "rare", 150, s => s.raidsWon >= 1],
-].map(([id, title, desc, rarity, xp, rule]) => ({ id, title, desc, rarity, xp, rule }));
+  ["raid_slayer", "Raid Slayer", "Help defeat a weekly raid boss", "rare", 150, s => s.raidsWon >= 1, true],
+].map(([id, title, desc, rarity, xp, rule, retired = false]) => ({ id, title, desc, rarity, xp, rule, retired }));
+/** Raid bosses were removed in 7.60.0. Raid Slayer stays for players who earned it, and is hidden from everyone else. */
+export const visibleAchievements = earned => ACHIEVEMENTS.filter(a => !a.retired || earned?.[a.id]);
 
-// ---- Raids ----
-export const BOSS_CATALOG = [
-  { id: "ironjaw", name: "Ironjaw the Plate Hoarder", flavor: "He has every 45 in the building and he is not re-racking them.", symbol: "🏋️", gradient: ["#8E8E93", "#1C1C1E"], rewardXP: 400, rewardTitle: "Plate Liberator", rewardCosmetic: "aura_iron", hp: 60000 },
-  { id: "cardio_wraith", name: "The Cardio Wraith", flavor: "Whispers \"just one more mile\" from inside the treadmill.", symbol: "🏃", gradient: ["#5AC8FA", "#1D3557"], rewardXP: 380, rewardTitle: "Wraith Runner", rewardCosmetic: "aura_mist", hp: 55000 },
-  { id: "chalk_golem", name: "Chalk Golem", flavor: "Leaves a handprint on everything. Everything.", symbol: "✋", gradient: ["#F2F2F7", "#8E8E93"], rewardXP: 450, rewardTitle: "Dusted", rewardCosmetic: "aura_chalk", hp: 70000 },
-  { id: "squat_rack_curler", name: "The Squat-Rack Curler", flavor: "Twenty-pound curls, forty-minute sets, zero shame.", symbol: "💪", gradient: ["#FF9F0A", "#7A2E00"], rewardXP: 420, rewardTitle: "Rack Reclaimer", rewardCosmetic: "aura_ember", hp: 65000 },
-  { id: "doms_dragon", name: "DOMS, the Two-Day Dragon", flavor: "You do not feel its bite today. You will feel it on Thursday.", symbol: "🔥", gradient: ["#FF375F", "#3A0A1A"], rewardXP: 500, rewardTitle: "Dragonsore", rewardCosmetic: "aura_crimson", hp: 80000 },
-  { id: "plateau_titan", name: "Plateau Titan", flavor: "Has held the same bench number for six years and calls it consistency.", symbol: "⛰️", gradient: ["#30D158", "#0B3D20"], rewardXP: 550, rewardTitle: "Plateau Breaker", rewardCosmetic: "aura_verdant", hp: 90000 },
-  { id: "mirror_lich", name: "The Mirror Lich", flavor: "Feeds on flexing. Weakens with every rep you do not film.", symbol: "✨", gradient: ["#BF5AF2", "#2A0A3D"], rewardXP: 480, rewardTitle: "Unfilmed", rewardCosmetic: "aura_violet", hp: 75000 },
-  { id: "rest_day_hydra", name: "Rest-Day Hydra", flavor: "Skip one session and two excuses grow back.", symbol: "⚡", gradient: ["#FFD60A", "#5A4500"], rewardXP: 520, rewardTitle: "Hydra Slayer", rewardCosmetic: "aura_gold", hp: 85000 },
-];
-export const bossForWeek = t => BOSS_CATALOG[((weekIndex(t) % 8) + 8) % 8];
-export const hpForGuild = (boss, members) => boss.hp * Math.min(50, Math.max(1, members));
-export const raidDamage = (volume, prs) => Math.round(Math.max(0, volume) + Math.min(20, Math.max(0, prs)) * 250);
 
 // ---- Hero class ----
 const CATEGORY_MAP = { strength: "strength", powerlifting: "strength", "olympic weightlifting": "strength", strongman: "strength", cardio: "endurance", stretching: "mobility", plyometrics: "athletic" };

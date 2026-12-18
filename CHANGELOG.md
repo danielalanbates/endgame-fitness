@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.60.0] - 2026-12-18: Community is just friends
+
+Daniel: "the whole card thing and share qr code isn't built out and it's a little too much. i think friends are great. i think the party and boss idea need to go. challenges need to go".
+
+### Changed
+- Community opens on Friends: who trained this week (days and sets), friend requests, your friend code with Copy, and a ⋯ menu on each friend for Remove, Report and Block. Feed, Leaderboard, Guild, Season and Quests stay.
+- Weekly quests no longer ask for raid damage or duel wins (5 quests in the rotation, 3 a week).
+
+### Removed
+- Player card and QR share (Community > Share, My Card, Add Rival, the Share Card button on the workout summary, #card= links).
+- Gym Party (one-device and online parties, ?party= links, the boss bar during a workout).
+- Weekly raid bosses (guild boss card, boss damage from workouts, raid/status and raid/contributors).
+- Rival challenges and duels (Challenges section, Live duel card on Home, social/challenges routes).
+
+### Kept
+- XP already earned: raid rewards and finished duels still count, a duel still running settles at the end of its week, and achievements for these features stay on the profile of anyone who earned them (hidden for everyone else).
+- Old saves load as before: rivals, raids and challenges stay in the saved data unused, an old saved Community tab opens Friends, and old ?party= / #card= links open the app and are cleaned out of the address. No database tables were dropped.
+
 ## [7.59.0] - 2026-12-18: Coach notes say why a day looks the way it does
 
 Daniel asked why microcycle 2 had no chest work and two shoulder sessions. The answer was his elbow pain holding presses out, but the app never said so. From his world-class list: "one line on why today looks the way it does".

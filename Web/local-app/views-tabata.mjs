@@ -94,7 +94,6 @@ function syncReps(a, e) {
   let running = a.reps, gain = 0;
   for (const r of per) { gain += R.setXPEstimate(a.vol || 0, running, 0, r); running += r; }
   a.reps = running; a.xp += gain; tab.counted = { reps: total, xp: gain };
-  if (total > (tab.sent || 0)) { ui.onSetLogged?.(0, total - (tab.sent || 0), e.name); tab.sent = total; } // the Gym Party boss, once, with the reps so far
   persist();
 }
 

@@ -170,30 +170,14 @@ function checkAchievements(store, id, t) {
   }
   return unlocked;
 }
-export function raidKey(store, id, t) {
-  const guild = store.household.guild;
-  const owner = guild?.members?.[id] ? guild.id : `solo:${id}`;
-  return `${owner}|${G.weekStart(t)}`;
+/** Guild invite codes: 6 characters with no look-alikes (0/O, 1/I). Moved here from gym-party.mjs (removed in 7.60.0). */
+export const GUILD_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function newGuildCode(random = () => crypto.getRandomValues(new Uint8Array(1))[0]) {
+  let s = "";
+  for (let i = 0; i < 6; i++) s += GUILD_CODE_ALPHABET[random() % GUILD_CODE_ALPHABET.length];
+  return s;
 }
-export function currentRaid(store, id, t) {
-  const key = raidKey(store, id, t);
-  const boss = G.bossForWeek(t);
-  const members = store.household.guild?.members?.[id] ? Object.keys(store.household.guild.members).length : 1;
-  return (store.household.raids[key] ||= { ownerKey: key.split("|")[0], weekStart: G.weekStart(t), bossID: boss.id, hp: G.hpForGuild(boss, members), memberCount: members, damage: {}, hits: {}, defeatedAt: null });
-}
-function raidHit(store, id, dmg, t) {
-  const raid = currentRaid(store, id, t);
-  const boss = G.BOSS_CATALOG.find(b => b.id === raid.bossID);
-  raid.damage[id] = (raid.damage[id] || 0) + dmg;
-  raid.hits[id] = (raid.hits[id] || 0) + 1;
-  const total = Object.values(raid.damage).reduce((a, b) => a + b, 0);
-  const reward = pid => { const g = game(store, pid); g.raidsWon++; if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); grantXP(store, pid, boss.rewardXP, { t }); post(store, pid, "raid_defeated", `helped defeat ${boss.name}`, t); };
-  if (!raid.defeatedAt && total >= raid.hp) { raid.defeatedAt = t; for (const [pid, d] of Object.entries(raid.damage)) if (d > 0) reward(pid); }
-  else if (raid.defeatedAt && dmg > 0) { const g = game(store, id); if (!g.titles.includes(boss.rewardTitle)) g.titles.push(boss.rewardTitle); if (!g.cosmetics.includes(boss.rewardCosmetic)) g.cosmetics.push(boss.rewardCosmetic); }
-  // keep 12 weeks
-  const cutoff = G.weekStart(t) - 12 * G.WEEK_SECS;
-  for (const k of Object.keys(store.household.raids)) if (store.household.raids[k].weekStart < cutoff) delete store.household.raids[k];
-}
+export const normalizeGuildCode = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
 /** WorkoutSession (training log shape) → evaluated sync session. */
 export function syncSession(session) {
@@ -201,7 +185,7 @@ export function syncSession(session) {
     exercises: session.exercises.filter(e => !e.ramp).map(e => ({ key: e.key, name: e.name, category: e.category, sets: e.sets.filter(s => s.completed).map(s => ({ reps: s.reps || 0, weight: s.weight || 0 })) })) };
 }
 
-/** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → raid → achievements. */
+/** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → achievements (raid bosses removed in 7.60.0). */
 export function applySession(store, id, session, { now = Math.floor(Date.now() / 1000), tzOffsetMin = -new Date().getTimezoneOffset() } = {}) {
   const g = game(store, id);
   if (g.sessions[session.id]) return { xpGained: 0, duplicate: true };
@@ -227,8 +211,6 @@ export function applySession(store, id, session, { now = Math.floor(Date.now() /
   if (prs) post(store, id, "pr", `set ${prs} new personal record${prs === 1 ? "" : "s"}`, now);
   if (levelUp) post(store, id, "level_up", `reached level ${levelUp}`, now);
   advanceQuests(store, id, { workouts: 1, volume: clean.volume, reps: clean.reps, minutes, prs }, now);
-  const damage = G.raidDamage(clean.volume, prs);
-  if (damage > 0) raidHit(store, id, damage, now);
   const achievements = checkAchievements(store, id, now);
   const lifetimeRanks = checkLifetime(store, id, now);
   return { xpGained: xp, prs, levelUp, achievements, lifetimeRanks, streak: g.streak.current };

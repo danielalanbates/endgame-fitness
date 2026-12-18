@@ -87,41 +87,28 @@ test("leaderboards are bodyweight-normalized and exclude cheats", async () => {
   assert.equal((await call(DB, a, "social/leaderboard?scope=guild&metric=dots")).body.inGuild, false);
   assert.equal((await call(DB, a, "social/leaderboard?scope=world")).status, 400);
 });
-test("guild leaderboard and raid contributors", async () => {
+test("guild leaderboard (raid contributors route removed in 7.60.0)", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
   await call(DB, a, "guild/create", "POST", { name: "Dragons", open: true });
   const g = (await call(DB, b, "guild/status")).body.open[0];
   await call(DB, b, "guild/join", "POST", { id: g.id });
   assert.equal((await call(DB, b, "social/leaderboard?scope=guild&metric=days")).body.entries.length, 2);
-  const week = Math.floor(Date.now() / 1000);
-  const ws = DB.raw.prepare("SELECT ? AS w").get(weekStart(week)).w;
-  DB.raw.prepare("INSERT INTO ef_raids(owner,week,boss,hp,damage,defeated) VALUES(?,?,?,?,0,0)").run(g.id, ws, "boss", 1000);
-  DB.raw.prepare("INSERT INTO ef_raid_hits(user_id,workout,owner,week,damage) VALUES(?,?,?,?,?)").run(a.id, "x", g.id, ws, 300);
-  DB.raw.prepare("INSERT INTO ef_raid_hits(user_id,workout,owner,week,damage) VALUES(?,?,?,?,?)").run(b.id, "y", g.id, ws, 100);
-  const r = (await call(DB, b, "raid/contributors")).body;
-  assert.equal(r.raid.damage, 400);
-  assert.deepEqual(r.contributors.map((x) => [x.name, x.share, x.me]), [["Ada", 75, false], ["Bea", 25, true]]);
+  assert.equal((await call(DB, b, "raid/contributors")).status, 404);
 });
-test("rival challenge lifecycle", async () => {
-  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy");
+test("duels removed (7.60.0): no new duels, but one already running settles after its week and still pays XP", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
   friends(DB, a, b);
-  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: c.id })).status, 400); // not a friend
-  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id, metric: "xp" })).status, 400);
-  const { id } = (await call(DB, a, "social/challenges", "POST", { opponentId: b.id, metric: "days" })).body;
-  assert.equal((await call(DB, b, "social/challenges", "POST", { opponentId: a.id })).status, 400); // one per pair per week
-  assert.equal((await call(DB, a, "social/challenges/respond", "POST", { id, accept: true })).status, 400); // only opponent
-  assert.equal((await call(DB, b, "social/challenges")).body.challenges[0].incoming, true);
-  assert.equal((await call(DB, b, "social/challenges/respond", "POST", { id, accept: true })).status, 200);
-  saveState(DB, a, [S("a1", [[50, 5]])]);
-  let mine = (await call(DB, a, "social/challenges")).body.challenges[0];
-  assert.deepEqual([mine.status, mine.myScore, mine.theirScore], ["active", 1, 0]);
-  // Move the challenge into last week; it resolves on next read using last week's logs.
+  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id, metric: "days" })).status, 404);
+  assert.equal((await call(DB, b, "social/challenges/respond", "POST", { id: "x", accept: true })).status, 404);
   const last = weekStart(Date.now() / 1000) - 7 * 86400;
-  DB.raw.prepare("UPDATE ef_challenges SET week=?").run(last);
+  DB.raw.prepare("INSERT INTO ef_challenges(id,challenger,opponent,metric,week,status,created_at) VALUES('d1',?,?,'days',?,'active',?)").run(a.id, b.id, last, last);
+  DB.raw.prepare("INSERT INTO ef_challenges(id,challenger,opponent,metric,week,status,created_at) VALUES('d2',?,?,'days',?,'pending',?)").run(b.id, a.id, last - 7 * 86400, last - 7 * 86400);
   saveState(DB, a, [S("a1", [[50, 5]], (Date.now() / 1000 - last - 86400) * 1000)]);
-  mine = (await call(DB, a, "social/challenges")).body.challenges[0];
-  assert.deepEqual([mine.status, mine.outcome, mine.rewardXp], ["done", "win", 150]);
-  assert.equal((await call(DB, b, "social/challenges")).body.challenges[0].outcome, "loss");
+  const xa = (await call(DB, a, "social/xp")).body, xb = (await call(DB, b, "social/xp")).body;
+  assert.equal(xa.challengeXp, 150, "the winner of the running duel still gets +150");
+  assert.equal(xb.challengeXp, 25);
+  const rows = DB.raw.prepare("SELECT id,status,winner FROM ef_challenges ORDER BY id").all();
+  assert.deepEqual(rows.map((r) => [r.id, r.status, r.winner]), [["d1", "done", a.id], ["d2", "declined", null]]);
 });
 test("achievements persist, quests report weekly progress, account delete cleans social rows", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
@@ -140,7 +127,7 @@ test("achievements persist, quests report weekly progress, account delete cleans
   for (const t of ["ef_achievements", "ef_social_profiles"]) assert.equal(DB.raw.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0);
 });
 
-test("blocks hide both directions across feed, kudos, duels and boards", async () => {
+test("blocks hide both directions across feed, kudos and boards", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
   friends(DB, a, b);
   saveState(DB, a, [S("a1", [[50, 5]])]);
@@ -152,7 +139,6 @@ test("blocks hide both directions across feed, kudos, duels and boards", async (
   assert.deepEqual((await call(DB, a, "social/feed")).body.events.map(e => e.id), [a.id + ":a1"]);
   assert.deepEqual((await call(DB, b, "social/feed")).body.events.map(e => e.id), [b.id + ":b1"]);
   assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 400);
-  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id })).status, 400);
   assert.deepEqual((await call(DB, a, "social/leaderboard?scope=friends&metric=days")).body.entries.map(e => e.id), [a.id]);
   assert.equal((await call(DB, a, "social/block", "POST", { targetId: b.id, block: false })).body.blocked, false);
   assert.deepEqual((await call(DB, a, "social/blocks")).body.blocked, []);
@@ -193,29 +179,18 @@ test("a report from a sign-in under a week old does not quarantine until that ac
   assert.ok(!board.entries.some(e => e.id === b.id), "the same three reports quarantine once the third account is a week old");
   assert.equal((await call(DB, b, "social/leaderboard?scope=friends&metric=days")).body.quarantined, true);
 });
-test("quarantine pauses kudos and duels both ways; only the account itself sees its flag", async () => {
+test("quarantine pauses kudos both ways; only the account itself sees its flag", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy"), d = await member(DB, "Dee");
   friends(DB, a, b); friends(DB, a, c); friends(DB, a, d);
   saveState(DB, a, [S("a1", [[50, 5]])]);
   saveState(DB, b, [S("b1", [[60, 5]])]);
   assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 200);
-  const duel = await call(DB, a, "social/challenges", "POST", { opponentId: b.id });
-  assert.equal(duel.status, 200);
   for (const who of [a, c, d]) assert.equal((await call(DB, who, "social/report", "POST", { targetId: b.id, reason: "Spam" })).status, 200);
   assert.equal((await call(DB, b, "social/profile")).body.quarantined, true);
   assert.equal((await call(DB, a, "social/profile")).body.quarantined, false);
   assert.equal((await call(DB, c, "social/profile")).body.quarantined, false);
   assert.equal((await call(DB, a, "social/kudos", "POST", { eventId: b.id + ":b1", emoji: "🔥" })).status, 400, "no kudos on a quarantined workout");
   assert.equal((await call(DB, b, "social/kudos", "POST", { eventId: a.id + ":a1", emoji: "🔥" })).status, 400, "a quarantined account cannot react");
-  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: b.id })).status, 400, "no new duel with a quarantined account");
-  assert.equal((await call(DB, b, "social/challenges", "POST", { opponentId: c.id })).status, 400, "a quarantined account cannot start a duel");
-  assert.equal((await call(DB, b, "social/challenges/respond", "POST", { id: duel.body.id, accept: true })).status, 400, "pending duel cannot be accepted");
   assert.ok((await call(DB, b, "social/feed")).body.events.some(e => e.id === b.id + ":b1"), "the account still sees its own workouts");
   assert.ok(!(await call(DB, a, "social/feed")).body.events.some(e => e.id.startsWith(b.id + ":")), "others do not see them");
-});
-test("duel creation is capped at ten per week", async () => {
-  const DB = db(), a = await member(DB, "Ada"), rivals = [];
-  for (let i = 0; i < 11; i++) { const r = await member(DB, "R" + i); rivals.push(r); friends(DB, a, r); }
-  for (let i = 0; i < 10; i++) assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: rivals[i].id })).status, 200);
-  assert.equal((await call(DB, a, "social/challenges", "POST", { opponentId: rivals[10].id })).status, 400);
 });

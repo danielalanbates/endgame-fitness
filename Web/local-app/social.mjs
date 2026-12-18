@@ -1,6 +1,6 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Endgame Fitness social-game layer: shared rules (fair scoring, anti-cheat,
-// achievements, weekly quests, challenges) plus a client API wrapper that
+// achievements, weekly quests, past-duel settling) plus a client API wrapper that
 // degrades gracefully when offline or signed out.
 //
 // This file is byte-identical to Server/functions/_lib/social.mjs (a test
@@ -71,7 +71,7 @@ export function sanityCheckSet({ pattern = "", weightKg, reps }, bodyweightKg = 
 
 /**
  * Walk a player's sessions chronologically and split sets into clean and
- * flagged. Flagged sets never reach leaderboards, challenges or the raid.
+ * flagged. Flagged sets never reach leaderboards or scores.
  * A flagged set does not raise the lifter's prior best.
  */
 export function auditSessions(player, { bodyweightKg = null, patternOf = () => "" } = {}) {
@@ -148,7 +148,8 @@ export function rankBoard(entries, metric = "relVolume") {
   });
 }
 
-// ---------------------------------------------------------------- challenges
+// ---------------------------------------------------------------- challenges (retired in 7.60.0; kept so duels
+// that were running settle and their XP still counts)
 export const CHALLENGE_REWARD_XP = { win: 150, tie: 75, loss: 25 };
 export function resolveChallenge(challengerScores, opponentScores, metric) {
   if (!CHALLENGE_METRICS.includes(metric)) throw Error("Invalid challenge metric.");
@@ -169,9 +170,11 @@ export function feedEvents(userId, name, player, { sinceMs, patternOf, bodyweigh
 }
 
 // ---------------------------------------------------------------- achievements & quests
+// Retired achievements (duels and raid bosses, removed in 7.60.0) stay in the list so players who earned them keep the
+// badge and its XP; the app shows them only once unlocked.
 // facts: {sessions, volumeKg, bestDots, friends, inGuild, kudosGiven, kudosReceived,
 //         challengesWon, raidKills, weeksTrained, prs}
-const A = (id, name, desc, xp, key, goal) => ({ id, name, desc, xp, key, goal });
+const A = (id, name, desc, xp, key, goal, retired = false) => ({ id, name, desc, xp, key, goal, retired });
 export const ACHIEVEMENTS = Object.freeze([
   A("first-blood", "First Blood", "Finish your first workout.", 50, "sessions", 1),
   A("regular", "Regular", "Finish 25 workouts.", 150, "sessions", 25),
@@ -186,15 +189,15 @@ export const ACHIEVEMENTS = Object.freeze([
   A("guilded", "Guilded", "Join a guild.", 75, "inGuild", 1),
   A("hype", "Hype Machine", "Give 25 kudos.", 75, "kudosGiven", 25),
   A("crowd-favorite", "Crowd Favorite", "Receive 25 kudos.", 100, "kudosReceived", 25),
-  A("duelist", "Duelist", "Win a rival challenge.", 100, "challengesWon", 1),
-  A("nemesis", "Nemesis", "Win 10 rival challenges.", 300, "challengesWon", 10),
-  A("slayer", "Boss Slayer", "Help defeat a raid boss.", 150, "raidKills", 1),
+  A("duelist", "Duelist", "Win a rival challenge.", 100, "challengesWon", 1, true),
+  A("nemesis", "Nemesis", "Win 10 rival challenges.", 300, "challengesWon", 10, true),
+  A("slayer", "Boss Slayer", "Help defeat a raid boss.", 150, "raidKills", 1, true),
   A("seasoned", "Seasoned", "Train in 8 different weeks.", 200, "weeksTrained", 8),
 ]);
 export function achievementProgress(facts) {
   return ACHIEVEMENTS.map((a) => {
     const have = Number(facts?.[a.key]) || 0;
-    return { id: a.id, name: a.name, desc: a.desc, xp: a.xp, goal: a.goal, progress: Math.min(have, a.goal), unlocked: have >= a.goal };
+    return { id: a.id, name: a.name, desc: a.desc, xp: a.xp, goal: a.goal, progress: Math.min(have, a.goal), unlocked: have >= a.goal, retired: a.retired };
   });
 }
 
@@ -203,15 +206,13 @@ const QUEST_POOL = Object.freeze([
   { id: "q-days5", name: "Five Alive", desc: "Train on 5 days this week.", xp: 200, key: "days", goal: 5 },
   { id: "q-kudos5", name: "Spotter", desc: "Give 5 kudos this week.", xp: 50, key: "kudosGiven", goal: 5 },
   { id: "q-pr", name: "New Heights", desc: "Set a personal record this week.", xp: 100, key: "prs", goal: 1 },
-  { id: "q-raid", name: "Raider", desc: "Deal 5,000 damage to the weekly boss.", xp: 100, key: "raidDamage", goal: 5000 },
   { id: "q-rel", name: "Pull Your Weight", desc: "Move 100x your bodyweight this week.", xp: 150, key: "relVolume", goal: 100 },
-  { id: "q-duel", name: "Throw Down", desc: "Start or accept a rival challenge.", xp: 50, key: "challenges", goal: 1 },
 ]);
 /** Three quests per week, chosen deterministically so every player sees the same set. */
 export function weeklyQuests(epochSec, weekFacts = {}) {
   const w = weekIndex(epochSec), picks = [];
   for (let i = 0; picks.length < 3; i++) {
-    const q = QUEST_POOL[(w * 5 + i * 3) % QUEST_POOL.length];
+    const q = QUEST_POOL[(w * 2 + i * 3) % QUEST_POOL.length]; // 7.60.0: 5 quests (raid and duel quests retired)
     if (!picks.includes(q)) picks.push(q);
   }
   return picks.map((q) => {
@@ -263,11 +264,7 @@ export function createSocialClient({ fetch: f = globalThis.fetch, base = "/api/e
     kudos: (eventId, emoji = KUDOS[0]) => call("social/kudos", "POST", { eventId, emoji }),
     leaderboard: (scope = "friends", metric = "relVolume") =>
       call(`social/leaderboard?scope=${encodeURIComponent(scope)}&metric=${encodeURIComponent(metric)}`),
-    challenges: () => call("social/challenges"),
-    challenge: (opponentId, metric = "relVolume") => call("social/challenges", "POST", { opponentId, metric }),
-    respondChallenge: (id, accept) => call("social/challenges/respond", "POST", { id, accept }),
     achievements: () => call("social/achievements"),
-    raidContributors: () => call("raid/contributors"),
   };
 }
 function safeStorage() {

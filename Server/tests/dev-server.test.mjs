@@ -36,7 +36,7 @@ test("dev server: sign in two players and play together", async (t) => {
   assert.equal(feed[0].id, her.id + ":w1");
   assert.equal((await ada("social/kudos", "POST", { eventId: feed[0].id, emoji: "💪" })).status, 200);
   assert.equal((await ada("social/leaderboard?scope=friends&metric=relVolume")).status, 200);
-  assert.equal((await ada("social/challenges", "POST", { opponentId: her.id, metric: "relVolume" })).status, 200);
+  assert.equal((await ada("social/achievements")).status, 200);
 
   const page = await fetch(server.url + "/endgamefitness/");
   assert.match(await page.text(), /app\.mjs/);

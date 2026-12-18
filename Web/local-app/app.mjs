@@ -102,7 +102,7 @@ export const segmented = (name, options, value) => `<div class="seg" role="radio
 
 // ---------- Launch flow ----------
 function signIn() {
-  const back = encodeURIComponent("/endgamefitness/" + (ui.pendingParty ? "?party=" + ui.pendingParty : "") + location.hash);
+  const back = encodeURIComponent("/endgamefitness/" + location.hash);
   const err = new URLSearchParams(location.search).get("auth_error");
   return `<main class="center-card"><section class="card signin">${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
@@ -172,7 +172,7 @@ function finishOnboarding() {
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // a pending ?party= join waits for onboarding
+  ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
 }
 
 // ---------- Shell ----------
@@ -260,7 +260,7 @@ function dashboardView() {
   <section class="card soft"><h3>Community</h3><div class="today">
     <div class="tstat"><b>${I("flame")} ${g.streak.current || streak}</b><small>streak ${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
-  </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
+  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
   ${(la => la ? `<section class="card"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <section class="card"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
@@ -268,7 +268,7 @@ function dashboardView() {
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
   </div>`;
 }
-// ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard), Live duel (LiveDuelCard) ----------
+// ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard) ----------
 const PRIORITY_LABEL = { muscle: "Build muscle", strength: "Get stronger", longevity: "Longevity", mobility: "Mobility", fatloss: "Lose fat", conditioning: "Conditioning", sport: "Sport performance" };
 /** TrainingInsightCard.insights: streak, week, mesocycle phase, total. The phase comes from the real generated mesocycle
  *  (`pos` from program-model.mesoPosition); without a program it falls back to the Swift 12-week rotation. */
@@ -312,31 +312,6 @@ function warmupCard(w) {
   const steps = warmupSteps(w);
   if (!steps.length) return "";
   return `<section class="card warm"><h3>${I("flame")} Warm-up</h3>${steps.map(s => `<div class="row-between"><span>${esc(s.name)}</span><small>${esc(s.time)}</small></div>`).join("")}<p class="caption">Before ${esc(w.workoutType)}.</p></section>`;
-}
-function liveDuelCard() {
-  const me = cur()?.id; if (!me) return "";
-  const t = now();
-  const online = (ui.user && ui.srv?.challenges?.challenges || []).find(c => c.status === "active");
-  if (online) {
-    const myV = Number(online.myScore) || 0, theirV = Number(online.theirScore) || 0, sum = myV + theirV;
-    const pct = sum > 0 ? Math.round((myV / sum) * 100) : 50;
-    const left = Math.max(0, (online.endsAt || t) - t), remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
-    const mLabel = { relVolume: "Volume ÷ BW", dots: "DOTS", days: "Training days" }[online.metric] || online.metric;
-    return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">${I("swords")} Online duel · ${esc(mLabel)}</small><small class="muted">${remain}</small></div>
-    <div class="row-between"><b>You ${myV.toFixed(online.metric === "days" ? 0 : 1)}</b><b>${theirV.toFixed(online.metric === "days" ? 0 : 1)} ${esc(online.rival?.name || "Rival")}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div></button>`;
-  }
-  const live = store.household.challenges.filter(c => !c.pending && c.members.includes(me) && t <= c.endsAt);
-  const c = live.find(x => x.members.length === 2) || live[0]; if (!c) return "";
-  const st = R.standings(c.members.map(id => {
-    const ses = (store.training[id]?.sessions || []).filter(s => { const x = new Date(s.date) / 1000; return x >= c.startsAt && x <= c.endsAt; });
-    const score = c.metric === "Volume" ? ses.reduce((v, s) => v + volumeOf(s), 0) : c.metric === "Workouts" ? ses.length : L.calculateStreak(ses);
-    return { id, name: store.players.find(p => p.id === id)?.name || "Player", score };
-  }));
-  const left = c.endsAt - t, remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
-  const mine = st.find(r => r.id === me), other = st.find(r => r.id !== me);
-  const total = (mine?.score || 0) + (other?.score || 0), pct = total ? Math.round((mine.score / total) * 100) : 50;
-  return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">${I("swords")} ${c.members.length === 2 ? "Live duel" : "Challenge"} · ${esc(c.metric)}</small><small class="muted">${remain}</small></div>
-  ${other && c.members.length === 2 ? `<div class="row-between"><b>You ${fmt(mine.score)}</b><b>${fmt(other.score)} ${esc(other.name)}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div>` : `<div class="row-between"><b>You're #${mine.rank} of ${st.length}</b><b>${fmt(mine.score)}</b></div>`}</button>`;
 }
 export const volumeOf = s => s.exercises.filter(e => !e.ramp).reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
 export const setsOf = s => s.exercises.reduce((n, e) => n + e.sets.filter(x => x.completed).length, 0);
@@ -406,7 +381,7 @@ function accountSheet() {
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
   <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
   <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-  <p class="caption">Titles and auras come from levels, achievements, raids and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
+  <p class="caption">Titles and auras come from levels, achievements and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
   ${goalLevelsSection(PG.normalizeAnswers(T().programming || {}), g.isPublic)}
   <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
   <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, built into the app. Nothing is sent anywhere. Questions about the app: <a href="mailto:help@batesai.org">help@batesai.org</a>.</p></section>
@@ -718,9 +693,8 @@ async function doCheckAuth() {
     if (L.game(store, id).onboarded) {
       syncSocialProfile();
       syncPainLog(id);
-      api("social/challenges").then(r => { (ui.srv ||= {}).challenges = r; render(); }).catch(() => {});
-      // achievements first: it persists new unlocks, which social/xp then totals (duels settle inside social/xp).
-      api("social/achievements").catch(() => null).then(() => api("social/xp")).then(r => { const c = L.creditSocialXp(store, id, r.xp); if (c.granted) { persist(); note(`+${c.granted} XP from duels & achievements`); } render(); }).catch(() => {});
+      // achievements first: it persists new unlocks, which social/xp then totals (it still counts duels won before 7.60.0).
+      api("social/achievements").catch(() => null).then(() => api("social/xp")).then(r => { const c = L.creditSocialXp(store, id, r.xp); if (c.granted) { persist(); note(`+${c.granted} XP from achievements`); } render(); }).catch(() => {});
     }
     // Signed in but the account save couldn't be read: offer Retry instead of starting onboarding over.
     ui.restoreFailed = !L.game(store, id).onboarded && !!ui.cloudError;
@@ -777,7 +751,7 @@ function boot() {
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; if (updateBusy(safeT(), ui)) { ui.updateReady = true; ui.updateDismissed = false; render(); return; } reloaded = true; location.reload(); }); } // mid-workout: wait and offer the update when it's done (update-bar.mjs)
   checkAuth().then(() => { if (ui.stage === "signin") route(); });
-  handleDeepLinks(); // captures ?party= before any sign-in screen so it survives the OAuth round-trip
+  handleDeepLinks(); // strips old ?party= / #card= links (features removed in 7.60.0)
   render();
   afterLaunch(); // no splash screen: go straight to sign-in, the player picker or the app
 }
