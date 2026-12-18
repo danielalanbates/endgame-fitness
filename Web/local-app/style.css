@@ -994,3 +994,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .friend-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .friend-who small { display: block; }
 .friend-sym { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgb(var(--accent-rgb) / .14); }
+/* Cardio sets (7.61.0, cardio-log.mjs): time, distance and average heart rate side by side, pace on the line below */
+.sets.timed.cardio .sethead, .sets.timed.cardio .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(58px, 1fr) minmax(50px, .9fr) minmax(44px, .7fr) 44px 28px; }
+@media (max-width: 420px) { .sets.timed.cardio .sethead, .sets.timed.cardio .setrow { grid-template-columns: 22px minmax(44px, .9fr) minmax(52px, 1fr) minmax(44px, .8fr) minmax(40px, .7fr) 40px 22px; gap: 2px; } }
+@media (min-width: 900px) { .workout.condensed .sets.timed.cardio .sethead, .workout.condensed .sets.timed.cardio .setrow { grid-template-columns: 26px 110px 96px 80px 64px 30px 22px; } }
+.caption.cardio-pace { margin: 4px 0 2px; font-variant-numeric: tabular-nums; }

@@ -39,6 +39,7 @@ import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip w
 import * as SP from "./smart-planner.mjs";
 import * as CN from "./coach-notes.mjs"; // one plain line on why the day looks the way it does (coach-notes.mjs, 7.59.0)
 import * as JT from "./joints.mjs";
+import * as CL from "./cardio-log.mjs"; // distance, pace and heart rate on cardio sets (cardio-log.mjs, 7.61.0)
 import * as MS from "./move-swap.mjs"; // swap a move inside an EMOM, AMRAP, Tabata or chipper; pick any exercise as a substitute (move-swap.mjs)
 import * as SKV from "./views-skip.mjs"; // "Skip This Workout": a reason from a list, then the dragon pop-up while the program is remade (views-skip.mjs)
 import * as VP from "./views-progress.mjs"; // weekly recap, estimated max and weekly sets charts, recent records (views-progress.mjs)
@@ -308,7 +309,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   if (e.closed) {
     const n = e.sets.filter(x => x.completed).length;
     if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
-    const bits = [`${n} set${n === 1 ? "" : "s"} logged`, ...(timed ? [] : n ? [e.sets.filter(x => x.completed).map(x => (assisted && x.assistLb ? `−${disp(x.assistLb)}` : disp(x.weight)) + `×${x.reps}`).join(", ")] : []), ...(e.boxIn > 0 ? [`${SU.boxDisplay(e.boxIn, u)} ${u === "kg" ? "cm" : "in"} box`] : []), ...(e.note ? [esc(e.note)] : [])];
+    const bits = [`${n} set${n === 1 ? "" : "s"} logged`, ...(CL.logsDistance(e) && CL.exerciseSummary(e, u) ? [esc(CL.exerciseSummary(e, u))] : []), ...(timed ? [] : n ? [e.sets.filter(x => x.completed).map(x => (assisted && x.assistLb ? `−${disp(x.assistLb)}` : disp(x.weight)) + `×${x.reps}`).join(", ")] : []), ...(e.boxIn > 0 ? [`${SU.boxDisplay(e.boxIn, u)} ${u === "kg" ? "cm" : "in"} box`] : []), ...(e.note ? [esc(e.note)] : [])];
     return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b><span class="tag green">Done</span> ${esc(e.name)}</b><small>${bits.join(" · ")}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`;
   }
   if (e.kind === "metcon") return metconCard(e, ei);
@@ -325,16 +326,18 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const weightCell = (s, si) => assisted
     ? `<span class="neg-wrap"><b class="neg" aria-hidden="true">−</b><input inputmode="decimal" value="${s.assistLb ? disp(s.assistLb) : ""}" placeholder="0" data-change="setAssist" data-ei="${ei}" data-si="${si}" aria-label="Help in ${u}, taken off your bodyweight"></span>`
     : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight">`;
-  const prevText = prev => !prev ? "—" : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}`;
+  const cardio = CL.logsDistance(e), du = CL.distUnit(u), cardioLine = cardio ? CL.exerciseSummary(e, u) : "";
+  const prevText = prev => !prev ? "—" : cardio ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}`;
   return `<section class="card ex ${e.ramp ? "ramp" : ""}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
       <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="logPain" data-ei="${ei}">Log pain…</button><button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
-      <div class="sets ${timed ? "timed" : "rated"}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
+      <div class="sets ${timed ? "timed" : "rated"}${cardio ? " cardio" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${cardio ? `<span>TIME</span><span>${du.toUpperCase()}</span><span>BPM</span>` : timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
-        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">`
+        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${cardio ? `<input inputmode="decimal" value="${CL.distanceValue(s.distanceM, u)}" placeholder="0" data-change="setDistance" data-ei="${ei}" data-si="${si}" aria-label="Distance in ${du === "km" ? "kilometres" : "miles"} (optional)"><input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">` : ""}`
         : `${weightCell(s, si)}<input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">`}
         ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
+      ${cardio ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Add distance for pace, and your average heart rate if you track it. Both are optional.`)}</p>` : ""}
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button>${condensed ? plates : ""}</div></section>`;
 }
@@ -360,6 +363,12 @@ function plateHint(lb) {
   return `<p class="caption">${disp(lb)} ${u}: ${r.plates.length ? r.plates.join(" + ") + " per side" : "Empty bar."}${r.exact ? "" : " (inexact)"}</p>`;
 }
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+/** After a cardio set's time, distance or heart rate changes, rewrite the pace line under it without a full redraw (keeps the cursor where it is). */
+function paceRefresh(el, e) {
+  if (!CL.logsDistance(e)) return;
+  const p = typeof document !== "undefined" && document.getElementById(`cardio-pace-${el.dataset.ei}`);
+  if (p) p.textContent = CL.exerciseSummary(e, unit()) || "Add distance for pace, and your average heart rate if you track it. Both are optional.";
+}
 const elapsed = t => mmss(Math.floor((Date.now() - t) / 1000));
 setInterval(() => { const a = T().active, el = document.getElementById("elapsed"); if (a && el) el.textContent = elapsed(a.startedAt); }, 1000);
 // ---- Rest timers (rules in rest-timer.mjs): a short beep ends a rest between sets; three rising beeps end the break before the next exercise. ----
@@ -632,7 +641,7 @@ Object.assign(actions, {
     persist(); render();
     if (s.completed) autoFinishCheck(); // that may have been the last exercise: the workout finishes itself after a short pause
   },
-  usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}); persist(); render(); },
+  usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}); persist(); render(); },
   deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); autoFinishCheck(); },
   addSet(el) { const e = T().active.exercises[Number(el.dataset.ei)]; const last = e.sets.at(-1); e.sets.push(last ? { reps: last.reps, weight: last.weight, durationSecs: last.durationSecs, rir: last.rir, ...(last.assistLb > 0 ? { assistLb: last.assistLb } : {}), completed: false } : { reps: 0, weight: 0, completed: false }); persist(); render(); },
   amrapRound(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.rounds = Math.max(0, e.amrap.rounds + Number(el.dataset.d)); persist(); render(); },
@@ -809,7 +818,10 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     }
   },
   amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
-  setTime(el) { const [, , s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); },
+  setTime(el) { const [, e, s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); paceRefresh(el, e); },
+  // Cardio distance and average heart rate (7.61.0, cardio-log.mjs). Blank clears; a typo leaves the old value.
+  setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); persist(); paceRefresh(el, e); },
+  setHr(el) { const [, e, s] = exSet(el); const hr = CL.cleanHr(el.value); if (el.value.trim() && hr === null) { el.value = s.avgHr || ""; note("Heart rate is beats per minute, between 30 and 240."); return; } if (hr === null) delete s.avgHr; else s.avgHr = hr; persist(); paceRefresh(el, e); },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   pickerQ(el) { ui.sheet.q = el.value; const list = document.getElementById("pickList"); if (list) list.innerHTML = iconizeHtml(pickerList()); },
@@ -1030,7 +1042,7 @@ export function trainSheets(s) {
   }
   if (s.name === "session") {
     const ses = T().sessions.find(x => x.id === s.id); if (!ses) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${CKV.checkinBlock(ses)}${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">✎ Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${CKV.checkinBlock(ses)}${ses.exercises.map(e => `<h4>${esc(e.name)}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${e.tracking === "timed" ? (CL.logsDistance(e) ? esc(CL.setLine(x, e, unit())) : mmss(x.durationSecs || 0)) : `${disp(x.weight)} ${unit()} × ${x.reps}`}</b></li>`).join("")}</ul>`).join("")}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">✎ Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
   }
   if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {
@@ -1049,7 +1061,7 @@ function sessionEditor(d) {
   <label class="field">Date<input type="datetime-local" name="edDate" value="${local}" max="${max}"></label>
   <label class="field">Notes<textarea name="edNotes" rows="2" maxlength="1000">${esc(d.notes || "")}</textarea></label>
   ${d.exercises.map((e, ei) => `<section class="card soft"><div class="row-between"><b>${esc(e.name)}</b><button class="btn sm danger" data-act="edRemoveEx" data-ei="${ei}">Remove</button></div>
-    ${e.sets.map((x, si) => `<div class="row-wrap edset"><span>${si + 1}</span>${e.tracking === "timed" ? `<label>Seconds<input name="ed-s-${ei}-${si}" inputmode="numeric" value="${x.durationSecs || 0}"></label>` : `<label>${u}<input name="ed-w-${ei}-${si}" inputmode="decimal" value="${disp(x.weight || 0)}"></label><label>Reps<input name="ed-r-${ei}-${si}" inputmode="numeric" value="${x.reps || 0}"></label>`}<label class="check"><input type="checkbox" name="ed-c-${ei}-${si}" ${x.completed ? "checked" : ""}> Done</label><button class="btn sm" data-act="edRemoveSet" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button></div>`).join("")}
+    ${e.sets.map((x, si) => `<div class="row-wrap edset"><span>${si + 1}</span>${e.tracking === "timed" ? `<label>Seconds<input name="ed-s-${ei}-${si}" inputmode="numeric" value="${x.durationSecs || 0}"></label>${CL.logsDistance(e) ? `<label>${CL.distUnit(u)}<input name="ed-d-${ei}-${si}" inputmode="decimal" value="${CL.distanceValue(x.distanceM, u)}" placeholder="0"></label><label>Avg bpm<input name="ed-h-${ei}-${si}" inputmode="numeric" value="${x.avgHr || ""}" placeholder="–"></label>` : ""}` : `<label>${u}<input name="ed-w-${ei}-${si}" inputmode="decimal" value="${disp(x.weight || 0)}"></label><label>Reps<input name="ed-r-${ei}-${si}" inputmode="numeric" value="${x.reps || 0}"></label>`}<label class="check"><input type="checkbox" name="ed-c-${ei}-${si}" ${x.completed ? "checked" : ""}> Done</label><button class="btn sm" data-act="edRemoveSet" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button></div>`).join("")}
     <button class="btn sm" data-act="edAddSet" data-ei="${ei}">+ Add set</button></section>`).join("")}
   <div class="row2"><input name="edNewEx" placeholder="Add exercise by name" list="edLib"><button class="btn" data-act="edAddEx">Add Exercise</button></div><datalist id="edLib">${ui.library.slice(0, 900).map(e => `<option value="${esc(e.name)}">`).join("")}</datalist>
   <p class="caption">Only ticked sets are saved. XP already earned for this workout isn't recalculated.</p>
@@ -1066,6 +1078,8 @@ function syncDraft() {
     if (q(`ed-w-${ei}-${si}`)) x.weight = Math.max(0, X.fromDisplay(Number(q(`ed-w-${ei}-${si}`).value) || 0, unit()));
     if (q(`ed-r-${ei}-${si}`)) x.reps = Math.max(0, Math.round(Number(q(`ed-r-${ei}-${si}`).value) || 0));
     if (q(`ed-s-${ei}-${si}`)) x.durationSecs = Math.max(0, Math.round(Number(q(`ed-s-${ei}-${si}`).value) || 0));
+    if (q(`ed-d-${ei}-${si}`)) { const m = CL.toMeters(q(`ed-d-${ei}-${si}`).value, unit()); if (m === null) delete x.distanceM; else if (m !== undefined) x.distanceM = m; }
+    if (q(`ed-h-${ei}-${si}`)) { const hr = CL.cleanHr(q(`ed-h-${ei}-${si}`).value); if (hr === null) delete x.avgHr; else x.avgHr = hr; }
     if (q(`ed-c-${ei}-${si}`)) x.completed = q(`ed-c-${ei}-${si}`).checked;
   }));
   return d;

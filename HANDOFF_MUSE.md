@@ -185,5 +185,6 @@ batesai.org/endgamefitness and open on GitHub.
     and the tables `ef_challenges`, `ef_raids`, `ef_raid_hits`, `ef_raid_rewards` and the 0006 party tables stay (add-only
     migrations). Tests: `tests/community-friends.test.mjs`. Next: a later migration could drop the unused tables once Daniel agrees;
     friend search by name (today it is a code); a friends-only leaderboard view; a real-phone look at the Friends screen.
+33. (Done 7.61.0) Cardio sets log distance (mi/km) and average heart rate; pace is worked out per activity (`cardio-log.mjs`). Next: goal benchmarks from distance (`goals.mjs`), distance/pace targets from the generator (bump `MODEL_VERSION`), fastest-mile/5k PRs, wearable fill-in.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

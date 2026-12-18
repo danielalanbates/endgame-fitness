@@ -15,6 +15,7 @@ import { WAIVER } from "./waiver.mjs";
 import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
+import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { checkinSheets } from "./views-checkin.mjs";
@@ -265,7 +266,7 @@ function dashboardView() {
   <section class="card"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
-  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
   </div>`;
 }
 // ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard) ----------

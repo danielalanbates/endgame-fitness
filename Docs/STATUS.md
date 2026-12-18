@@ -5,6 +5,11 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-18: Cardio logs distance, pace and heart rate (7.61.0)
+- Daniel picked item 2 of the "world class" list: real cardio logging. `cardio-log.mjs` (new, pure): `logsDistance(e)` (timed cardio/intervals/walks via `tools.isCardioExercise`, not warm-ups, Tabatas, metcons), `toMeters` / `distanceValue` (mi for lb, km for kg; "5k", "2 mi", "800 m" accepted), `cleanHr` (30-240), `paceKind` + `paceText` (per mi/km; bikes speed; row/ski per 500 m; swim per 100 m), `exerciseTotals` / `exerciseSummary`, `setLine`, `prevLine`, `sessionCardio` / `sessionDetail` (cardio sessions only).
+- `views-train.mjs`: cardio set rows get MI/KM and BPM inputs (`setDistance`, `setHr`; blank clears, a typo keeps the old value), a `#cardio-pace-<ei>` line refreshed in place by `paceRefresh` (no redraw, so the cursor stays), Previous shows time · distance, history sheet uses `setLine`, Edit Workout has `ed-d-*` / `ed-h-*` fields. `app.mjs` Home row second line uses `sessionDetail` when it has something. `style.css` block "Cardio sets (7.61.0)" at the end.
+- Data: sets gain optional `distanceM` (metres) and `avgHr`; sync carries them inside `sessionsMeta.timed`. No server, schema or generator change.
+- Not checked: a real phone (narrow layout has its own grid at 420 px and below) and the cloud sync round trip with a real account. Next pathways: drive running/rowing goal benchmarks from logged distance (`goals.mjs` counts minutes only today); a distance or pace target from the generator on long sessions; PR tracking for fastest mile/5k; fill these boxes from a wearable once one is connected.
 ## 2026-12-18: Community is just friends (7.60.0)
 - Daniel: "the whole card thing and share qr code isn't built out and it's a little too much. i think friends are great. i think the party and boss idea need to go. challenges need to go".
 - Community sections are now Friends (first), Feed, Leaderboard, Guild, Season, Quests. `friendsPane` in `views-community.mjs`: friends sorted by training days this week, then level; "X of N trained this week"; a ⋯ menu per friend (Remove, Report, Block); friend requests; Add a friend (code, Copy, Send request, waiting list); Blocked list. Forge icons only (`people`, `more`), CSS block "Friends (7.60.0)" in style.css.
