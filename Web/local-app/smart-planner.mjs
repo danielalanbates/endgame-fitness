@@ -267,13 +267,21 @@ export function ranked(q, ctx, intensity, used) {
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
+  // Bands are the last resort (Daniel, 2026-12-18: free weights beat bands for hypertrophy, so bands are used last
+  // and least). Remember whether a free-weight option survived the safety filters above: the weekly joint limits
+  // and the already-used-today filter below must not silently demote the player to band work when one did — the
+  // slot hands over to pick()'s fallback pattern instead. When safety itself ruled the free weights out (a hurt
+  // elbow flags every loaded row; Band Rows is the gentle row that remains), band work is still allowed.
+  const tierOf = m => Math.min(2, Math.max(0, gearRank(m, ctx) - 1));
+  const freeWeightExisted = q !== "core" && q !== "carry" && c.some(m => tierOf(m) === 0);
   // Before the intensity filters, so a heavy lift at its limit hands over to the next variation. Weekly joint limits: drop exercises (and isolation patterns) already used as often as their joints allow.
   if (ctx.weekUse) c = c.filter(m => J.allowed(m, ctx.weekUse));
   // The goal's own lifts come first (goal-plan.mjs). Everything before this has already honoured gear, injuries, pain stops and the weekly
   // joint limits, so an unsafe or impossible main lift is never forced; an exercise made for the player's injury still wins. Placed before the intensity filters so a bodyweight or light goal lift (push-ups, pull-ups) is not dropped from a heavy day; if the intensity rules out every featured lift the day falls back to them as usual.
+  let featuredApplied = false;
   if (ctx.featured.size) {
     const fe = c.filter(m => ctx.featured.has(m.name) && !used.has(m.name)), safe = m => !disjoint(m.safeFor, ctx.injuries);
-    if (fe.length && (!c.some(safe) || fe.some(safe))) c = fe;
+    if (fe.length && (!c.some(safe) || fe.some(safe))) { c = fe; featuredApplied = true; }
   }
   if (intensity === "heavy") { const h = c.filter(m => m.heavy); if (h.length) c = h; }
   else { const l = c.filter(m => !m.heavyOnly); if (l.length) c = l; }
@@ -281,9 +289,10 @@ export function ranked(q, ctx, intensity, used) {
   c = c.filter(m => !used.has(m.name));
   if (!c.length) return [];
   if (q !== "core" && q !== "carry") {
-    const tier = m => Math.min(2, Math.max(0, gearRank(m, ctx) - 1));
-    const best = Math.min(...c.map(tier));
-    c = c.filter(m => tier(m) === best);
+    const best = Math.min(...c.map(tierOf));
+    // A goal's featured lifts are deliberate even when they are light, so they are exempt from the band guard.
+    if (freeWeightExisted && best === 1 && !featuredApplied) return []; // tier 1 is band/small-gear work; bodyweight (tier 2) variety still stands
+    c = c.filter(m => tierOf(m) === best);
   }
   const lon = ctx.jointSafe || ctx.preferLongevity;
   const care = !!ctx.weekUse?.opts?.jointCare, seen = m => ctx.weekUse?.names.get(m.name) || 0;
