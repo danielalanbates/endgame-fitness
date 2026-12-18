@@ -53,3 +53,15 @@ test("Save your progress is for device-only players with training logged, links 
   assert.match(app, /href="\/api\/auth\/oauth\/google\?return_to=\$\{encodeURIComponent\("\/endgamefitness\/"\)\}">Sign In with Google/);
   assert.match(app, /dismissSaveHint\(\) \{ store\.saveHintDismissed = true;/);
 });
+
+test("the real-device check is documented and linked from the release steps", () => {
+  const rd = readFileSync(new URL("../../../Docs/REAL_DEVICE_CHECK.md", import.meta.url), "utf8");
+  const handoff = readFileSync(new URL("../../../HANDOFF_MUSE.md", import.meta.url), "utf8");
+  const shots = readFileSync(new URL("../../../scripts/release-screenshots.mjs", import.meta.url), "utf8");
+  const pkg = readFileSync(new URL("../../../package.json", import.meta.url), "utf8");
+  assert.match(rd, /release-screenshots\.mjs/);
+  assert.match(rd, /390 × 844[\s\S]*1440 × 900/);
+  assert.match(handoff, /Docs\/REAL_DEVICE_CHECK\.md/);
+  assert.match(shots, /Copyright © 2026 Daniel Bates/);
+  assert.doesNotMatch(pkg, /playwright/i, "Playwright stays out of the repo's dependencies");
+});

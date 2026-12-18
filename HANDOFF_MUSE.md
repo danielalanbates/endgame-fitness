@@ -32,6 +32,8 @@ to give your GitHub connection write access to this repository.
 | 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://batesai.org/api/endgame/version` (that SHA, `schema.ok: true`) and `https://batesai.org/endgamefitness/version.json` (that SHA). |
 
 A red check releases nothing: the previous version stays live.
+
+**Big releases** (new look, new tab or flow, onboarding, workout screen, timers, sign-in, offline): after step 5, run `node scripts/release-screenshots.mjs` against the live app and hand Daniel the 12-line hands-on list in `Docs/REAL_DEVICE_CHECK.md`. An AI can't do the hands-on part; say so in the report.
 This loop was rehearsed on 2026-12-04 using only the GitHub API: branch, edit, PR, check, merge, live.
 
 **Roll back:** revert the merge on `main` (GitHub's "Revert" button makes the PR) and merge that.

@@ -30,3 +30,4 @@ Web/local-app/playwright-report/
 # Never bundle live personal training records into the app source.
 App/Resources/data/user_profiles.json
 App/Resources/data/workout_sessions.json
+release-shots/
