@@ -624,15 +624,15 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .wk-equip { margin: .25rem 0 .5rem; } .wk-equip .btn.link { padding: 0 .25rem; }
 .side-hint { background: color-mix(in srgb, var(--cyan) 18%, transparent); }
 .wk-missed b { display: block; }
-/* Effort boxes (7.30.0): finishing a set = tapping how hard it was. Six boxes under the row; the box you tap turns into a green "✓ RPE 8" pill. */
+/* Effort menu (7.64.0; six tap-boxes in 7.30.0–7.63.0): finishing a set = picking how hard it was from one drop-down box
+   under the row; the pick turns into a green RIR pill. Daniel, 2026-12-18: "still be a single box with a drop down menu". */
 .sets.rated .sethead, .sets.rated .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) 76px 28px; }
 .sets.plain .sethead, .sets.plain .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) 44px 28px; }
 .sets.rated .setrow .del { grid-column: 6; }
-.setrow .rpe-strip { grid-column: 1 / -1; order: 9; display: flex; align-items: center; gap: 4px; padding: 0 0 6px; }
+.setrow .rpe-pick { grid-column: 1 / -1; order: 9; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 6px; }
 .rpe-lead { flex: none; width: 58px; font-size: .66rem; font-weight: 800; line-height: 1.1; color: var(--purple); }
-.rpe-box { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font-weight: 800; font-size: .85rem; }
-.rpe-strip.next .rpe-box { min-height: 44px; font-size: 1rem; border-color: var(--purple); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .22); }
-.rpe-box:active { transform: scale(.94); background: #2FBF71; border-color: #2FBF71; color: #fff; }
+.rpe-pick select { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font-weight: 700; font-size: .9rem; }
+.rpe-pick.next select { min-height: 44px; font-size: 1rem; border-color: var(--purple); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .22); }
 .setrow .rpe-done { grid-column: 5; min-height: 38px; padding: 0 4px; border-radius: 10px; border: 0; background: #2FBF71; color: #fff; font-weight: 800; font-size: .78rem; white-space: nowrap; }
 @media (max-width: 420px) {
   .sets.rated .sethead, .sets.rated .setrow { grid-template-columns: 22px minmax(40px, .9fr) minmax(48px, 1fr) minmax(40px, .8fr) 66px 22px; gap: 2px; }
@@ -642,9 +642,9 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 @media (min-width: 900px) {
   .workout.condensed .sets.rated .sethead, .workout.condensed .sets.rated .setrow { grid-template-columns: 26px 106px 86px 72px 196px 22px; }
   .workout.condensed .sets.plain .sethead, .workout.condensed .sets.plain .setrow { grid-template-columns: 26px 106px 86px 72px 30px 22px; }
-  .workout.condensed .setrow .rpe-strip { grid-column: 5; order: 0; padding: 0; gap: 2px; }
+  .workout.condensed .setrow .rpe-pick { grid-column: 5; order: 0; padding: 0; gap: 2px; }
   .workout.condensed .rpe-lead { display: none; }
-  .workout.condensed .rpe-box, .workout.condensed .rpe-strip.next .rpe-box { min-height: 27px; height: 27px; border-radius: 6px; border-width: 1px; font-size: .8rem; }
+  .workout.condensed .rpe-pick select, .workout.condensed .rpe-pick.next select { min-height: 27px; height: 27px; border-radius: 6px; border-width: 1px; font-size: .8rem; }
   .workout.condensed .setrow .rpe-done { min-height: 27px; height: 27px; border-radius: 6px; font-size: .74rem; }
 }
 
@@ -667,36 +667,30 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .cal-legend .lg-rest { background: var(--line); }
 .cal-detail { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--lp); font-weight: 600; }
 
-/* 7.31.0: every set finishes with a box of reps in reserve (RIR, RPE small beneath). Timed rows too; there is no tick box any more. */
+/* 7.31.0: every set finishes with the effort menu. Timed rows too; there is no tick box any more. */
 .sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(60px, 1fr) 76px 28px; }
 .sets.timed .setrow .rpe-done { grid-column: 4; }
 .sets.timed .setrow .del { grid-column: 5; }
 .rpe-lead { flex: 1 1 100%; width: auto; display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; font-size: .8rem; line-height: 1.2; }
 .rpe-hand { display: inline-block; animation: rpe-bob 1.1s ease-in-out infinite; }
-.rpe-strip { flex-wrap: wrap; }
-.rpe-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.05; }
-.rpe-box b { font-size: 1.02rem; } .rpe-box small { display: block; font-size: .56rem; font-weight: 700; color: var(--muted); letter-spacing: .01em; }
-.rpe-box:active small { color: #fff; }
-.rpe-strip.next { padding: 4px; margin: 0 -2px 6px; border-radius: 14px; background: rgb(var(--accent-rgb) / .1); animation: rpe-pulse 1.8s ease-in-out infinite; }
-.rpe-strip.next .rpe-box { min-height: 48px; }
-.rpe-strip.mini .rpe-box { min-height: 28px; } .rpe-strip.mini .rpe-box small { display: none; } .rpe-strip.mini .rpe-box b { font-size: .8rem; }
+.rpe-pick.next { padding: 4px; margin: 0 -2px 6px; border-radius: 14px; background: rgb(var(--accent-rgb) / .1); animation: rpe-pulse 1.8s ease-in-out infinite; }
+.rpe-pick.next select { min-height: 48px; }
+.rpe-pick.mini select { min-height: 28px; font-size: .8rem; }
 .setrow .rpe-done b { font-size: 1rem; margin-right: 2px; }
 @keyframes rpe-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / .0); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
 @keyframes rpe-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-@media (prefers-reduced-motion: reduce) { .rpe-strip.next, .rpe-hand { animation: none; } .rpe-strip.next { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .rpe-pick.next, .rpe-hand { animation: none; } .rpe-pick.next { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } }
 @media (max-width: 420px) {
   .sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 22px minmax(40px, .9fr) minmax(52px, 1fr) 66px 22px; gap: 2px; }
   .rpe-lead { font-size: .74rem; }
-  .rpe-box b { font-size: .95rem; } .rpe-box small { font-size: .5rem; }
 }
 @media (min-width: 900px) {
   .workout.condensed .sets.timed .sethead, .workout.condensed .sets.timed .setrow { grid-template-columns: 26px 110px 110px 196px 22px; }
-  .workout.condensed .sets.timed .setrow .rpe-strip { grid-column: 4; order: 0; padding: 0; gap: 2px; }
-  .workout.condensed .rpe-box small { display: none; }
-  .workout.condensed .rpe-strip.next { margin: 0; padding: 0; background: none; border-radius: 6px; }
+  .workout.condensed .sets.timed .setrow .rpe-pick { grid-column: 4; order: 0; padding: 0; gap: 2px; }
+  .workout.condensed .rpe-pick.next { margin: 0; padding: 0; background: none; border-radius: 6px; }
   .workout.condensed .inline-sets .setrow { grid-template-columns: none; }
-  .workout.condensed .inline-sets .rpe-strip { grid-column: auto; padding: 0; gap: 2px; flex-wrap: nowrap; }
-  .workout.condensed .inline-sets .rpe-box { flex: none; width: 26px; }
+  .workout.condensed .inline-sets .rpe-pick { grid-column: auto; padding: 0; gap: 2px; flex-wrap: nowrap; }
+  .workout.condensed .inline-sets .rpe-pick select { flex: 0 1 150px; }
 }
 .compact-warm-right .work-start-mini { white-space: nowrap; }
 /* Setup row: box height, help on assisted lifts, a note */
@@ -779,10 +773,8 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .workout.condensed .setrow .del { min-height: 32px; }
   .workout.condensed .setrow input, .workout.condensed .setrow select { min-height: 32px; height: 32px; font-size: .9rem; }
   .workout.condensed .setrow .check { height: 32px; }
-  .rpe-box, .rpe-strip.mini .rpe-box { min-height: 36px; }
-  .workout.condensed .rpe-box, .workout.condensed .rpe-strip.next .rpe-box { min-height: 32px; height: 32px; font-size: .88rem; }
-  .rpe-strip.mini .rpe-box b { font-size: .9rem; }
-  .workout.condensed .inline-sets .rpe-box { width: 32px; }
+  .rpe-pick select, .rpe-pick.mini select { min-height: 36px; }
+  .workout.condensed .rpe-pick select, .workout.condensed .rpe-pick.next select { min-height: 32px; height: 32px; font-size: .88rem; }
 }
 /* Mac / wide screen streak icon, other small icons and edge-to-edge logo (7.54.0). Daniel, after 7.53.0: "The streak icon is
    still very tiny on Mac" (the sidebar's 🔥 and 📊 were 16 px, in 13 px text) and "Like the dragon to be so large that the image
@@ -922,8 +914,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .setrow .check.next { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .25); }
 .setrow .check.next:empty::before { color: var(--accent); }
 .setrow.done { background: rgb(70 195 111 / .12); } .setrow.done .check { background: var(--ok); border-color: var(--ok); color: #fff; }
-.rpe-box { border-radius: 8px; border: 1.5px solid var(--line-2); background: var(--field); color: var(--text); }
-.rpe-strip.next .rpe-box { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .22); }
+.rpe-pick select { border-radius: 8px; border: 1.5px solid var(--line-2); background: var(--field); color: var(--text); }
+.rpe-pick.next select { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .22); }
 .menu > div { background: var(--panel-2); border-color: var(--line); box-shadow: 0 12px 30px rgb(0 0 0 / .35); }
 .menu.wk-menu[open] summary { border-color: var(--accent); color: var(--accent-text); }
 .chart .ch-dot { fill: var(--accent); }

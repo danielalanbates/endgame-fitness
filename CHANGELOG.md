@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.64.0] - 2026-12-18: RPE is a single drop-down box again
+
+Daniel: "The RPE selection in the workout should still be a single box with a drop down menu".
+
+### Changed
+- The six RPE tap-boxes under each set (7.30.0–7.63.0) are replaced by **one box with a drop-down menu**: "RPE — how hard was that set?", then RPE 5 ("5 or more reps left: easy") to RPE 10 ("nothing left: all-out"). Picking a value finishes the set exactly as a box tap did — logged, XP pop, rest timer, green RIR pill to take it back — and the stored reps in reserve (`10 − RPE`) is unchanged, so progression, e1RM and readiness read the same numbers. The ringed next set, the "Finished? Pick how hard it was (RPE)" lead-in, mini menus on warm-up/ramp-up sets and the cardio blocks' own RPE menu all stay. See `Docs/EFFORT_BOXES.md`.
+
 ## [7.63.0] - 2026-12-18: Goal or your own priorities, strongman goals and event training
 
 Daniel: "Would it be possible to put back in the priority organizing? But the user has to pick between a goal or customizing it themselves? That way the goal programming can be accurate" and "Let's make sure we have strong man goals and training modalities in there too".
