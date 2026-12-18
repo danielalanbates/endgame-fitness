@@ -309,7 +309,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const timed = e.tracking === "timed", rated = EF.isRated(e), assisted = SU.isAssisted(e), isWarm = /^(warm-?up|skill:)/i.test(e.name);
   if (e.closed) {
     const n = e.sets.filter(x => x.completed).length;
-    if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
+    if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : e.skipReason === "conditions" ? " for how you feel today" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
     const bits = [`${n} set${n === 1 ? "" : "s"} logged`, ...(CL.logsDistance(e) && CL.exerciseSummary(e, u) ? [esc(CL.exerciseSummary(e, u))] : []), ...(timed ? [] : n ? [e.sets.filter(x => x.completed).map(x => (assisted && x.assistLb ? `−${disp(x.assistLb)}` : disp(x.weight)) + `×${x.reps}`).join(", ")] : []), ...(e.boxIn > 0 ? [`${SU.boxDisplay(e.boxIn, u)} ${u === "kg" ? "cm" : "in"} box`] : []), ...(e.note ? [esc(e.note)] : [])];
     return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b><span class="tag green">Done</span> ${esc(e.name)}</b><small>${bits.join(" · ")}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`;
   }

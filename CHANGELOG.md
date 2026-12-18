@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.65.0] - 2026-12-18: Conditions in the before-workout check-in
+
+Daniel: "In the intro questionnaire to workout I would like to be able to select headache migraine dizzy sleepy sick and a variety of sick conditions, to alter that days programming intelligently."
+
+### Added
+- The Quick check-in asks "Anything going on today?" — Headache, Migraine, Dizzy, Sleepy, Sick, Fever, Nausea, Congested, Sore throat, Allergies; pick as many as apply (`checkins.mjs` `CONDITIONS`, `Docs/CHECKINS.md`).
+- The day alters by tier, highest selected tier wins. Mild (sleepy, headache, congested, sore throat, allergies): loads trimmed 10% (a little more per extra condition, 20% at most), at least 2 more reps in reserve and never fewer than 3 left, so top-end intensity is capped. Moderate (migraine, sick, nausea): light work only — heavy compounds, power work, metcons and hard intervals fold away as skipped for today; zone 2, mobility and easy technique stay, trimmed 40% with at least 4 in reserve. Severe (fever, dizzy): rest is the recommendation in plain words; only very light movement (walk, mobility) stays in. Headache or migraine at any tier also takes anything head-below-heart out for the day.
+- That day only: the check-in is still asked once a day and reused for later sessions, so every session today adjusts the same way and tomorrow returns to the normal program. The saved program and mesocycle are never rewritten (`MODEL_VERSION` unchanged); skips are undoable and not counted.
+- Conditions save on the session with the rest of the check-in (`session.checkin.pre.conditions`, whitelisted, synced in `sessionsMeta`; no migration), show in the "How you felt" lines, and the Progress card counts workouts started feeling rough. No conditions picked: the check-in behaves exactly as before. Plain safety copy throughout; never medical advice, never a diagnosis.
+
 ## [7.64.0] - 2026-12-18: RPE is a single drop-down box again
 
 Daniel: "The RPE selection in the workout should still be a single box with a drop down menu".
