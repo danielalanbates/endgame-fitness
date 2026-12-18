@@ -34,6 +34,7 @@ export function toneFor(cue, step = 0) {
     case "combo": return [{ hz: L[s], at: 0, len: 0.08, gain: 0.32 }, { hz: L[s + 1], at: 0.07, len: 0.08, gain: 0.32 }, { hz: L[s + 2], at: 0.14, len: 0.2, gain: 0.34 }];
     case "exercise": return [784, 988, 1175, 1568].map((hz, i) => ({ hz, at: i * 0.07, len: i === 3 ? 0.38 : 0.1, type: "triangle", gain: 0.36 }));
     case "fanfare": return [...[523, 659, 784, 1047].map((hz, i) => ({ hz, at: i * 0.12, len: 0.14, type: "triangle", gain: 0.4 })), ...[1047, 1319, 1568].map(hz => ({ hz, at: 0.52, len: 0.7, type: "triangle", gain: 0.3 }))];
+    case "record": return [...[784, 988, 1175].map((hz, i) => ({ hz, at: 1.05 + i * 0.08, len: 0.1, type: "triangle", gain: 0.38 })), ...[1175, 1568].map(hz => ({ hz, at: 1.3, len: 0.45, type: "triangle", gain: 0.3 }))]; // a bright run after the fanfare: a new personal record
     case "level": return [...[523, 659, 784, 1047, 1319, 1568].map((hz, i) => ({ hz, at: i * 0.1, len: 0.14, type: "triangle", gain: 0.4 })), ...[1047, 1568, 2093].map(hz => ({ hz, at: 0.64, len: 0.9, type: "triangle", gain: 0.28 }))];
     default: return [{ hz: L[s], at: 0, len: 0.09, gain: 0.3 }, { hz: L[s + 2], at: 0.08, len: 0.16, gain: 0.3 }]; // "xp": two quick notes
   }
@@ -53,8 +54,8 @@ export function sparksPlan(n, { seed = 1, tier = 1 } = {}) {
 }
 
 /** Confetti: [{ x (% across), delay, ms, drift (px), rot (deg), w, h, color }]; every piece has landed by MAX_FINISH_MS. */
-export function confettiPlan(n, { seed = 7 } = {}) {
-  const r = rng(seed), pal = PALETTES.party;
+export function confettiPlan(n, { seed = 7, palette = "party" } = {}) {
+  const r = rng(seed), pal = PALETTES[palette] || PALETTES.party;
   return Array.from({ length: Math.max(0, Math.min(120, Math.floor(n))) }, (_, i) => {
     const delay = Math.round(r() * 350), ms = Math.round(1300 + r() * 700);
     return { x: Math.round(r() * 100), delay, ms, drift: Math.round((r() - 0.5) * 160), rot: Math.round((r() < 0.5 ? -1 : 1) * (360 + r() * 720)), w: Math.round(6 + r() * 5), h: Math.round(9 + r() * 8), color: pal[i % pal.length] };

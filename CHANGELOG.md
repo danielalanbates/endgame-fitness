@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.57.0] - 2026-12-18: Visible progress
+
+Daniel picked "Visible progress: charts for estimated 1-rep max, volume per muscle and PRs, plus a weekly recap."
+
+### Added
+- Progress page: Weekly Recap for this week so far or last week, compared with the week before (workouts, sets, volume, minutes, where the work went, new records).
+- Progress page: Estimated 1-Rep Max chart for each lift you've logged twice or more, with records ringed.
+- Progress page: Weekly Sets per Muscle, the last 8 weeks against the usual range for that muscle.
+- Progress page: Recent Records from the last 90 days.
+- Session Complete names each new record (more weight at the same reps, or a higher estimated max) with a short gold celebration.
+
 ## [7.56.0] - 2026-12-18: Forge, a new look with the app's own icons
 
 Daniel: "right now it just looks like a generic website with emojis. Emojis aren't a good look." and "All graphics should be custom made." He picked Forge out of two directions.

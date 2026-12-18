@@ -87,10 +87,10 @@ export const cheerSet = safely(function cheerSet({ el, ei, si, gain, combo = 0, 
 });
 
 /** Confetti raining down from the top of the screen. */
-export const confetti = safely(function confetti(n = 44) {
+export const confetti = safely(function confetti(n = 44, palette = "party") {
   if (!canAnimate()) return;
   const d = doc(), L = layer();
-  for (const p of C.confettiPlan(n, { seed: seed++ })) {
+  for (const p of C.confettiPlan(n, { seed: seed++, palette })) {
     const c = d.createElement("i"); c.className = "joy-conf"; c.style.left = `${p.x}%`; c.style.width = `${p.w}px`; c.style.height = `${p.h}px`; c.style.background = colorOf(p.color);
     const fall = globalThis.innerHeight + 40;
     fly(c, [{ transform: "translate3d(0,-20px,0) rotate(0deg)", opacity: 1 }, { transform: `translate3d(${p.drift}px,${fall * 0.7}px,0) rotate(${p.rot * 0.7}deg)`, opacity: 1, offset: 0.75 },
@@ -132,7 +132,9 @@ function celebrateSheet() {
     if (soundOn()) play(C.toneFor("fanfare"));
     buzz([60, 40, 60, 40, 160]); confetti(44);
     const el = doc().getElementById("sumXP"); countUp(el, 0, xp, { prefix: "+" });
-    say(`Workout complete. ${xp} XP earned.`);
+    const recs = s.res?.records?.length || 0; // a new personal record gets its own gold shower and a bright run of notes after the fanfare
+    if (recs) { if (soundOn()) play(C.toneFor("record")); confetti(28, "gold"); }
+    say(`Workout complete. ${xp} XP earned.${recs ? ` ${recs === 1 ? "A new personal record" : `${recs} new personal records`}.` : ""}`);
   } else if (s.name === "levelup" || s.name === "goalLevelUp") {
     s.joyed = true;
     if (soundOn()) play(C.toneFor("level"));
