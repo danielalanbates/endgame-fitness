@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.68.0] - 2026-12-18: One Log pain button per exercise card
+
+Daniel: "the ... menu doesn't need log pain when it's a button already displayed".
+
+### Fixed
+- Every exercise card offered Log pain twice: the visible 🩹 footer button and a duplicate entry in the ⋯ menu. The menu entry is gone (`views-train.mjs`); the footer button is the one (`Docs/WORKOUT_POLISH.md` updated). The sheet, the pain chip and the pain plan are untouched.
+
 ## [7.67.0] - 2026-12-18: Stale injury-blocked moves fold away, deltoid raises get loads, pain before effort, empty discards re-ask
 
 Daniel: four things from today's training — a programmed deltoid raise with no weight and "2" next to it; an L-sit drill the app said to skip for an injury still showing live inputs; the injury box sitting below RPE; and no questionnaire after closing an empty workout and starting over.
