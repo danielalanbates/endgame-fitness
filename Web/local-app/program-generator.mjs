@@ -1218,11 +1218,14 @@ export function goalGaps(program) {
   return out;
 }
 const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);
-/** Injury flags for any lift name: Swift catalog tags + EXTRA_FLAGS + keyword rules for catalog-program names. */
+/** Injury flags for any lift name: Swift catalog tags + EXTRA_FLAGS + keyword rules for catalog-program names.
+ *  Skill drills ("Skill: Tuck L-Sit Hold") carry their LADDER blocked areas, so a ticked injury or a pain stop sees
+ *  the drill as the movement it is instead of an unknown, unflagged name. */
 export function injuryFlags(name) {
   const m = SP.CATALOG.find(x => x.name === name);
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
   if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
+  if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); }
   if (loadsElbow(name, m)) out.add("Elbow");
   if (loadsHead(name, m)) out.add("Head");
   return [...out];

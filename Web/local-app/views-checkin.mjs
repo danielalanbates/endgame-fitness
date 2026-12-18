@@ -72,9 +72,9 @@ export function checkinSheets(s) {
     const d = s.d;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">${I("close")}</button></header>
     <p class="caption">Your answers help your program fit you. Every answer is optional.</p>
-    <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
     ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain is a stop sign. Log it on that lift (⋯ menu on the exercise) so your program swaps it out, and have a clinician look at it if it doesn't settle. This is not medical advice.</p>` : ""}
+    <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
     <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}
     <label class="field">Anything else? (optional)<input name="ckNote" maxlength="200" value="${esc(d.note || "")}" placeholder="e.g. left knee twinged on lunges"></label>

@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.67.0] - 2026-12-18: Stale injury-blocked moves fold away, deltoid raises get loads, pain before effort, empty discards re-ask
+
+Daniel: four things from today's training — a programmed deltoid raise with no weight and "2" next to it; an L-sit drill the app said to skip for an injury still showing live inputs; the injury box sitting below RPE; and no questionnaire after closing an empty workout and starting over.
+
+### Fixed
+- Front and deltoid raises now get a first-session load estimate on the same basis as lateral raises (9% of the bench e1RM, dumbbell rounding, cable stack kept for cable variants). Before, `LOAD_RULES` had no deltoid/front-raise rule, so `estimateLoad` returned null and every weight box came out empty — next to a "2 × 10" scheme line (two sets after pain-watch regulation), which read as "reps 2, no weight". Stretching and bodyweight raises ("Seated Front Deltoid", "Shoulder Raise", leg/hip raises, the L-sit drill) still get no load.
+- A fresh workout now folds pain-stopped and injury-blocked moves away before the first set (new `planStartSkips` in `pain-skip.mjs`, wired into `startScheduled`): they render as skipped — no inputs — with an Undo, including a new "Skipped because of your injury" line for ticked injuries. Metcon blocks keep their own flow, ramp-up lines follow their lift, and the conditions path is untouched. Skill drills ("Skill: Tuck L-Sit Hold") now carry their LADDER blocked areas in `injuryFlags` (via `drillRow` in `gymnastics.mjs`), so a ticked wrist or a wrist stop sees the drill as the movement it is instead of an unflagged unknown.
+- The post-workout sheet asks "Any pain?" before "How hard did it feel?", so a hurt finish is logged first (`views-checkin.mjs`; `Docs/CHECKINS.md` updated).
+- Ending a workout with nothing logged forgets today's check-in answers (`workout-exit.mjs` `endWithoutSaving`, also used by the ⋯-menu discard): the next start asks the questionnaire again instead of silently reusing answers that never made it into a workout. Answers already saved on a finished session today are still reused.
+- `MODEL_VERSION` unchanged (13): the generator builds identical programs — the fingerprint test passes untouched.
+
 ## [7.66.0] - 2026-12-18: Bands are used last; equipment ticks say what they mean
 
 Daniel: dumbbells and barbells selected, pressed build-my-program again, and the program still showed Band Rows — "aren't bands typically worse for hypertrophy and training in general compared to free weights? Wouldn't the program code recognize that it should use bands last or least often?"

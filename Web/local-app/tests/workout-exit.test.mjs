@@ -70,6 +70,33 @@ test("the workout screen wires Close and Finish to the choice (on 7.42.0 both on
   assert.match(src("app.mjs"), /data-act="endWorkoutAsk">End<\/button><button class="btn primary" data-act="resumeWorkout">/);
 });
 
+test("ending with nothing logged forgets today's check-in answers, so the next start asks again (Daniel, 2026-12-18)", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const empty = (dc) => ({ dayCheckin: dc, sessions: [], active: workout(ex("Goblet Squat", set(false))) });
+  const answered = { day: today, pre: { energy: 3 } };
+  let t = empty(answered);
+  assert.equal(WX.endWithoutSaving(t), 0);
+  assert.equal(t.dayCheckin, undefined, "answers that never made it into a workout are forgotten");
+  t = empty({ day: today, skipped: true });
+  WX.endWithoutSaving(t);
+  assert.equal(t.dayCheckin, undefined, "a skip that led nowhere is forgotten too");
+  t = empty(answered);
+  t.active.exercises[0].sets[0].completed = true;
+  WX.endWithoutSaving(t);
+  assert.deepEqual(t.dayCheckin, answered, "logged sets keep the answers: the workout used them");
+  t = empty(answered);
+  t.sessions = [{ id: "s1", date: new Date().toISOString(), checkin: { pre: { energy: 4 } } }];
+  WX.endWithoutSaving(t);
+  assert.deepEqual(t.dayCheckin, answered, "an earlier finished session today still supplies answers");
+});
+
+test("the ⋯-menu discard uses the same end-without-saving path, so an empty discard there forgets the check-in too", () => {
+  const v = src("views-train.mjs");
+  const body = v.slice(v.indexOf("\n  discardWorkout() {"), v.indexOf("\n  finishWorkout() {"));
+  assert.match(body, /WX\.endWithoutSaving\(T\(\)\)/, "same forgetting of an empty check-in");
+  assert.doesNotMatch(body, /active = null/, "no inline nulling that would bypass it");
+});
+
 test("ending without saving stops every running timer and keeps saved progress (the action itself)", () => {
   const v = src("views-train.mjs");
   const body = v.slice(v.indexOf("\n  endWorkoutDiscard() {"), v.indexOf("\n  resumeWorkout()"));

@@ -208,6 +208,17 @@ export function startScheduled(w) {
     RP.placeRamps(exercises, { unit: unit() }); // "Ramp-up Sets for X" become sets with weights, right above X (ramp.mjs); after the trims so they follow today's loads
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
       mesoWeek: pos?.week ?? null, dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
+    // Pain stops and ticked injuries fold stale exercises away before the first set (pain-skip.mjs planStartSkips,
+    // Daniel 2026-12-18): the chip already says they are out, so they render as skipped — no inputs — instead of
+    // live inputs next to a "removed from your program" note. Every skip is undoable from the card.
+    if (program) {
+      const restrictions = L.painRestrictions(store, cur().id);
+      const held = [...new Set([...(program.answers?.injuries || []), ...(t.programming?.injuries || [])])];
+      for (const s of PS.planStartSkips(t.active.exercises, { levelsOf: n => restrictions[PR.painKey(n)]?.level ?? null, injuries: held, flagsOf: n => PG.injuryFlags(n) })) {
+        const e = t.active.exercises[s.ei];
+        e.skipped = true; e.skipReason = s.reason; e.closed = true;
+      }
+    }
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
     if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
   };
@@ -309,7 +320,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const timed = e.tracking === "timed", rated = EF.isRated(e), assisted = SU.isAssisted(e), isWarm = /^(warm-?up|skill:)/i.test(e.name);
   if (e.closed) {
     const n = e.sets.filter(x => x.completed).length;
-    if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : e.skipReason === "conditions" ? " for how you feel today" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
+    if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : e.skipReason === "injury" ? " because of your injury" : e.skipReason === "conditions" ? " for how you feel today" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
     const bits = [`${n} set${n === 1 ? "" : "s"} logged`, ...(CL.logsDistance(e) && CL.exerciseSummary(e, u) ? [esc(CL.exerciseSummary(e, u))] : []), ...(timed ? [] : n ? [e.sets.filter(x => x.completed).map(x => (assisted && x.assistLb ? `−${disp(x.assistLb)}` : disp(x.weight)) + `×${x.reps}`).join(", ")] : []), ...(e.boxIn > 0 ? [`${SU.boxDisplay(e.boxIn, u)} ${u === "kg" ? "cm" : "in"} box`] : []), ...(e.note ? [esc(e.note)] : [])];
     return `<section class="card ex closed"><div class="row-between"><div class="ex-closed-line"><b><span class="tag green">Done</span> ${esc(e.name)}</b><small>${bits.join(" · ")}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`;
   }
@@ -720,7 +731,7 @@ Object.assign(actions, {
   },
   discardWorkout() {
     const n = T().active.exercises.reduce((c, e) => c + e.sets.filter(s => s.completed).length, 0);
-    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { T().active = null; ui.rest = null; NV.cancelAlert("rest"); persist(); render(); }
+    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { WX.endWithoutSaving(T()); ui.rest = null; NV.cancelAlert("rest"); persist(); render(); }
   },
   finishWorkout() {
     const a = T().active;

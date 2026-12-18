@@ -548,7 +548,12 @@ const LOAD_RULES = [
   [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
   [/romanian|rdl|stiff|good morning/, "deadlift", 0.55, "barbell"], [/shrug/, "deadlift", 0.35, "dumbbell"], [/farmer|carry/, "deadlift", 0.3, "dumbbell"],
   [/deadlift/, "deadlift", 0.9, "barbell"], [/squat/, "squat", 0.85, "barbell"],
-  [/lateral raise|rear delt|reverse fly|face pull/, "bench", 0.09, "dumbbell"], [/fly|flye|pec deck/, "bench", 0.14, "dumbbell"],
+  [/lateral raise|rear delt|reverse fly|face pull/, "bench", 0.09, "dumbbell"],
+  // Front and deltoid raises are the same job as a lateral raise (Daniel, 2026-12-18: a programmed
+  // deltoid raise came out with no weight). Same fraction of the bench e1RM. Word-boundary on "raise"
+  // so the stretching leg raises ("Front Leg Raises") and the "Seated Front Deltoid" stretch never match.
+  [/deltoid raise|delt raise|dumbbell raise|single .*raise|front .*raise\b/, "bench", 0.09, "dumbbell"],
+  [/fly|flye|pec deck/, "bench", 0.14, "dumbbell"],
   [/barbell curl|ez.?bar curl/, "bench", 0.38, "barbell"], [/curl/, "bench", 0.16, "dumbbell"],
   [/pushdown|push-down/, "bench", 0.3, "cable"], [/skull|tricep|extension|kickback/, "bench", 0.14, "dumbbell"],
   [/pulldown|pull-down/, "bench", 0.65, "cable"], [/cable row|seated row|machine row/, "bench", 0.6, "cable"],

@@ -10,6 +10,8 @@
 
 /** Sets done (ticked) in the workout in progress. */
 export const setsDone = a => (a?.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
+
+import { dayCheckin } from "./checkins.mjs";
 /** Sets still open, not counting exercises that were skipped on purpose. */
 export const setsOpen = a => (a?.exercises || []).reduce((n, e) => n + (e.skipped ? 0 : (e.sets || []).filter(s => !s.completed).length), 0);
 
@@ -36,10 +38,15 @@ export function exitChoices(a, from = "close") {
   };
 }
 
-/** Ends the workout in progress without saving it. Only `t.active` changes. Returns the number of logged sets that were dropped, or -1 when there was no workout. */
+/** Ends the workout in progress without saving it. Only `t.active` changes (plus today's check-in answers when
+ *  nothing was logged — see below). Returns the number of logged sets that were dropped, or -1 when there was no workout. */
 export function endWithoutSaving(t) {
   if (!t?.active) return -1;
   const dropped = setsDone(t.active);
   t.active = null;
+  // Ending with nothing logged forgets today's check-in answers (Daniel, 2026-12-18): they never made it into a
+  // workout, so the next start asks the questionnaire again instead of silently reusing them. When an earlier
+  // finished session today already carries answers, dayCheckin still finds those, so nothing is lost.
+  if (dropped === 0 && t.dayCheckin && !dayCheckin({ ...t, dayCheckin: undefined })) delete t.dayCheckin;
   return dropped;
 }
