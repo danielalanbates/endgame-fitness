@@ -91,12 +91,22 @@ export function normalizeCheckin(c) {
 
 /** Local calendar day "YYYY-MM-DD" (same as calendar.mjs dayKey; kept here so this module stays dependency-free). */
 export const localDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** Any exercise actually done today: a completed set in the open workout, or in a session finished today. */
+export function exercisesDoneToday(t, { now = Date.now() } = {}) {
+  const done = w => (Array.isArray(w?.exercises) ? w.exercises : []).some(e => (Array.isArray(e?.sets) ? e.sets : []).some(s => s?.completed));
+  if (done(t?.active)) return true;
+  const today = localDay(now);
+  return (Array.isArray(t?.sessions) ? t.sessions : []).some(s => s?.date && localDay(new Date(s.date).getTime()) === today && done(s));
+}
 /**
  * The "before" questions are asked once a day (7.41.0). Daniel: "it's asking me how i slept for my 2nd session of the day.
  * past the first session, the answers should just be saved and it should not ask questions again before the session".
+ * A skip only sticks once exercises have been done (7.67.0). Daniel: "I pressed skip and now it's not popping up when I
+ * go to start my workout. if the user had not done any exercises of a workout the questionnaire should come up again."
  * Returns what the day's first check-in said, or null when today has none yet (ask):
  *  - { pre }            answered today: reuse these answers (without the first workout's `trim`; each workout works out its own);
- *  - { skipped: true }  the questions were skipped today: don't ask again.
+ *  - { skipped: true }  the questions were skipped today and exercises have been done since: don't ask again.
+ * A skip with nothing done yet returns null, so the sheet comes up again at the next workout start.
  * Sources, newest first: `t.dayCheckin` ({ day, pre } | { day, skipped }, written when the sheet is answered or skipped), then a
  * session finished today that carries `checkin.pre` (covers a workout synced from another device or saved before 7.41.0).
  */
@@ -106,7 +116,7 @@ export function dayCheckin(t, { now = Date.now() } = {}) {
   if (saved && saved.day === today) {
     const pre = strip(saved.pre);
     if (pre) return { pre };
-    if (saved.skipped) return { skipped: true };
+    if (saved.skipped && exercisesDoneToday(t, { now })) return { skipped: true };
   }
   const sessions = Array.isArray(t?.sessions) ? t.sessions : [];
   const hit = sessions.filter(s => s?.checkin?.pre && s.date && localDay(new Date(s.date).getTime()) === today).sort((a, b) => new Date(a.date) - new Date(b.date))[0];

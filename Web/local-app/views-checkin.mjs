@@ -11,8 +11,9 @@ export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
 /** Light sessions are not asked about. */
 export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk"].includes(w.workoutType));
 /**
- * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking;
- * if the questions were skipped, they are not asked again until tomorrow (checkins.mjs dayCheckin).
+ * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking.
+ * A skip only sticks once exercises have been done (7.67.0): skipped with nothing logged yet, the sheet comes up again
+ * at the next workout start (checkins.mjs dayCheckin).
  */
 export function askBefore() {
   if (!checkinsOn()) return render();
@@ -59,7 +60,7 @@ export function checkinSheets(s) {
   if (s.name === "preCheck") {
     const d = s.d;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">${I("close")}</button></header>
-    <p class="caption">A few taps so today's workouts fit how you feel. Asked once a day: later workouts today use these answers. Every answer is optional, and you can turn this off in Settings.</p>
+    <p class="caption">A few taps so today's workouts fit how you feel. Asked once a day: later workouts today use these answers. Skip it and it asks again at your next workout until you've trained. Every answer is optional, and you can turn this off in Settings.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
     <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
@@ -104,7 +105,7 @@ Object.assign(actions, {
   },
   ckPreSkip() {
     const t = T(); closeSheet();
-    if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: not asked again today
+    if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: asked again at the next workout until exercises are done (7.67.0)
   },
   ckPreSave() {
     const t = T(), pre = CK.normalizePre(ui.sheet?.d);
