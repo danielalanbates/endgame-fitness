@@ -1,7 +1,8 @@
 // app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
-import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog, retryPendingSync, syncPending } from "./core.mjs";
+import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
@@ -92,7 +93,7 @@ async function checkForUpdate() {
 if (globalThis.document) {
   // A tab left open for days: when it comes back, moves whose pain has aged out return and injury dates are kept (ensureProgram).
   const refreshProgram = () => { try { if (store.players?.length && cur() && PM.ensureProgram(T(), G())) { persist(); render(); } } catch { /* the program is rebuilt at the next launch */ } };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); retryPendingSync(); } }); // a workout logged with no signal syncs once the app is back (7.58.0)
   checkForUpdate();
 }
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${I(icon)}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">${I("arrow")}</span></button>`;
@@ -353,6 +354,7 @@ function settingsView() {
   return `<div class="page">${title("Settings")}
   <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount"><span>${I("person")}</span>${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
   <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label><p class="caption">Dark is the Forge look. Light keeps the same ember orange on a pale background. Match my device follows your phone or computer setting.</p></section>
+  ${phoneAppCard(s)}
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
@@ -363,6 +365,34 @@ function settingsView() {
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
   ${programmingCard()}
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
+}
+// ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
+function offlineBar() {
+  if (ui.online) return "";
+  const waiting = ui.user && syncPending();
+  return `<div class="offline-bar" role="status">${I("wifiOff")}<span><b>Offline.</b> ${waiting ? "Your workouts are saved on this device and sync to your account when you're back online." : "Everything still works and saves on this device."}</span></div>`;
+}
+function alertsLine(s) {
+  const perm = NV.alertPermission();
+  if (perm === "unsupported") return NV.isIOS() && !NV.isStandalone() ? "On iPhone, timer alerts need the app on your home screen first (Share, then Add to Home Screen)." : "This browser can't show timer alerts.";
+  if (perm === "denied") return "Notifications are blocked for this site. Turn them on in your phone's settings for Endgame Fitness, then switch this on again.";
+  if (s.bgAlerts && perm === "granted") return NV.isIOS() ? "On: the time your rest ends shows when you leave the app. iPhone pauses web apps in the background, so the end-of-rest alert can't ring there; keep the screen on instead." : "On: leave the app mid-rest and you get the time it ends, then an alert when it's over.";
+  return "Leave the app mid-rest and get the time it ends, then an alert when it's over. Your phone asks first.";
+}
+function phoneAppCard(s) {
+  const adv = NV.installState();
+  const install = adv.show ? `<div class="install-row">${I("download")}<span><b>${esc(adv.title)}</b><small>${esc(adv.text)}</small></span>${adv.button ? `<button class="btn primary sm" data-act="installApp">${esc(adv.button)}</button>` : ""}</div>` : "";
+  return `<section class="card form phone-app"><h3>Phone App</h3>${install}
+  <label class="toggle"><span>Keep the screen on during workouts</span><input type="checkbox" name="keepAwake" ${s.keepAwake !== false ? "checked" : ""} data-change="setting"></label>
+  <label class="toggle"><span>Timer alerts when you leave the app</span><input type="checkbox" name="bgAlerts" ${s.bgAlerts && NV.alertPermission() === "granted" ? "checked" : ""} data-change="setting"></label>
+  <p class="caption">${esc(alertsLine(s))}</p>
+  <p class="caption">Works offline: once opened, the app and your program are saved on this device, so the gym's signal doesn't matter. Workouts you log offline sync to your account when you're back online. Vibration is under Workout Settings.</p></section>`;
+}
+async function askForAlerts() {
+  const r = await NV.askAlertPermission();
+  if (r !== "granted") { T().settings.bgAlerts = false; persist(); note(r === "unsupported" ? alertsLine(T().settings) : "Notifications weren't allowed, so timer alerts stay off."); }
+  else note("Timer alerts are on.");
+  render();
 }
 function accountSheet() {
   const p = cur(), g = G();
@@ -468,11 +498,12 @@ function paint() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${offlineBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
   root.innerHTML = iconizeHtml(html); ui.paintedStage = ui.stage;
+  { const t = safeT(); NV.keepScreenOn(ui.stage === "app" && !!t?.active && t.settings?.keepAwake !== false); } // screen stays on during a workout (7.58.0)
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
@@ -487,6 +518,7 @@ Object.assign(actions, {
   skipRestore() { ui.restoreFailed = false; route(); },
   tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
   reloadApp() { location.reload(); },
+  async installApp() { const r = await NV.promptInstall(); if (r === "accepted") note("Endgame Fitness is going on your home screen."); render(); },
   dismissUpdate() { ui.updateDismissed = true; render(); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
@@ -591,7 +623,11 @@ export function download(name, text) {
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const changes = {
-  setting(el) { const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist(); },
+  setting(el) {
+    const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist();
+    if (el.name === "bgAlerts" && el.checked) askForAlerts(); // the phone's own permission question, from this tap (7.58.0)
+    if (el.name === "keepAwake") render();
+  },
   isPublic(el) { G().isPublic = el.checked; persist(); },
   avColor(el) { if (G().avatar) { G().avatar.skinColor = el.value; G().avatar = AV.evolved(G().avatar, G().level, G().totalVolume); persist(); render(); } },
   async importWorkouts(el) {
@@ -678,6 +714,7 @@ async function doCheckAuth() {
         saveAnswersToAccount({ edited: false, reason: merged.needsPush ? "workouts" : "answers" });
       }
     }
+    retryPendingSync(true); // a save that didn't reach the account last time (no signal at the gym) goes now
     if (L.game(store, id).onboarded) {
       syncSocialProfile();
       syncPainLog(id);
@@ -732,8 +769,10 @@ function boot() {
   // and don't ask for it again this visit.
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
   document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
-  addEventListener("online", () => { ui.online = true; });
-  addEventListener("offline", () => { ui.online = false; });
+  addEventListener("online", () => { ui.online = true; render(); retryPendingSync(true); }); // sync what was logged offline (7.58.0)
+  addEventListener("offline", () => { ui.online = false; render(); });
+  NV.useSettings(() => safeT()?.settings); // background timer alerts follow Settings (native.mjs)
+  NV.onInstallChange(() => { if (ui.tab === "settings") render(); }); // the Install button appears once the browser offers it
   addEventListener("hashchange", handleDeepLinks);
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; if (updateBusy(safeT(), ui)) { ui.updateReady = true; ui.updateDismissed = false; render(); return; } reloaded = true; location.reload(); }); } // mid-workout: wait and offer the update when it's done (update-bar.mjs)

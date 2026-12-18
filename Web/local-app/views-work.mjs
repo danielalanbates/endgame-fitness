@@ -11,6 +11,7 @@
 import { icon as I } from "./icons.mjs";
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as WT from "./work-timer.mjs";
+import * as NV from "./native.mjs"; // haptics and the lock-screen "time is up" alert (native.mjs)
 import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 
 let timer = null, lock = null;
@@ -21,12 +22,19 @@ const findById = id => { const a = activeWorkout(), ei = a ? a.exercises.findInd
 // ---------- Clock ----------
 async function keepAwake() { try { lock = await globalThis.navigator?.wakeLock?.request?.("screen"); } catch { lock = null; } }
 function letSleep() { try { lock?.release?.(); } catch { /* already released */ } lock = null; }
-function stopClock() { clearInterval(timer); timer = null; letSleep(); }
-function runClock() { clearInterval(timer); keepAwake(); timer = setInterval(tick, 200); }
+function stopClock() { clearInterval(timer); timer = null; letSleep(); NV.cancelAlert("work"); }
+function runClock() { clearInterval(timer); keepAwake(); timer = setInterval(tick, 200); alertAtEnd(); }
+/** If the phone is locked or the app is in the background, a notification says when the timed block ends (native.mjs). */
+function alertAtEnd() {
+  const w = activeWorkout()?.workTimer; if (!w?.running) return;
+  const plan = WT.buildPlan(w.spec), left = plan.totalMs - clockMs(w); if (!(left > 0)) return;
+  const name = findById(w.id)?.e?.name || "Timer";
+  NV.scheduleAlert("work", { endsAt: Date.now() + left, title: name, done: `${name}: time is up.` });
+}
 /** One beep and buzz, following the Settings switches. */
 function ring(name) {
   const s = T().settings, c = WT.cueFor(name);
-  if (s.vibration && globalThis.navigator?.userActivation?.hasBeenActive !== false) globalThis.navigator?.vibrate?.(c.vibrate);
+  NV.haptic(c.vibrate, s); // follows Settings -> Vibration; none on iPhone (no vibrate in Safari)
   if (soundIsOn(s)) playTones(c.tones, s);
 }
 /** Tick one set of an exercise (this also folds a finished exercise and starts the rest timer); `secs` sets the time it is logged with. */

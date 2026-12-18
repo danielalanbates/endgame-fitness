@@ -71,11 +71,14 @@ export async function syncSocialProfile() {
  * Saves the current player's answers, workouts and progress to the BatesAI account (revision-checked PUT, one retry on 409).
  * edited (default): the player just changed their answers, so they become the newest copy every device adopts.
  */
-export async function saveAnswersToAccount({ edited = true, reason = "answers" } = {}) {
+let saving = 0; // saves in flight: a retry never races a save that is already going
+export async function saveAnswersToAccount(opts) { saving++; try { return await saveOnce(opts); } finally { saving--; } }
+async function saveOnce({ edited = true, reason = "answers" } = {}) {
   const p = cur();
   if (!p) return false;
   if (edited) { L.training(store, p.id).answersAt = Date.now(); persist(); }
   if (!ui.user) return false;
+  markSyncPending(true); // cleared below once the account has it; a phone with no signal keeps it and retries (7.58.0)
   for (let attempt = 0; attempt < 2; attempt++) {
     const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
     if (attempt > 0 && cloud.state?.players?.[0]) {
@@ -83,10 +86,11 @@ export async function saveAnswersToAccount({ edited = true, reason = "answers" }
       persist();
     }
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
-    if (!state) return false;
+    if (!state) { markSyncPending(false); return false; } // nothing to send
     try {
       const r = await api("state", "PUT", { state, revision: cloud.revision });
       ui.cloud = { state, revision: r.revision };
+      markSyncPending(false);
       ui.cloudStatus = reason === "workouts" ? "workouts synced to your account" : "answers saved to your account";
       if (ui.srv) {
         for (const k of Object.keys(ui.srv)) {
@@ -98,15 +102,38 @@ export async function saveAnswersToAccount({ edited = true, reason = "answers" }
     } catch (e) {
       ui.cloud = null;
       if (e.status !== 409) {
-        ui.cloudStatus = reason === "workouts" ? "saved on this device (sync pending)" : "answers saved on this device only";
+        ui.cloudStatus = pendingText(reason);
         render();
         return false;
       }
     }
   }
-  ui.cloudStatus = reason === "workouts" ? "saved on this device (sync pending)" : "answers saved on this device only";
+  ui.cloudStatus = pendingText(reason);
   render();
   return false;
+}
+// ---------- Sync later (7.58.0) ----------
+// Everything is saved on the phone first (localStorage), so a workout logged with no signal is never lost. What can be
+// missing is the copy in the account: the flag below remembers that, across a closed app, until a save goes through.
+// app.mjs retries when the phone comes back online, when the app is shown again and after sign-in (retryPendingSync).
+const SYNC_KEY = "endgame.syncPending";
+export function markSyncPending(on) { try { on ? storage?.setItem(SYNC_KEY, String(Date.now())) : storage?.removeItem(SYNC_KEY); } catch { /* private mode */ } }
+export const syncPending = () => { try { return !!storage?.getItem(SYNC_KEY); } catch { return false; } };
+/** The account line after a save that didn't reach the account. */
+export function pendingText(reason, online = ui.online) {
+  if (!online) return reason === "answers" ? "offline: answers saved on this device, they sync when you're back online" : "offline: saved on this device, syncs when you're back online";
+  return reason === "workouts" ? "saved on this device (sync pending)" : "answers saved on this device only";
+}
+let retrying = null, lastRetry = 0;
+/** If a save didn't reach the account, try again (signed in and online only; at most every 20 s). Resolves true when it went through. */
+export function retryPendingSync(force = false) {
+  if (!ui.user || !ui.online || !syncPending() || !cur()) return Promise.resolve(false);
+  if (retrying) return retrying;
+  if (saving) return Promise.resolve(false);
+  if (!force && Date.now() - lastRetry < 20000) return Promise.resolve(false);
+  lastRetry = Date.now();
+  retrying = saveAnswersToAccount({ edited: false, reason: "workouts" }).catch(() => false).finally(() => { retrying = null; });
+  return retrying;
 }
 export const cur = () => store.players.find(p => p.id === store.currentPlayerId) || null;
 export const T = () => (cur() ? L.training(store, cur().id) : L.freshTraining());
