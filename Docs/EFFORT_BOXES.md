@@ -2,6 +2,8 @@
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 
+**Changed in 7.64.0:** Daniel, Dec 18, 2026: "The RPE selection in the workout should still be a single box with a drop down menu." The six tap-boxes are gone. Every rated set now finishes from **one box with a drop-down menu** (`effortCell` in `views-train.mjs`, choices from `effort.mjs` `OPTIONS`): placeholder "RPE — how hard was that set?", then "RPE 5 — 5 or more reps left: easy" … "RPE 10 — nothing left: all-out". Picking a value finishes the set exactly as a box tap did (`setRpe` change handler; `set.rir = 10 − RPE`); the green RIR pill and tap-to-take-back are unchanged, as are the ringed "next" set, the lead-in ("Finished? Pick how hard it was (RPE)"), mini rows for warm-up/ramp-up sets, and the cardio blocks' own RPE menu. Tests pick with `select[data-change="setRpe"]` `selectOption(...)`. The rest of this file is the 7.30.0 history and the feedback audit, which still stand.
+
 Daniel, Dec 15, 2026: "We can replace the done button and check marks with RPE / Boxes. I don't know how to communicate visually that selecting it means the set's over but that's the goal." and "Are you using user feedback of every single kind to adjust programming".
 
 ## Effort boxes (`effort.mjs`, `views-train.mjs` `effortCell`)

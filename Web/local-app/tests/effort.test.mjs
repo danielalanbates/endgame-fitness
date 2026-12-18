@@ -1,4 +1,4 @@
-// effort.test.mjs — effort boxes (RPE 5-10 stored as reps in reserve) and what the post-workout answers change next time.
+// effort.test.mjs — the effort menu (one RPE drop-down per set, stored as reps in reserve) and what the post-workout answers change next time.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,11 +11,11 @@ test("RPE and reps in reserve are the same number seen from two sides", () => {
   for (const r of EF.RPE_STEPS) assert.equal(EF.rpeFromRir(EF.rirFromRpe(r)), r);
   assert.equal(EF.rirFromRpe(3), 5, "anything easier than 5 is 5 in reserve");
   assert.equal(EF.rpeFromRir(null), null); assert.equal(EF.rpeFromRir(undefined), null); assert.equal(EF.rpeFromRir(""), null);
-  assert.equal(EF.rpeFromRir(8), 5, "more than 5 left still reads as the easiest box");
+  assert.equal(EF.rpeFromRir(8), 5, "more than 5 left still reads as the easiest choice");
   for (const r of EF.RPE_STEPS) assert.ok(EF.RPE_WORDS[r], `words for ${r}`);
 });
 
-test("every set finishes with an effort box; only the club-style blocks keep their own flow", () => {
+test("every set finishes with the effort menu; only the club-style blocks keep their own flow", () => {
   for (const e of [{ name: "Barbell Back Squats", kind: "lift", tracking: "weight" }, { name: "Cable Curls", tracking: "weight" }, { name: "Clean and Jerk", kind: "power" },
     { name: "Thoracic Rotations", kind: "mobility" }, { name: "Dead Bug", kind: "stability" }, { name: "Plank", tracking: "timed" }, { name: "Warm-up: Leg Swings (10 each leg)", kind: "warmup" },
     { name: "Skill: Tuck L-Sit Hold", kind: "power" }, { name: "Zone 2 Cardio (Bike)", kind: "cardio", tracking: "timed" }])
@@ -23,10 +23,10 @@ test("every set finishes with an effort box; only the club-style blocks keep the
   for (const e of [{ name: "EMOM 20", kind: "metcon", protocol: "emom" }, { name: "Tabata: Pushups", kind: "metcon", protocol: "tabata" }, { name: "AMRAP 3", protocol: "amrap" }, null])
     assert.equal(EF.isRated(e), false, e?.name);
 });
-test("the boxes lead with reps in reserve and carry the RPE underneath", () => {
-  assert.deepEqual(EF.BOXES.map(b => b.label), ["5+", "4", "3", "2", "1", "0"]);
-  assert.deepEqual(EF.BOXES.map(b => b.rpe), [5, 6, 7, 8, 9, 10]);
-  assert.deepEqual(EF.BOXES.map(b => b.rir), [5, 4, 3, 2, 1, 0]);
+test("the menu offers RPE 5-10 with plain labels, easiest first", () => {
+  assert.deepEqual(EF.OPTIONS.map(o => o.rpe), [5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(EF.OPTIONS.map(o => o.rir), [5, 4, 3, 2, 1, 0]);
+  assert.deepEqual(EF.OPTIONS.map(o => o.label), ["RPE 5 — 5 or more reps left: easy", "RPE 6 — about 4 reps left", "RPE 7 — about 3 reps left", "RPE 8 — about 2 reps left", "RPE 9 — 1 rep left", "RPE 10 — nothing left: all-out"]);
   assert.equal(EF.rirText(2), "2"); assert.equal(EF.rirText(7), "5+"); assert.equal(EF.rirText(0), "0"); assert.equal(EF.rirText(null), "");
 });
 

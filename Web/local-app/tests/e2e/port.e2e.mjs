@@ -154,7 +154,7 @@ test("start and finish a workout with set logging and a progression suggestion",
   const w = row.locator('input[aria-label="Weight"]'), r = row.locator('input[aria-label="Reps"]');
   await w.fill("100"); await w.dispatchEvent("change");
   await r.fill("12"); await r.dispatchEvent("change");
-  await page.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first().locator('[data-act="rpe"][data-r="8"]').click();
+  await page.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first().locator('select[data-change="setRpe"]').selectOption("8");
   await page.waitForSelector('.setrow.done:has(input[aria-label="Weight"])');
   await page.screenshot({ path: SHOTS + "05-active-workout-1280.png" });
   await click(page, '[data-act="finishWorkout"]'); await skipPost(page);
@@ -880,7 +880,7 @@ test("answers given on the computer restore on a new phone after Google sign-in:
   const rowA = A.page.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first();
   await rowA.locator('input[aria-label="Weight"]').fill("115"); await rowA.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await rowA.locator('input[aria-label="Reps"]').fill("8"); await rowA.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await rowA.locator('[data-act="rpe"][data-r="8"]').click();
+  await rowA.locator('select[data-change="setRpe"]').selectOption("8");
   const putsBeforeWk = server.puts;
   await click(A.page, '[data-act="finishWorkout"]'); await skipPost(A.page);
   await A.page.getByText("Session Complete").waitFor();
@@ -1094,7 +1094,7 @@ test("check-ins: a tired start trims today's loads and asks for a rep in reserve
   // Do one set, finish: the "How did that go?" sheet comes up.
   const row = pg.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first();
   await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row.locator('[data-act="rpe"][data-r="8"]').click();
+  await row.locator('select[data-change="setRpe"]').selectOption("8");
   await click(pg, '[data-act="finishWorkout"]');
   await pg.locator(".sheet").getByText("How did that go?").waitFor();
   await noOverflow(pg, "post check-in@390");
@@ -1167,7 +1167,7 @@ test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it
   const row = pg.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first();
   await row.locator('input[aria-label="Weight"]').fill("100"); await row.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await row.locator('input[aria-label="Reps"]').fill("8"); await row.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row.locator('[data-act="rpe"][data-r="8"]').click();
+  await row.locator('select[data-change="setRpe"]').selectOption("8");
   await click(pg, '[data-act="finishWorkout"]');
   await pg.locator(".sheet").getByText("How did that go?").waitFor();
   await click(pg, '.sheet header [data-act="closeSheet"]'); // back to the workout, not finished
@@ -1191,7 +1191,7 @@ test("check-ins: Skip never blocks a workout, Back from the after sheet keeps it
   const row2 = pg.locator('.card.ex:not(.ramp) .setrow:has(input[aria-label="Weight"])').first();
   await row2.locator('input[aria-label="Weight"]').fill("100"); await row2.locator('input[aria-label="Weight"]').dispatchEvent("change");
   await row2.locator('input[aria-label="Reps"]').fill("8"); await row2.locator('input[aria-label="Reps"]').dispatchEvent("change");
-  await row2.locator('[data-act="rpe"][data-r="8"]').click();
+  await row2.locator('select[data-change="setRpe"]').selectOption("8");
   await click(pg, '[data-act="finishWorkout"]');
   await pg.getByText("Session Complete").waitFor();
   assert.deepEqual(P.errors, []);
@@ -1297,8 +1297,8 @@ test("rest timers: no timer for warm-ups; a short beep ends a rest between sets;
   await ctx.close();
 });
 
-// ---------- The effort boxes are obvious, and a tap that starts no timer says why (7.24.1, reworked 7.31.0: no ✓ box at all) ----------
-test("the effort boxes: RIR first, the next one ringed with a pointer, a first-workouts hint, no ✓ box left; tapping a warm-up says no rest is needed; tapping a lift starts the rest bar (390, touch, real taps)", async () => {
+// ---------- The RPE menu is obvious, and a pick that starts no timer says why (7.24.1, reworked 7.31.0: no ✓ box at all; 7.64.0: one drop-down box, Daniel) ----------
+test("the RPE menu: one drop-down box per set, the next one ringed with a pointer, a first-workouts hint, no ✓ box left; rating a warm-up says no rest is needed; rating a lift starts the rest bar (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await seedPlayer(ctx, { checkins: false });
   const P = await newPage(ctx), pg = P.page;
@@ -1306,39 +1306,40 @@ test("the effort boxes: RIR first, the next one ringed with a pointer, a first-w
   await pg.evaluate(async () => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.render(); });
   await pg.getByRole("button", { name: "Start This Workout" }).click();
   await pg.waitForSelector(".setrow, .compact-warm-row");
-  // Before anything is finished: the hint, the RIR label and one ringed row of boxes.
+  // Before anything is finished: the hint, the column label and one ringed RPE menu.
   const tip = pg.locator(".card.tip");
   await tip.waitFor();
-  assert.match(await tip.innerText(), /how many reps you had left \(RIR\)/);
+  assert.match(await tip.innerText(), /Pick how hard it was from the RPE menu/);
   assert.match(await tip.innerText(), /no tick box any more/i);
   assert.ok(await pg.locator(".sethead .done-col").count() >= 1, "the last column is labelled");
-  assert.equal(await pg.locator(".rpe-strip.next").count(), 1, "exactly one row of boxes is ringed");
-  assert.equal(await pg.locator(".rpe-strip.next .rpe-box").first().getAttribute("data-ei"), "0", "the first exercise's boxes");
+  assert.equal(await pg.locator(".rpe-pick.next").count(), 1, "exactly one RPE menu is ringed");
+  assert.equal(await pg.locator(".rpe-pick.next select").getAttribute("data-ei"), "0", "the first exercise's menu");
   assert.equal(await pg.locator("button.check").count(), 0, "the ✓ box is gone from every normal set");
   await noOverflow(pg, "effort hint@390");
   await pg.evaluate(() => window.scrollTo(0, 0));
   await pg.screenshot({ path: SHOTS + "18-check-hint-390.png" });
-  // Tap the ringed boxes on a warm-up (a real tap): no timer, but the app says why and what is next; the ring moves on; the hint goes.
-  await pg.locator('.rpe-strip.next [data-r="8"]').click();
+  // Pick on the ringed menu on a warm-up: no timer, but the app says why and what is next; the ring moves on; the hint goes.
+  await pg.locator(".rpe-pick.next select").selectOption("8");
   await pg.locator("#notice").getByText(/Done\. No rest needed\. Next: /).waitFor();
   assert.equal(await pg.locator(".restbar").count(), 0, "a warm-up needs no timer");
   assert.equal(await pg.locator(".card.tip").count(), 0, "the hint goes once a set is finished");
-  assert.equal(await pg.locator(".rpe-strip.next").count(), 1, "the ring moved on");
+  assert.equal(await pg.locator(".rpe-pick.next").count(), 1, "the ring moved on");
   await pg.screenshot({ path: SHOTS + "19-check-next-390.png" });
-  // Real taps up to the first lift: the small warm-up rows come first; the lift's own row carries the pointer sentence.
-  for (let i = 0; i < 30 && !(await pg.locator(".rpe-strip.next .rpe-lead").count()); i++) await pg.locator('.rpe-strip.next [data-r="8"]').click();
-  // On the lift the ring is on the effort boxes: six of them, "Finished? Tap how many reps you had left (RIR)", and one tap finishes the set.
-  assert.equal(await pg.locator(".rpe-strip.next").count(), 1, "exactly one row of effort boxes is ringed");
-  assert.equal(await pg.locator(".rpe-strip.next .rpe-box").count(), 6);
-  assert.match(await pg.locator(".rpe-strip.next .rpe-lead").innerText(), /Finished\? Tap how many reps you had left \(RIR\)/);
-  assert.deepEqual(await pg.locator(".rpe-strip.next .rpe-box b").allInnerTexts(), ["5+", "4", "3", "2", "1", "0"], "reps in reserve are the big numbers, easiest first");
-  assert.equal(await pg.locator(".rpe-strip.next .rpe-box small").first().innerText(), "RPE 5", "the RPE is the small print");
-  assert.equal(await pg.locator("select[data-change=\"setRir\"]").count(), 0, "no reps-in-reserve menu: the effort box is the rating");
-  await noOverflow(pg, "effort boxes@390");
-  await pg.screenshot({ path: SHOTS + "36-effort-boxes-390.png" });
-  await pg.locator('.rpe-strip.next [data-r="8"]').click(); // 2 reps left
+  // Picks up to the first lift: the small warm-up rows come first; the lift's own row carries the pointer sentence.
+  for (let i = 0; i < 30 && !(await pg.locator(".rpe-pick.next .rpe-lead").count()); i++) await pg.locator(".rpe-pick.next select").selectOption("8");
+  // On the lift the ring is on the RPE menu: one box, "Finished? Pick how hard it was (RPE)", and one pick finishes the set.
+  assert.equal(await pg.locator(".rpe-pick.next").count(), 1, "exactly one RPE menu is ringed");
+  assert.equal(await pg.locator(".rpe-pick.next select").count(), 1, "a single box with a drop-down menu");
+  assert.match(await pg.locator(".rpe-pick.next .rpe-lead").innerText(), /Finished\? Pick how hard it was \(RPE\)/);
+  assert.deepEqual(await pg.locator(".rpe-pick.next select option").allInnerTexts(),
+    ["RPE — how hard was that set?", "RPE 5 — 5 or more reps left: easy", "RPE 6 — about 4 reps left", "RPE 7 — about 3 reps left", "RPE 8 — about 2 reps left", "RPE 9 — 1 rep left", "RPE 10 — nothing left: all-out"],
+    "placeholder plus RPE 5-10, easiest first");
+  assert.equal(await pg.locator("select[data-change=\"setRir\"]").count(), 0, "no reps-in-reserve menu: the RPE menu is the rating");
+  await noOverflow(pg, "effort menu@390");
+  await pg.screenshot({ path: SHOTS + "36-effort-menu-390.png" });
+  await pg.locator(".rpe-pick.next select").selectOption("8"); // 2 reps left
   await pg.locator(".restbar").getByText(/Rest before set 2 of/).waitFor();
-  assert.equal(await pg.locator(".rpe-done").first().innerText(), "2 RIR", "the box became a green pill");
+  assert.equal(await pg.locator(".rpe-done").first().innerText(), "2 RIR", "the menu became a green pill");
   await pg.screenshot({ path: SHOTS + "37-effort-done-390.png" });
   assert.deepEqual(P.errors, []);
   await ctx.close();
@@ -1362,7 +1363,7 @@ test("the hint can be dismissed for good ('Got it'), and finishing the last exer
   assert.equal(await pg.locator(".card.tip").count(), 0, "stays dismissed");
   // One exercise left, one set: ticking it says it was the last.
   await pg.evaluate(async () => { const c = await import("./core.mjs"), a = c.T().active; a.exercises = [{ ...c.makeExercise({ name: "Barbell Back Squats" }), kind: "lift", restSec: 90, sets: [{ reps: 5, weight: 100, completed: false }] }]; c.persist(); c.render(); });
-  await pg.locator('.rpe-strip.next [data-r="9"]').click();
+  await pg.locator(".rpe-pick.next select").selectOption("9");
   await pg.locator(".finish-bar").getByText(/Every exercise is done/).waitFor(); // since 7.32.0 the workout finishes itself (it used to say "Tap Finish")
   assert.equal(await pg.locator(".restbar").count(), 0, "nothing left to rest for");
   assert.deepEqual(P.errors, []);
@@ -1370,7 +1371,7 @@ test("the hint can be dismissed for good ('Got it'), and finishing the last exer
 });
 
 // ---------- Logging: the last set folds the exercise, a new weight carries forward, reps in reserve ticks the set (7.25.0) ----------
-test("logging: no Complete Exercise button; the last set folds the exercise; a new weight carries to the later sets of that exercise; an effort box finishes the set and a pill takes it back; rating a cardio block ticks it (390, touch)", async () => {
+test("logging: no Complete Exercise button; the last set folds the exercise; a new weight carries to the later sets of that exercise; the RPE menu finishes the set and a pill takes it back; rating a cardio block ticks it (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await seedPlayer(ctx, { checkins: false });
   const P = await newPage(ctx), pg = P.page;
@@ -1386,7 +1387,7 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   });
   const wt = (ei, si) => pg.locator(`input[data-change="setWeight"][data-ei="${ei}"][data-si="${si}"]`);
   const setW = async (ei, si, v) => { await wt(ei, si).fill(String(v)); await wt(ei, si).dispatchEvent("change"); };
-  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click"); // an effort box finishes the set
+  const tap = (ei, si, r = 8) => pg.locator(`select[data-change="setRpe"][data-ei="${ei}"][data-si="${si}"]`).selectOption(String(r)); // picking the RPE finishes the set
   const ex = i => pg.evaluate(async i => { const e = (await import("./core.mjs")).T().active.exercises[i]; return { closed: !!e.closed, sets: e.sets.map(s => ({ w: s.weight, done: !!s.completed, rir: s.rir })) }; }, i);
 
   // 1) The Complete Exercise button is gone.
@@ -1409,7 +1410,7 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   await setW(0, 1, 80);
   assert.deepEqual((await ex(0)).sets.map(s => s.w), [90, 80, 80], "set 1 was ticked at 90 and stays at 90");
 
-  // 3) An effort box finishes the set: logged, reps in reserve = 10 minus the RPE, rest timer started. The green pill takes it back.
+  // 3) The RPE menu finishes the set: logged, reps in reserve = 10 minus the RPE, rest timer started. The green pill takes it back.
   assert.equal((await ex(0)).sets[1].done, false);
   assert.equal(await pg.locator('select[data-change="setRir"]').count(), 0, "no reps-in-reserve menu any more");
   await tap(0, 1, 8);
@@ -1424,7 +1425,7 @@ test("logging: no Complete Exercise button; the last set folds the exercise; a n
   assert.equal((await ex(0)).sets[1].done, true);
   // Finishing the last set while an earlier one is still open does not fold the exercise; finishing the other one does.
   await tap(1, 1, 5);
-  assert.deepEqual([(await ex(1)).closed, (await ex(1)).sets.map(s => s.done), (await ex(1)).sets[1].rir], [false, [false, true], 5], "the easiest box is 5 in reserve");
+  assert.deepEqual([(await ex(1)).closed, (await ex(1)).sets.map(s => s.done), (await ex(1)).sets[1].rir], [false, [false, true], 5], "the easiest choice is 5 in reserve");
   await tap(1, 0, 10);
   assert.equal((await ex(1)).sets[0].rir, 0, "RPE 10 is nothing left: 0 in reserve");
   assert.equal((await ex(1)).closed, true);
@@ -1714,7 +1715,7 @@ test("rewards: every set pops a +XP bubble with sparkles and quick notes, combos
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await ctx.addInitScript(fakeSpeaker);
   const P = await startRewardsWorkout(ctx), pg = P.page;
-  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click"); // an effort box finishes the set
+  const tap = (ei, si, r = 8) => pg.locator(`select[data-change="setRpe"][data-ei="${ei}"][data-si="${si}"]`).selectOption(String(r)); // picking the RPE finishes the set
   const joy = () => pg.evaluate(() => ({ bubbles: [...document.querySelectorAll("#joy .joy-xp")].map(b => ({ main: b.querySelector("b").textContent, sub: b.querySelector("small")?.textContent || "", cls: b.className })), sparks: document.querySelectorAll("#joy .joy-spark").length, stars: document.querySelectorAll("#joy .joy-spark.star").length, left: document.querySelectorAll("#joy > *").length }));
   const tones = () => pg.evaluate(() => window.__tones.slice());
   const state = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { xp: a.xp, combo: a.combo }; });
@@ -1731,8 +1732,8 @@ test("rewards: every set pops a +XP bubble with sparkles and quick notes, combos
   let n = await tones(); assert.equal(n.length, 2); assert.ok(n.every(h => LADDER.includes(h)), `notes ${n}`);
   await pg.screenshot({ path: SHOTS + "25-xp-pop-390.png" });
   assert.equal(await pg.evaluate(() => getComputedStyle(document.getElementById("joy")).pointerEvents), "none", "the effects layer takes no taps");
-  // The next ✓ box is still the thing under the finger while the bubble is in the air.
-  const hit = await pg.evaluate(() => { const b = document.querySelector('[data-act="rpe"][data-ei="0"][data-si="1"][data-r="8"]').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-act="rpe"]')?.dataset.si; });
+  // The next RPE menu is still the thing under the finger while the bubble is in the air.
+  const hit = await pg.evaluate(() => { const b = document.querySelector('select[data-change="setRpe"][data-ei="0"][data-si="1"]').getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('[data-change="setRpe"]')?.dataset.si; });
   assert.equal(hit, "1");
   await pg.waitForFunction(() => document.querySelectorAll("#joy > *").length === 0, null, { timeout: 1500 });
   assert.ok(Date.now() - t0 < 1700, `a set's whole effect is over in ${Date.now() - t0} ms`);
@@ -1823,7 +1824,7 @@ test("rewards: with reduce-motion on, nothing flies; the plain +XP text shows as
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   await ctx.addInitScript(fakeSpeaker);
   const P = await startRewardsWorkout(ctx), pg = P.page;
-  await pg.locator('[data-act="rpe"][data-ei="0"][data-si="0"][data-r="8"]').dispatchEvent("click");
+  await pg.locator('select[data-change="setRpe"][data-ei="0"][data-si="0"]').selectOption("8");
   await pg.locator("#notice.show").waitFor();
   assert.match(await pg.locator("#notice").textContent(), /^\+\d+ XP/);
   assert.equal(await pg.locator("#joy .joy-xp, #joy .joy-spark").count(), 0, "no bubbles or sparkles");
@@ -1845,14 +1846,14 @@ test("rewards: if a celebration breaks on someone's phone (no audio, no animatio
   });
   const P = await startRewardsWorkout(ctx), pg = P.page;
   const st = () => pg.evaluate(async () => { const a = (await import("./core.mjs")).T().active; return { done: a.exercises.map(e => e.sets.filter(x => x.completed).length), xp: a.xp }; });
-  await pg.locator('[data-act="rpe"][data-ei="0"][data-si="0"][data-r="8"]').dispatchEvent("click");
+  await pg.locator('select[data-change="setRpe"][data-ei="0"][data-si="0"]').selectOption("8");
   await pg.waitForTimeout(150);
   let s = await st(); assert.deepEqual(s.done, [1, 0], "the tick registered even though the celebration threw"); assert.ok(s.xp > 0, "and its XP counted");
-  assert.equal(await pg.locator('.setrow.done [data-act="toggleSet"][data-ei="0"][data-si="0"]').count() > 0, true, "the effort box shows as done");
+  assert.equal(await pg.locator('.setrow.done [data-act="toggleSet"][data-ei="0"][data-si="0"]').count() > 0, true, "the set shows as done");
   await pg.reload(); await pg.waitForSelector(".shell");
   assert.deepEqual((await st()).done, [1, 0], "it was saved to the phone, not only held in memory");
   // The rest of the workout, then Finish: the summary has the real numbers and the workout is in the history.
-  for (const [ei, si] of [[0, 1], [0, 2], [1, 0], [1, 1]]) { await pg.evaluate(async ([ei, si]) => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.T().active.exercises.forEach(e => { e.closed = false; }); c.render(); }, [ei, si]); await pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="8"]`).dispatchEvent("click"); await pg.waitForTimeout(60); }
+  for (const [ei, si] of [[0, 1], [0, 2], [1, 0], [1, 1]]) { await pg.evaluate(async ([ei, si]) => { const c = await import("./core.mjs"); c.ui.tab = "workouts"; c.ui.workoutClosed = false; c.T().active.exercises.forEach(e => { e.closed = false; }); c.render(); }, [ei, si]); await pg.locator(`select[data-change="setRpe"][data-ei="${ei}"][data-si="${si}"]`).selectOption("8"); await pg.waitForTimeout(60); }
   assert.deepEqual((await st()).done, [3, 2]);
   await pg.locator('[data-act="finishWorkout"]').dispatchEvent("click");
   await pg.waitForSelector("#sumXP");
@@ -2282,19 +2283,19 @@ test("workout set-up (390, touch): ramp-up sets have weights and sit right above
   assert.match(order[2], /Barbell Bench Press/);
   assert.match(order[0], /Leg Curls/);
 
-  // 1) The ramp-up sets have weights, a weight box, a reps box and effort boxes, and a Start timer is not needed (a 45 s rest between them).
+  // 1) The ramp-up sets have weights, a weight box, a reps box and the RPE menu, and a Start timer is not needed (a 45 s rest between them).
   const ramp = pg.locator("section.ex.ramp");
   await ramp.waitFor();
   const wts = await ramp.locator('input[aria-label="Weight"]').evaluateAll(els => els.map(e => Number(e.value)));
   assert.ok(wts.length >= 2 && wts.every(w => w >= 45 && w < 135) && wts.every((w, i) => !i || w > wts[i - 1]), `ramp weights build up to 135: ${wts}`);
   assert.ok((await ramp.locator('input[aria-label="Reps"]').count()) === wts.length);
-  assert.ok((await ramp.locator(".rpe-strip .rpe-box").count()) >= 6, "RIR boxes on warm-up sets too");
+  assert.equal(await ramp.locator(".rpe-pick select").count(), wts.length, "the RPE menu on warm-up sets too");
   assert.equal(await ramp.locator("button.check").count(), 0, "no tick box");
   await ramp.scrollIntoViewIfNeeded();
   await noOverflow(pg, "ramp-up@390");
   await pg.screenshot({ path: SHOTS + "54-ramp-up-sets-390.png" });
   // A ramp set pops and sounds like every other set (it just earns no XP), and starts the 45 s rest.
-  await pg.locator('.rpe-strip.mini [data-r="7"]').first().dispatchEvent("click");
+  await pg.locator(".rpe-pick.mini select").first().selectOption("7");
   await pg.waitForSelector("#joy .joy-xp");
   assert.match(await pg.locator("#joy .joy-xp b").first().innerText(), /Set logged|\+\d+ XP/);
   assert.ok((await pg.evaluate(() => window.__tones.length)) >= 1, "a sound played");
@@ -2515,7 +2516,7 @@ test("music: a beep takes the phone's audio session only while it plays and hand
 test("auto-finish: when the last exercise is done or skipped the workout saves itself, congratulates, and lines up the next workout; 'Not yet' keeps it open (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const P = await startRewardsWorkout(ctx), pg = P.page; // two lifts: 3 sets of squats, 2 of leg curls
-  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click");
+  const tap = (ei, si, r = 8) => pg.locator(`select[data-change="setRpe"][data-ei="${ei}"][data-si="${si}"]`).selectOption(String(r));
   const bar = pg.locator(".finish-bar");
   for (let si = 0; si < 3; si++) await tap(0, si);
   assert.equal(await bar.count(), 0, "one exercise left: nothing happens yet");
@@ -2543,7 +2544,7 @@ test("auto-finish: when the last exercise is done or skipped the workout saves i
 test("auto-finish: skipping the last open exercise finishes the workout by itself; the summary congratulates and the Workouts page shows the next workout (390, touch)", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const P = await startRewardsWorkout(ctx), pg = P.page;
-  const tap = (ei, si, r = 8) => pg.locator(`[data-act="rpe"][data-ei="${ei}"][data-si="${si}"][data-r="${r}"]`).dispatchEvent("click");
+  const tap = (ei, si, r = 8) => pg.locator(`select[data-change="setRpe"][data-ei="${ei}"][data-si="${si}"]`).selectOption(String(r));
   const before = await pg.evaluate(async () => { const c = await import("./core.mjs"), t = c.T(); return { sessions: t.sessions.length, dayIndex: t.active.dayIndex, n: t.schedule.length }; });
   for (let si = 0; si < 3; si++) await tap(0, si);
   assert.equal(await pg.locator(".finish-bar").count(), 0);
