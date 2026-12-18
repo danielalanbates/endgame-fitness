@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.62.0] - 2026-12-18: Guided first-run setup, animated exercise demos, real-device check
+
+Daniel picked "first-run polish: guided setup, exercise demo clips, and a real-device check after big releases like Forge". All graphics are custom made (no photos, clips, stock art or emoji).
+
+### Added
+- Exercise demos: the "?" (How To) sheet opens with a short animated demo of the movement, drawn in code for the app. 76 movements (squats, hinges, presses, pulls, arms, core, mobility, carries, cardio machines and warm-ups) cover 99.5% of programmed sets; warm-up sets show their main lift's demo. With Reduce Motion on, it shows the start and finish frames side by side. Follows Dark, Light and Match device.
+- Guided setup: each onboarding step shows "Step N of M" with its name and one line on why it's asked.
+- Skip setup: after the waiver, "Skip setup and start with a starter plan" builds a beginner program from what's filled in plus safe defaults. Home then shows "Finish your setup" until the program is rebuilt from real answers (or dismissed).
+- Save your progress: device-only players who have logged a workout see a dismissible Home card to sign in with Google.
+- Real-device check: `Docs/REAL_DEVICE_CHECK.md` (12-line phone and Mac checklist) and `scripts/release-screenshots.mjs` (phone 390 x 844 and Mac 1440 x 900 pictures of a new player's path), linked from the release steps in HANDOFF_MUSE.md.
+
+### Notes
+- New module `exercise-demos.mjs` (in build-web FILES and sw.js), `scripts/demo-coverage.mjs`, `Docs/EXERCISE_DEMOS.md`, tests `exercise-demos.test.mjs` and `first-run.test.mjs`.
+- Existing players are untouched: setup runs only for players who haven't finished it. The generator is unchanged (`MODEL_VERSION` stays 11).
 ## [7.61.0] - 2026-12-18: Cardio logs distance, pace and heart rate
 
 Daniel picked "real cardio logging: distance, pace and heart rate, not just minutes, so Home shows real numbers".

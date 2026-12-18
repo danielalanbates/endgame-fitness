@@ -32,6 +32,8 @@ to give your GitHub connection write access to this repository.
 | 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://batesai.org/api/endgame/version` (that SHA, `schema.ok: true`) and `https://batesai.org/endgamefitness/version.json` (that SHA). |
 
 A red check releases nothing: the previous version stays live.
+
+**Big releases** (new look, new tab or flow, onboarding, workout screen, timers, sign-in, offline): after step 5, run `node scripts/release-screenshots.mjs` against the live app and hand Daniel the 12-line hands-on list in `Docs/REAL_DEVICE_CHECK.md`. An AI can't do the hands-on part; say so in the report.
 This loop was rehearsed on 2026-12-04 using only the GitHub API: branch, edit, PR, check, merge, live.
 
 **Roll back:** revert the merge on `main` (GitHub's "Revert" button makes the PR) and merge that.
@@ -186,5 +188,7 @@ batesai.org/endgamefitness and open on GitHub.
     migrations). Tests: `tests/community-friends.test.mjs`. Next: a later migration could drop the unused tables once Daniel agrees;
     friend search by name (today it is a code); a friends-only leaderboard view; a real-phone look at the Friends screen.
 33. (Done 7.61.0) Cardio sets log distance (mi/km) and average heart rate; pace is worked out per activity (`cardio-log.mjs`). Next: goal benchmarks from distance (`goals.mjs`), distance/pace targets from the generator (bump `MODEL_VERSION`), fastest-mile/5k PRs, wearable fill-in.
+
+34. (Done 7.62.0) First-run polish: animated exercise demos in How To (`exercise-demos.mjs`, `Docs/EXERCISE_DEMOS.md`), guided setup header with skip to a starter plan and "Finish your setup" / "Save your progress" Home cards, real-device check (`Docs/REAL_DEVICE_CHECK.md`, `scripts/release-screenshots.mjs`). Next: run the screenshot script and the hands-on list on Daniel's phone and Mac; draw demos for the two multi-move AMRAP circuits (one demo per move in a circuit list) and the bigger library groups; let "Finish your setup" also revisit age and weight; an optional "show the demo" toggle in Settings if anyone finds the motion busy.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

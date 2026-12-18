@@ -235,7 +235,7 @@ Object.assign(actions, {
     for (const [k, f] of FIVE) { const v = Number(a[k]); t.profile[f] = v > 0 ? Math.round(fromDisplay(v, unit())) : 0; }
     const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
-    t.programmingReview = null; t.previousProgram = null;
+    t.programmingReview = null; t.previousProgram = null; delete t.setupSkipped; // a rebuild from real answers finishes a skipped setup
     persist(); closeSheet(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "programs"; render();
     note(!before ? "Your program is ready." : continueMeso ? `Program rebuilt: mesocycle continues at week ${PM.mesoPosition(t)?.week ?? 1}.` : "Program rebuilt: mesocycle restarted at week 1.");
   },

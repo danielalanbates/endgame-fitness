@@ -128,6 +128,16 @@ function picker() {
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
 const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
+// Forge-style step header: "Step N of M · Title" plus one line on why the step is asked.
+const STEP_INFO = {
+  waiver: ["Safety first", "You need to accept these before you train."],
+  intro: ["Welcome", "A quick look at what the app does for you."],
+  goal: ["Your goal", "Your goal decides which lifts and skills lead your program and how fast it moves."],
+  about: ["About you", "Age and body weight set your starting loads and recovery. Units change how weights show."],
+  needs: ["What your goal needs", "Recent lifts let your first sessions start at the right weight instead of a guess."],
+  equipment: ["Equipment", "You only get moves you can do with what you have."],
+  profile: ["Schedule and training", "Your days, time and injuries decide how each week is laid out."],
+};
 function canContinue(o) {
   switch (stepIds(o)[o.step]) {
     case "waiver": return o.waiver;
@@ -139,10 +149,12 @@ function canContinue(o) {
 }
 function onboarding() {
   const o = ob(), metric = o.units === "metric", ids = stepIds(o), id = ids[o.step];
-  const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
+  const [stepTitle, why] = STEP_INFO[id] || ["", ""];
+  const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div><div class="ob-head"><span class="ob-step">Step ${o.step + 1} of ${ids.length} · ${esc(stepTitle)}</span>${why ? `<small class="ob-why">Why we ask: ${esc(why)}</small>` : ""}</div>`;
+  const canSkip = o.waiver && o.step > 0 && id !== "profile"; // the waiver always comes first and can't be skipped
   let body = "";
   if (id === "waiver") body = `<h2>${I("scale")} Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
-  if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["chart", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["compass", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["book", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["calendar", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${I(i)}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["chart", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["compass", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["book", "876 Exercises", "Searchable by muscle and equipment, with step-by-step instructions and animated demos of common moves"], ["calendar", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${I(i)}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
   if (id === "goal") body = onboardingGoalStep(o);
   if (id === "about") body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
     <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
@@ -155,10 +167,10 @@ function onboarding() {
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = profileStep(o);
   const last = id === "profile";
-  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer></div>
+  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>${I("medical")} Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
-function finishOnboarding() {
+function finishOnboarding({ skipped = false } = {}) {
   const o = ob(), metric = o.units === "metric", toLb = v => Math.round(metric ? Number(v) * 2.20462 : Number(v));
   const weight = metric ? Number(o.weight) * 2.20462 : Number(o.weight);
   const height = metric ? o.cm / 2.54 : o.ft * 12 + o.inch;
@@ -172,6 +184,7 @@ function finishOnboarding() {
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
+  if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
 }
@@ -226,13 +239,21 @@ function sheets() {
 }
 
 // ---------- Dashboard ----------
+/** Home cards for a player who skipped setup, and for a device-only player who might want to save their progress. */
+function setupCards() {
+  const t = T();
+  const finish = t.setupSkipped ? `<section class="card banner setup-card"><div><b>Finish your setup</b><small>You're on a starter plan. Answer the setup questions (schedule, equipment, injuries) so your program fits you. Takes about two minutes.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Finish Setup</button><button class="btn" data-act="dismissSetup">Dismiss</button></div></section>` : "";
+  const save = !ui.user && store.deviceOnly && !store.saveHintDismissed && t.sessions.length > 0
+    ? `<section class="card banner save-card"><div><b>Save your progress</b><small>Your training is only on this device. Sign in with Google to back it up and pick it up on your other devices.</small></div><div class="row-end"><a class="btn primary" href="/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/")}">Sign In with Google</a><button class="btn" data-act="dismissSaveHint">Not Now</button></div></section>` : "";
+  return finish + save;
+}
 const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Review your new programming questions</b><small>We carried over your earlier answers and filled in priorities, sex, training age and injuries with sensible defaults. Check them when you have a minute.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
 function dashboardView() {
   const t = T(), g = G(), p = cur();
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${goalPromptCard()}
+    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${setupCards()}${goalPromptCard()}
     ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">${I("flame")} ${streak}-day streak</span><span class="chip">${I("star")} Level ${g.level}</span></div></div></div>`;
   }
@@ -255,7 +276,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${goalPromptCard()}
+  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <section class="card soft"><h3>Community</h3><div class="today">
@@ -534,6 +555,16 @@ Object.assign(actions, {
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
   obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
+  obSkip() { // after the waiver: build a starter plan from what's filled in so far plus safe defaults
+    const o = ob(); if (!o.waiver) return;
+    if (!o.name.trim()) o.name = cur()?.name || "Athlete";
+    if (!/^\d+$/.test(o.age) || !(Number(o.age) > 0)) o.age = "30";
+    if (!(Number(o.weight) > 0)) o.weight = o.units === "metric" ? "77" : "170";
+    if (!o.pursuit) o.goalSkipped = true;
+    finishOnboarding({ skipped: true });
+  },
+  dismissSetup() { delete T().setupSkipped; persist(); render(); },
+  dismissSaveHint() { store.saveHintDismissed = true; persist(); render(); },
   obNext() {
     const o = ob(); if (!canContinue(o)) return;
     const id = stepIds(o)[o.step];
