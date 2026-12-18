@@ -3,6 +3,7 @@
 // engine-approved swaps. There is no program library, combiner or from-scratch editor (archived 2026-11-29).
 // Generation lives in program-generator.mjs; installing, migrating and prescribing in program-model.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { icon as I } from "./icons.mjs";
 import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
@@ -26,7 +27,7 @@ const sel = (key, value, opts) => `<select name="${key}" data-change="pf">${opts
 /** Profile questions. Onboarding asks age, experience and equipment on their own steps; the rebuild sheet asks everything. */
 export function profileStep(a, { all = false } = {}) {
   const days = a.daysPerWeek, picked = a.weekdays || [];
-  return `<h2>🧬 Your training profile</h2><p class="muted">Sets recovery, weekly volume, your training days and safe exercise choices.</p>
+  return `<h2>${I("sparkle")} Your training profile</h2><p class="muted">Sets recovery, weekly volume, your training days and safe exercise choices.</p>
   ${all ? `<label class="field">Age<input name="age" type="number" inputmode="numeric" min="13" max="100" value="${a.age}" data-change="pf" aria-label="Age"></label>` : ""}
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
   <label class="field">Max heart rate (optional)<input name="maxHR" type="number" inputmode="numeric" min="120" max="220" value="${a.maxHR > 0 ? a.maxHR : ""}" placeholder="From a wearable test" data-change="pf" aria-label="Max heart rate"></label>
@@ -34,9 +35,9 @@ export function profileStep(a, { all = false } = {}) {
   ${all ? (a.pursuitGoal ? `<p class="card soft caption"><b>Experience:</b> set by your goal level (${esc({ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.programLevel || a.pursuitGoal.level])}), so exercise count, sets and progression follow it. You level up by meeting your goal's benchmarks.</p>`
     : `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], `${o[2]} (${o[0]})`]))}</label>`) : ""}
   <p><b>How do you want to schedule training?</b></p>
-  <div class="cards2 sched" role="radiogroup" aria-label="Schedule type">${[["weekly", "📅", "Same days each week", "e.g. Mon, Wed, Fri"], ["rolling", "🔁", "Days on, days off", "e.g. 3 on, 1 off, whatever the weekday"]].map(([v, i, l, d]) => {
+  <div class="cards2 sched" role="radiogroup" aria-label="Schedule type">${[["weekly", "calendar", "Same days each week", "e.g. Mon, Wed, Fri"], ["rolling", "repeat", "Days on, days off", "e.g. 3 on, 1 off, whatever the weekday"]].map(([v, i, l, d]) => {
     const on = (a.scheduleMode === "rolling") === (v === "rolling");
-    return `<button class="goal ${on ? "on" : ""}" style="--c:var(--purple)" role="radio" aria-checked="${on}" data-act="pfMode" data-v="${v}"><span>${i}</span><b>${l}</b><small>${d}</small></button>`; }).join("")}</div>
+    return `<button class="goal ${on ? "on" : ""}" style="--c:var(--purple)" role="radio" aria-checked="${on}" data-act="pfMode" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${d}</small></button>`; }).join("")}</div>
   ${a.scheduleMode === "rolling" ? `<div class="row2"><label class="field">Days on${sel("daysOn", a.daysOn ?? 3, [1, 2, 3, 4, 5, 6].map(n => [n, n]))}</label><label class="field">Days off${sel("daysOff", a.daysOff ?? 1, [1, 2, 3].map(n => [n, n]))}</label></div>
   <p class="caption">${a.daysOn ?? 3} days on, ${a.daysOff ?? 1} off, repeating from the day you build it.</p>`
   : `<label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, `${n} days`]))}</label>
@@ -59,7 +60,7 @@ function strengthFields(a) {
 export function applyAnswers(t, answers) { return PM.buildFromAnswers(t, answers); }
 
 // ---------- Program page ----------
-const kindIcon = { strength: "🏋️", mixed: "🏋️", zone2: "🫀", intervals: "🏃", gentleIntervals: "🚶", mobility: "🤸", recovery: "🚶" };
+const kindIcon = { strength: "barbell", mixed: "dumbbell", zone2: "heart", intervals: "run", gentleIntervals: "walk", mobility: "mobility", recovery: "walk" };
 function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
 function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week);
@@ -83,8 +84,8 @@ function dayCard(t, program, di, week, today, pos) {
   const mainDone = Number.isInteger(dayNo) && dayNo > 0 ? roll.lapDone.has(dayNo) : doneDay(d.label, d.weekday, di);
   const extraDone = later.map(j => doneDay(program.days[j].label, program.days[j].weekday, j));
   const allDone = mainDone && extraDone.every(Boolean);
-  const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${done ? ` <span class="tag green">✓ Done</span>` : ""}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
-  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${kindIcon[d.kind] || "•"} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${allDone ? ` <span class="tag green">✓ Done</span>` : ""}<small>${total} min across ${later.length + 1} session${later.length ? "s" : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${done ? ` <span class="tag green">${I("check")} Done</span>` : ""}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
+  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${I(kindIcon[d.kind] || "circle")} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${allDone ? ` <span class="tag green">${I("check")} Done</span>` : ""}<small>${total} min across ${later.length + 1} session${later.length ? "s" : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
   ${sessionCard(1, "Main", `${mins(di)} min`, `${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}${extra.length ? `<ul class="list">${extra.map(p => `<li><span${p.reason ? ' class="has-why"' : ""}>${p.reason ? `<b>${esc(p.name)}</b><small class="day-why">${esc(p.reason)}</small>` : esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}`, di, mainDone)}
   ${later.map((j, k) => { const x = program.days[j];
     return sessionCard(k + 2, x.label, `${mins(j)} min`, `<p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>`, j, extraDone[k]); }).join("")}</section>`;
@@ -99,7 +100,7 @@ function mesoCard(t, program, pos) {
   const rows = PM.mesoTable(program), groups = SP.MUSCLE_GROUPS.filter(g => rows.some(r => r.sets[g] > 0));
   const cell = (r, inner, head = false) => `<${head ? "th" : "td"} class="${r.deload ? "deload" : ""} ${pos && r.week === pos.week ? "now" : ""}">${inner}</${head ? "th" : "td"}>`;
   const total = r => Math.round(Object.values(r.sets).reduce((a, b) => a + b, 0));
-  return `<section class="card" id="meso"><div class="row-between"><h3>🗓️ Mesocycle</h3>${pos ? `<small class="muted">Cycle ${pos.cycle}</small>` : ""}</div>
+  return `<section class="card" id="meso"><div class="row-between"><h3>${I("calendar")} Mesocycle</h3>${pos ? `<small class="muted">Cycle ${pos.cycle}</small>` : ""}</div>
   ${pos ? `<p><b>Week ${pos.week} of ${pos.total}: ${esc(pos.phase?.name || "")}${pos.deload ? " (deload)" : ""}</b><br><small class="muted">${esc(pos.phase?.focus || "")} Target: ${pos.rir} reps in reserve on every working set.</small></p>
   <div class="segbar meso-bar">${rows.map(r => `<span class="${r.week < pos.week ? "on" : ""} ${r.week === pos.week ? "now" : ""} ${r.deload ? "dl" : ""}" title="Week ${r.week}"></span>`).join("")}</div>` : ""}
   <p class="caption phases">${phaseRuns(rows).map(([a, b, name, dl]) => `<span class="${dl ? "dl" : ""}">${a === b ? `Week ${a}` : `Weeks ${a}–${b}`}: ${esc(name)}</span>`).join(" · ")}</p>
@@ -120,12 +121,12 @@ function goalBanners(a, program) {
   const step = prev ? `<button class="btn" data-act="goalStepDown">Step down to ${esc(GL.levelById(prev).name)}</button>` : "";
   const change = `<button class="btn" data-act="goalChange">Pick a different goal</button>`;
   const over = program.overrides || [], lim = program.limits || [];
-  return `${over.length ? `<section class="card banner goal-override"><div><b>🎯 Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>${esc(g.name)} needs this to be trained properly. If it is too much, step down a level or pick a lighter goal and your own settings come back.</small></div><div class="row-end">${step}${change}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>⚠️ ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : injuryWord(l.area))} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Safety limits are never overridden, so this program trains your goal as far as it safely can. A clinician can tell you what is safe for you. Stepping down a level or picking a lighter goal asks for less of what ${lim.length > 1 ? "these limits rule" : "this limit rules"} out.</small></div><div class="row-end">${step}${change}</div></section>` : ""}`;
+  return `${over.length ? `<section class="card banner goal-override"><div><b>${I("target")} Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>${esc(g.name)} needs this to be trained properly. If it is too much, step down a level or pick a lighter goal and your own settings come back.</small></div><div class="row-end">${step}${change}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>${I("warning")} ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : injuryWord(l.area))} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Safety limits are never overridden, so this program trains your goal as far as it safely can. A clinician can tell you what is safe for you. Stepping down a level or picking a lighter goal asks for less of what ${lim.length > 1 ? "these limits rule" : "this limit rules"} out.</small></div><div class="row-end">${step}${change}</div></section>` : ""}`;
 }
 export function programView(title) {
   const t = T(), program = t.customProgram;
   if (!program) {
-    return `<div class="page">${title("Program")}<section class="card center build-card"><div class="big-icon">🧭</div><h2>Build Your Program</h2>
+    return `<div class="page">${title("Program")}<section class="card center build-card"><div class="big-icon">${I("compass")}</div><h2>Build Your Program</h2>
     <p class="muted">Answer a few questions: your age, schedule, equipment and any injuries. Your goal decides what the program prioritises. The engine builds one program and a mesocycle around them.</p>
     <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
@@ -147,9 +148,9 @@ export function programView(title) {
   ${!(a.sessionsPerDay > 1) ? `<section class="card banner"><div><b>One session a day</b><small>Your program has a single session a day. The optimal default is up to 2 a day: a main session plus short extras (mobility, Zone 2, steps) inside your daily time budget. Rebuild to add them — history, XP, records and streaks are kept.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Add a Second Session</button></div></section>` : ""}
   ${fatigue.length ? `<section class="card banner"><div><b>SmartCoach fatigue check</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue across recent sessions. Take a deload week or repeat this week lighter.</small></div><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button></section>` : ""}
   ${PM.coachFlags(t, program).map(f => f.kind === "pain"
-    ? `<section class="card banner"><div><b>🩹 Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
-    : `<section class="card banner"><div><b>🎯 Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
-  ${(t.prefs?.log || []).length ? `<section class="card"><h3>🧠 What your program learned</h3>${t.prefs.log.slice(0, 6).map(l => `<p class="caption">${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</p>`).join("")}<p class="caption">The engine only keeps changes that stay inside your equipment, injuries and weekly limits. Rebuilding keeps learned swaps when they still fit.</p></section>` : ""}
+    ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
+    : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
+  ${(t.prefs?.log || []).length ? `<section class="card"><h3>${I("brain")} What your program learned</h3>${t.prefs.log.slice(0, 6).map(l => `<p class="caption">${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</p>`).join("")}<p class="caption">The engine only keeps changes that stay inside your equipment, injuries and weekly limits. Rebuilding keeps learned swaps when they still fit.</p></section>` : ""}
   ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>We filled some answers in from your earlier setup. Review them and rebuild if anything is off.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
   ${prev ? `<section class="card banner"><div><b>${prev.name ? `Your program is now built from your answers (was: ${esc(prev.name)}).` : "Your program was rebuilt with the latest programming rules."}</b><small>Prebuilt and hand-made programs are gone: the engine builds one program from your answers. Your history, XP, records and streaks are kept.</small></div><button class="btn" data-act="dismissPrev">Got it</button></section>` : ""}
   ${changes?.length ? `<section class="card banner changes"><div><b>What changed</b><ul>${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div><button class="btn" data-act="dismissChanges">Dismiss</button></section>` : ""}
@@ -173,7 +174,7 @@ function builderSheet(s) {
   const has = !!T().customProgram;
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
-  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   ${profileStep(s.a, { all: true })}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
@@ -194,7 +195,7 @@ function swapSheet(s) {
   const p = T().customProgram, it = p?.days[s.di]?.items[s.ii];
   if (!it) return "";
   const opts = PM.swapOptions(p, s.di, s.ii);
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(PM.displayName(it.name, PM.itemImplement(it, p)))}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(PM.displayName(it.name, PM.itemImplement(it, p)))}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   <p class="caption">Same movement, equipment you have, safe for your marked injuries, and no muscle over its weekly limit. Sets and reps stay the same. Rebuilding the program resets swaps.</p>
   ${opts.length ? opts.map(n => `<button class="row-btn" data-act="swapPick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, p)))}</button>`).join("") : `<p class="muted">No approved alternative for this one.</p>`}</div></div>`;
 }
@@ -286,12 +287,12 @@ export function equipmentView(title) {
   if (ui.gearDraft && !ui.gearDraft.gear) ui.gearDraft = null; // drafts from the first Equipment build were plain arrays
   const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved) || !saved.skillsAnswered, u = d.unit;
   const groups = [...new Set(PG.GEAR_ITEMS.map(g => g[3]))];
-  const PRESETS = [["Full Gym", "🏋️", "Full gym"], ["Home Gym", "🏠", "Home gym"], ["Minimal", "💪", "Dumbbells & bands"], ["Bodyweight", "🤸", "Bodyweight only"]];
+  const PRESETS = [["Full Gym", "rack", "Full gym"], ["Home Gym", "home", "Home gym"], ["Minimal", "dumbbell", "Dumbbells & bands"], ["Bodyweight", "mobility", "Bodyweight only"]];
   const sameAs = name => name === d.preset || (!d.preset && [...presetGear({ equipment: name })].sort().join() === [...d.gear].sort().join());
   const current = PRESETS.find(([name]) => sameAs(name));
   return `<div class="page">${title("Equipment")}
   <section class="card equip-quick"><h3>Where are you training?</h3><p class="caption">One tap sets everything for that place. Then save, and the program rebuilds around it. Your place in the mesocycle, history and records are kept.</p>
-  <div class="cards2 equip-presets" role="group" aria-label="Quick equipment setups">${PRESETS.map(([name, icon, label]) => `<button type="button" class="goal ${current?.[0] === name ? "on" : ""}" style="--c:var(--cyan)" data-act="gearPreset" data-p="${name}" aria-pressed="${current?.[0] === name}"><span>${icon}</span><b>${label}</b></button>`).join("")}</div>
+  <div class="cards2 equip-presets" role="group" aria-label="Quick equipment setups">${PRESETS.map(([name, icon, label]) => `<button type="button" class="goal ${current?.[0] === name ? "on" : ""}" style="--c:var(--cyan)" data-act="gearPreset" data-p="${name}" aria-pressed="${current?.[0] === name}"><span>${I(icon)}</span><b>${label}</b></button>`).join("")}</div>
   <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}${dirty && t.customProgram ? " Changes are not saved yet." : ""}</p>
   ${dirty && t.customProgram ? `<button class="btn primary wide" data-act="gearSaveTop">Save and rebuild my program</button><button class="btn wide" data-act="gearUndoTop">Undo changes</button>` : ""}</section>
   <section class="card"><p class="muted">Or tick everything you can train with, one by one. Your program only uses these, and "Find substitute" in a workout picks from them too. Bodyweight exercises are always included. For weights, we tick what most ${a.equipment === "Full Gym" ? "gyms" : "homes"} have: untick any you don't.</p>
@@ -300,7 +301,7 @@ export function equipmentView(title) {
   <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
   <div class="weights skills" role="group" aria-label="Bodyweight skills">${GY.SKILLS.map(([id, name]) => `<button type="button" class="wchip ${d.skills.includes(id) ? "on" : ""}" data-act="skillToggle" data-id="${id}" aria-pressed="${d.skills.includes(id)}">${esc(name)}</button>`).join("")}</div>
   <p class="caption">Your program uses the skills you have (pull-ups, dips, pistols, handstand push-ups, muscle-ups…) and adds a short skill block to lifting days that works toward the next one. ${d.skillsAnswered ? "" : "<b>Save once to turn on skill practice</b>, even if you tick none."}</p>
-  <ul class="gear-list"><li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">🤸</span><span>Bodyweight (always)</span></label></li></ul>
+  <ul class="gear-list"><li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">${I("mobility")}</span><span>Bodyweight (always)</span></label></li></ul>
   <div class="row2 sticky-save"><button class="btn primary" data-act="gearSave" ${dirty && t.customProgram ? "" : "disabled"}>Save and rebuild my program</button>${dirty ? `<button class="btn" data-act="gearReset">Undo changes</button>` : ""}</div>
   ${t.customProgram ? `<p class="caption">Rebuilding keeps your workout history, XP, records, streaks and your place in the mesocycle. Prescribed dumbbell, kettlebell and medicine-ball loads snap to the weights you ticked.</p>` : `<p class="caption">Build your program first (Program tab); it will use this list.</p>`}</section></div>`;
 }

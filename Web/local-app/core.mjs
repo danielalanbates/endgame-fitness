@@ -1,5 +1,6 @@
 // core.mjs — shared state, persistence, helpers and action registry for the web port.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { stripEmoji } from "./icons.mjs";
 import * as L from "./local-game.mjs";
 import * as AS from "./account-sync.mjs";
 import { inferTracking, normalizeName, parseTarget } from "./plan-text.mjs";
@@ -122,7 +123,7 @@ let noticeTimer;
 export function note(text) {
   const el = globalThis.document?.getElementById("notice");
   if (!el) return;
-  el.textContent = text;
+  el.textContent = stripEmoji(text); // plain text: any emoji in a message is dropped (7.56.0, the app draws its own icons)
   el.classList.toggle("show", !!text);
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { el.textContent = ""; el.classList.remove("show"); }, 5000);

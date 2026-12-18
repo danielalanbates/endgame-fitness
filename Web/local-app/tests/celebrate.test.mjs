@@ -9,7 +9,7 @@ test("a plain set gets a small pop; combos and finished exercises get a bigger o
   const a = C.setCheer({ gain: 12, combo: 0 }), b = C.setCheer({ gain: 12, combo: 2 }), c = C.setCheer({ gain: 12, combo: 4 }), d = C.setCheer({ gain: 12, combo: 0, exerciseDone: true });
   assert.deepEqual([a.tier, b.tier, c.tier, d.tier], [1, 2, 3, 3]);
   assert.equal(a.label, "+12 XP"); assert.equal(a.sub, "");
-  assert.equal(b.sub, "Combo x2"); assert.equal(c.sub, "🔥 Combo x4");
+  assert.equal(b.sub, "Combo x2"); assert.equal(c.sub, "Combo x4"); // 7.56.0: no emoji in the text, the sparkles carry the fire
   assert.equal(d.sub, "Exercise complete!");
   assert.equal(C.setCheer({ gain: 9, combo: 5, exerciseDone: true }).sub, "Exercise complete! · Combo x5");
   assert.ok(a.sparks < b.sparks && b.sparks < c.sparks, "more sparkles as it gets better");

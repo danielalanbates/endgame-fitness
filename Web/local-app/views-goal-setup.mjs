@@ -4,6 +4,7 @@
 // as a pre-filled sheet right after they pick a goal on the Goals page. The tree widgets come from
 // views-goals.mjs; what a goal needs comes from goals.mjs (goalNeeds / missingForGoal).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { icon as I } from "./icons.mjs";
 import { saveAnswersToAccount, ui, persist, T, G, esc, note, actions, render, unit, val, openSheet, closeSheet } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
@@ -28,11 +29,11 @@ function levelPanel(goal) {
 }
 /** Onboarding step: pick a goal and a level (or skip and pick later from the dashboard). */
 export function onboardingGoalStep(o) {
-  const head = `<h2>🎯 What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs.</p>`;
+  const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs.</p>`;
   if (o.pursuit) {
     const g = GL.goalById(o.pursuit.id), lvl = GL.levelById(o.pursuit.level);
     const where = GL.pathTo(g.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
-    return `${head}<section class="card soft"><h3>✓ ${esc(g.icon)} ${esc(g.name)} · level 1 (${esc(lvl.name)})</h3>
+    return `${head}<section class="card soft"><h3>${I("check")} ${esc(g.icon)} ${esc(g.name)} · level 1 (${esc(lvl.name)})</h3>
     <p class="caption">${where ? `${where} · ` : ""}${o.pursuit.goalTimeSecs ? `goal time ${GL.formatGoalTime(o.pursuit.goalTimeSecs)} · ` : ""}${esc(g.blurb)}</p>
     <div class="row-end"><button class="btn" data-act="obGoalChange">Change goal</button></div></section>`;
   }
@@ -59,15 +60,15 @@ export function onboardingNeedsStep(o, experienceOptions) {
   const e = { squat: [225, 102], bench: [185, 84], deadlift: [275, 125] };
   const fields = lifts.map(l => { const k = OB_KEY[l.field]; return `<label class="field">${l.label} (5-rep max)<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${e[k][1]})` : `Weight in lbs (e.g., ${e[k][0]})`}" value="${esc(o[k])}"></label>`; }).join("");
   if (!goal) {
-    return `<h2>💪 A bit about your training</h2><p class="muted">No goal yet, so we'll build a balanced program. How long have you trained consistently? This sets exercise count, sets per exercise and how hard the program pushes.</p>
+    return `<h2>${I("muscle")} A bit about your training</h2><p class="muted">No goal yet, so we'll build a balanced program. How long have you trained consistently? This sets exercise count, sets per exercise and how hard the program pushes.</p>
     <div class="cards2">${experienceOptions.map(([v, , years, i], k) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)"][k]}" data-act="obExperience" data-v="${v}"><span>${i}</span><b>${v}</b><small>${years}</small></button>`).join("")}</div>
     <p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
-    <p class="hint">💡 Not sure? Leave any empty: your first session of that lift sets the baseline.</p>`;
+    <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline.</p>`;
   }
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
-  return `<h2>📍 Details for your goal</h2><p class="muted">${esc(g.icon)} <b>${esc(g.name)} · ${esc(lvl.name)}</b> measures the items below, so these are the only strength questions we'll ask.</p>
+  return `<h2>${I("pin")} Details for your goal</h2><p class="muted">${esc(g.icon)} <b>${esc(g.name)} · ${esc(lvl.name)}</b> measures the items below, so these are the only strength questions we'll ask.</p>
   ${lifts.length ? `<p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
-  <p class="hint">💡 Not sure? Leave any empty: your first session of that lift sets the baseline, and the goal measures it from what you log.</p>` : ""}
+  <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline, and the goal measures it from what you log.</p>` : ""}
   ${skills.length ? `<h3 class="gear-group">Bodyweight skills: tick what you can do</h3>${skillChips(skills, o.skills || [], "obSkill")}
   <p class="caption">Leave them all empty if you can't do any yet. Your program practises the next step toward each one.</p>` : ""}`;
 }
@@ -77,7 +78,7 @@ export function onboardingNeedsStep(o, experienceOptions) {
 export const needsConfirm = t => { const a = PG.normalizeAnswers(t.programming || {}); return !!a.pursuitGoal && a.goalConfirmed !== a.pursuitGoal.id; };
 function confirmCard(t) {
   const g = GL.goalById(currentGoal(t).id);
-  return `<section class="card banner goal-confirm"><div><b>✅ Confirm your details for ${esc(g.name)}</b><small>We filled in your earlier answers. Check them and confirm so the program fits you.</small></div><button class="btn primary sm" data-act="goalSetupOpen">Review and confirm</button></section>`;
+  return `<section class="card banner goal-confirm"><div><b>${I("check")} Confirm your details for ${esc(g.name)}</b><small>We filled in your earlier answers. Check them and confirm so the program fits you.</small></div><button class="btn primary sm" data-act="goalSetupOpen">Review and confirm</button></section>`;
 }
 function needsCard(t, { dismissable }) {
   const goal = currentGoal(t);
@@ -87,7 +88,7 @@ function needsCard(t, { dismissable }) {
   const m = GL.missingForGoal(goal, { profile: t.profile, answers, sessions: t.sessions });
   if (!m.any || (dismissable && t.needsDismissed === `${goal.id}:${goal.level}`)) return "";
   const g = GL.goalById(goal.id), u = unit(), picked = ui.needSkills ?? answers.skills;
-  return `<section class="card goal-needs"><h3>📍 Finish setting up for ${esc(g.name)}</h3>
+  return `<section class="card goal-needs"><h3>${I("pin")} Finish setting up for ${esc(g.name)}</h3>
   <p class="muted">Your goal measures these, and we don't have them yet. Fill in what you know; leave the rest empty and your logged training will fill it in.</p>
   ${m.lifts.map(l => `<label class="field">${esc(l.label)} 5-rep max (${u})<input name="need-${l.field}" data-input="needVal" data-field="${l.field}" inputmode="decimal" placeholder="Not sure" value="${esc(ui.needVals?.[l.field] ?? "")}"></label>`).join("")}
   ${m.skills.length ? `<h3 class="gear-group">Bodyweight skills: tick what you can do</h3>${skillChips(m.skills, picked, "needSkill")}` : ""}
@@ -100,7 +101,7 @@ export const goalNeedsCard = t => needsCard(t, { dismissable: false });
 export function goalPromptCard() {
   const t = T();
   if (currentGoal(t)) return needsCard(t, { dismissable: true });
-  return `<section class="card banner goal-prompt"><div><b>🎯 Pick your goal</b><small>Your goal comes first: it shapes your program and what we track. Running, strength, CrossFit, hiking, sport and more, each at four levels.</small></div><button class="btn primary" data-act="tab" data-tab="goals">Pick a goal</button></section>`;
+  return `<section class="card banner goal-prompt"><div><b>${I("target")} Pick your goal</b><small>Your goal comes first: it shapes your program and what we track. Running, strength, CrossFit, hiking, sport and more, each at four levels.</small></div><button class="btn primary" data-act="tab" data-tab="goals">Pick a goal</button></section>`;
 }
 
 // ---------- Actions ----------
@@ -176,7 +177,7 @@ export function goalSetupSheet(s) {
   if (!goal) return "";
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level), need = GL.goalNeeds(goal.id, goal.level), d = s.d, u = unit();
   const field = (k, label, extra = "") => `<label class="field">${label}<input data-input="gsVal" data-k="${k}" inputmode="decimal" value="${esc(d[k])}" ${extra}></label>`;
-  return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(g.icon)} Set up for ${esc(g.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">✕</button></header>
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(g.icon)} Set up for ${esc(g.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   <p class="muted">Your goal is set (${esc(lvl.name)}) and the program is built around it. We filled in what you told us before. <b>Check each answer and tap Confirm</b>, changing anything that's out of date.</p>
   <h3>About you</h3>
   ${field("age", "Age", 'maxlength="3"')}
@@ -268,7 +269,7 @@ export function goalLevelUpSheet(s) {
   const g = GL.goalById(s.goalId);
   if (!g) return "";
   const when = s.pending ? `Your program steps up to ${esc(LEVEL_NAME(s.to))} when this mesocycle ends${s.pos ? ` (week ${s.pos.week} of ${s.pos.total})` : ""}, so you finish this block as planned.` : "Your program has stepped up too.";
-  return `<div class="alert-wrap"><div class="alert levelup"><small>🏆 LEVEL UP</small><div class="lv word">${esc(LEVEL_NAME(s.to))}</div>
+  return `<div class="alert-wrap"><div class="alert levelup"><small>${I("trophy")} LEVEL UP</small><div class="lv word">${esc(LEVEL_NAME(s.to))}</div>
   <p><b>${esc(g.icon)} ${esc(g.name)}</b>: you met every ${esc(LEVEL_NAME(s.from))} benchmark.</p><p class="caption">${when} Your new targets are on the Goals page.</p>
   <button class="btn primary" data-act="goalLevelUpDone">Let's go</button></div></div>`;
 }

@@ -3,7 +3,13 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
-Updated December 17, 2026.
+Updated December 18, 2026.
+
+## 2026-12-18: Forge look, the app's own icons, Appearance setting (7.56.0)
+- Daniel: looks generic, no emoji, "All graphics should be custom made". Two directions were mocked (/mnt/project-files/design-preview/mock in the channel, preview artifact); he picked Forge. Full reference: `Docs/DESIGN_SYSTEM.md`.
+- New files: `icons.mjs` (icon set, `icon`, `drawIcon`, `stripEmoji`, `iconizeHtml`, `LEGACY`), `theme.mjs` (Appearance), six woff2 fonts and `fonts-OFL.txt`, all in build-web FILES and sw.js. `style.css` token block replaced (dark and light) plus a Forge layer near the end.
+- `app.mjs` full renders go through `iconizeHtml`; `note()` strips emoji. Data modules still hold emoji (mapped to icons); `program-generator.mjs` untouched so no MODEL_VERSION bump.
+- Not checked: a real phone and a real Mac (screenshots were from a headless browser at 390 and 1280 wide, both themes); browser e2e suite not run here (two e2e steps updated for the removed emoji box and icon labels).
 
 ## 2026-12-17: Google profile picture when signed in (7.55.0)
 - Daniel asked to show the Google user's profile picture when logged in. The website's Google sign-in (website repo, functions/api/auth) already stores `claims.picture` in `users.avatar_url` (only backfilled when empty, never refreshed). `Server/functions/api/endgame/[[path]].js` `accountPicture()` reads it for `GET me` only (separate try/catch query, so a missing column means "no picture", never a failed sign-in) and passes it on only if it matches `GOOGLE_PICTURE` (https, *.googleusercontent.com).

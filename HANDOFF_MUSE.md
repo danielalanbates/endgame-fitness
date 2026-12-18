@@ -108,6 +108,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
    `endgame-engine.mjs`, `social.mjs`, `gym-party.mjs`, `player-card.mjs`, `legacy-movement-ids.mjs`, `science.mjs`, `pain-rules.mjs`.
 3. Every module imported by `app.mjs` is listed in `scripts/build-web.mjs` (`FILES`) and `Web/local-app/sw.js`.
 4. When `style.css` changes, update `?v=css-<8 hex of sha256>` in `index.html` and `sw.js`.
+4b. Look: Forge design system (`Docs/DESIGN_SYSTEM.md`). No emoji in screens, only icons from `icons.mjs` (no icon packs), colours only from tokens.
 5. `sw.js` never intercepts `/api/`.
 6. No Apple Health, HealthKit, Game Center or "Endgame Engine" wording in the web UI.
 7. The web app mirrors the Mac app's layout and names, and stays mobile friendly.
@@ -172,5 +173,6 @@ batesai.org/endgamefitness and open on GitHub.
 26. (Built, waiting for Daniel's yes) Skip a workout with a required reason from a list; each reason changes the program (lighter loads, earlier deload, pain exclusions, shorter days, less volume) and a dragon pop-up shows the change (`Docs/SKIP_WORKOUT.md`). Next: ask Daniel how the rules feel after real skips.
 29. (Done 7.47.0) Workouts goes on to the next microcycle: a ◀ Previous / Next ▶ microcycle bar, day arrows that cross cycles, and look-ahead days planned for their own mesocycle week (`rolling.mjs` `cycleStartMs`, `stepDay`; `Docs/ROLLING_SCHEDULE.md`). Next: a real-phone look; looking back at what was logged in past microcycles; an optional "train ahead" Start on look-ahead days if Daniel wants it.
 30. (Done 7.48.0) Launch guard: the app can no longer sit on "Loading…" forever (`launch-guard.mjs`, `window.__egfReady`, `__egfLaunchProblem`; see Docs/STATUS.md). Daniel's Dec 16 "not loading" cause is still unknown; if he reports the "didn't start" screen, its "What went wrong" line names the error.
+31. (Done 7.56.0) Forge look: the app's own icons, no emoji, Appearance setting (`Docs/DESIGN_SYSTEM.md`). Next: move data-module emoji to icon names as modules are touched; sync Appearance with the account if wanted; port Forge to the Mac app.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

@@ -4,6 +4,7 @@
 //
 // The rules are in skip-reasons.mjs (what each reason changes, and why) and skip-workout.mjs (applying them). This file only draws
 // and saves. See Docs/SKIP_WORKOUT.md.
+import { icon as I } from "./icons.mjs";
 import { store, ui, persist, cur, T, esc, note, actions, render, openSheet, closeSheet, saveAnswersToAccount, syncPainLog } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as SR from "./skip-reasons.mjs";
@@ -32,7 +33,7 @@ function whySheet(s) {
   const preview = ready ? SW.previewSkip(t, d.reason, { area: d.area, hurt: d.hurt }).lines : [];
   const pain = d.reason === "pain" ? `<p><b>Where does it hurt?</b></p><div class="chips" role="group" aria-label="Where does it hurt">${PAIN_AREAS.map(a => `<button type="button" class="chip ${d.area === a ? "on" : ""}" data-act="skipArea" data-v="${esc(a)}" aria-pressed="${d.area === a}">${esc(a)}</button>`).join("")}</div>
     <p><b>How bad is it?</b></p><div class="chips" role="group" aria-label="How bad">${SR.HURT.map(([v, label]) => `<button type="button" class="chip ${d.hurt === v ? "on" : ""}" data-act="skipHurt" data-v="${v}" aria-pressed="${d.hurt === v}">${esc(label)}</button>`).join("")}</div>` : "";
-  return `<div class="sheet-wrap"><div class="sheet small skip-sheet" role="dialog" aria-modal="true" aria-labelledby="skipTitle"><header><h2 id="skipTitle">Skip ${esc(sk.k ? `Day ${sk.k}: ` : "")}${esc(sk.label)}?</h2><button class="x" data-act="closeSheet" aria-label="Keep the workout">✕</button></header>
+  return `<div class="sheet-wrap"><div class="sheet small skip-sheet" role="dialog" aria-modal="true" aria-labelledby="skipTitle"><header><h2 id="skipTitle">Skip ${esc(sk.k ? `Day ${sk.k}: ` : "")}${esc(sk.label)}?</h2><button class="x" data-act="closeSheet" aria-label="Keep the workout">${I("close")}</button></header>
     <p class="caption">Pick why. Your answer shapes your program from here on.</p>
     <div class="skip-reasons" role="group" aria-label="Why are you skipping">${SR.SKIP_REASONS.map(r => reasonRow(r, d.reason === r.id)).join("")}</div>
     ${pain}

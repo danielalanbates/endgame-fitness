@@ -94,11 +94,11 @@ export function startLabel(spec, e) {
   if (!spec) return "";
   const many = (e?.sets?.length || 1) > 1;
   switch (spec.kind) {
-    case "steady": return many ? `▶ Start set ${spec.sets[0] + 1} · ${lengthText(spec.work[0])}` : `▶ Start ${lengthText(spec.work[0])} timer`;
-    case "intervals": return `▶ Start intervals · ${spec.work.length} × ${lengthText(spec.work[0])}`;
-    case "amrap": return `▶ Start ${spec.minutes} min AMRAP clock`;
-    case "emom": return `▶ Start ${spec.minutes} min EMOM clock`;
-    default: return many && spec.sets.length ? `▶ Start stopwatch · set ${spec.sets[0] + 1}` : "▶ Start stopwatch";
+    case "steady": return many ? `Start set ${spec.sets[0] + 1} · ${lengthText(spec.work[0])}` : `Start ${lengthText(spec.work[0])} timer`;
+    case "intervals": return `Start intervals · ${spec.work.length} × ${lengthText(spec.work[0])}`;
+    case "amrap": return `Start ${spec.minutes} min AMRAP clock`;
+    case "emom": return `Start ${spec.minutes} min EMOM clock`;
+    default: return many && spec.sets.length ? `Start stopwatch · set ${spec.sets[0] + 1}` : "Start stopwatch";
   }
 }
 

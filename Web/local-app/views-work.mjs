@@ -8,6 +8,7 @@
 //    hard part ends. AMRAP and EMOM only keep time: the score is yours to log.
 //  - Pause, resume, or stop early and log what you did. The clock counts real time, so a phone that slept catches up, and the
 //    timer is saved with the workout so it survives a page reload. The screen is kept awake while it runs.
+import { icon as I } from "./icons.mjs";
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as WT from "./work-timer.mjs";
 import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
@@ -53,9 +54,9 @@ function tick() {
     tickSet(hit.ei, si, !lastSet, w.spec.countUp ? w.spec.work[0] : 0);
   });
   if (over) {
-    if (w.spec.kind === "amrap") note("⏱ Time! Log your rounds.");
-    else if (w.spec.kind === "emom") note("⏱ EMOM done. Log your reps for each minute.");
-    else if (!w.spec.sets.length) note("⏱ Time cap! Log what you finished.");
+    if (w.spec.kind === "amrap") note("Time! Log your rounds.");
+    else if (w.spec.kind === "emom") note("EMOM done. Log your reps for each minute.");
+    else if (!w.spec.sets.length) note("Time cap! Log what you finished.");
     persist();
     return render();
   }
@@ -77,10 +78,10 @@ globalThis.document?.addEventListener?.("visibilitychange", () => { if (!documen
 /** The Start button for a timed exercise (empty when the exercise gets no timer). `compact` is the small ▶ for a folded warm-up row. */
 export function startButton(e, ei, compact = false) {
   const a = activeWorkout(), w = a?.workTimer;
-  if (w && w.id === e.id) return compact ? `<span class="chip hint work-running" title="Timer running at the top">⏱</span>` : `<div class="work-start"><small class="muted">⏱ The timer is running at the top of the screen.</small></div>`;
+  if (w && w.id === e.id) return compact ? `<span class="chip hint work-running" title="Timer running at the top">${I("stopwatch")}</span>` : `<div class="work-start"><small class="muted">${I("stopwatch")} The timer is running at the top of the screen.</small></div>`;
   const spec = WT.timerSpec(e); if (!spec) return "";
-  if (compact) return `<button type="button" class="btn sm primary work-start-mini" data-act="workStart" data-ei="${ei}" aria-label="Start the timer for ${esc(e.name)}">${esc(WT.startLabel(spec, e))}</button>`; // a worded button, not a bare ▶: the start must be obvious on the folded warm-up row too
-  return `<div class="work-start"><button type="button" class="btn primary" data-act="workStart" data-ei="${ei}">${esc(WT.startLabel(spec, e))}</button></div>`;
+  if (compact) return `<button type="button" class="btn sm primary work-start-mini" data-act="workStart" data-ei="${ei}" aria-label="Start the timer for ${esc(e.name)}">${I("play")}${esc(WT.startLabel(spec, e))}</button>`; // a worded button, not a bare ▶: the start must be obvious on the folded warm-up row too
+  return `<div class="work-start"><button type="button" class="btn primary" data-act="workStart" data-ei="${ei}">${I("play")}${esc(WT.startLabel(spec, e))}</button></div>`;
 }
 /** The bar at the top of the workout while a timer is on. Also restarts the clock after a page reload. */
 export function workBar() {
@@ -89,11 +90,11 @@ export function workBar() {
   const plan = WT.buildPlan(w.spec), ms = Math.min(clockMs(w), plan.totalMs), ro = WT.readout(w.spec, plan, ms, { paused: !w.running });
   const soundOn = soundIsOn(T().settings), el = ro.st.elapsedSecs;
   const loggable = (w.spec.kind === "steady" || w.spec.kind === "stopwatch") && w.spec.sets.length && el >= 5;
-  const buttons = w.running ? `<button class="btn sm" data-act="workPause">⏸ Pause</button>`
-    : `<button class="btn sm primary" data-act="workResume">▶ Resume</button>${loggable ? `<button class="btn sm" data-act="workLog">Log ${WT.fmtClock(el)}</button>` : `<button class="btn sm" data-act="workLog">Stop</button>`}<button class="btn sm" data-act="workCancel" aria-label="Cancel the timer without logging">Cancel</button>`;
+  const buttons = w.running ? `<button class="btn sm" data-act="workPause">${I("pause")} Pause</button>`
+    : `<button class="btn sm primary" data-act="workResume">${I("play")} Resume</button>${loggable ? `<button class="btn sm" data-act="workLog">Log ${WT.fmtClock(el)}</button>` : `<button class="btn sm" data-act="workLog">Stop</button>`}<button class="btn sm" data-act="workCancel" aria-label="Cancel the timer without logging">Cancel</button>`;
   return `<div class="workbar" data-phase="${ro.key}" data-left="${ro.left || ""}" role="timer" aria-label="Exercise timer">
     <div class="wb-top"><span class="wb-word">${esc(ro.word)}</span><b class="wb-clock">${esc(ro.clock)}</b>
-      <span class="wb-btns">${buttons}<button class="btn sm" data-act="workSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${soundOn ? "🔊" : "🔇"}</button></span></div>
+      <span class="wb-btns">${buttons}<button class="btn sm" data-act="workSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${I(soundOn ? "volume" : "mute")}</button></span></div>
     <div class="wb-line">${esc(ro.line)}</div>
     <div class="wb-bar" aria-hidden="true"><span style="width:${ro.pct}%"></span></div></div>`;
 }

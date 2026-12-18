@@ -1,6 +1,7 @@
 // views-checkin.mjs — the quick questions before and after a workout (checkins.mjs has the logic), the notes on the
 // Program page and the Progress card.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { icon as I } from "./icons.mjs";
 import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, unit } from "./core.mjs";
 import * as CK from "./checkins.mjs";
 import { roundToLoadable } from "./smart-coach.mjs";
@@ -49,7 +50,7 @@ const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="gr
 export function checkinSheets(s) {
   if (s.name === "preCheck") {
     const d = s.d;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">✕</button></header>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">${I("close")}</button></header>
     <p class="caption">A few taps so today's workouts fit how you feel. Asked once a day: later workouts today use these answers. Every answer is optional, and you can turn this off in Settings.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
@@ -59,11 +60,11 @@ export function checkinSheets(s) {
   }
   if (s.name === "postCheck") {
     const d = s.d;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">✕</button></header>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">${I("close")}</button></header>
     <p class="caption">Your answers help your program fit you. Every answer is optional.</p>
     <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
-    ${d.pain === "sharp" ? `<p class="caption safety-note">⚠️ Sharp pain is a stop sign. Log it on that lift (⋯ menu on the exercise) so your program swaps it out, and have a clinician look at it if it doesn't settle. This is not medical advice.</p>` : ""}
+    ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain is a stop sign. Log it on that lift (⋯ menu on the exercise) so your program swaps it out, and have a clinician look at it if it doesn't settle. This is not medical advice.</p>` : ""}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
     <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}
     <label class="field">Anything else? (optional)<input name="ckNote" maxlength="200" value="${esc(d.note || "")}" placeholder="e.g. left knee twinged on lunges"></label>
@@ -108,16 +109,16 @@ Object.assign(actions, {
 /** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
 export function activeNote(a) {
   const adv = a?.pre ? CK.adviceFor(a.pre) : null;
-  return `${a?.away ? `<p class="caption checkin-note" role="note">👋 ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">🗣️ ${esc(a.feedback.text)}</p>` : ""}${a?.skipTrim?.text ? `<p class="caption checkin-note" role="note">🐉 ${esc(a.skipTrim.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">🧭 ${esc(adv.text)}</p>` : ""}`;
+  return `${a?.away ? `<p class="caption checkin-note" role="note">${I("hand")} ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">${I("chat")} ${esc(a.feedback.text)}</p>` : ""}${a?.skipTrim?.text ? `<p class="caption checkin-note" role="note">${I("flame")} ${esc(a.skipTrim.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">${I("compass")} ${esc(adv.text)}</p>` : ""}`;
 }
 /** "How you felt" lines for the session summary and the workout detail. */
 export function checkinBlock(session) {
   const lines = CK.describe(session?.checkin);
-  return lines.length ? `<div class="learned"><b>🧭 How you felt</b>${lines.map(l => `<p class="caption">${esc(l)}</p>`).join("")}</div>` : "";
+  return lines.length ? `<div class="learned"><b>${I("compass")} How you felt</b>${lines.map(l => `<p class="caption">${esc(l)}</p>`).join("")}</div>` : "";
 }
 /** Notes on the Program page from the latest check-ins. */
 export function checkinBanners(t) {
-  return CK.flags(t.sessions).slice(0, 2).map(f => `<section class="card banner checkin-flag"><div><b>${f.tone === "warn" ? "🧭 From your check-ins" : "🧭 From your check-ins: room to push"}</b><small>${esc(f.text)}</small></div></section>`).join("");
+  return CK.flags(t.sessions).slice(0, 2).map(f => `<section class="card banner checkin-flag"><div><b>${I("compass")} ${f.tone === "warn" ? "From your check-ins" : "From your check-ins: room to push"}</b><small>${esc(f.text)}</small></div></section>`).join("");
 }
 const BARS = "▁▂▃▄▅▆▇█";
 /** Progress tab card: how the player has been feeling over the last 4 weeks. */
@@ -125,7 +126,7 @@ export function checkinCard(t) {
   const s = CK.summarize(t.sessions);
   if (!s.n) return "";
   const spark = s.readinessSeries.map(r => (r == null ? "·" : BARS[Math.min(7, Math.floor(r / 12.5))])).join("");
-  return `<section class="card"><h3>🧭 How you've been feeling</h3><p class="caption">From your quick check-ins over the last 4 weeks (${s.n} workout${s.n === 1 ? "" : "s"}).</p>
+  return `<section class="card"><h3>${I("compass")} How you've been feeling</h3><p class="caption">From your quick check-ins over the last 4 weeks (${s.n} workout${s.n === 1 ? "" : "s"}).</p>
   ${s.readiness != null ? `<div class="row-between"><span>Readiness before workouts</span><b>${s.readiness}/100</b></div><p class="caption" aria-label="Readiness over your last workouts" style="letter-spacing:2px;font-size:1.2rem">${esc(spark)}</p>` : ""}
   ${s.effortLabel ? `<div class="row-between"><span>How workouts felt</span><b>${esc(s.effortLabel)}</b></div>` : ""}
   ${s.energyAfter != null ? `<div class="row-between"><span>Energy after (1 to 5)</span><b>${s.energyAfter}</b></div>` : ""}

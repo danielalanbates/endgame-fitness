@@ -5,6 +5,7 @@
 // is kept — the new direction applies from today. No coach chat, no manual mesocycle controls. The
 // assessment re-measures from logged data on every render. The tree itself lives in goal-catalog.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { icon as I } from "./icons.mjs";
 import { saveAnswersToAccount, ui, persist, T, esc, note, actions, render, unit, val } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
@@ -25,19 +26,19 @@ function fmtValue(b, v) {
 }
 function statusChip(b) {
   return b.informational ? `<span class="tag">Guide only</span>`
-    : b.status === "met" ? `<span class="tag green">✓ Met</span>`
+    : b.status === "met" ? `<span class="tag green">${I("check")} Met</span>`
     : b.status === "progress" ? `<span class="tag">In progress</span>` : `<span class="tag">Not measured yet</span>`;
 }
 function assessmentHtml(a) {
   if (!a) return "";
   const met = a.scored.filter(b => b.status === "met").length;
-  return `<section class="card"><h3>📍 Where you stand</h3>
+  return `<section class="card"><h3>${I("pin")} Where you stand</h3>
   <p class="muted">${met} of ${a.scored.length} benchmarks met · ${Math.round(a.progress * 100)}% of the way on the ones we can measure.</p>
   <div class="table-wrap"><table class="meso-table"><thead><tr><th scope="col">Benchmark</th><th scope="col">Target</th><th scope="col">You</th><th scope="col"></th></tr></thead><tbody>
   ${a.benchmarks.map(b => `<tr><th scope="row">${esc(b.label)}</th><td>${b.target == null ? "—" : esc(b.targetText || fmtValue(b, b.target))}</td><td>${b.current == null ? "—" : esc(b.currentText ?? fmtValue(b, b.current))}</td><td>${statusChip(b)}</td></tr>${b.note ? `<tr><td colspan="4"><small class="muted">${esc(b.note)}</small></td></tr>` : ""}`).join("")}
   </tbody></table></div></section>
-  <section class="card"><h3>🗺️ The path</h3>
-  ${a.milestones.map(m => `<p>${m.done ? "✅" : "○"} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">${m.more} more to go, closest first: ${esc(m.next)}</small>` : ""}</p>`).join("")}
+  <section class="card"><h3>${I("map")} The path</h3>
+  ${a.milestones.map(m => `<p>${I(m.done ? "check" : "circle")} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">${m.more} more to go, closest first: ${esc(m.next)}</small>` : ""}</p>`).join("")}
   <p class="caption">Milestones re-measure every time you log training. Hit a benchmark and the next one lights up; the program keeps adapting as you do.</p></section>`;
 }
 
@@ -120,7 +121,7 @@ export function goalsView(top = "") {
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p>
   ${goal && !browse ? `${currentCard(goal, pos)}${top}
   ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
-  <section class="card"><h3>🧭 What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
+  <section class="card"><h3>${I("compass")} What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
   : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
   </div>`;
 }
