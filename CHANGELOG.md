@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.58.0] - 2026-12-18: Feels native on phones
+
+Daniel picked "Feels native: installable to the home screen, works offline at the gym, haptics, lock-screen timers."
+
+### Added
+- Settings > Phone App: an Install button where the browser offers one (Android), Share > Add to Home Screen steps on iPhone, "Keep the screen on during workouts" (on by default) and "Timer alerts when you leave the app" (asks the phone's permission from the switch).
+- App icons drawn from the dragon on Forge graphite (normal and maskable), an iPhone home-screen icon and launch screens for each current iPhone size.
+- Timer alerts while the app is in the background: rest, timed blocks and Tabata show when they end, then ring at the end (Android; on iPhone only the "ends at" note can show).
+- Offline bar under the tabs, and workouts logged offline sync to the account when the phone is back online, when the app is shown again or after sign-in.
+
+### Changed
+- Offline at the gym: a page load slower than 4 s opens the saved app instead of waiting, and uses saved files only for that load so old and new files never mix.
+- Vibration goes through one helper (native.mjs): same patterns on Android, a light tick on iPhone when you tick a set.
+
 ## [7.57.0] - 2026-12-18: Visible progress
 
 Daniel picked "Visible progress: charts for estimated 1-rep max, volume per muscle and PRs, plus a weekly recap."

@@ -27,6 +27,7 @@ import * as EF from "./effort.mjs"; // effort boxes: RPE 5-10, stored as reps in
 import * as SD from "./sides.mjs"; // "each side / leg / arm" for one-sided movements (sides.mjs)
 import * as RL from "./rolling.mjs"; // where a days-on / days-off player is in their cycle (rolling.mjs)
 import { roundToLoadable } from "./smart-coach.mjs";
+import * as NV from "./native.mjs"; // haptics, lock-screen timer alerts (native.mjs)
 import * as AW from "./away.mjs"; // lighter first workout after a break (away.mjs)
 import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and the bar (views-work.mjs)
 import * as CH from "./charts.mjs"; // the volume chart with labelled axes (charts.mjs)
@@ -364,11 +365,11 @@ setInterval(() => { const a = T().active, el = document.getElementById("elapsed"
 /** The sound, buzz and pop-up for the end of a rest ("set" or "exercise"), following the Settings switches. */
 export function ringRest(kind, text) {
   const s = T().settings, al = RT.alertFor(kind);
-  if (s.vibration) navigator.vibrate?.(al.vibrate);
+  NV.haptic(al.vibrate, s); // respects the Vibration setting; iPhone has no vibrate, see native.mjs
   if (soundIsOn(s)) playTones(al.tones, s);
   if (text) note(text);
 }
-function stopRest() { clearInterval(ui.restTimer); ui.rest = null; }
+function stopRest() { clearInterval(ui.restTimer); ui.rest = null; NV.cancelAlert("rest"); }
 ui.stopRest = stopRest; // the exercise timer clears a running rest when it starts (views-work.mjs)
 function tickRest() {
   const r = ui.rest;
@@ -383,6 +384,7 @@ function startRest(d) {
   const lab = RT.labelFor(d);
   if (d.kind === "superset") { ui.rest = { kind: "superset", label: lab.running }; return; }
   ui.rest = { kind: d.kind, left: d.secs, endsAt: Date.now() + d.secs * 1000, label: lab.running, over: lab.over };
+  NV.scheduleAlert("rest", { endsAt: ui.rest.endsAt, title: d.kind === "exercise" ? "Rest before next exercise" : "Rest", done: lab.over || "Rest is over." }); // shown only if the app is in the background (native.mjs)
   ui.restTimer = setInterval(tickRest, 500);
 }
 // A phone that slept mid-rest catches up the moment the app is shown again.
@@ -489,7 +491,7 @@ function finishSession(a) {
     t.prefs = lr.prefs; res.learned = lr.notes;
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
-  t.active = null; ui.rest = null;
+  t.active = null; ui.rest = null; NV.cancelAlert("rest"); // the finish celebration buzzes on its own (joy.mjs)
   const next = AF.nextWorkout(t, session); // the Workouts page now shows the workout that comes next
   const nextPage = next ? RL.groupIndexOf(schedulePages(t), next.index) : -1; // pages are days now: the day that holds the next workout
   ui.browseIdx = nextPage >= 0 ? nextPage : null;
@@ -572,7 +574,7 @@ Object.assign(actions, {
   closeWorkout() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
   /** "End" on the "Workout in progress" banner: the same choice, without going back into the workout first. */
   endWorkoutAsk() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
-  endWorkoutKeep() { closeSheet(); if (!T().active) return render(); ui.workoutClosed = true; ui.rest = null; persist(); render(); note("Workout kept open. Resume it any time from Workouts or the dashboard."); },
+  endWorkoutKeep() { closeSheet(); if (!T().active) return render(); ui.workoutClosed = true; ui.rest = null; NV.cancelAlert("rest"); persist(); render(); note("Workout kept open. Resume it any time from Workouts or the dashboard."); },
   endWorkoutSave() { closeSheet(); ui.workoutClosed = false; if (T().active) actions.finishWorkout(); },
   /** End without saving: only the workout in progress goes. Saved workouts, the cycle and XP are untouched. */
   endWorkoutDiscard() {
@@ -618,7 +620,7 @@ Object.assign(actions, {
       const gain = e.tracking === "timed" || e.ramp ? 0 : R.setXPEstimate(a.vol, a.reps, s.weight || 0, s.reps || 0); // holds and ramp-up sets earn no XP, but still get the pop and the sound
       if (!e.ramp) { a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; }
       a.xp += gain;
-      if (T().settings.vibration) navigator.vibrate?.(30);
+      NV.haptic("tap", T().settings, { fromTap: true }); // a small tick on phones (iPhone too, see native.mjs)
       ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
       // The last set ticked completes the exercise: its card folds into one line (open it again from there). An AMRAP keeps
       // adding rounds, so it never folds on its own.
@@ -715,7 +717,7 @@ Object.assign(actions, {
   },
   discardWorkout() {
     const n = T().active.exercises.reduce((c, e) => c + e.sets.filter(s => s.completed).length, 0);
-    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { T().active = null; ui.rest = null; persist(); render(); }
+    if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { T().active = null; ui.rest = null; NV.cancelAlert("rest"); persist(); render(); }
   },
   finishWorkout() {
     const a = T().active;

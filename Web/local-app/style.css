@@ -980,3 +980,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .pr-badge .ico .f { fill: rgb(255 255 255 / .55); }
 @keyframes pr-stamp { from { transform: scale(.2) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pr-badge { animation: none; } }
+
+/* Phone app (7.58.0): offline bar, Install row in Settings. native.mjs, Docs/NATIVE_FEEL.md */
+.offline-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 14px; line-height: 1.35; }
+.offline-bar .ico { flex: none; color: var(--accent-text); }
+.offline-bar b { font-weight: 700; }
+.phone-app .install-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 6px; border-radius: 12px; background: rgb(var(--accent-rgb) / .10); border: 1px solid rgb(var(--accent-rgb) / .35); }
+.phone-app .install-row > .ico { flex: none; width: 28px; height: 28px; color: var(--accent-text); }
+.phone-app .install-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.phone-app .install-row small { color: var(--muted); line-height: 1.35; }
+.phone-app .install-row .btn { flex: none; min-height: 40px; }
+@media (display-mode: standalone) { .phone-app .install-row { display: none; } }

@@ -23,8 +23,10 @@ await rm(root + "dist", { recursive: true, force: true });
 await mkdir(root + "dist", { recursive: true });
 await cp(root + "build/web", root + "dist/endgamefitness", { recursive: true });
 // check-live compares what is served with these, so a half-published or stale release shows up.
+// Folders (splash/ since 7.58.0) are listed file by file as "splash/launch-750x1334.png".
 const files = {};
-for (const name of (await readdir(root + "dist/endgamefitness")).sort())
+for (const name of (await readdir(root + "dist/endgamefitness", { recursive: true, withFileTypes: true }))
+  .filter((d) => d.isFile()).map((d) => (d.parentPath ?? d.path).slice((root + "dist/endgamefitness").length).replace(/^[\\/]/, "").split(/[\\/]/).concat(d.name).filter(Boolean).join("/")).sort())
   files[name] = createHash("sha256").update(await readFile(root + "dist/endgamefitness/" + name)).digest("hex");
 await writeFile(root + "dist/endgamefitness/version.json", JSON.stringify({ ...info, files }) + "\n");
 // Only /endgamefitness and /api/endgame are routed here from batesai.org; the root is for previews.

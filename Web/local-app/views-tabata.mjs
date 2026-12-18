@@ -10,6 +10,7 @@
 import { icon as I } from "./icons.mjs";
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as TT from "./tabata-timer.mjs";
+import * as NV from "./native.mjs"; // haptics and the lock-screen "Tabata done" alert (native.mjs)
 import * as R from "./game-rules.mjs";
 import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 
@@ -24,11 +25,18 @@ const findById = id => { const a = T().active, ei = a ? a.exercises.findIndex(x 
 // ---------- Timer ----------
 async function keepAwake() { try { lock = await globalThis.navigator?.wakeLock?.request?.("screen"); } catch { lock = null; } }
 function letSleep() { try { lock?.release?.(); } catch { /* already released */ } lock = null; }
-function stopClock() { clearInterval(timer); timer = null; letSleep(); }
+function stopClock() { clearInterval(timer); timer = null; letSleep(); NV.cancelAlert("tabata"); }
+/** Starts the clock; if the phone is locked or the app is in the background, a notification says when the Tabata ends (native.mjs). */
+function runClock() {
+  clearInterval(timer); keepAwake(); timer = setInterval(tick, 200);
+  const tb = ui.tabata, hit = tb && findById(tb.id); if (!hit) return;
+  const left = planOf(hit.e).totalMs - clockMs(tb);
+  if (left > 0) NV.scheduleAlert("tabata", { endsAt: Date.now() + left, title: "Tabata", done: "Tabata done. Log your rounds." });
+}
 /** One beep and buzz, following the Settings switches. */
 function ring(name) {
   const s = T().settings, c = TT.cueFor(name);
-  if (s.vibration) globalThis.navigator?.vibrate?.(c.vibrate);
+  NV.haptic(c.vibrate, s); // follows Settings -> Vibration (native.mjs)
   if (soundIsOn(s)) playTones(c.tones, s);
 }
 function tick() {
@@ -64,7 +72,7 @@ function start(e) {
   ui.stopWork?.(); // one timer at a time: a running exercise timer (views-work.mjs) stops
   stopClock();
   ui.tabata = { id: e.id, offsetMs: 0, startedAt: Date.now(), running: true, lastMs: -1 };
-  keepAwake(); timer = setInterval(tick, 200); tick(); render();
+  runClock(); tick(); render();
   warnIfMuted(note, T().settings); // silent mode or a blocked browser: say so instead of failing silently
 }
 globalThis.document?.addEventListener?.("visibilitychange", () => { if (!document.hidden && ui.tabata?.running) { tick(); keepAwake(); } });
@@ -127,10 +135,10 @@ export function tabataCard(e, ei, head) {
 Object.assign(actions, {
   tabataStart(el) { const x = exAt(el); if (x) start(x.e); },
   tabataPause() { const tb = ui.tabata; if (!tb?.running) return; tb.offsetMs = clockMs(tb); tb.running = false; stopClock(); render(); },
-  tabataResume() { const tb = ui.tabata; if (!tb || tb.running) return; audioCtx(T().settings); tb.startedAt = Date.now(); tb.lastMs = tb.offsetMs; tb.running = true; keepAwake(); timer = setInterval(tick, 200); render(); },
+  tabataResume() { const tb = ui.tabata; if (!tb || tb.running) return; audioCtx(T().settings); tb.startedAt = Date.now(); tb.lastMs = tb.offsetMs; tb.running = true; runClock(); render(); },
   tabataReset() { stopClock(); ui.tabata = null; render(); },
   tabataSound() { const s = T().settings; s.restSound = !soundIsOn(s); persist(); render(); },
-  tabataHear(el) { audioCtx(T().settings); const c = TT.cueFor(el.dataset.cue); playTones(c.tones, T().settings); if (T().settings.vibration) globalThis.navigator?.vibrate?.(c.vibrate); },
+  tabataHear(el) { audioCtx(T().settings); const c = TT.cueFor(el.dataset.cue); playTones(c.tones, T().settings); NV.haptic(c.vibrate, T().settings, { fromTap: true }); },
   tabataLog(el) {
     const x = exAt(el); if (!x) return;
     stopClock(); if (ui.tabata?.id === x.e.id) ui.tabata = null;
