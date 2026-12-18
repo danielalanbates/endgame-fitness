@@ -9,6 +9,7 @@
 import { normalizeAnswers, PRIORITY_IDS, PRIORITIES } from "./program-generator.mjs";
 import { e1RM } from "./smart-coach.mjs";
 import { GOAL_TREE, LEVELS, LEVEL_IDS, LEGACY_GOALS, RACES } from "./goal-catalog.mjs";
+import { isEventName } from "./strongman.mjs";
 
 export { LEVELS, LEVEL_IDS, RACES };
 
@@ -153,9 +154,29 @@ export function applyGoalToAnswers(answers, goal) {
   if (g?.id !== a.pursuitGoal?.id) a.goalConfirmed = null; // a different goal: its answers are confirmed afresh
   a.pursuitGoal = g;
   if (!g) return a;
+  // Picking a goal is choosing "Follow my goal" (7.63.0): the player's own ranking is remembered, not lost.
+  if (a.priorityMode === "custom") a.customPriorities = [...a.priorities];
+  a.priorityMode = "goal";
+  a.parkedGoal = null;
   const top = goalById(g.id).priorities;
   a.priorities = [...new Set([...top, ...PRIORITY_IDS])]; // the goal alone decides the order
   return a;
+}
+
+// ---------- Goal or custom priorities (7.63.0) ----------
+// Daniel, Dec 18 2026: "the user has to pick between a goal or customizing it themselves? That way the goal
+// programming can be accurate". "goal": the pursuit goal sets the priority order and the program follows it.
+// "custom": the player ranks the priorities; the goal is parked (kept, not deleted) so switching back restores it.
+/** Answers switched to "goal" or "custom" priority mode, keeping both the goal and the player's own ranking. */
+export function setPriorityMode(answers, mode) {
+  const a = normalizeAnswers(answers || {});
+  if (mode === "custom") {
+    if (a.priorityMode === "custom") return a;
+    const own = a.customPriorities.join() === PRIORITY_IDS.join() ? a.priorities : a.customPriorities;
+    return normalizeAnswers({ ...a, priorityMode: "custom", priorities: [...own] });
+  }
+  if (a.priorityMode === "goal") return a;
+  return normalizeAnswers({ ...a, priorityMode: "goal", customPriorities: [...a.priorities] });
 }
 /** One plain-words line for the Program page: what the goal changed and what it didn't. */
 export function goalDirectionText(goal) {
@@ -272,13 +293,14 @@ function cardioMinutesOfSession(s) {
 const isMobilityEx = e => e.kind === "mobility" || /mobility|stretch|yoga|flexib/i.test(e.name || "");
 const inWindow = (s, nowMs, days) => { const at = toMs(s.date); return Number.isFinite(at) && at <= nowMs && nowMs - at <= days * DAY; };
 /** { weekMin, longestMin, metconPerWeek } from logged sessions. */
-function conditioningFrom(sessions, nowMs) {
+export function conditioningFrom(sessions, nowMs) {
   const week = (sessions || []).filter(s => inWindow(s, nowMs, 7));
   const month = (sessions || []).filter(s => inWindow(s, nowMs, 28));
   const weekMin = Math.round(week.reduce((a, s) => a + cardioMinutesOfSession(s), 0));
   const longestMin = Math.round(Math.max(0, ...month.map(cardioMinutesOfSession)));
   const metconPerWeek = week.filter(s => (s.exercises || []).some(e => e.kind === "metcon")).length;
-  return { weekMin, longestMin, metconPerWeek };
+  const eventsPerWeek = week.filter(s => (s.exercises || []).some(e => e.event || isEventName(e.name))).length; // strongman events (strongman.mjs)
+  return { weekMin, longestMin, metconPerWeek, eventsPerWeek };
 }
 /** The athlete's context for targets: bodyweight (lb) and sex. */
 function assessCtx(profile, answers, goal) {
@@ -313,9 +335,9 @@ function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
     return { ...b, target, current: (answers?.skills || []).includes(b.skill) ? "Yes" : "Not yet", status: current ? "met" : "progress",
       pct: current, note: current ? null : "Not ticked on the Equipment tab yet — tick it under bodyweight skills when you can do it." };
   }
-  if (b.kind === "minutes-week" || b.kind === "minutes-session" || b.kind === "sessions-week") {
+  if (b.kind === "minutes-week" || b.kind === "minutes-session" || b.kind === "sessions-week" || b.kind === "events-week") {
     const c = conditioningFrom(sessions, nowMs);
-    const current = b.kind === "minutes-week" ? c.weekMin : b.kind === "minutes-session" ? c.longestMin : c.metconPerWeek;
+    const current = b.kind === "minutes-week" ? c.weekMin : b.kind === "minutes-session" ? c.longestMin : b.kind === "events-week" ? c.eventsPerWeek : c.metconPerWeek;
     return { ...b, target, current, status: current >= target ? "met" : "progress", pct: Math.min(1, current / target), note: null };
   }
   if (b.kind === "days-week" || b.kind === "mobility-week") {

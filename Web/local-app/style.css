@@ -153,7 +153,7 @@ html.dragon-ready .tabbar button .tab-dragon img { opacity: 1; } .tabbar button.
 /* Sidebar only on screens big enough for it; phones (portrait or landscape) keep the bottom bar. */
 @media (min-width: 900px) and (min-height: 560px) {
   .subtabs { display: none; }
-  .sidebar { display: flex; flex-direction: column; width: 220px; flex: none; position: sticky; top: 0; height: 100vh; padding: 16px 12px; background: linear-gradient(180deg, rgb(var(--accent-rgb) / .16), rgb(84 171 237 / .10), var(--panel)); border-right: 1px solid var(--line); }
+  .sidebar { display: flex; flex-direction: column; width: 220px; flex: none; position: sticky; top: 0; height: 100vh; padding: 16px 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), rgb(84 171 237 / .10), var(--panel)); border-right: 1px solid var(--line); }
   .side-brand { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; margin-bottom: 18px; }
   .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
   .pill { display: flex; align-items: center; gap: 10px; border: 2px solid transparent; background: none; border-radius: 999px; padding: 8px 14px; text-align: left; min-height: 44px; transition: background .2s; }
@@ -681,9 +681,9 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .rpe-strip.next .rpe-box { min-height: 48px; }
 .rpe-strip.mini .rpe-box { min-height: 28px; } .rpe-strip.mini .rpe-box small { display: none; } .rpe-strip.mini .rpe-box b { font-size: .8rem; }
 .setrow .rpe-done b { font-size: 1rem; margin-right: 2px; }
-@keyframes rpe-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / .0); } 50% { box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / .35); } }
+@keyframes rpe-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / .0); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
 @keyframes rpe-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-@media (prefers-reduced-motion: reduce) { .rpe-strip.next, .rpe-hand { animation: none; } .rpe-strip.next { box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .35); } }
+@media (prefers-reduced-motion: reduce) { .rpe-strip.next, .rpe-hand { animation: none; } .rpe-strip.next { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); } }
 @media (max-width: 420px) {
   .sets.timed .sethead, .sets.timed .setrow { grid-template-columns: 22px minmax(40px, .9fr) minmax(52px, 1fr) 66px 22px; gap: 2px; }
   .rpe-lead { font-size: .74rem; }
@@ -836,7 +836,7 @@ svg.ico { width: 1.25em; height: 1.25em; flex: none; vertical-align: -.24em; ove
 .card.warm { background: var(--soft-card); } .card.warm h3 { color: var(--accent-text); }
 .sheet, .sheet header { background: var(--bg); }
 .alert { background: var(--panel-2); border: 1px solid var(--line); border-radius: 16px; }
-.center-card, .onboard { background: radial-gradient(120% 80% at 50% 0%, rgb(var(--accent-rgb) / .16), transparent 60%), var(--bg); }
+.center-card, .onboard { background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--bg); }
 .session-row, .row-btn, .pcard-head, .goal, .symgrid button, .radio, .waiver { background: var(--panel); border-color: var(--line); }
 .goal.on, .symgrid .on { border-color: var(--accent); background: rgb(var(--accent-rgb) / .12); }
 
@@ -856,7 +856,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .chip, .tag { background: rgb(var(--accent-rgb) / .14); color: var(--chip-text); border-radius: 6px; font-weight: 700; letter-spacing: .02em; }
 .chip.on { background: var(--accent); color: var(--on-accent); }
 .tag.green { background: var(--ok); color: #fff; }
-.t { border-radius: 6px; } .t.purple, .t.orange { background: rgb(var(--accent-rgb) / .16); color: var(--chip-text); } .t.blue { background: rgb(91 184 255 / .16); }
+.t { border-radius: 6px; } .t.purple, .t.orange { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--chip-text); } .t.blue { background: rgb(91 184 255 / .16); }
 .scheme-pill, .wk-session .tag, .wk-idle .tag { background: var(--panel-3); color: var(--text); border-radius: 6px; }
 .wk-day-pill, .wchip, .ichip, .schip { border-radius: 8px; }
 .secbar button, .reacts button { background: var(--panel); border-color: var(--line); border-radius: 8px; }
@@ -870,7 +870,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
   .side-brand b { text-transform: uppercase; letter-spacing: .06em; color: var(--text); }
   .pill { border-radius: 10px; border: 0; color: var(--nav-text); text-transform: uppercase; font-weight: 700; letter-spacing: .035em; position: relative; }
   .pill > span { color: var(--nav-icon); }
-  .pill:hover { background: rgb(var(--accent-rgb) / .08); color: var(--text); }
+  .pill:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
   .pill.on { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .2), rgb(var(--accent-rgb) / .02)); color: var(--text); font-weight: 800; }
   .pill.on::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
   .pill.on > span { color: var(--accent); }
@@ -935,7 +935,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .copyright { letter-spacing: .02em; }
 /* Light look: the same rules, a few surfaces need a lighter hand. */
 :root[data-theme="light"] .menu > div { box-shadow: 0 12px 30px rgb(23 24 28 / .14); }
-:root[data-theme="light"] .pill.on { background: linear-gradient(90deg, rgb(var(--accent-rgb) / .16), rgb(var(--accent-rgb) / .02)); }
+:root[data-theme="light"] .pill.on { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), rgb(var(--accent-rgb) / .02)); }
 /* Sidebar pill and streak icons sit at text size inside their fixed-size spans */
 .pill > span svg.ico, .side-foot .sf-ic svg.ico { width: 1em; height: 1em; }
 /* A filled gear keeps its hub visible when it is the active tab */
@@ -972,7 +972,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .offline-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 14px; line-height: 1.35; }
 .offline-bar .ico { flex: none; color: var(--accent-text); }
 .offline-bar b { font-weight: 700; }
-.phone-app .install-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 6px; border-radius: 12px; background: rgb(var(--accent-rgb) / .10); border: 1px solid rgb(var(--accent-rgb) / .35); }
+.phone-app .install-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 6px; border-radius: 12px; background: rgb(var(--accent-rgb) / .10); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .phone-app .install-row > .ico { flex: none; width: 28px; height: 28px; color: var(--accent-text); }
 .phone-app .install-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .phone-app .install-row small { color: var(--muted); line-height: 1.35; }
@@ -1012,3 +1012,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .ob-why { color: var(--muted); }
 .ob-skip { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 12px 0 0; text-align: center; }
 .ob-skip small { color: var(--muted); }
+
+/* Goal or custom priorities (7.63.0): the restored "What matters most?" ranking, in Forge colours, plus training-style picks */
+.rank-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.rank-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid var(--line); min-height: 48px; }
+.rank-item.top { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.rank-item.dragging { opacity: .6; outline: 2px dashed var(--accent); }
+.rank-list.readonly .rank-item { min-height: 40px; }
+.rank-handle { flex: none; width: 36px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rank-handle:focus-visible { outline: 2px solid var(--accent); }
+.rank-ic { flex: none; display: grid; place-items: center; color: var(--accent-text); }
+.rank-item b { flex: 1; min-width: 0; }
+.rank-n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: .85rem; flex: none; }
+.rank-btns { display: flex; gap: 4px; flex: none; } .rank-btns .btn { min-width: 40px; min-height: 40px; display: grid; place-items: center; }
+.style-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.style-picks .goal small { font-size: 12px; color: var(--muted); }

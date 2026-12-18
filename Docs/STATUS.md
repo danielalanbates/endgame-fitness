@@ -5,6 +5,15 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-18: Goal or your own priorities, strongman goals and event training (7.63.0)
+
+- Daniel: "put back in the priority organizing? But the user has to pick between a goal or customizing it themselves? That way the goal programming can be accurate" and "make sure we have strong man goals and training modalities in there too".
+- Answers (`program-generator.mjs` `normalizeAnswers`): `priorityMode` "goal" | "custom" (missing reads "goal"), `customPriorities` (the player's ranking, remembered while a goal steers), `parkedGoal` (the goal kept while in custom mode), `styles` (custom only: strongman, olympic, metcon). `priorities` stays the one order the engine reads. `goals.mjs` `setPriorityMode(answers, mode)` switches both ways; `applyGoalToAnswers` switches to "goal".
+- UI: `views-programming.mjs` `priorityModeChoice`, `prioritiesStep` (restored drag-to-rank from Docs/archive/WHAT_MATTERS_MOST.md, Forge icons), `styleChips`, `prioritySection` (first in the builder sheet); actions `pfPriorityMode`, `pfRank`, `pfStyle`. Onboarding goal step (`views-goal-setup.mjs` `obPriorityMode`); Goals page note and `goalFollowParked` (`views-goals.mjs`); `.rank-*` and `.style-picks` CSS.
+- Strongman: `strongman.mjs` (EVENTS with options in preference order, gear and injury flags; `eventOption`, `eventFor`, `blockedEvents`). `goal-catalog.mjs` branch `strongman-sport` with 4 goals and an `events-week` benchmark. `goal-plan.mjs` returns `eventSessions`/`events`, plus `STYLES`, `stylePlan`, `planFor` (goal plan, or style plan in custom mode). `program-generator.mjs` `eventBlock` puts up to 3 events a week before the first lift; `goalLimits` reports blocked events. Gear group "Strongman" in `GEAR_ITEMS`.
+- `MODEL_VERSION` 12. Tests: `tests/priority-mode-strongman.test.mjs` (old saves, switching both ways, ranking drives the program, events and substitutes, injuries, styles, builder and onboarding render). 601 unit tests pass.
+- Not tested here: the drag on a real phone or Mac, and the browser (Playwright) suite, since this container has no browser. Next pathways: distance-based carries once sets can log metres; event-specific loading (yoke and log weights) in the load rules; a strongman equipment preset.
+
 ## 2026-12-18: Guided first-run setup, exercise demos, real-device check (7.62.0)
 
 - `exercise-demos.mjs`: a 2D figure rig (fixed bones, two-joint IK) posed in keyframes and animated with SVG SMIL, theme tokens only. `demoIdFor(name)` maps exercise names (warm-up target, guide key, single-move Tabata/EMOM/AMRAP, cardio machine, then ordered regex rules). `demoBlock` is shown at the top of the How To sheet in `views-train.mjs`; reduced motion gets start/finish frames. 76 demos; coverage 99.5% of programmed sets, 428 of 876 library names (`node scripts/demo-coverage.mjs`). How to add one: `Docs/EXERCISE_DEMOS.md`.

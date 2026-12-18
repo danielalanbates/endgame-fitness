@@ -50,7 +50,7 @@ const FAMILIES = [
   { id: "fatloss", goals: ["fat-loss", "recomp", "restart"], list: ["walk", "bike", "elliptical"], why: "it is easy enough to do often and costs little recovery, which is what fat loss needs" },
   { id: "health", goals: ["healthy-aging", "older-adults", "heart-health", "energy", "general-fitness", "back-health", "general-mobility", "flexibility", "yoga", "gymnastics"], list: ["walk", "bike", "elliptical"],
     why: "it builds a steady aerobic base that is kind to your joints and easy to keep up" },
-  { id: "lifting", goals: ["general-strength", "powerlifting", "oly", "strongman", "calisthenics", "grip-arms", "build-muscle", "bodybuilding", "glutes", "upper-body", "athletic-look", "gain"], list: ["bike", "walk", "row", "elliptical"],
+  { id: "lifting", goals: ["general-strength", "powerlifting", "oly", "strongman", "strongman-static", "strongman-moving", "strongman-stones", "calisthenics", "grip-arms", "build-muscle", "bodybuilding", "glutes", "upper-body", "athletic-look", "gain"], list: ["bike", "walk", "row", "elliptical"],
     why: "it builds your aerobic base without muscle damage or pounding, so your legs stay fresh for lifting" },
 ];
 const FAMILY_OF = new Map(FAMILIES.flatMap(f => f.goals.map(g => [g, f])));

@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.63.0] - 2026-12-18: Goal or your own priorities, strongman goals and event training
+
+Daniel: "Would it be possible to put back in the priority organizing? But the user has to pick between a goal or customizing it themselves? That way the goal programming can be accurate" and "Let's make sure we have strong man goals and training modalities in there too".
+
+### Added
+- Goal or custom priorities: Build Your Program opens with "How should your program set priorities?". Follow my goal: the goal alone sets the order (shown read-only). Set my own priorities: the "What matters most?" drag-to-rank list is back (archived in 7.18.0), redrawn with Forge icons (grip handle, up and down chevrons), and the goal is parked, not deleted, so switching back restores it. The player's own ranking is remembered while a goal steers.
+- First-run setup: the goal step offers the same two choices; Set my own priorities shows the ranking right there.
+- Goals page: a note when you set your own priorities, with "Follow <goal>" to go back to a parked goal. Picking any goal switches to Follow my goal. Home no longer asks "Pick your goal" for someone who chose their own priorities.
+- Training styles for custom programs: Strongman events, Olympic lifts, Metcons.
+- Strongman branch under Strength with four goals: Strongman (all-round), Static strongman (log and stones), Moving events (yoke, farmer's walk, sled) and Stones and loading.
+- Strongman event training (`strongman.mjs`): yoke, log press, farmer's walk, atlas stones and sled, placed before the day's lifts. A missing implement gets a substitute (Zercher carry or bear-hug sandbag carry for the yoke, axle or push press for the log, sandbag or keg loads or Zercher squats for stones, sandbag drag for the sled). An injury or missing gear that rules an event out shows in the limits banner.
+- Equipment tab: a Strongman group (log, axle, yoke, farmer's walk handles, atlas stones, sandbag, keg). Five new custom icons (yoke, log, sandbag, keg, grip).
+- How-to guides for every event and substitute. Strongman benchmarks can now count event sessions a week.
+
+### Changed
+- The old single strongman goal turned its "event" sessions into generic metcons; it now trains real events.
+- `MODEL_VERSION` 12: saved programs rebuild once (mesocycle week kept) so strongman players get event training. Saved answers with no priority mode read as Follow my goal, so other players' programs are unchanged.
+
 ## [7.62.0] - 2026-12-18: Guided first-run setup, animated exercise demos, real-device check
 
 Daniel picked "first-run polish: guided setup, exercise demo clips, and a real-device check after big releases like Forge". All graphics are custom made (no photos, clips, stock art or emoji).

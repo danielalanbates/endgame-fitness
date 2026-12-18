@@ -12,6 +12,7 @@
 //    The generator treats those as hard walls. The plan never changes them; when a goal asks for more than the limits
 //    allow, program-generator reports the gap ("Where this program falls short") instead of breaking a limit.
 import { benchmarksFor, goalById, LEVEL_IDS } from "./goals.mjs";
+import { DEFAULT_EVENTS } from "./strongman.mjs";
 
 const CARDIO_SESSION_MIN = 60; // minutes of cardio in a typical cardio session
 const MAX_CARDIO_SHARE = 0.7;
@@ -23,7 +24,7 @@ const SKILL_ID = { muscleup: "muscleUp", frontlever: "frontLever" };
  * `level` is the level the program is built at (programLevel ?? level), so a level-up shows in the plan only once the
  * program has stepped up.
  * @returns {{ goalId, level, cardioMinutes, longestMinutes, metconSessions, mobilitySessions, idealDays, cardioShare,
- *            featured: string[], skills: string[], enduranceLed: boolean }}
+ *            featured: string[], skills: string[], olympic: string[], eventSessions: number, events: string[], enduranceLed: boolean }}
  */
 export function goalPlan(goal) {
   if (!goal || !goalById(goal.id)) return null;
@@ -34,6 +35,8 @@ export function goalPlan(goal) {
   const best = kind => Math.max(0, ...marks.filter(b => b.kind === kind).map(num));
   const cardioMinutes = best("minutes-week"), longestMinutes = best("minutes-session");
   const metconSessions = best("sessions-week"), mobilitySessions = best("mobility-week");
+  // Strongman events (strongman.mjs): how many event sessions a week, and which events the goal trains.
+  const eventSessions = best("events-week"), events = eventSessions > 0 ? (goalById(goal.id).events || DEFAULT_EVENTS) : [];
   // Days: the goal's own days benchmark, or a `trainDays` hint on goals that do not measure days (CrossFit).
   const idealDays = best("days-week") || goalById(goal.id).trainDays?.[LEVEL_IDS.indexOf(level)] || 0;
   const featured = [...new Set(marks.filter(b => b.kind === "lift" || b.kind === "reps").flatMap(b => b.match || []))];
@@ -49,8 +52,30 @@ export function goalPlan(goal) {
   const strengthSessions = Math.min(4, Math.max(2, Math.ceil(strengthItems / 2)));
   const cardioShare = cardioSessions > 0 ? Math.min(MAX_CARDIO_SHARE, cardioSessions / (cardioSessions + strengthSessions)) : null;
   return { goalId: goal.id, level, cardioMinutes, longestMinutes, metconSessions, mobilitySessions, idealDays, cardioShare,
-    featured, lifts, skills, olympic, enduranceLed: cardioShare != null && cardioShare >= 0.5 };
+    featured, lifts, skills, olympic, eventSessions, events, enduranceLed: cardioShare != null && cardioShare >= 0.5 };
 }
+
+// ---------- Training styles: what a player adds when they set their own priorities ----------
+// Daniel, 2026-12-18: the player picks between following a goal and setting priorities themselves. Without a goal, these styles
+// bring in the specialised work a goal would otherwise ask for. A goal, when followed, decides all of this on its own.
+/** [id, label, icon, what it adds] */
+export const STYLES = [
+  ["strongman", "Strongman events", "stone", "Two event sessions a week: yoke, log, farmer's walk, stones and sled, with a substitute when an implement is missing."],
+  ["olympic", "Olympic lifts", "barbell", "Clean and jerk and power snatch as technical power work on two lifting days."],
+  ["metcon", "Metcons", "flame", "CrossFit-style AMRAPs, EMOMs and chippers in place of two interval days."],
+];
+export const STYLE_IDS = STYLES.map(s => s[0]);
+/** The plan a set of styles asks for, shaped like goalPlan's (null with no styles). Styles never change days, cardio share or lifts. */
+export function stylePlan(styles) {
+  const on = (Array.isArray(styles) ? styles : []).filter(id => STYLE_IDS.includes(id));
+  if (!on.length) return null;
+  const has = id => on.includes(id);
+  return { goalId: null, styles: on, level: null, cardioMinutes: 0, longestMinutes: 0, metconSessions: has("metcon") ? 2 : 0, mobilitySessions: 0, idealDays: 0,
+    cardioShare: null, featured: [], lifts: [], skills: [], olympic: has("olympic") ? ["Clean and Jerk", "Power Snatch"] : [],
+    eventSessions: has("strongman") ? 2 : 0, events: has("strongman") ? [...DEFAULT_EVENTS] : [], enduranceLed: false };
+}
+/** What the program follows: the goal when there is one, otherwise the player's own training styles (or nothing). */
+export const planFor = a => (a?.pursuitGoal ? goalPlan(a.pursuitGoal) : stylePlan(a?.styles));
 
 /** Weekly cardio minutes a built week actually holds (sessions of cardio, intervals and conditioning blocks). */
 export function cardioMinutesOf(days) {
