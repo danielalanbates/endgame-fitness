@@ -22,7 +22,7 @@ export function askBefore() {
   render();
 }
 /** Put the answers on the open workout: a low readiness trims planned loads a little and asks for a rep in reserve.
- *  Conditions (7.64.0) alter the day by tier: mild trims further and caps intensity, moderate skips the hard work so
+ *  Conditions (7.65.0) alter the day by tier: mild trims further and caps intensity, moderate skips the hard work so
  *  only light work stays, severe recommends rest and leaves only very light movement. Skips fold away for today and can
  *  be undone; the saved program and mesocycle are never rewritten. */
 function usePre(pre, { reused = false } = {}) {
@@ -52,7 +52,7 @@ function usePre(pre, { reused = false } = {}) {
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
 const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
-/** "Anything going on today?" (7.64.0): pick as many as apply; today's workouts adjust by tier, tomorrow is normal. */
+/** "Anything going on today?" (7.65.0): pick as many as apply; today's workouts adjust by tier, tomorrow is normal. */
 const conditionChips = d => `<div class="chips" role="group" aria-label="Anything going on today">${CK.CONDITIONS.map(([id, label]) => `<button type="button" class="chip ${(d.conditions || []).includes(id) ? "on" : ""}" data-act="ckCondition" data-v="${id}" aria-pressed="${(d.conditions || []).includes(id)}">${esc(label)}</button>`).join("")}</div>`;
 
 export function checkinSheets(s) {

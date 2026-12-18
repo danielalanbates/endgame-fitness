@@ -108,7 +108,7 @@ test("once a day: a workout finished earlier today with answers (another device,
   assert.equal(CK.dayCheckin({ dayCheckin: { day: "2026-12-16", pre: { energy: "junk" } } }, { now }), null, "junk is not an answer");
 });
 
-// ---------- Conditions: headache, migraine, dizzy, sleepy, sick… (7.64.0) ----------
+// ---------- Conditions: headache, migraine, dizzy, sleepy, sick… (7.65.0) ----------
 // Daniel: "select headache migraine dizzy sleepy sick and a variety of sick conditions, to alter that days
 // programming intelligently". Mild trims further, moderate makes the day light work only, severe recommends rest.
 

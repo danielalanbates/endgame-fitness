@@ -3,7 +3,7 @@
 //
 // Pure logic, no screens (views-checkin.mjs draws them). Every answer is optional and nothing here is medical advice.
 //  - BEFORE: energy, sleep, soreness (muscles or joints, and where), stress, and anything going on today (headache,
-//    migraine, dizzy, sleepy, sick, fever, nausea, congested, sore throat, allergies — 7.64.0). Energy/sleep/soreness/
+//    migraine, dizzy, sleepy, sick, fever, nausea, congested, sore throat, allergies — 7.65.0). Energy/sleep/soreness/
 //    stress become a readiness score; a low score trims today's loads a little and asks for one more rep in reserve
 //    (adviceFor). Conditions alter the day by tier: mild trims further and caps intensity, moderate makes it light work
 //    only (zone 2, mobility, easy technique), severe recommends rest with only very light movement left in. That day
@@ -23,7 +23,7 @@ export const AFTER = [[1, "Drained"], [3, "OK"], [5, "Great"]];
 export const NEXT = [["easier", "Easier"], ["same", "The same"], ["harder", "Harder"]];
 export const AREAS = PAIN_AREAS;
 /**
- * "Anything going on today?" (7.64.0). Daniel: "select headache migraine dizzy sleepy sick and a variety of sick
+ * "Anything going on today?" (7.65.0). Daniel: "select headache migraine dizzy sleepy sick and a variety of sick
  * conditions, to alter that days programming intelligently". Each condition has a tier; the highest selected tier
  * decides how the day changes (adviceFor, exerciseVerdict). The app never diagnoses anything: it only adjusts training.
  */
@@ -130,7 +130,7 @@ export function readiness(pre) {
 /**
  * What today's readiness means for the workout. Low scores trim planned loads and add a rep in reserve; they never skip
  * anything and the player can change every number. { score, level: "good"|"ok"|"low", factor, rirAdd, text }
- * With conditions selected (7.64.0) the day changes by tier and the result also carries
+ * With conditions selected (7.65.0) the day changes by tier and the result also carries
  * { mode: "trim"|"light"|"rest", tier, conditions, rirFloor, headBelowHeart }:
  *  - mild (sleepy, headache, congested, sore throat, allergies): loads trimmed further than readiness alone (10% for
  *    one, a little more for each extra, 20% at most), at least 2 more reps in reserve and never fewer than 3 left,

@@ -23,7 +23,7 @@ import * as RD from "./rest-day.mjs";
 import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
-import * as EF from "./effort.mjs"; // effort boxes: RPE 5-10, stored as reps in reserve (effort.mjs)
+import * as EF from "./effort.mjs"; // effort menu: one RPE drop-down per set, stored as reps in reserve (effort.mjs)
 import * as SD from "./sides.mjs"; // "each side / leg / arm" for one-sided movements (sides.mjs)
 import * as RL from "./rolling.mjs"; // where a days-on / days-off player is in their cycle (rolling.mjs)
 import { roundToLoadable } from "./smart-coach.mjs";
@@ -296,11 +296,11 @@ function setupRow(e, ei) {
   const noteHtml = hasNote ? `<label class="setup-note">${I("note")} <input type="text" maxlength="120" value="${esc(e.note || "")}" placeholder="${SU.isAssisted(e) ? "Note: which band, how it is set up (e.g. 200% length)" : "Note (setup, band, anything to remember)"}" data-change="setExNote" data-ei="${ei}" aria-label="Note for ${esc(e.name)}"></label>` : "";
   return `<div class="setup-row">${boxHtml}${noteHtml}</div>`;
 }
-/** The one control that finishes a set: six boxes of reps left in the tank (RIR, with the RPE small underneath); once finished, a pill. */
+/** The one control that finishes a set: a single box with a drop-down menu of RPE 5–10 (Daniel, 2026-12-18); once finished, a pill. */
 function effortCell(s, ei, si, next, mini = false) {
   const at = `data-ei="${ei}" data-si="${si}"`, lab = EF.rirText(s.rir);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished${lab ? `, ${lab} reps in reserve` : ""}. Tap to take it back" title="Tap to take this set back">${lab ? `<b>${lab}</b> RIR` : "Done"}</button>`;
-  return `<div class="rpe-strip ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="Finish set ${si + 1}: tap how many reps you had left">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Tap how many reps you had left (RIR)</span>` : ""}${EF.BOXES.map(b => `<button type="button" class="rpe-box" data-act="rpe" ${at} data-r="${b.r}" aria-label="${b.label} reps in reserve, effort ${b.rpe}. Finishes the set" title="${EF.RPE_WORDS[b.r]}"><b>${b.label}</b><small>RPE ${b.rpe}</small></button>`).join("")}</div>`;
+  return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>RPE — how hard was that set?</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
 /** One exercise on the workout screen. */
 function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
@@ -423,7 +423,7 @@ function nextTick(a) {
 /** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
 function checkHint(done) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
-  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Tap the box under it that says how many reps you had left (RIR).</b> That finishes the set: it is logged, your rest timer starts and the box turns into a green pill. 0 = nothing left, 2 = about two more reps, 5+ = easy. There is no tick box any more. Tap the green pill to take a set back. The last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Pick how hard it was from the RPE menu under it.</b> That finishes the set: it is logged, your rest timer starts and the menu turns into a green pill showing the reps you had left. RPE 10 = nothing left, RPE 8 = about two more reps, RPE 5 = easy. There is no tick box any more. Tap the green pill to take a set back. The last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 /** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
 function timerBars() {
@@ -614,13 +614,6 @@ Object.assign(actions, {
     const cm = unit() === "kg", cur = cm ? Math.round(e.boxIn * 2.54) : e.boxIn, next = cur + Number(el.dataset.d) * SU.boxStep(unit());
     e.boxIn = SU.boxFromDisplay(Math.max(cm ? 5 : 2, next), unit()) || e.boxIn; e.boxFrom = "set"; rememberSetup(e); persist(); render();
   },
-  /** An effort box: the effort is the reps in reserve (10 minus RPE), and choosing it finishes the set. */
-  rpe(el) {
-    const [, , s] = exSet(el), r = Number(el.dataset.r);
-    if (!Number.isFinite(r)) return;
-    s.rir = EF.rirFromRpe(r);
-    if (!s.completed) actions.toggleSet(el); else { persist(); render(); }
-  },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
     s.completed = !s.completed;
@@ -803,6 +796,13 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist();
     // Rating a set means it is done: choosing reps in reserve ticks it (logs it, starts the rest timer). Clearing it does not untick.
     if (el.value !== "" && !s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } });
+  },
+  /** The RPE drop-down: picking how hard the set was finishes it, stored as reps in reserve (10 minus RPE). The placeholder picks nothing. */
+  setRpe(el) {
+    const [, , s] = exSet(el), r = Number(el.value);
+    if (el.value === "" || !Number.isFinite(r)) return;
+    s.rir = EF.rirFromRpe(r);
+    if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
   },
   exRest(el) {
     const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;

@@ -62,7 +62,7 @@ export function placeRamps(exercises, { unit = "lb" } = {}) {
     const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8 });
     Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, implement, restOverride: 45,
       sets: sets.map(s => ({ reps: s.reps, weight: s.weight, completed: false })),
-      coachNote: first ? `Build up to your first ${lift.name} set of ${first.weight} ${unit}: easy sets of ${sets.map(s => `${s.weight}×${s.reps}`).join(", ")}. Change any number, and tap how it felt.` : `Build up in 2 to 3 easy sets, then start ${lift.name}. Type the weights you use.` });
+      coachNote: first ? `Build up to your first ${lift.name} set of ${first.weight} ${unit}: easy sets of ${sets.map(s => `${s.weight}×${s.reps}`).join(", ")}. Change any number, and pick how it felt.` : `Build up in 2 to 3 easy sets, then start ${lift.name}. Type the weights you use.` });
     e.sets0 = e.sets.length;
     pairs.push([e, lift]);
   }
