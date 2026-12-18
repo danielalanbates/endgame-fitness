@@ -38,6 +38,7 @@ import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the 
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
 import * as SP from "./smart-planner.mjs";
+import * as CN from "./coach-notes.mjs"; // one plain line on why the day looks the way it does (coach-notes.mjs, 7.59.0)
 import * as JT from "./joints.mjs";
 import * as MS from "./move-swap.mjs"; // swap a move inside an EMOM, AMRAP, Tabata or chipper; pick any exercise as a substitute (move-swap.mjs)
 import * as SKV from "./views-skip.mjs"; // "Skip This Workout": a reason from a list, then the dragon pop-up while the program is remade (views-skip.mjs)
@@ -70,6 +71,11 @@ function schedulePages(t) {
   return RL.dayGroups(t);
 }
 /** Planned exercises for a schedule entry: the generated program's day for the mesocycle week of `at` (today), else its saved plan. */
+/** The coach note under a day's header: the main reason in one line, the rest behind "Why else". */
+function coachNoteHtml(c) {
+  if (!c?.line) return "";
+  return `<div class="coach-note" role="note">${I("chat")}<div><p>${esc(c.line)}</p>${c.more.length ? `<details class="coach-more"><summary>Why else</summary><ul>${c.more.map(m => `<li>${esc(m)}</li>`).join("")}</ul></details>` : ""}</div></div>`;
+}
 function plansFor(t, w, at = Date.now()) {
   if (!w) return [];
   if (w.dayIndex != null && t.customProgram?.days?.[w.dayIndex]) return PM.workoutPlan(t, w.dayIndex, at);
@@ -129,11 +135,16 @@ export function workoutsView() {
   // The day's sessions, each with its exercises and its own Start button, under the one day header. The first session not done yet
   // gets the primary button; the main session keeps "Start This Workout", a second session says "Start Session 2".
   const firstOpen = page ? page.entries.findIndex(e => !doneMark(e.w.workoutType, e.w)) : -1;
+  // Coach notes (coach-notes.mjs): why this day looks the way it does. Trims for the next workout only show on the page that starts next.
+  const restrictions = L.painRestrictions(store, cur().id), coachNext = !!page && !ahead && (isTodayPage(page) || upcoming(page.w));
+  const plans = new Map(page ? page.entries.map(e => [e.w, plansFor(t, e.w, at)]) : []);
+  const coaches = new Map(page ? page.entries.map(e => [e.w, CN.dayCoach(t, e.w, { at, next: coachNext, plan: plans.get(e.w), restrictions })]) : []);
+  const dayCoach = CN.mergeCoach([...coaches.values()]);
   const sessionBlock = (e, n) => {
-    const plan = plansFor(t, e.w, at), done = doneMark(e.w.workoutType, e.w), main = e.w === page.w;
+    const plan = plans.get(e.w), done = doneMark(e.w.workoutType, e.w), main = e.w === page.w, coach = coaches.get(e.w);
     const meta = [plural(plan.length, "exercise"), e.w.estimatedDuration ? `~${Math.round(e.w.estimatedDuration)} min` : ""].filter(Boolean).join(" · ");
     return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done && page.entries.length > 1 ? ` <span class="tag green">${I("check")} Done</span>` : ""}</h4><small class="muted">${meta}</small></div>
-      <ul class="list wk-plan-list">${plan.map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
+      <ul class="list wk-plan-list">${plan.map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}${CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
       ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${main ? "Start This Workout" : `Start Session ${n + 1}`}</button>` : ""}</div>`;
   };
   const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(e.w.estimatedDuration) || 0), 0)) : 0;
@@ -144,7 +155,7 @@ export function workoutsView() {
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
     : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">${I("check")} Done</span>` : ""}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
-      ${!condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
+      ${dayCoach?.line ? coachNoteHtml(dayCoach) : !condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
       <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
       ${startable(page) ? "" : `<p class="caption center wk-preview-note">A look ahead: ${esc(RL.cycleLabel(cyc).toLowerCase())}, planned for mesocycle week ${pos?.week ?? "–"}. It opens once this microcycle is done.</p>`}
       ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}</section></div>`}

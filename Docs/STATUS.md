@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-18: Coach notes on every Workouts day (7.59.0)
+- From Daniel's world-class list (item 4, "one line on why today looks the way it does, like 'presses held for your elbow until Jan 10'"). New pure module `coach-notes.mjs`: `dayCoach(t, w, { at, next, plan, restrictions })` returns `{ line, rank, more[], exercises{} }`; `mergeCoach` combines a day's sessions; `exerciseNote` reads one exercise's note. Listed in build-web FILES and sw.js.
+- Pain reasons come from a counterfactual: the same program rebuilt with no holds and no ticked injuries (`PG.generateProgram` + `PM.applyLearned`, memoized per saved program, about 15 ms once), diffed per day. A removed lift is blamed only when it loads a held area (`PG.injuryFlags`) or carries its own stop; anything else that moved is ordinary programming. Dates come from `PP.clearsOn` (when the stop lifts; moves return at the next microcycle start, said under "Why else"). Stand-ins pair by the same `SP.CATALOG` pattern on the same day.
+- Trims for the next workout (check-in, skipTrim, layoff, feedback) only show on the page that starts next (today's or the next cycle's first day). `views-train.mjs` replaces the "Mesocycle week" caption with the note; `.coach-note`, `.coach-more`, `.ex-why` in style.css (Forge tokens). Program generator untouched, so no MODEL_VERSION bump.
+- Not checked: a real phone or Mac, the browser e2e suite (rendered `workoutsView` in Node with stubs: notes and exercise lines appear as expected).
+- Open: rest days show no coach note (the rest-day card explains the walk); the active workout keeps its own trim notes (`views-checkin.mjs activeNote`); the Program tab could reuse `dayCoach` for its day list; wording is English only.
+
 ## 2026-12-18: feels native on phones: install, offline at the gym, haptics, lock-screen timer alerts (7.58.0)
 - Daniel picked "Feels native: installable to the home screen, works offline at the gym, haptics, lock-screen timers" from the world-class list ("and do 2 3 4 5 6"). Full notes, platform limits and next pathways: `Docs/NATIVE_FEEL.md`.
 - `native.mjs` (new): `haptic` (vibrate on Android, iOS 17.4+ switch tick on taps only), `keepScreenOn` (Wake Lock, re-asked when shown), `scheduleAlert`/`cancelAlert` (notification via the service worker when the app is hidden: "ends at" then "over"), `installAdvice`/`installState`/`promptInstall`. Wired into `views-train.mjs` (rest), `views-work.mjs` (timed blocks), `views-tabata.mjs`; `joy.mjs` kept as is (its test locks its own buzz rules).
