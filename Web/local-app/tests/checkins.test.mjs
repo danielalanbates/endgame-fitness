@@ -107,3 +107,123 @@ test("once a day: a workout finished earlier today with answers (another device,
   assert.deepEqual(CK.dayCheckin({ dayCheckin: { day: "2026-12-16", pre: { energy: 3 } }, sessions: [first] }, { now }), { pre: { energy: 3 } });
   assert.equal(CK.dayCheckin({ dayCheckin: { day: "2026-12-16", pre: { energy: "junk" } } }, { now }), null, "junk is not an answer");
 });
+
+// ---------- Conditions: headache, migraine, dizzy, sleepy, sick… (7.64.0) ----------
+// Daniel: "select headache migraine dizzy sleepy sick and a variety of sick conditions, to alter that days
+// programming intelligently". Mild trims further, moderate makes the day light work only, severe recommends rest.
+
+test("conditions are whitelisted: junk dropped, deduped, catalog order, and they count as an answer on their own", () => {
+  assert.deepEqual(CK.normalizePre({ conditions: ["sick", "headache", "sick", "plague", 7] }), { conditions: ["headache", "sick"] });
+  assert.deepEqual(CK.normalizePre({ energy: 4, conditions: [] }), { energy: 4 }, "none picked, nothing saved");
+  assert.equal(CK.normalizePre({ conditions: ["plague"] }), null, "only junk means nothing answered");
+  assert.deepEqual(CK.normalizeCheckin({ pre: { conditions: ["fever"] } }), { pre: { conditions: ["fever"] } });
+  const t = { dayCheckin: CK.rememberDay({ conditions: ["migraine"] }, { now: at(2026, 12, 16, 7) }) };
+  assert.deepEqual(t.dayCheckin, { day: "2026-12-16", pre: { conditions: ["migraine"] } }, "conditions alone are not a skip");
+});
+
+test("tiers: every condition maps, and the highest selected tier wins", () => {
+  const tierOf = c => CK.conditionTier({ conditions: [c] });
+  for (const c of ["headache", "sleepy", "congested", "sore-throat", "allergies"]) assert.equal(tierOf(c), "mild", c);
+  for (const c of ["migraine", "sick", "nausea"]) assert.equal(tierOf(c), "moderate", c);
+  for (const c of ["dizzy", "fever"]) assert.equal(tierOf(c), "severe", c);
+  assert.equal(CK.conditionTier({ conditions: ["sleepy", "allergies"] }), "mild");
+  assert.equal(CK.conditionTier({ conditions: ["sleepy", "sick"] }), "moderate");
+  assert.equal(CK.conditionTier({ conditions: ["headache", "migraine", "fever"] }), "severe");
+  assert.equal(CK.conditionTier({ conditions: [] }), null);
+  assert.equal(CK.conditionTier({ energy: 3 }), null);
+  assert.equal(CK.conditionTier(null), null);
+});
+
+test("no conditions: the advice is exactly what it was before conditions existed", () => {
+  assert.equal(CK.adviceFor({}), null);
+  assert.deepEqual(CK.adviceFor({ energy: 5, sleep: "7-8" }), { score: 100, level: "good", factor: 1, rirAdd: 0, text: "Readiness 100/100: you're good to go. Train as planned." });
+  const ok = CK.adviceFor({ energy: 3, sleep: "5-6", sore: "muscles", stress: "medium", conditions: [] });
+  assert.deepEqual(Object.keys(ok).sort(), ["factor", "level", "rirAdd", "score", "text"], "no new keys without conditions");
+  assert.equal(ok.factor, 0.95); assert.equal(ok.rirAdd, 1);
+  for (const kind of ["lift", "power", "metcon", "intervals", "cardio", "warmup", "walk", "mobility"])
+    assert.equal(CK.exerciseVerdict({ kind, name: "Handstand Push-Up", mechanic: "compound" }, ok), "keep", kind);
+  assert.equal(CK.exerciseVerdict({ kind: "lift", name: "Squat" }, null), "keep");
+});
+
+test("mild: trims further than readiness alone, caps intensity, extra conditions stack within reason", () => {
+  const one = CK.adviceFor({ energy: 5, sleep: "7-8", conditions: ["sleepy"] });
+  assert.equal(one.mode, "trim"); assert.equal(one.tier, "mild");
+  assert.equal(one.factor, 0.9, "even on a good-readiness day");
+  assert.equal(one.rirAdd, 2); assert.equal(one.rirFloor, 3);
+  assert.match(one.text, /Sleepy today: loads are trimmed 10%/);
+  assert.match(one.text, /at least 3 reps in reserve/);
+  const two = CK.adviceFor({ conditions: ["sleepy", "congested"] });
+  assert.ok(Math.abs(two.factor - 0.875) < 1e-9, "a second mild condition trims a little more");
+  const all = CK.adviceFor({ conditions: ["headache", "sleepy", "congested", "sore-throat", "allergies"] });
+  assert.equal(all.factor, 0.8, "stacking stops at 20%");
+  const low = CK.adviceFor({ energy: 1, sleep: "lt5", sore: "joints", stress: "high", conditions: ["sleepy"] });
+  assert.equal(low.factor, 0.9, "never looser than the readiness trim");
+  assert.equal(low.rirAdd, 2, "more in reserve than readiness alone");
+  assert.equal(CK.adviceFor({ conditions: ["sleepy"] }).score, null, "conditions alone still give advice");
+});
+
+test("moderate: the day becomes light work — no heavy compounds or max efforts, zone 2 and mobility stay", () => {
+  const adv = CK.adviceFor({ energy: 4, conditions: ["sick"] });
+  assert.equal(adv.mode, "light"); assert.equal(adv.factor, 0.6); assert.equal(adv.rirFloor, 4);
+  assert.match(adv.text, /Sick today: today is light work only/);
+  assert.match(adv.text, /not medical advice/);
+  const v = e => CK.exerciseVerdict(e, adv);
+  assert.equal(v({ kind: "lift", name: "Back Squat", mechanic: "compound" }), "skip", "heavy compound out");
+  assert.equal(v({ kind: "lift", name: "Cable Lateral Raise", mechanic: "isolation" }), "keep", "easy technique stays, trimmed");
+  assert.equal(v({ kind: "lift", name: "Mystery Move", mechanic: null }), "keep", "unknown mechanic is eased, not dropped");
+  for (const kind of ["power", "metcon", "intervals"]) assert.equal(v({ kind, name: "Hard Thing" }), "skip", kind);
+  for (const kind of ["cardio", "walk", "mobility", "balance", "stability"]) assert.equal(v({ kind, name: "Easy Thing" }), "keep", kind);
+  assert.equal(v({ kind: "warmup", name: "Warm-up: Easy Cardio (Bike)" }), "keep");
+  assert.equal(v({ kind: "warmup", name: "Warm-up: Ramp-up Sets for Back Squat (2-3 lighter sets)" }), "skip", "no ramp-up for a lift that is out");
+});
+
+test("headache or migraine: nothing head-below-heart, at any tier", () => {
+  const mild = CK.adviceFor({ conditions: ["headache"] });
+  assert.equal(mild.headBelowHeart, true);
+  assert.match(mild.text, /head below your heart is skipped/);
+  assert.equal(CK.exerciseVerdict({ kind: "lift", name: "Pike Push-Up", mechanic: "compound" }, mild), "skip");
+  assert.equal(CK.exerciseVerdict({ kind: "lift", name: "Downward Dog", mechanic: "isolation" }, mild), "skip");
+  assert.equal(CK.exerciseVerdict({ kind: "lift", name: "Goblet Squat", mechanic: "compound" }, mild), "keep", "the rest of a mild day stays, trimmed");
+  const mig = CK.adviceFor({ conditions: ["migraine"] });
+  assert.equal(mig.mode, "light"); assert.equal(mig.headBelowHeart, true);
+  assert.match(mig.text, /head below your heart/);
+  assert.equal(CK.exerciseVerdict({ kind: "mobility", name: "Toe Touch Stretch" }, mig), "skip");
+  const sick = CK.adviceFor({ conditions: ["sick"] });
+  assert.equal(sick.headBelowHeart, false);
+  assert.equal(CK.exerciseVerdict({ kind: "lift", name: "Pike Push-Up", mechanic: "isolation" }, sick), "keep", "no head rule without headache or migraine");
+});
+
+test("severe: rest is the recommendation, and only very light movement stays in", () => {
+  for (const c of ["fever", "dizzy"]) {
+    const adv = CK.adviceFor({ energy: 5, sleep: "7-8", conditions: [c] });
+    assert.equal(adv.mode, "rest", c); assert.equal(adv.tier, "severe");
+    assert.match(adv.text, /rest is the workout/);
+    assert.match(adv.text, /not medical advice/);
+    assert.match(adv.text, /clinician/);
+    const v = e => CK.exerciseVerdict(e, adv);
+    for (const kind of ["walk", "mobility", "balance", "stability"]) assert.equal(v({ kind, name: "Gentle" }), "keep", `${c} keeps ${kind}`);
+    for (const kind of ["lift", "power", "metcon", "intervals", "cardio", "warmup"]) assert.equal(v({ kind, name: "Work", mechanic: "isolation" }), "skip", `${c} skips ${kind}`);
+  }
+  const both = CK.adviceFor({ conditions: ["sleepy", "fever"] });
+  assert.equal(both.mode, "rest", "severe wins over mild");
+  assert.match(both.text, /Sleepy and fever today/);
+});
+
+test("conditions reuse across the day's sessions and clear tomorrow", () => {
+  const morning = at(2026, 12, 16, 6, 30), evening = at(2026, 12, 16, 18);
+  const t = { dayCheckin: CK.rememberDay({ energy: 2, conditions: ["migraine", "sleepy"], trim: 0.6 }, { now: morning }) };
+  assert.deepEqual(CK.dayCheckin(t, { now: evening }), { pre: { energy: 2, conditions: ["migraine", "sleepy"] } }, "second session: same conditions, no new questions");
+  assert.equal(CK.dayCheckin(t, { now: at(2026, 12, 17, 7) }), null, "tomorrow asks again and the program is normal");
+  const done = { sessions: [{ id: "a", date: new Date(morning).toISOString(), checkin: { pre: { conditions: ["sick"], trim: 0.6 } } }] };
+  assert.deepEqual(CK.dayCheckin(done, { now: evening }), { pre: { conditions: ["sick"] } }, "a synced session carries the day's conditions too");
+});
+
+test("conditions show in the summary lines, the rough-day count, and survive the cloud save", () => {
+  const lines = CK.describe({ pre: { energy: 2, conditions: ["headache", "sleepy"] } });
+  assert.match(lines[0], /feeling headache, sleepy/);
+  const list = [ses(1, { pre: { conditions: ["sick"] } }), ses(2, { pre: { energy: 4 } }), ses(40, { pre: { conditions: ["fever"] } })];
+  assert.equal(CK.summarize(list, { now: NOW }).rough, 1, "last 4 weeks only");
+  const exported = { sessionsMeta: { s1: { clientRev: 2, updatedAt: new Date(NOW).toISOString(), programName: "Push", duration: 3000, checkin: { pre: { conditions: ["migraine", "plague"] } } } } };
+  const cloud = { port: exported, sessions: [{ id: "s1", name: "Push", started: NOW, finished: NOW + 3e6, exercises: [{ id: "web:bench", sets: [{ reps: 5, weight: 100, done: true }] }] }] };
+  assert.deepEqual(AS.mapLegacySessions(cloud)[0].checkin, { pre: { conditions: ["migraine"] } });
+});

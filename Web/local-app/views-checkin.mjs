@@ -21,7 +21,10 @@ export function askBefore() {
   if (today.pre) return usePre(today.pre, { reused: true });
   render();
 }
-/** Put the answers on the open workout: a low readiness trims planned loads a little and asks for a rep in reserve. */
+/** Put the answers on the open workout: a low readiness trims planned loads a little and asks for a rep in reserve.
+ *  Conditions (7.64.0) alter the day by tier: mild trims further and caps intensity, moderate skips the hard work so
+ *  only light work stays, severe recommends rest and leaves only very light movement. Skips fold away for today and can
+ *  be undone; the saved program and mesocycle are never rewritten. */
 function usePre(pre, { reused = false } = {}) {
   const a = T().active;
   if (!a || !pre) return render();
@@ -29,12 +32,15 @@ function usePre(pre, { reused = false } = {}) {
   const advice = CK.adviceFor(pre);
   // A workout after a break was already trimmed when it started (away.mjs): only trim by what the check-in asks for beyond that.
   const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
-  if (advice?.factor < 1 && (factor < 1 || rirAdd > 0)) {
-    // Trim planned loads a little and ask for a rep in reserve: nothing is skipped, and every number can still be edited.
+  if (advice?.factor < 1 && (factor < 1 || rirAdd > 0 || advice.mode)) {
+    // Trim planned loads and ask for reps in reserve: every number can still be edited. On a condition day the hard
+    // work folds away as skipped (undoable, not counted); an exercise with sets already logged is only eased.
     for (const e of a.exercises) {
+      if (CK.exerciseVerdict(e, advice) === "skip" && !e.skipped && !e.sets.some(s => s.completed)) { e.skipped = true; e.skipReason = "conditions"; e.closed = true; continue; }
       if (e.kind && e.kind !== "lift") continue;
       if (factor < 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * factor, unit(), e.implement || "barbell");
-      if (e.targetRir != null) e.targetRir += rirAdd;
+      if (e.targetRir != null) e.targetRir = Math.max(e.targetRir + rirAdd, advice.rirFloor || 0);
+      else if (advice.rirFloor) e.targetRir = advice.rirFloor;
     }
     pre.trim = advice.factor;
   }
@@ -46,6 +52,8 @@ function usePre(pre, { reused = false } = {}) {
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
 const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
+/** "Anything going on today?" (7.64.0): pick as many as apply; today's workouts adjust by tier, tomorrow is normal. */
+const conditionChips = d => `<div class="chips" role="group" aria-label="Anything going on today">${CK.CONDITIONS.map(([id, label]) => `<button type="button" class="chip ${(d.conditions || []).includes(id) ? "on" : ""}" data-act="ckCondition" data-v="${id}" aria-pressed="${(d.conditions || []).includes(id)}">${esc(label)}</button>`).join("")}</div>`;
 
 export function checkinSheets(s) {
   if (s.name === "preCheck") {
@@ -56,6 +64,8 @@ export function checkinSheets(s) {
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
     <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
     <p><b>Stress</b></p>${chips("stress", CK.STRESS, d.stress, "Stress")}
+    <p><b>Anything going on today?</b></p>${conditionChips(d)}
+    <p class="caption">Pick any that apply. Today's workouts adjust to fit how you feel; tomorrow goes back to your normal program.</p>
     <footer class="row-end"><button class="btn" data-act="ckPreSkip">Skip</button><button class="btn primary" data-act="ckPreSave">Start</button></footer></div></div>`;
   }
   if (s.name === "postCheck") {
@@ -85,6 +95,11 @@ Object.assign(actions, {
   ckArea(el) {
     const d = ui.sheet?.d; if (!d) return;
     const a = el.dataset.v; d.areas = (d.areas || []).includes(a) ? d.areas.filter(x => x !== a) : [...(d.areas || []), a];
+    render();
+  },
+  ckCondition(el) {
+    const d = ui.sheet?.d; if (!d) return;
+    const c = el.dataset.v; d.conditions = (d.conditions || []).includes(c) ? d.conditions.filter(x => x !== c) : [...(d.conditions || []), c];
     render();
   },
   ckPreSkip() {
@@ -131,5 +146,6 @@ export function checkinCard(t) {
   ${s.effortLabel ? `<div class="row-between"><span>How workouts felt</span><b>${esc(s.effortLabel)}</b></div>` : ""}
   ${s.energyAfter != null ? `<div class="row-between"><span>Energy after (1 to 5)</span><b>${s.energyAfter}</b></div>` : ""}
   ${s.areas.length ? `<div class="row-between"><span>Sore or achy most often</span><b>${esc(s.areas.slice(0, 2).map(a => `${a.area} (${a.n})`).join(", "))}</b></div>` : ""}
+  ${s.rough ? `<div class="row-between"><span>Workouts started feeling rough</span><b>${s.rough}</b></div>` : ""}
   ${s.next.easier + s.next.same + s.next.harder ? `<p class="caption">Next time you asked for: ${s.next.easier} easier, ${s.next.same} the same, ${s.next.harder} harder.</p>` : ""}</section>`;
 }

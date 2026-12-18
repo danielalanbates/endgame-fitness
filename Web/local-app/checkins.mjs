@@ -2,8 +2,12 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 //
 // Pure logic, no screens (views-checkin.mjs draws them). Every answer is optional and nothing here is medical advice.
-//  - BEFORE: energy, sleep, soreness (muscles or joints, and where), stress. They become a readiness score; a low score trims
-//    today's loads a little and asks for one more rep in reserve (adviceFor).
+//  - BEFORE: energy, sleep, soreness (muscles or joints, and where), stress, and anything going on today (headache,
+//    migraine, dizzy, sleepy, sick, fever, nausea, congested, sore throat, allergies — 7.64.0). Energy/sleep/soreness/
+//    stress become a readiness score; a low score trims today's loads a little and asks for one more rep in reserve
+//    (adviceFor). Conditions alter the day by tier: mild trims further and caps intensity, moderate makes it light work
+//    only (zone 2, mobility, easy technique), severe recommends rest with only very light movement left in. That day
+//    only: the saved program and mesocycle are never rewritten.
 //  - AFTER: how hard it felt, any pain (and where), energy left, and what the player wants next time.
 // Both are saved on the session (`session.checkin = { pre, post }`), synced in the cloud save's sessionsMeta, and read back
 // here for the Progress card and the Program page notes (summarize, flags).
@@ -18,6 +22,36 @@ export const PAIN = [["none", "No pain"], ["mild", "Mild ache"], ["sharp", "Shar
 export const AFTER = [[1, "Drained"], [3, "OK"], [5, "Great"]];
 export const NEXT = [["easier", "Easier"], ["same", "The same"], ["harder", "Harder"]];
 export const AREAS = PAIN_AREAS;
+/**
+ * "Anything going on today?" (7.64.0). Daniel: "select headache migraine dizzy sleepy sick and a variety of sick
+ * conditions, to alter that days programming intelligently". Each condition has a tier; the highest selected tier
+ * decides how the day changes (adviceFor, exerciseVerdict). The app never diagnoses anything: it only adjusts training.
+ */
+export const CONDITIONS = [
+  ["headache", "Headache", "mild"],
+  ["migraine", "Migraine", "moderate"],
+  ["dizzy", "Dizzy", "severe"],
+  ["sleepy", "Sleepy", "mild"],
+  ["sick", "Sick", "moderate"],
+  ["fever", "Fever", "severe"],
+  ["nausea", "Nausea", "moderate"],
+  ["congested", "Congested", "mild"],
+  ["sore-throat", "Sore throat", "mild"],
+  ["allergies", "Allergies", "mild"],
+];
+const CONDITION_TIER = Object.fromEntries(CONDITIONS.map(([id, , tier]) => [id, tier]));
+/** The valid condition ids from anything, deduped and in catalog order. */
+export const conditionsOf = v => CONDITIONS.map(c => c[0]).filter(id => Array.isArray(v) && v.includes(id));
+/** Plain labels for the conditions on a "before" answer, in catalog order. */
+export const conditionLabels = pre => conditionsOf(pre?.conditions).map(id => CONDITIONS.find(c => c[0] === id)[1]);
+/** The tier that decides the day: "severe" beats "moderate" beats "mild"; null when nothing is selected. */
+export function conditionTier(pre) {
+  const cs = conditionsOf(pre?.conditions);
+  if (!cs.length) return null;
+  if (cs.some(id => CONDITION_TIER[id] === "severe")) return "severe";
+  if (cs.some(id => CONDITION_TIER[id] === "moderate")) return "moderate";
+  return "mild";
+}
 
 const has = (list, v) => list.some(x => x[0] === v);
 const areasOf = v => [...new Set((Array.isArray(v) ? v : []).filter(a => AREAS.includes(a)))].slice(0, 4);
@@ -31,6 +65,8 @@ export function normalizePre(x) {
   if (has(SORE, x.sore)) out.sore = x.sore;
   if (out.sore === "joints") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
   if (has(STRESS, x.stress)) out.stress = x.stress;
+  const conditions = conditionsOf(x.conditions);
+  if (conditions.length) out.conditions = conditions;
   if (Number.isFinite(x.trim) && x.trim > 0.5 && x.trim < 1) out.trim = Math.round(x.trim * 100) / 100; // loads were trimmed by this factor
   return Object.keys(out).some(k => k !== "trim") ? out : null;
 }
@@ -94,8 +130,61 @@ export function readiness(pre) {
 /**
  * What today's readiness means for the workout. Low scores trim planned loads and add a rep in reserve; they never skip
  * anything and the player can change every number. { score, level: "good"|"ok"|"low", factor, rirAdd, text }
+ * With conditions selected (7.64.0) the day changes by tier and the result also carries
+ * { mode: "trim"|"light"|"rest", tier, conditions, rirFloor, headBelowHeart }:
+ *  - mild (sleepy, headache, congested, sore throat, allergies): loads trimmed further than readiness alone (10% for
+ *    one, a little more for each extra, 20% at most), at least 2 more reps in reserve and never fewer than 3 left,
+ *    so top-end intensity is capped. Headache also takes head-below-heart moves out (exerciseVerdict).
+ *  - moderate (migraine, sick, nausea): light work only. Heavy compounds, power work, metcons and hard intervals are
+ *    skipped for today (exerciseVerdict); what stays is trimmed 40% with at least 4 reps in reserve.
+ *  - severe (fever, dizzy): rest is the recommendation. Only very light movement (walk, mobility) stays in.
+ * No conditions selected: exactly the readiness advice, unchanged.
  */
 export function adviceFor(pre) {
+  const tier = conditionTier(pre);
+  if (!tier) return readinessAdvice(pre);
+  const base = readinessAdvice(pre), conditions = conditionsOf(pre.conditions);
+  const names = conditionLabels(pre).map(s => s.toLowerCase());
+  const named = names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and ");
+  const headBelowHeart = conditions.includes("headache") || conditions.includes("migraine");
+  const common = { score: base?.score ?? null, level: base?.level ?? (tier === "mild" ? "ok" : "low"), tier, conditions, headBelowHeart };
+  if (tier === "mild") {
+    const factor = Math.min(base?.factor ?? 1, Math.max(0.8, 0.9 - 0.025 * (conditions.length - 1)));
+    return { ...common, mode: "trim", factor, rirAdd: Math.max(base?.rirAdd ?? 0, 2), rirFloor: 3,
+      text: `${cap(named)} today: loads are trimmed ${Math.round((1 - factor) * 100)}% and every set should end with at least 3 reps in reserve.${headBelowHeart ? " Anything with your head below your heart is skipped for today." : ""} Keep it smooth, and stop if it gets worse.` };
+  }
+  if (tier === "moderate") {
+    return { ...common, mode: "light", factor: Math.min(base?.factor ?? 1, 0.6), rirAdd: Math.max(base?.rirAdd ?? 0, 2), rirFloor: 4,
+      text: `${cap(named)} today: today is light work only — zone 2, mobility and easy technique. Heavy lifts, hard intervals and max efforts are skipped for today${headBelowHeart ? ", and so is anything with your head below your heart" : ""}. Tomorrow goes back to your normal program. This is not medical advice; if it doesn't settle, see a clinician.` };
+  }
+  return { ...common, mode: "rest", factor: 0.5, rirAdd: Math.max(base?.rirAdd ?? 0, 2), rirFloor: 5,
+    text: `${cap(named)} today: rest is the workout. If you move at all, keep it to an easy walk and gentle mobility — everything harder is skipped for today. Tomorrow goes back to your normal program. This is not medical advice; a fever or dizziness that doesn't settle needs a clinician.` };
+}
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+/** Moves that put the head below the heart: out for the day when headache or migraine is selected. */
+const HEAD_BELOW_HEART = /handstand|headstand|pike|inverted|downward|toe touch|good morning|jefferson|windmill|neck bridge/i;
+export const headBelowHeart = name => HEAD_BELOW_HEART.test(String(name || ""));
+/**
+ * What happens to one exercise on a condition day: "keep" (trimmed by the advice factor) or "skip" (folded away for
+ * today, undoable, not counted). No conditions, or a mild day without headache: everything stays.
+ *  - rest (fever, dizzy): only very light movement stays — walk, mobility, balance, stability.
+ *  - light (migraine, sick, nausea): no heavy compounds, power work, metcons or hard intervals, and no ramp-up sets
+ *    for lifts that are out; zone 2, mobility, warm-ups and light technique stay.
+ *  - headache or migraine at any tier: nothing head-below-heart.
+ */
+export function exerciseVerdict(e, advice) {
+  if (!e || !advice?.mode) return "keep";
+  if (advice.headBelowHeart && headBelowHeart(e.name)) return "skip";
+  const kind = e.kind || "lift";
+  if (advice.mode === "rest") return ["walk", "mobility", "balance", "stability"].includes(kind) ? "keep" : "skip";
+  if (advice.mode === "light") {
+    if (["power", "metcon", "intervals"].includes(kind)) return "skip";
+    if (kind === "lift" && e.mechanic === "compound") return "skip";
+    if (kind === "warmup" && /ramp-up sets/i.test(e.name || "")) return "skip";
+  }
+  return "keep";
+}
+function readinessAdvice(pre) {
   const score = readiness(pre);
   if (score == null) return null;
   if (score >= 70) return { score, level: "good", factor: 1, rirAdd: 0, text: `Readiness ${score}/100: you're good to go. Train as planned.` };
@@ -142,10 +231,11 @@ export function summarize(sessions, { now = Date.now(), days = 28 } = {}) {
   }
   const next = { easier: 0, same: 0, harder: 0 };
   for (const s of list) if (s.checkin.post?.next) next[s.checkin.post.next]++;
+  const rough = list.filter(s => conditionsOf(s.checkin.pre?.conditions).length).length;
   const e = avg(effort);
   return { n: list.length, readiness: ready.length ? Math.round(avg(ready)) : null, readinessSeries: list.slice(0, 12).reverse().map(s => readiness(s.checkin.pre)),
     effort: e, effortLabel: e == null ? null : EFFORT[Math.min(3, Math.max(0, Math.round(e) - 1))][1], energyAfter: energy.length ? Math.round(avg(energy) * 10) / 10 : null,
-    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })), next };
+    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })), next, rough };
 }
 /** Plain-words notes for the Program page from the most recent check-ins. Each: { id, tone: "warn"|"info", text }. */
 export function flags(sessions) {
@@ -172,6 +262,8 @@ export function describe(c) {
     if (p.sleep) bits.push(`slept ${lab(SLEEP, p.sleep).toLowerCase()}`);
     if (p.sore) bits.push(p.sore === "none" ? "felt fresh" : `${p.sore} sore${p.areas?.length ? ` (${p.areas.join(", ").toLowerCase()})` : ""}`);
     if (p.stress) bits.push(`${p.stress} stress`);
+    const cond = conditionLabels(p);
+    if (cond.length) bits.push(`feeling ${cond.map(s => s.toLowerCase()).join(", ")}`);
     const r = readiness(p);
     out.push(`Before: ${bits.join(", ")}${r != null ? `. Readiness ${r}/100.` : "."}`);
   }
