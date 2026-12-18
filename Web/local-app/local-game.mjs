@@ -8,7 +8,8 @@ import { validatePainEvent, restrictionsByKey } from "./pain-rules.mjs";
 import { holdInputs } from "./pain-hold.mjs";
 
 export const STORE_KEY = "endgamefitness.mac-port.v1";
-export const SYMBOLS = ["🏋️", "🏃", "🧘", "🤸", "🏋️‍♂️", "🔥", "⚡", "⭐", "❤️", "🍃", "👑", "🐇", "🐢", "🐾", "☀️"];
+/** Avatar symbols are names of the app's own icons (icons.mjs). Older saves hold emoji; icon() maps those. */
+export const SYMBOLS = ["barbell", "run", "zen", "mobility", "dumbbell", "flame", "bolt", "star", "heart", "leaf", "crown", "rocket", "shield", "paw", "sun"];
 export const COLORS = ["#9466ED", "#FF9966", "#66DEAB", "#54ABED", "#FFDE66", "#FF6FB5", "#30B0C7", "#FF453A"];
 const newId = () => crypto.randomUUID();
 

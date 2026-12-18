@@ -5,8 +5,8 @@
   "start_url": "/endgamefitness/",
   "scope": "/endgamefitness/",
   "display": "standalone",
-  "background_color": "#F5F5F7",
-  "theme_color": "#9466ED",
+  "background_color": "#0C0D10",
+  "theme_color": "#0C0D10",
   "icons": [
     {
       "src": "./dragon-192.png",

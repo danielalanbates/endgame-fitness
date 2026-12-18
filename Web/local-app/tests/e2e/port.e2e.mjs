@@ -82,7 +82,7 @@ async function onboard(page, name = "Dana") {
   await click(page, '[data-act="goalOpen"][data-id="general-strength"]');
   assert.equal(await page.locator('[data-act="goalLevel"]').count(), 0, "no level to pick: it starts at level 1");
   await click(page, '[data-act="obGoalPick"]');
-  await page.getByText("⚕️ Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
+  await page.getByText("Medical Reminder").waitFor(); await page.getByRole("button", { name: "I Understand" }).click();
   await click(page, '[data-act="obNext"]');
   await page.fill('[data-ob="name"]', name); await page.fill('[data-ob="age"]', "34"); await page.fill('[data-ob="weight"]', "180");
   await click(page, '[data-act="obNext"]');
@@ -93,7 +93,7 @@ async function onboard(page, name = "Dana") {
   await click(page, '[data-act="obPick"][data-v="Full Gym"]'); await click(page, '[data-act="obNext"]');
   await click(page, '[data-act="pfInjury"][data-v="Knee"]');
   assert.equal(await page.getByText("Any stiff joints?").count(), 0, "the body-movements question is gone"); // injuries are the last question
-  await page.getByRole("button", { name: "✓ Get Started" }).click();
+  await page.getByRole("button", { name: "Get Started" }).click();
 }
 async function gotoTab(page, id) {
   const side = page.locator(`.sidebar [data-act="tab"][data-tab="${id}"]`);
@@ -301,8 +301,7 @@ test("tap a player to see their full progress; profile picture from any emoji or
   await click(page, '.sheet [data-act="closeSheet"]');
   const id = await page.evaluate(async () => (await import("./core.mjs")).cur().id);
   await page.evaluate(async id => (await import("./core.mjs")).actions.editPlayer({ dataset: { id } }), id);
-  await page.fill('input[name="pemoji"]', "🦖");
-  await page.locator('input[name="pemoji"]').dispatchEvent("input");
+  assert.equal(await page.locator('input[name="pemoji"]').count(), 0, "7.56.0: no free-typed emoji, pictures are the app's own icons or a photo");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAf0lEQVR4nNXOQREAIAzAsFJJ8y8AWYjgsWsU5NwZyiRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4twO/HrNegGsoDR7IgAAAABJRU5ErkJggg==", "base64");
   await page.setInputFiles('input[data-change="pedPhoto"]', { name: "me.png", mimeType: "image/png", buffer: png });
   await page.waitForTimeout(500); const toast = await page.locator(".toast, .note").allInnerTexts().catch(() => []);

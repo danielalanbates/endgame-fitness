@@ -3,6 +3,8 @@
 import * as AS from "./account-sync.mjs";
 import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
+import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
+import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
 import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -29,16 +31,15 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 
 // Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
-// A barbell (there is no barbell emoji): plates and collars on a bar, drawn in the text colour. Used as the Equipment icon.
-const BARBELL = `<svg class="ico-barbell" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 9.5v5M5.5 7v10M18.5 7v10M21.5 9.5v5M5.5 12h13"/></svg>`;
 // Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), shown as a sub-item of it.
 const SIDE_SUB = { goals: "programs" };
+// [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Dashboard", "Home", "🏋️", "var(--red)"], ["workouts", "Workouts", "Workout", "💪", "var(--orange)"],
-  ["programs", "Program", "Program", "📄", "var(--amber)"], ["goals", "Goals", "Goals", "🏆", "var(--amber)"], ["equipment", "Equipment", "Equipment", BARBELL, "var(--cyan)"], ["quests", "Quests", "Quests", "🎯", "var(--yellow)"], ["achievements", "Achievements", "Achievements", "🏅", "var(--pink)"], ["progress", "Progress", "Progress", "📈", "var(--green)"],
-  ["tools", "Tools", "Tools", "🛠️", "var(--blue)"],
-  ["coach", "Coach", "Coach", "💬", "var(--teal)"],
-  ["community", "Community", "Community", "👥", "var(--purple)"], ["settings", "Settings", "Settings", "⚙️", "var(--gray)"],
+  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
+  ["programs", "Program", "Program", "program", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"], ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
+  ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"],
+  ["coach", "Coach", "Coach", "chat", "var(--accent)"],
+  ["community", "Community", "Community", "people", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
 ];
 // Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
 // with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
@@ -51,11 +52,11 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
   (im.decode ? im.decode() : Promise.resolve()).then(ready, ready);
 }
 export const PHONE_GROUPS = [
-  ["home", "Home", DRAGON_TAB, "var(--red)", ["dashboard"]],
-  ["train", "Train", "💪", "var(--orange)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
-  ["progress", "Progress", "📈", "var(--green)", ["progress", "quests", "achievements"]],
-  ["community", "Community", "👥", "var(--purple)", ["community"]],
-  ["settings", "Settings", "⚙️", "var(--gray)", ["settings"]],
+  ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
+  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements"]],
+  ["community", "Community", "people", "var(--accent)", ["community"]],
+  ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
 ];
 const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
 const groupLast = {};
@@ -66,7 +67,7 @@ export const AVATAR_MAX_KB = 50;
  *  player's own photo/emoji/symbol, which shows instead whenever there's no Google picture or it fails to load. */
 const badge = (p, size = 84) => {
   if (!p) return "";
-  const own = p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : esc(p.avatarEmoji || L.SYMBOLS[p.symbol % 16]);
+  const own = p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : I(p.avatarEmoji || L.SYMBOLS[p.symbol % 15], { fallback: L.SYMBOLS[p.symbol % 15] || "person" });
   const g = L.googlePictureFor(store, p, ui.user);
   const pic = g && !ui.failedPictures?.has(g) ? `<img src="${esc(g)}" alt="" class="badge-img gpic" referrerpolicy="no-referrer" loading="lazy">` : "";
   return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
@@ -94,7 +95,7 @@ if (globalThis.document) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); } });
   checkForUpdate();
 }
-export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${icon}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">➜</span></button>`;
+export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${I(icon)}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">${I("arrow")}</span></button>`;
 export const stepper = (name, value, min, max, step = 1, label = v => v) => `<div class="stepper" data-name="${name}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" data-act="step" data-dir="-1" aria-label="Decrease">−</button><output>${esc(label(value))}</output><input type="hidden" name="${name}" value="${value}"><button type="button" data-act="step" data-dir="1" aria-label="Increase">+</button></div>`;
 export const segmented = (name, options, value) => `<div class="seg" role="radiogroup">${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`; }).join("")}</div>`;
 
@@ -112,7 +113,7 @@ function signIn() {
   <a class="caption" href="https://batesai.org/endgamefitness/privacy.html">Privacy and data</a></section></main>`;
 }
 function picker() {
-  const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">🔒</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
+  const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">${I("lock")}</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
   return `<main class="center-card wide"><section class="card"><h1 class="grad">Who's training?</h1><p class="muted">Everyone on this device gets their own hero, quests and streak. Train together as a household guild.</p>
   <div class="pgrid">${tiles}<button class="ptile add" data-act="editPlayer"><span class="badge-av dashed">+</span><b>Add player</b></button></div>
   <label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label>
@@ -138,8 +139,8 @@ function onboarding() {
   const o = ob(), metric = o.units === "metric", ids = stepIds(o), id = ids[o.step];
   const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div>`;
   let body = "";
-  if (id === "waiver") body = `<h2>⚖️ Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
-  if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["📈", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["🧭", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["📚", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["🗓️", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${i}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
+  if (id === "waiver") body = `<h2>${I("scale")} Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
+  if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["chart", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["compass", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["book", "876 Exercises", "Searchable by muscle and equipment, each with step-by-step instructions"], ["calendar", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${I(i)}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
   if (id === "goal") body = onboardingGoalStep(o);
   if (id === "about") body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
     <div class="seg" role="radiogroup">${[["imperial", "Imperial"], ["metric", "Metric"]].map(([v, l]) => `<label><input type="radio" name="obunits" data-ob="units" value="${v}" ${o.units === v ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
@@ -148,12 +149,12 @@ function onboarding() {
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
     ${metric ? `<label class="field">Height (cm)<select data-ob="cm">${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
       : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft">${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch">${Array.from({ length: 12 }, (_, i) => i).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
-  if (id === "equipment") body = `<h2>🏋️ Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "🏋️", "Full Gym Access"], ["Home Gym", "🏠", "Home Gym"], ["Minimal", "💪", "Minimal Equipment"], ["Bodyweight", "🤸", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${i}</span><b>${l}</b></button>`).join("")}</div>`;
+  if (id === "equipment") body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>`;
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = profileStep(o);
   const last = id === "profile";
-  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? "✓ Get Started" : "Continue"}</button></footer></div>
-  ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>⚕️ Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
+  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer></div>
+  ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>${I("medical")} Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
 function finishOnboarding() {
   const o = ob(), metric = o.units === "metric", toLb = v => Math.round(metric ? Number(v) * 2.20462 : Number(v));
@@ -176,13 +177,13 @@ function finishOnboarding() {
 // ---------- Shell ----------
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join("")}</nav>
-  <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">🔥</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">📊</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
+  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
+  <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">${I("flame")}</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">${I("bars")}</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
   const on = groupOf(ui.tab)[0];
   groupLast[on] = ui.tab; // also covers tabs opened from code (deep links, "Open my program" buttons)
-  return `<nav class="tabbar" aria-label="Sections">${PHONE_GROUPS.map(([id, label, icon, color, tabs]) => `<button class="${on === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${groupLast[id] || tabs[0]}" data-group="${id}"${on === id ? ' aria-current="page"' : ""}><span>${icon}</span>${label}</button>`).join("")}</nav>`;
+  return `<nav class="tabbar" aria-label="Sections">${PHONE_GROUPS.map(([id, label, icon, color, tabs]) => `<button class="${on === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${groupLast[id] || tabs[0]}" data-group="${id}"${on === id ? ' aria-current="page"' : ""}><span>${icon.startsWith("<") ? icon : I(icon)}</span>${label}</button>`).join("")}</nav>`;
 }
 /** Phone-only strip of the sections inside the current bottom tab (hidden when the sidebar shows). */
 function subtabs() {
@@ -211,7 +212,7 @@ function sheets() {
   if (!s) return "";
   if (s.name === "account") return accountSheet();
   if (s.name === "talents") return talentsSheet();
-  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>🎉 LEVEL UP!</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
+  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>${I("confetti")} LEVEL UP!</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
   if (s.name === "playerProfile") return playerProfile(s.id, badge, unit(), fmtWeight);
   if (s.name === "avatar") return avatarSheet(s);
@@ -230,8 +231,8 @@ function dashboardView() {
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
     return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${goalPromptCard()}
-    ${hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
-    <div class="chips"><span class="chip">🔥 ${streak}-day streak</span><span class="chip">⭐ Level ${g.level}</span></div></div></div>`;
+    ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
+    <div class="chips"><span class="chip">${I("flame")} ${streak}-day streak</span><span class="chip">${I("star")} Level ${g.level}</span></div></div></div>`;
   }
   const today = todaysWorkout(t);
   const xpNow = g.xp - R.xpForLevel(g.level), xpNeed = R.xpForLevel(g.level + 1) - R.xpForLevel(g.level);
@@ -254,13 +255,13 @@ function dashboardView() {
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
   return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
-  ${!t.schedule.length ? hero("🧭", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
+  ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <section class="card soft"><h3>Community</h3><div class="today">
-    <div class="tstat"><b>🔥 ${g.streak.current || streak}</b><small>streak ${"❄️".repeat(g.streak.freezes)}</small></div>
+    <div class="tstat"><b>${I("flame")} ${g.streak.current || streak}</b><small>streak ${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
   </div>${liveDuelCard()}<div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
-  ${(la => la ? `<section class="card"><div class="row-between"><h3>🏅 Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>🏅 Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
-  <section class="card"><div class="row-between"><h3>☀️ Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  ${(la => la ? `<section class="card"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
+  <section class="card"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
@@ -272,31 +273,31 @@ const PRIORITY_LABEL = { muscle: "Build muscle", strength: "Get stronger", longe
  *  (`pos` from program-model.mesoPosition); without a program it falls back to the Swift 12-week rotation. */
 export function trainingInsights(streak, weekly, total, pos = null) {
   const m = [], s = n => (n === 1 ? "" : "s");
-  if (streak === 0) m.push(["🎯", "Time to Build Momentum!", "Every champion started with their first workout. Today is your day to begin something incredible."]);
-  else if (streak < 3) m.push(["🔥", "Great Start!", `You're building consistency! ${streak} day${s(streak)} down. Each workout is a step toward your best self.`]);
-  else if (streak < 7) m.push(["💪", "Momentum Building!", `${streak} days strong! You're proving to yourself what you're capable of. This is where habits form.`]);
-  else if (streak < 14) m.push(["🚀", "On Fire!", `${streak} days! Your consistency is incredible. Your body is adapting, getting stronger every single day.`]);
-  else if (streak < 30) m.push(["⚡", "Unstoppable!", `${streak} day streak! You're in beast mode. This level of dedication separates good from great.`]);
-  else m.push(["👑", "Legend Status!", `${streak} days! You're not just working out - you're living a lifestyle. You're an inspiration.`]);
-  if (weekly === 0) m.push(["📅", "Fresh Week Ahead", "This week is a blank canvas. How will you paint your fitness story?"]);
-  else if (weekly < 3) m.push(["📈", "Building the Week", `${weekly} workout${s(weekly)} completed. You're making progress, one rep at a time.`]);
-  else m.push(["✨", "Crushing It This Week!", `${weekly} workouts! You're exceeding expectations and building real strength.`]);
+  if (streak === 0) m.push(["target", "Time to Build Momentum!", "Every champion started with their first workout. Today is your day to begin something incredible."]);
+  else if (streak < 3) m.push(["flame", "Great Start!", `You're building consistency! ${streak} day${s(streak)} down. Each workout is a step toward your best self.`]);
+  else if (streak < 7) m.push(["muscle", "Momentum Building!", `${streak} days strong! You're proving to yourself what you're capable of. This is where habits form.`]);
+  else if (streak < 14) m.push(["rocket", "On Fire!", `${streak} days! Your consistency is incredible. Your body is adapting, getting stronger every single day.`]);
+  else if (streak < 30) m.push(["bolt", "Unstoppable!", `${streak} day streak! You're in beast mode. This level of dedication separates good from great.`]);
+  else m.push(["crown", "Legend Status!", `${streak} days! You're not just working out - you're living a lifestyle. You're an inspiration.`]);
+  if (weekly === 0) m.push(["calendar", "Fresh Week Ahead", "This week is a blank canvas. How will you paint your fitness story?"]);
+  else if (weekly < 3) m.push(["chart", "Building the Week", `${weekly} workout${s(weekly)} completed. You're making progress, one rep at a time.`]);
+  else m.push(["sparkle", "Crushing It This Week!", `${weekly} workouts! You're exceeding expectations and building real strength.`]);
   const wk = Math.floor(total / 3) % 12, phase = wk < 4 ? "Hypertrophy" : wk < 8 ? "Strength" : "Endurance";
-  if (pos?.phase) m.push([pos.deload ? "🌙" : pos.phase.emoji || "📈", `${pos.deload ? "Deload Week" : pos.phase.name + " Phase"} Active`, `Week ${pos.week} of ${pos.total}: ${pos.phase.focus} Aim for ${pos.rir} reps in reserve on working sets.`]);
-  else m.push({ Hypertrophy: ["💎", "Hypertrophy Phase Active", "Right now, your muscles are primed for growth. Every rep is building your physique."],
-    Strength: ["⚔️", "Strength Phase Active", "This is where you build real power. Heavy weights, low reps, maximum intensity."],
-    Endurance: ["🏃", "Endurance Phase Active", "Building your cardiovascular base and muscular endurance. This phase improves everything."] }[phase]);
-  if (total === 0) m.push(["🌟", "Your Journey Begins", "Welcome to your transformation! Every expert was once a beginner. You've got this."]);
-  else if (total < 10) m.push(["🌱", "Building Your Foundation", `${total} workouts completed! Your body is learning, adapting, growing stronger.`]);
-  else if (total < 50) m.push(["🔨", "Forging Strength", `${total} workouts! You're past the beginner phase. Real gains are happening now.`]);
-  else if (total < 100) m.push(["💯", "Approaching Mastery", `${total} workouts! You're becoming an athlete. Your dedication shows in every lift.`]);
-  else m.push(["🏆", "Elite Athlete", `${total} workouts! You've built something extraordinary. Your consistency is world-class.`]);
+  if (pos?.phase) m.push([pos.deload ? "moon" : pos.phase.emoji || "chart", `${pos.deload ? "Deload Week" : pos.phase.name + " Phase"} Active`, `Week ${pos.week} of ${pos.total}: ${pos.phase.focus} Aim for ${pos.rir} reps in reserve on working sets.`]);
+  else m.push({ Hypertrophy: ["gem", "Hypertrophy Phase Active", "Right now, your muscles are primed for growth. Every rep is building your physique."],
+    Strength: ["swords", "Strength Phase Active", "This is where you build real power. Heavy weights, low reps, maximum intensity."],
+    Endurance: ["run", "Endurance Phase Active", "Building your cardiovascular base and muscular endurance. This phase improves everything."] }[phase]);
+  if (total === 0) m.push(["star", "Your Journey Begins", "Welcome to your transformation! Every expert was once a beginner. You've got this."]);
+  else if (total < 10) m.push(["sprout", "Building Your Foundation", `${total} workouts completed! Your body is learning, adapting, growing stronger.`]);
+  else if (total < 50) m.push(["hammer", "Forging Strength", `${total} workouts! You're past the beginner phase. Real gains are happening now.`]);
+  else if (total < 100) m.push(["target", "Approaching Mastery", `${total} workouts! You're becoming an athlete. Your dedication shows in every lift.`]);
+  else m.push(["trophy", "Elite Athlete", `${total} workouts! You've built something extraordinary. Your consistency is world-class.`]);
   return m;
 }
 function trainingCard(t) {
   const list = trainingInsights(L.calculateStreak(t.sessions), L.workoutsThisWeek(t.sessions), t.sessions.filter(s => !L.isRecovery(s)).length, PM.mesoPosition(t));
   const [icon, head, msg] = list[(ui.insightIdx || 0) % list.length];
-  return `<section class="card soft insight"><div class="row-between"><div class="insight-head"><span class="insight-icon">${icon}</span><div><small class="muted">Your Training</small><h3>${esc(head)}</h3></div></div><button class="btn sm" data-act="nextInsight" aria-label="Next insight">›</button></div><p>${esc(msg)}</p></section>`;
+  return `<section class="card soft insight"><div class="row-between"><div class="insight-head"><span class="insight-icon">${I(icon)}</span><div><small class="muted">Your Training</small><h3>${esc(head)}</h3></div></div><button class="btn sm" data-act="nextInsight" aria-label="Next insight">›</button></div><p>${esc(msg)}</p></section>`;
 }
 /** SmartTodayCard.warmupSteps: the warm-up items of today's workout, in order, with their minutes. */
 export function warmupSteps(w) {
@@ -309,7 +310,7 @@ export function warmupSteps(w) {
 function warmupCard(w) {
   const steps = warmupSteps(w);
   if (!steps.length) return "";
-  return `<section class="card warm"><h3>🔥 Warm-up</h3>${steps.map(s => `<div class="row-between"><span>${esc(s.name)}</span><small>${esc(s.time)}</small></div>`).join("")}<p class="caption">Before ${esc(w.workoutType)}.</p></section>`;
+  return `<section class="card warm"><h3>${I("flame")} Warm-up</h3>${steps.map(s => `<div class="row-between"><span>${esc(s.name)}</span><small>${esc(s.time)}</small></div>`).join("")}<p class="caption">Before ${esc(w.workoutType)}.</p></section>`;
 }
 function liveDuelCard() {
   const me = cur()?.id; if (!me) return "";
@@ -320,7 +321,7 @@ function liveDuelCard() {
     const pct = sum > 0 ? Math.round((myV / sum) * 100) : 50;
     const left = Math.max(0, (online.endsAt || t) - t), remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
     const mLabel = { relVolume: "Volume ÷ BW", dots: "DOTS", days: "Training days" }[online.metric] || online.metric;
-    return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">⚔️ Online duel · ${esc(mLabel)}</small><small class="muted">${remain}</small></div>
+    return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">${I("swords")} Online duel · ${esc(mLabel)}</small><small class="muted">${remain}</small></div>
     <div class="row-between"><b>You ${myV.toFixed(online.metric === "days" ? 0 : 1)}</b><b>${theirV.toFixed(online.metric === "days" ? 0 : 1)} ${esc(online.rival?.name || "Rival")}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div></button>`;
   }
   const live = store.household.challenges.filter(c => !c.pending && c.members.includes(me) && t <= c.endsAt);
@@ -333,7 +334,7 @@ function liveDuelCard() {
   const left = c.endsAt - t, remain = left > 86400 ? `${Math.ceil(left / 86400)}d left` : `${Math.max(1, Math.ceil(left / 3600))}h left`;
   const mine = st.find(r => r.id === me), other = st.find(r => r.id !== me);
   const total = (mine?.score || 0) + (other?.score || 0), pct = total ? Math.round((mine.score / total) * 100) : 50;
-  return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">⚔️ ${c.members.length === 2 ? "Live duel" : "Challenge"} · ${esc(c.metric)}</small><small class="muted">${remain}</small></div>
+  return `<button class="card duel" data-act="communityTo" data-s="challenges"><div class="row-between"><small class="orange">${I("swords")} ${c.members.length === 2 ? "Live duel" : "Challenge"} · ${esc(c.metric)}</small><small class="muted">${remain}</small></div>
   ${other && c.members.length === 2 ? `<div class="row-between"><b>You ${fmt(mine.score)}</b><b>${fmt(other.score)} ${esc(other.name)}</b></div><div class="bar h2h"><span style="width:${pct}%"></span></div>` : `<div class="row-between"><b>You're #${mine.rank} of ${st.length}</b><b>${fmt(mine.score)}</b></div>`}</button>`;
 }
 export const volumeOf = s => s.exercises.filter(e => !e.ramp).reduce((v, e) => v + e.sets.reduce((a, x) => a + (x.completed ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);
@@ -350,7 +351,8 @@ export function questRow(q) {
 function settingsView() {
   const s = T().settings, p = cur();
   return `<div class="page">${title("Settings")}
-  <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount"><span>👤</span>${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
+  <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount"><span>${I("person")}</span>${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
+  <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label><p class="caption">Dark is the Forge look. Light keeps the same ember orange on a pale background. Match my device follows your phone or computer setting.</p></section>
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
@@ -391,7 +393,7 @@ function avatarSheet(s) {
   const d = s.draft, step = AV.STEPS[s.step];
   if (!step) return `<div class="sheet-wrap"><div class="sheet small center"><h2>Meet Your Avatar!</h2><p class="muted">This is your starting point. Watch it transform as you get stronger!</p>${AV.blobSvg(AV.evolved(d, G().level, G().totalVolume), 160)}<p class="caption">As you work out, your avatar gains muscle from the volume you lift and gets a face at level 3. New colours unlock with levels.</p><footer class="row-end"><button class="btn" data-act="avatarBack">Back</button><button class="btn primary" data-act="avatarSave">Save avatar</button></footer></div></div>`;
   const [key, q, sub, opts] = step;
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet">✕</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet">${I("close")}</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
   <div class="cards2">${opts.map(o => `<button class="goal ${d[key] === o ? "on" : ""}" data-act="avatarPick" data-k="${key}" data-v="${o}"><b>${o}</b></button>`).join("")}</div>
   <footer class="row-end">${s.step ? `<button class="btn" data-act="avatarBack">Back</button>` : ""}<button class="btn primary" data-act="avatarNext">${s.step === AV.STEPS.length - 1 ? "See My Avatar!" : "Next"}</button></footer></div></div>`;
 }
@@ -404,12 +406,11 @@ function playerEditor(s) {
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${p ? "Edit player" : "New player"}</h2></header>
   <div class="center">${badge({ id: p?.id, useGooglePic: canGoogle && useG, symbol: sym, colorIndex: col, avatarEmoji: emoji, avatarImg: img }, 84)}</div>
   ${canGoogle ? `<label class="toggle"><span>Use my Google picture</span><input type="checkbox" name="useGooglePic" data-change="pedGoogle" ${useG ? "checked" : ""}></label><p class="caption">From the Google account you signed in with. Turn it off to use the picture below.</p>` : ""}
-  <h3>Profile picture</h3><div class="row2"><label class="field">Any emoji<input name="pemoji" value="${esc(emoji)}" maxlength="16" placeholder="Type or paste an emoji" data-input="pedEmoji"></label>
-  <label class="btn file-btn">📷 Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" data-change="pedPhoto" hidden></label></div>
+  <h3>Profile picture</h3><div class="row2"><label class="btn file-btn">${I("camera")} Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" data-change="pedPhoto" hidden></label></div>
   ${img ? `<button class="btn sm" data-act="pedClearPhoto">Remove photo</button>` : ""}<p class="caption">Photos are shrunk to 128 × 128 and must end up under ${AVATAR_MAX_KB} KB. They stay on this device (and your account backup).</p>
-  ${badges.length ? `<p class="caption">Achievement badges you've unlocked:</p><div class="symgrid">${badges.map(b => `<button data-act="pedBadge" data-e="${b}">${b}</button>`).join("")}</div>` : ""}
+  ${badges.length ? `<p class="caption">Achievement badges you've unlocked:</p><div class="symgrid">${badges.map(b => `<button data-act="pedBadge" data-e="${b}" aria-label="Badge ${b}">${I(b)}</button>`).join("")}</div>` : ""}
   <label class="field">Name<input name="pname" value="${esc(s.draftName ?? p?.name ?? "")}" maxlength="40"></label>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}
-  <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}">${e}</button>`).join("")}</div>
+  <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}" aria-label="Symbol ${e}">${I(e)}</button>`).join("")}</div>
   <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
   <label class="field">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
@@ -471,7 +472,7 @@ function paint() {
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
-  root.innerHTML = html; ui.paintedStage = ui.stage;
+  root.innerHTML = iconizeHtml(html); ui.paintedStage = ui.stage;
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
@@ -607,6 +608,7 @@ const changes = {
 function onChange(ev) {
   const el = ev.target;
   if (el.name === "units" && ui.stage === "app" && ui.tab === "settings") { G().units = el.value; persist(); render(); return; }
+  if (el.name === "appTheme") { setTheme(el.value); render(); return; } // Appearance (7.56.0): Dark, Light or match the device
   if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
   if (el.dataset.ob) { const o = ob(); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
   const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
@@ -721,6 +723,7 @@ function keepMenuOnScreen(e) {
   else if (r.right > W - M) panel.style.transform = `translateX(${W - M - r.right}px)`;
 }
 function boot() {
+  initTheme(); // Forge dark by default; Light or Match my device from Settings > Appearance
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
   document.addEventListener("input", onInput);
@@ -755,4 +758,3 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pedGoogle(el) { Object.assign(ui.sheet, { gpic: el.checked, draftName: val("pname"), usePin: checked("usePin") }); render(); },
   async pedPhoto(el) { const f = el.files?.[0]; if (!f) return; try { const img = await shrinkAvatar(f); Object.assign(ui.sheet, { img, emoji: "", draftName: val("pname") }); render(); } catch (e) { note(e.message); } },
 });
-globalThis.__inputs = Object.assign(globalThis.__inputs || {}, { pedEmoji: el => { ui.sheet.emoji = el.value; } });

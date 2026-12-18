@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.56.0] - 2026-12-18: Forge, a new look with the app's own icons
+
+Daniel: "right now it just looks like a generic website with emojis. Emojis aren't a good look." and "All graphics should be custom made." He picked Forge out of two directions.
+
+### Changed
+- New look on every screen: dark graphite panels, ember orange accent, condensed uppercase headings (Barlow Condensed) and Inter for text, both served from the app.
+- Every emoji is replaced by the app's own icons (icons.mjs, drawn for Endgame Fitness: square 2 px line icons with one ember area). No icon packs.
+- Primary buttons use the ember gradient; the sidebar shows the active page with an ember bar; the share card is redrawn in Forge colours with the same icons.
+- Avatar symbols, achievement badges and guild emblems are the app's icons. The free-typed "Any emoji" picture box is gone (pick an icon, a badge or a photo). Older saves with emoji still show the matching icon.
+
+### Added
+- Settings > Appearance: Dark (default), Light, or Match my device.
+- Docs/DESIGN_SYSTEM.md: tokens, type, icons, how to add an icon, components, theme.
+- tests/icons.test.mjs: icon grid and stroke rules, emoji mapping, no emoji in the app's own screens, contrast in both themes, fonts shipped with their licence.
+
+### Notes
+- Program output is unchanged (no MODEL_VERSION bump). Data modules that still hold emoji are drawn as icons through icons.mjs LEGACY.
+- Fonts: SIL Open Font License 1.1, see Web/local-app/fonts-OFL.txt.
+
 ## [7.55.0] - 2026-12-17: Your Google profile picture when you're signed in
 
 Daniel: "can we integrate the google user's profile pic when they're logged in?"

@@ -7,6 +7,7 @@
 //  - When the clock finishes, every round is logged for you. Nobody types reps for each round: give the total, or the lowest and
 //    highest round (the app works out the middle). A Tabata done without the timer can be logged with one tap.
 //  - The clock counts real time (not ticks), so a phone that slept catches up; the screen is kept awake while it runs.
+import { icon as I } from "./icons.mjs";
 import { ui, T, persist, note, actions, render, esc } from "./core.mjs";
 import * as TT from "./tabata-timer.mjs";
 import * as R from "./game-rules.mjs";
@@ -97,14 +98,14 @@ export function tabataCard(e, ei, head) {
   const doneN = e.sets.filter(s => s.completed).length, tab = e.tabata || {}, total = TT.repsTotal(tab, doneN || plan.rounds);
   const soundOn = soundIsOn(T().settings), finished = ro.key === "done";
   const st = started ? TT.stateAt(plan, ms) : null;
-  const buttons = running ? `<button class="btn" data-act="tabataPause" data-ei="${ei}">⏸ Pause</button><button class="btn" data-act="tabataReset" data-ei="${ei}">Reset</button>`
+  const buttons = running ? `<button class="btn" data-act="tabataPause" data-ei="${ei}">${I("pause")} Pause</button><button class="btn" data-act="tabataReset" data-ei="${ei}">Reset</button>`
     : finished ? `<button class="btn" data-act="tabataReset" data-ei="${ei}">Run it again</button>`
-    : paused ? `<button class="btn primary" data-act="tabataResume" data-ei="${ei}">▶ Resume</button><button class="btn" data-act="tabataReset" data-ei="${ei}">Reset</button>`
-    : `<button class="btn primary big" data-act="tabataStart" data-ei="${ei}">▶ Start timer</button>`;
+    : paused ? `<button class="btn primary" data-act="tabataResume" data-ei="${ei}">${I("play")} Resume</button><button class="btn" data-act="tabataReset" data-ei="${ei}">Reset</button>`
+    : `<button class="btn primary big" data-act="tabataStart" data-ei="${ei}">${I("play")} Start timer</button>`;
   const hint = total && !tab.total ? `≈ ${total} reps: halfway between your lowest and highest round, times ${doneN || plan.rounds} rounds.`
     : total ? `${total} reps in all.`
     : "No need to count every round. Give your total, or just the lowest and highest round and the app works out the rest.";
-  const logBar = doneN ? `<p class="tb-logged" role="status">✓ Logged · ${doneN} of ${plan.rounds} rounds${total ? ` · ${total} reps` : " · add your reps above"}</p>`
+  const logBar = doneN ? `<p class="tb-logged" role="status">${I("check")} Logged · ${doneN} of ${plan.rounds} rounds${total ? ` · ${total} reps` : " · add your reps above"}</p>`
     : paused && st && st.doneRounds > 0 ? `<button class="btn" data-act="tabataLog" data-ei="${ei}" data-rounds="${st.doneRounds}">Stop and log ${st.doneRounds} round${st.doneRounds === 1 ? "" : "s"}</button>`
     : !started ? `<button class="btn" data-act="tabataLog" data-ei="${ei}" data-rounds="${plan.rounds}">Did it without the timer? Log it</button>` : "";
   const field = (k, label, ph) => `<label>${label}<input inputmode="numeric" placeholder="${ph}" value="${tab[k] || ""}" data-change="tabataReps" data-field="${k}" data-ei="${ei}" aria-label="${esc(label)}"></label>`;
@@ -112,10 +113,10 @@ export function tabataCard(e, ei, head) {
     <div class="tabata" data-phase="${ro.key}" data-left="${ro.left || ""}" role="timer" aria-label="Tabata timer">
       <div class="tb-word">${esc(ro.word)}</div><div class="tb-clock">${esc(ro.clock)}</div><div class="tb-line">${esc(ro.line)}</div>
       <div class="tb-bar" aria-hidden="true"><span style="width:${ro.pct}%"></span></div>
-      <div class="tb-btns">${buttons}<button class="btn sm" data-act="tabataSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${soundOn ? "🔊 Sound on" : "🔇 Sound off"}</button></div>
+      <div class="tb-btns">${buttons}<button class="btn sm" data-act="tabataSound" aria-pressed="${soundOn}" aria-label="Timer sounds ${soundOn ? "on" : "off"}">${soundOn ? `${I("volume")} Sound on` : `${I("mute")} Sound off`}</button></div>
     </div>
     <details class="tb-sounds"><summary>What the beeps mean</summary>
-      <ul>${TT.CUE_ORDER.map(k => `<li><button class="btn sm" data-act="tabataHear" data-cue="${k}" aria-label="Play the ${esc(TT.CUES[k].label)} beep">▶ ${esc(TT.CUES[k].label)}</button><span>${esc(TT.CUES[k].means)}</span></li>`).join("")}</ul>
+      <ul>${TT.CUE_ORDER.map(k => `<li><button class="btn sm" data-act="tabataHear" data-cue="${k}" aria-label="Play the ${esc(TT.CUES[k].label)} beep">${I("play")} ${esc(TT.CUES[k].label)}</button><span>${esc(TT.CUES[k].means)}</span></li>`).join("")}</ul>
     </details>
     <div class="tb-reps"><p class="tb-reps-h"><b>Your reps</b> for the whole thing. A rough guess is fine.</p>
       <div class="tb-reps-grid">${field("total", "Total reps", "e.g. 90")}${field("low", "Lowest round", "e.g. 8")}${field("high", "Highest round", "e.g. 14")}</div>

@@ -18,8 +18,8 @@ test("the 7.54.0 block exists and applies only at desktop sizes", () => {
 });
 
 test("the sidebar streak and week icons are their own big glyphs", () => {
-  assert.match(app, /<span class="sf-ic" aria-hidden="true">🔥<\/span> \$\{streak\} day streak/);
-  assert.match(app, /<span class="sf-ic" aria-hidden="true">📊<\/span>/);
+  assert.match(app, /<span class="sf-ic" aria-hidden="true">\$\{I\("flame"\)\}<\/span> \$\{streak\} day streak/); // 7.56.0: the app's own icons, no emoji
+  assert.match(app, /<span class="sf-ic" aria-hidden="true">\$\{I\("bars"\)\}<\/span>/);
   const rem = Number(block.match(/\.side-foot \.sf-ic \{[^}]*font-size: ([\d.]+)rem/)?.[1]);
   assert.ok(rem >= 1.4, "streak glyph at least 1.4rem (about 22 px), was about 16 px");
   assert.ok(Number(block.match(/\.tstat b \{ font-size: ([\d.]+)rem/)?.[1]) >= 1.3, "dashboard streak tile");

@@ -58,7 +58,7 @@ test("the Workouts page is wired to days: one header, one pill per day, every se
   const v = src("views-train.mjs");
   assert.match(v, /function schedulePages\(t\) \{\s*return RL\.dayGroups\(t\);/, "pages are days");
   assert.doesNotMatch(v, /Today's Extra Sessions/, "no second card repeating the extra sessions");
-  assert.match(v, /\$\{esc\(shortDay\)\}\$\{isDone \? " ✓" : ""\}<\/button>/, "a pill is the day alone (Day 3 ✓), not one per session");
+  assert.match(v, /\$\{esc\(shortDay\)\}\$\{isDone \? ` \$\{I\("check", \{ cls: "ico-sm" \}\)\}` : ""\}<\/button>/, "a pill is the day alone (Day 3 ✓), not one per session");
   assert.match(v, /<b>\$\{esc\(dayTitle\(page, i\)\)\}<\/b>/, "the card header is the day");
   assert.match(v, /page\.entries\.map\(sessionBlock\)/, "each session is a block inside the day card");
   assert.match(v, /data-act="startPage" data-i="\$\{e\.idx\}"/, "Start starts that session's schedule entry");

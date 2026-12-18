@@ -1,0 +1,108 @@
+# Endgame Fitness design system: Forge (7.56.0)
+
+Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+
+Daniel asked for a polished look that doesn't read as a generic website with emojis, and said "All graphics should be custom made". He picked **Forge** out of two directions on 2026-12-18. This page is the reference for anyone (person or AI) changing how the web app looks.
+
+## Rules
+
+| Rule | Why |
+|---|---|
+| No emoji anywhere the app writes text. | Daniel: "Emojis aren't a good look." `tests/icons.test.mjs` fails on emoji in `app.mjs`, `core.mjs`, `joy.mjs`, `celebrate.mjs`, `update-bar.mjs`, `launch-guard.mjs` and every `views-*.mjs`. |
+| Every graphic is the app's own. | No Lucide, Phosphor, Material, Font Awesome or any other icon pack. Icons are drawn by hand in `icons.mjs`. |
+| Colours come from tokens. | Write `var(--accent)`, never a hex value, so both themes work. |
+| The dragon logo stays the brand mark. | `dragon-*.webp` / `dragon-*.png` are unchanged. |
+| Accessibility holds. | Body text at least 7:1, muted and accent text at least 4.5:1 on the page in both themes (tested). Tap targets keep their sizes from 7.53.0. Decorative icons are `aria-hidden`; an icon on its own gets a `label`. |
+
+## Look in one line
+
+Dark graphite panels, ember orange accent, condensed uppercase headings, square 2 px line icons with one ember-filled area.
+
+## Tokens (`style.css`, top of file)
+
+`:root, :root[data-theme="dark"]` is Forge dark (the default) and `:root[data-theme="light"]` is Forge light. Both define the same names.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `--accent` | #FF6A1A | #FF6A1A | Buttons, active nav, rings, bars |
+| `--accent-2` | #FFB238 | #F59E0B | Second stop of the ember gradient, focus ring |
+| `--accent-rgb` | 255 106 26 | 255 106 26 | Tints: `rgb(var(--accent-rgb) / .14)` |
+| `--on-accent` | #1A0B02 | #1A0B02 | Text on an ember fill (6.7:1) |
+| `--accent-text` | #FFB238 | #B93D0B | Accent coloured text on the page (links, "See all") |
+| `--chip-text` | #FFC79E | #9A3412 | Text in tinted chips |
+| `--hero` | ember gradient | same | Primary buttons and hero cards |
+| `--bg` | #0C0D10 | #EEECE8 | Page |
+| `--panel`, `--panel-2`, `--panel-3` | #16181D, #1D2027, #262932 | #FFFFFF, #F7F6F3, #ECEAE5 | Cards, raised rows, pressed states |
+| `--field` | dark | #FFFFFF | Inputs |
+| `--nav-bg`, `--nav-line`, `--nav-text`, `--nav-icon` | | | Sidebar and bottom bar |
+| `--text`, `--muted` | #F3F1ED, #9B9DA6 | #17181C, #5E6069 | Text |
+| `--line`, `--line-2` | #272A33 | #DDDAD3 | Borders |
+| `--icon-tone` | ember | ember | Fill of an icon's accent area (`.ico .f`) |
+| `--purple` | = `--accent` | = `--accent` | Legacy alias so older rules pick up Forge |
+| `--green`, `--red`, `--amber`, `--ok` | | | Status only |
+
+`index.html` and `manifest.webmanifest` use #0C0D10 as theme colour; `theme.mjs` switches the theme-color meta to #EEECE8 in light.
+
+## Type
+
+| Face | File | Use |
+|---|---|---|
+| "EF Display" = Barlow Condensed 700 and 800 | `font-display-700.woff2`, `font-display-800.woff2` | Page titles, card headings, nav labels, buttons; uppercase |
+| "EF Text" = Inter 400 to 700 | `font-text-400…700.woff2` | Everything else |
+
+Both are SIL Open Font License 1.1; credits and licence text are in `fonts-OFL.txt`, which ships with the app. The fonts are served from the app itself (no Google Fonts request). Page titles get an "Endgame Fitness" kicker through `.page-title::before`.
+
+## Icons (`icons.mjs`)
+
+125 original icons on a 24 by 24 grid: 2 px strokes in `currentColor` with square caps, and at most one filled accent area (class `f`, filled with `--icon-tone`). Inactive nav icons drop the fill.
+
+| Call | Gives |
+|---|---|
+| `icon(name, { size, cls, label, fallback })` | Inline `<svg class="ico ico-NAME">`. Default 20 px; CSS sizes `svg.ico` to 1.25em in text. Unknown names draw `fallback` (default `sparkle`). |
+| `withIcon(name, html)` | Icon followed by `<span>html</span>` |
+| `drawIcon(ctx, name, x, y, size, { stroke, tone })` | The same icon on a canvas (share card) |
+| `iconName(x)` | The icon name for a name or an older emoji, or null |
+| `stripEmoji(text)` | Plain text without emoji (keeps © and arrows); used by `note()` and the celebration text |
+| `iconizeHtml(html)` | Safety net run on every full render and on the exercise picker lists: emoji in text become icons, emoji inside tags, attributes, `textarea`, `option`, `title`, `script` and `style` are removed |
+| `LEGACY` | Map from older emoji to icon names |
+
+In source, import as `import { icon as I } from "./icons.mjs"` and write `${I("trophy")} Won`.
+
+### Older data that still holds emoji
+
+Saved players (`avatarEmoji`), guild emblems, feed reaction keys (stored on the server as emoji), programs saved before 7.56.0 and several data modules (`goal-catalog.mjs`, `program-generator.mjs`, `game-rules.mjs`, `safety-gear.mjs`, `skip-reasons.mjs`, `lifetime-quests.mjs`, `checkins.mjs`, `social.mjs`, `program-model.mjs`, `waiver.mjs`) still carry emoji as data. `icon()` accepts those and draws the matching icon through `LEGACY`, and `iconizeHtml` catches any that reach the screen. A test fails if a data module gains an emoji that `LEGACY` can't map. `program-generator.mjs` was left as is on purpose: changing its output needs a `MODEL_VERSION` bump and rebuilds everyone's program.
+
+New code stores icon names: avatar symbols (`local-game.mjs SYMBOLS`), achievement badges (`views-game.mjs ACH_BADGE`), guild emblems (`GUILD_EMBLEMS`, a select, at most 16 characters to fit the server field). The free-typed "Any emoji" profile picture box was removed; a player picks an icon, an achievement badge or a photo.
+
+### Adding an icon
+
+1. Sketch it on a 24 by 24 grid with 2 px of padding. Keep strokes 2 px, square caps, miter joins.
+2. Add an entry to `ICONS`: a list of parts `[kind, data, tone]`, kind `p` (path d), `c` ([cx, cy, r]) or `r` ([x, y, w, h, rx]); tone `"f"` for the one filled accent area.
+3. If it replaces an emoji, add the emoji to `LEGACY`.
+4. Check it at 16, 20 and 40 px in both themes (the contact sheet script below), and run `npm test`.
+
+### Current set
+
+`dashboard`, `home`, `dumbbell`, `kettlebell`, `program`, `trophy`, `medal`, `target`, `compass`, `flag`, `chart`, `bars`, `stopwatch`, `chat`, `people`, `gear`, `flame`, `sun`, `moon`, `bolt`, `swords`, `castle`, `calendar`, `check`, `close`, `plus`, `play`, `prev`, `pause`, `arrow`, `chevron`, `chevdown`, `bandage`, `walk`, `run`, `star`, `crown`, `versus`, `broadcast`, `list`, `warning`, `heart`, `lock`, `bike`, `mountain`, `sparkle`, `shield`, `volume`, `mute`, `menu`, `more`, `swap`, `info`, `sleep`, `rest`, `chevup`, `muscle`, `barbell`, `scale`, `book`, `mobility`, `medical`, `confetti`, `snowflake`, `rocket`, `gem`, `sprout`, `hammer`, `person`, `camera`, `hand`, `zen`, `finish`, `climb`, `swim`, `belt`, `road`, `tree`, `row`, `boxing`, `ball`, `wind`, `cone`, `leaf`, `stone`, `repeat`, `wave`, `leg`, `ski`, `bench`, `rack`, `pullup`, `rings`, `band`, `wheel`, `box`, `rope`, `stairs`, `luggage`, `cheer`, `share`, `drop`, `ticket`, `chain`, `gift`, `pin`, `stop`, `brain`, `pen`, `clock`, `shoe`, `circle`, `burst`, `battery1`, `battery2`, `battery3`, `battery4`, `battery5`, `building`, `bulb`, `map`, `note`, `paw`, `undo`, `flip`
+
+## Components
+
+The Forge layer is the block "===== Forge design system (7.56.0) =====" near the end of `style.css`, followed by small fixes. It restyles, without new markup: cards (panel with a 1 px line), buttons (primary = ember gradient with `--on-accent` uppercase label; default = panel), fields, chips and tags, the sidebar (uppercase labels, ember left bar on the active page), the bottom tab bar and sub-tabs, hero cards, stat tiles, the level ring, bars, the workout set rows and effort boxes, menus, notices, the XP bubble (`.joy-xp`; star sparks are a CSS clip-path, no markup) and the update bar. The Mac blocks from 7.49.0 to 7.54.0 still come last for desktop sizes.
+
+## Appearance setting (`theme.mjs`)
+
+Settings > Appearance: **Dark** (default), **Light**, **Match my device**. Stored on the device in `localStorage["ef-theme"]`, applied as `<html data-theme="dark|light">` by `initTheme()` at boot; "Match my device" follows `prefers-color-scheme` live. Not synced to the account.
+
+## Checking the look
+
+- Screenshots: serve `Web/local-app` with `node tests/e2e/serve.mjs .` and capture phone (390 by 844) and Mac (1280 by 860) in both themes. Set `localStorage["ef-theme"]` to `light` before load for light.
+- `style.css` changes need the `?v=css-<8 hex>` hash updated in `index.html` and `sw.js` (tested).
+
+## Next pathways
+
+1. Move the remaining data-module emoji to icon names when each module is next touched (`program-generator.mjs` only with a `MODEL_VERSION` bump).
+2. Sync the Appearance choice with the account if Daniel wants it to follow him across devices.
+3. Player colours (`local-game.mjs COLORS`) still start with purple; consider an ember-first palette.
+4. The Mac app (Swift) still uses SF Symbols and emoji; port the Forge tokens and icons if the Mac app is updated.
+5. Set the theme before first paint (a tiny inline script in `index.html`) if a flash of dark shows for light users.

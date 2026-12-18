@@ -2,6 +2,7 @@
 // The model reasons from the training summary (coach-summary.mjs); the server rebuilds that summary from the
 // account before asking the model, and the tab shows the user exactly what the coach sees.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { icon as I } from "./icons.mjs";
 import { ui, T, G, cur, esc, api, actions, render } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as SC from "./smart-coach.mjs";
@@ -68,10 +69,10 @@ export function coachView() {
     : "Preview built from this device — the server rebuilds the same summary from your account before asking the coach.";
   const notes = smartCoachNotes(t);
   const msgs = s.messages.map(m => `<div class="card ${m.role === "user" ? "soft" : ""}" style="margin:8px 0"><b>${m.role === "user" ? "You" : "Coach"}</b><p>${esc(m.text)}</p>`
-    + (m.flags || []).map(f => `<p class="caption" style="color:var(--amber)">⚠️ ${esc(f)}</p>`).join("")
+    + (m.flags || []).map(f => `<p class="caption" style="color:var(--amber)">${I("warning")} ${esc(f)}</p>`).join("")
     + (m.error ? `<p class="caption">The AI coach couldn't answer — the notes below are from SmartCoach, which runs on this device.</p>` : "") + `</div>`).join("");
   return `<div class="page">${`<h1 class="page-title">Coach</h1>`}
-  <section class="card"><h3>💬 Ask your coach</h3>
+  <section class="card"><h3>${I("chat")} Ask your coach</h3>
   <p class="muted">The coach reads your training and answers with recommendations only. It cannot change your program — if you want to act on something it says, change it yourself on the Program tab.</p>
   <p class="caption">General fitness guidance only — not medical advice. If something hurts, or you have a health condition, talk to a clinician before training through it.</p></section>
   ${ui.user ? "" : `<section class="card banner"><div><b>Sign in to ask the coach</b><small>The coach reads your account's training log. On this device, SmartCoach can still tell you what it sees below.</small></div></section>`}

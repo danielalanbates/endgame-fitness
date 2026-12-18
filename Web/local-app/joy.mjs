@@ -8,6 +8,7 @@
 //  - Settings are honoured: "XP pop-ups and effects" gates the per-set pop, "Celebration sounds" gates every note, "Vibration"
 //    gates every buzz. A phone set to "reduce motion" gets the old plain "+12 XP" text instead of anything flying.
 //  - Screen readers get the same news in a polite live region (#joy-live), and the XP counter's text is always the real number.
+import { stripEmoji } from "./icons.mjs";
 import { ui, T, note, fmt, onAfterRender } from "./core.mjs";
 import { playTones } from "./sound.mjs";
 import * as C from "./celebrate.mjs";
@@ -32,7 +33,7 @@ function layer() {
   }
   return el;
 }
-const say = text => { layer(); const el = doc().getElementById("joy-live"); if (el) el.textContent = text; };
+const say = text => { layer(); const el = doc().getElementById("joy-live"); if (el) el.textContent = stripEmoji(text); };
 /** Add `el` to the layer, animate it, and remove it when it ends (with a back-up timer so nothing is ever left behind). */
 function fly(el, frames, opts) {
   const L = layer(); if (L.childElementCount > 160) return; // a hammered ✓ box can never pile up the page
@@ -60,12 +61,12 @@ export const cheerSet = safely(function cheerSet({ el, ei, si, gain, combo = 0, 
   if (soundOn()) play(C.toneFor(cheer.cue, cheer.step));
   if (cheer.tier > 1) buzz(cheer.vibrate);
   if (counter && gain > 0 && ui.xpFrom == null) ui.xpFrom = Math.max(0, (T().active?.xp || 0) - gain); // the workout's XP counter counts up from here (the first tap of a quick run of taps wins)
-  if (!canAnimate()) return note(`${cheer.label}${combo >= 2 ? ` · Combo x${combo}` : ""}`); // plain text, as before
+  if (!canAnimate()) return note(`${stripEmoji(cheer.label)}${combo >= 2 ? ` · Combo x${combo}` : ""}`); // plain text, as before
   const { x, y } = originOf(el, ei, si), d = doc(), w = globalThis.innerWidth;
   // The bubble floats up and fades.
   const b = d.createElement("div"); b.className = `joy-xp joy-t${cheer.tier}`;
-  const main = d.createElement("b"); main.textContent = cheer.label; b.appendChild(main);
-  if (cheer.sub) { const sm = d.createElement("small"); sm.textContent = cheer.sub; b.appendChild(sm); }
+  const main = d.createElement("b"); main.textContent = stripEmoji(cheer.label); b.appendChild(main);
+  if (cheer.sub) { const sm = d.createElement("small"); sm.textContent = stripEmoji(cheer.sub); b.appendChild(sm); }
   b.style.left = `${x}px`; b.style.top = `${Math.max(40, y - 14)}px`;
   const k = cheer.scale;
   fly(b, [{ transform: "translate(-50%, 0) scale(.4)", opacity: 0 }, { transform: `translate(-50%, -20px) scale(${1.18 * k})`, opacity: 1, offset: 0.22 },
@@ -77,7 +78,7 @@ export const cheerSet = safely(function cheerSet({ el, ei, si, gain, combo = 0, 
   // The sparkles burst outwards from the box.
   for (const p of C.sparksPlan(cheer.sparks, { seed: seed++, tier: cheer.tier })) {
     const sp = d.createElement("i"); sp.className = p.star ? "joy-spark star" : "joy-spark";
-    if (p.star) sp.textContent = "⭐"; else sp.style.background = colorOf(p.color);
+    if (!p.star) sp.style.background = colorOf(p.color); // a star spark is shaped in CSS (.joy-spark.star), so no markup is built here
     sp.style.width = sp.style.height = `${p.size}px`; if (p.star) sp.style.fontSize = `${p.size}px`;
     sp.style.left = `${x}px`; sp.style.top = `${y}px`;
     fly(sp, [{ transform: "translate(-50%, -50%) scale(.3)", opacity: 1 }, { transform: `translate(calc(-50% + ${p.dx}px), calc(-50% + ${p.dy}px)) scale(1)`, opacity: 1, offset: 0.55 },
