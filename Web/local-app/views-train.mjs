@@ -10,7 +10,6 @@ import * as SG from "./safety-gear.mjs";
 import * as LN from "./learning.mjs";
 import * as PG from "./program-generator.mjs";
 import * as EG from "./exercise-guides.mjs";
-import * as GP from "./gym-party.mjs";
 import * as SCI from "./science.mjs";
 import * as AS from "./account-sync.mjs";
 import * as X from "./tools.mjs";
@@ -242,14 +241,6 @@ function metconCard(e, ei) {
     ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${esc(label(si))}</span><span class="prev">${target(s, si)}</span><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button class="check" data-act="toggleSet" data-ei="${ei}" data-si="${si}" aria-label="Complete round">${s.completed ? I("check") : ""}</button></div>`).join("")}</div>
     <p class="caption">${e.protocol === "emom" ? "Start each round on the clock. Log the reps you actually got." : isChipper ? "One pass, for time. Check off each movement as you finish it." : "Complete in order, for time."}</p></section>`;
 }
-function liveBossHud() {
-  const p = ui.party;
-  if (p?.active && p.boss) {
-    const left = GP.hpRemaining(p.boss), pct = p.boss.hp ? Math.round((left / p.boss.hp) * 100) : 0;
-    return `<div class="boss-hud"><div><b>${esc(p.boss.symbol)} ${esc(p.boss.name)}</b> <small>${p.boss.defeatedAt ? "DEFEATED!" : `${fmt(left)} / ${fmt(p.boss.hp)} HP · Gym Party`}</small></div><div class="bar red"><span style="width:${pct}%"></span></div></div>`;
-  }
-  return "";
-}
 function activeWorkout(a) {
   const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
   const planned = a.exercises.reduce((n, e) => n + e.sets.length, 0);
@@ -259,7 +250,6 @@ function activeWorkout(a) {
   const nextBox = nextTick(a);
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>${I("stopwatch")} <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small> <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end">${openWarmups ? `<button class="btn sm" data-act="completeWarmups" title="Mark all warm-up drills done and fold them">Warm-ups done</button>` : ""}${canFoldDone ? `<button class="btn sm" data-act="foldDone" title="Fold completed exercises">Fold done</button>` : ""}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? `${I("list")} Condensed` : `${I("menu")} Detailed`}</button><details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">⋯</span><span class="wk-menu-label">More</span></summary><div><button data-act="foldDone">Fold Completed Exercises</button><button data-act="expandAllEx">Expand All Exercises</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="End this workout, save it, or keep it for later">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>
-  ${liveBossHud()}
   ${CKV.activeNote(a)}
   ${checkHint(done)}
   ${timerBars()}
@@ -632,7 +622,6 @@ Object.assign(actions, {
       if (!e.ramp) { a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; }
       a.xp += gain;
       NV.haptic("tap", T().settings, { fromTap: true }); // a small tick on phones (iPhone too, see native.mjs)
-      ui.onSetLogged?.(s.weight || 0, s.reps || 0, e.name);
       // The last set ticked completes the exercise: its card folds into one line (open it again from there). An AMRAP keeps
       // adding rounds, so it never folds on its own.
       const exerciseDone = e.protocol !== "amrap" && e.sets.length > 0 && e.sets.every(x => x.completed);
@@ -1037,7 +1026,7 @@ export function trainSheets(s) {
     ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>${I("brain")} Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
     ${s.next ? `<p class="next-up"><b>Next workout</b><br><span>${esc(s.next)}</span><br><span class="muted">It is ready on your Workouts page.</span></p>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
-    <button class="btn" data-act="shareSession">Share Card</button><button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
+    <button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
   }
   if (s.name === "session") {
     const ses = T().sessions.find(x => x.id === s.id); if (!ses) return "";

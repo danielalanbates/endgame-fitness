@@ -40,7 +40,7 @@ test("older saves and wire values that hold emoji still draw the app's own icon"
 
 test("every emoji still written in the app's data modules has an icon to stand in for it", () => {
   const missing = [];
-  for (const f of readdirSync(here).filter(f => f.endsWith(".mjs") && f !== "icons.mjs" && f !== "qrcode.mjs"))
+  for (const f of readdirSync(here).filter(f => f.endsWith(".mjs") && f !== "icons.mjs"))
     for (const m of src(f).matchAll(/\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}\u2640\u2642]*/gu))
       if (!ALLOWED.has(m[0][0]) && !iconName(m[0])) missing.push(`${f}: ${m[0]}`);
   assert.deepEqual(missing, [], "add these to LEGACY in icons.mjs");

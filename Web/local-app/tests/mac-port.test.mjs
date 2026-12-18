@@ -1,4 +1,4 @@
-// Golden cases ported from EngineSelfTest.swift, plus Gym Party and program rules.
+// Golden cases ported from EngineSelfTest.swift, plus program rules.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,9 +6,7 @@ import * as R from "../game-rules.mjs";
 import * as P from "../plan-text.mjs";
 import * as PG from "../program-generator.mjs";
 import * as X from "../tools.mjs";
-import * as GP from "../gym-party.mjs";
 import * as L from "../local-game.mjs";
-import { encodeCard, decodeCard, ERRORS } from "../player-card.mjs";
 const t = 1794830400; // 2026-11-16T12:00:00Z Monday
 
 test("calendar keys (EngineSelfTest)", () => {
@@ -22,12 +20,12 @@ test("quest hash and deterministic board", () => {
   assert.equal(R.hash32("player-1|daily|2026-11-16"), 1147006096);
   assert.equal(R.board("player-1", t).map(b => b.def.key).join(","), "log_workout,reps_100,react_friend,workouts_5,workouts_3");
 });
-test("workout XP, level curve, raid boss, season", () => {
+test("workout XP, level curve, season", () => {
   assert.equal(R.xpForWorkout(5000, 50, 1800), 389);
   assert.equal(R.xpForWorkout(0, 0, 200), 0);
   assert.equal(R.xpForWorkout(12345.5, 120, 4000), 817);
   assert.equal(R.xpForLevel(2), 116); assert.equal(R.levelForXP(115), 1); assert.equal(R.levelForXP(116), 2);
-  assert.equal(R.bossForWeek(t).id, "rest_day_hydra"); assert.equal(R.weekStart(t), 1794787200);
+  assert.equal(R.weekStart(t), 1794787200);
   assert.equal(R.SEASON_ONE_START, 1793577600); assert.equal(R.xpRequiredForTier(5), 1700); assert.equal(R.tierForXp(2000), 5);
   assert.equal(R.rewardFor(1, 12).value, "aura_dawn");
 });
@@ -78,28 +76,11 @@ test("tools and double progression", () => {
   const s = X.suggestion({ key: "squat", tracking: "weighted", mechanic: "compound", primaryMuscles: ["quadriceps"] }, ses);
   assert.equal(s.kind, "increaseLoad"); assert.equal(s.weightLb, 210); assert.equal(s.targetReps, 6);
 });
-test("Gym Party damage, dedupe, defeat once, leaderboard", () => {
-  assert.equal(GP.hitDamage(135, 8), 1080);
-  assert.equal(GP.hitDamage(0, 10), 250);
-  assert.equal(GP.hitDamage(100, 0), 0);
-  assert.equal(GP.partyHP(3), 24000);
-  let party = { boss: { hp: 2000, damage: 0, defeatedAt: null }, hits: [] };
-  const h = { id: "h1", player: "A", damage: 1500, at: 1 };
-  party = GP.applyHits(party, [h, h], 10).party;
-  assert.equal(party.boss.damage, 1500);
-  const r = GP.applyHits(party, [{ id: "h2", player: "B", damage: 600, at: 2 }], 11);
-  assert.ok(r.defeatedNow); assert.equal(r.party.boss.defeatedAt, 11);
-  assert.equal(GP.applyHits(r.party, [{ id: "h3", player: "B", damage: 1, at: 3 }], 12).defeatedNow, false);
-  assert.deepEqual(GP.leaderboard(r.party.hits)[0], { player: "A", damage: 1500 });
-  assert.ok(GP.validCode(GP.newCode())); assert.equal(GP.normalizeCode(" ab-c2 3d "), "ABC23D");
+test("guild invite codes: 6 characters with no look-alikes, typed codes tidied", () => {
+  assert.match(L.newGuildCode(), /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+  assert.equal(L.normalizeGuildCode(" ab-c2 3d "), "ABC23D");
 });
-test("player card round trip and tamper detection", async () => {
-  const code = await encodeCard({ v: 1, id: "p", n: "Ada/B", l: 2, pr: [{ x: "bench", w: 200 }] });
-  assert.equal((await decodeCard("see " + code)).n, "Ada/B");
-  await assert.rejects(decodeCard(code.replace("EGF1.ey", "EGF1.ez")), { message: ERRORS.badSignature });
-  await assert.rejects(decodeCard("hello"), { message: ERRORS.notACard });
-});
-test("local game: workout applies XP, quests, raid, achievements; export/import", () => {
+test("local game: workout applies XP, quests, achievements; export/import", () => {
   const store = L.freshStore();
   const real = crypto.randomUUID.bind(crypto);
   crypto.randomUUID = () => "player-1"; // board for player-1 at t is log_workout,reps_100,react_friend,workouts_5,workouts_3
@@ -111,8 +92,7 @@ test("local game: workout applies XP, quests, raid, achievements; export/import"
   assert.equal(res.xpGained, R.xpForWorkout(5000, 25, 2400));
   assert.ok(store.games[p.id].achievements.first_workout);
   assert.equal(L.applySession(store, p.id, session, { now: t }).duplicate, true);
-  const raid = L.currentRaid(store, p.id, t);
-  assert.equal(raid.damage[p.id], 5000);
+  assert.deepEqual(store.household.raids, {}, "raid bosses were removed in 7.60.0: a workout no longer starts one");
   const quests = L.activeQuests(store, p.id, t);
   const q = quests.find(x => x.questKey === "log_workout");
   assert.ok(q, "a workout completes at least one quest (workouts / volume / minutes)");

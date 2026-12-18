@@ -1,6 +1,5 @@
-import {raidWrites,raidStatus,raidRewards} from "../../_lib/weekly-raids.mjs";
+import {raidRewards} from "../../_lib/weekly-raids.mjs";
 import {guildAction} from "../../_lib/guilds.mjs";
-import {partyAction,PartyError} from "../../_lib/party.mjs";
 import * as Social from "../../_lib/social-api.mjs";
 import * as Pain from "../../_lib/pain-api.mjs";
 import {ensureSchema} from "../../_lib/migrate.mjs";
@@ -127,6 +126,7 @@ export function validMutation(request) {
     request.headers.get("Content-Type")?.startsWith("application/json")
   );
 }
+// Raid bosses were removed in 7.60.0: no new raid hits are written, but rewards already earned still load so nobody loses XP.
 // Raid rewards are a side feature: a missing/broken raid table must never stop a returning player's save from loading
 // (2026-12-02: migrations 0003/0004 were never applied, every signed-in GET/PUT state 500'd and phones re-onboarded).
 const stateRewards = (db, id) => raidRewards(db, id).catch(e => { console.error("raidRewards failed", e?.message || e); return []; });
@@ -261,7 +261,7 @@ export async function onRequest({ request, env, params }) {
       const save = b.revision === 0
         ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id) VALUES(?,?,1,?,?) ON CONFLICT(user_id) DO NOTHING").bind(user.id,JSON.stringify(v),epoch,writeId)
         : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=? WHERE user_id=? AND revision=?").bind(JSON.stringify(v),epoch,writeId,user.id,b.revision);
-      const [result] = await env.DB.batch([save,...raidWrites(env.DB,user.id,writeId,v.players[0],epoch)]);
+      const [result] = await env.DB.batch([save]);
       if (!result.meta.changes)
         return reply(
           {
@@ -296,7 +296,6 @@ export async function onRequest({ request, env, params }) {
       if (!text) return reply({ error: "The coach answered with nothing. Try again.", summary }, 502);
       return reply({ reply: text, summary });
     }
-    if (path === "raid/contributors" && request.method === "GET") return reply(await Social.raidContributors(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/feed" && request.method === "GET") return reply(await Social.feed(env.DB,user.id,now()));
@@ -305,9 +304,6 @@ export async function onRequest({ request, env, params }) {
       const u = new URL(request.url);
       return reply(await Social.leaderboard(env.DB,user.id,u.searchParams.get("scope") || "friends",u.searchParams.get("metric") || "relVolume",now()));
     }
-    if (path === "social/challenges" && request.method === "GET") return reply(await Social.listChallenges(env.DB,user.id,now()));
-    if (path === "social/challenges" && request.method === "POST") return reply(await Social.createChallenge(env.DB,user.id,await boundedJSON(request),now()));
-    if (path === "social/challenges/respond" && request.method === "POST") return reply(await Social.respondChallenge(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/achievements" && request.method === "GET") return reply(await Social.achievements(env.DB,user.id,now()));
     if (path === "social/xp" && request.method === "GET") return reply(await Social.socialXp(env.DB,user.id,now()));
     if (path === "pain" && request.method === "GET") return reply(await Pain.listPain(env.DB,user.id,now()));
@@ -316,20 +312,10 @@ export async function onRequest({ request, env, params }) {
     if (path === "social/block" && request.method === "POST") return reply(await Social.setBlock(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
-    if (path === "raid/status" && request.method === "GET") return reply(await raidStatus(env.DB,user.id,now()));
     if (path === "guild/status" && request.method === "GET")
       return reply(await guildAction(env.DB,user.id,"status",{}));
     if (["guild/create","guild/join","guild/leave"].includes(path) && request.method === "POST")
       return reply(await guildAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request)));
-    if (path === "party/state" && request.method === "GET") {
-      const q = new URL(request.url).searchParams;
-      try { return reply(await partyAction(env.DB,user,"state",{code:q.get("code"),since:q.get("since")},now())); }
-      catch (e) { if (e instanceof PartyError) return reply({error:e.message},e.status); throw e; }
-    }
-    if (["party/create","party/join","party/summon","party/hit","party/leave"].includes(path) && request.method === "POST") {
-      try { return reply(await partyAction(env.DB,user,path.split("/")[1],await boundedJSON(request),now())); }
-      catch (e) { if (e instanceof PartyError) return reply({error:e.message},e.status); throw e; }
-    }
     if (path === "friends" && request.method === "POST") {
       const b = await boundedJSON(request),
         code = String(b.code || "")

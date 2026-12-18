@@ -13,8 +13,8 @@ try { if (storage && !(store.legacyMigrated && store.legacySessionsImported)) { 
 // Single-program model: anyone on a library, combined, wizard, quick or hand-made program (or none, after a v7 import)
 // gets a program generated from their answers. History, XP, records and streaks are untouched.
 try { if (PM.migrateStore(store)) L.save(storage, store); } catch {}
-export const ui = { stage: "start", tab: "dashboard", sheet: null, community: "feed", notice: "", online: globalThis.navigator?.onLine ?? true,
-  user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map(), pendingParty: null, pendingCard: null };
+export const ui = { stage: "start", tab: "dashboard", sheet: null, community: "friends", notice: "", online: globalThis.navigator?.onLine ?? true,
+  user: null, authChecked: false, quote: null, library: [], libraryById: new Map(), libraryByName: new Map() };
 
 export function persist() {
   if (!L.save(storage, store)) note("Couldn't save on this device. Export a backup from Settings.");
@@ -94,7 +94,7 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
       ui.cloudStatus = reason === "workouts" ? "workouts synced to your account" : "answers saved to your account";
       if (ui.srv) {
         for (const k of Object.keys(ui.srv)) {
-          if (k.startsWith("lb:") || k === "feed" || k === "raid" || k === "raidContrib" || k === "challenges" || k === "ach") delete ui.srv[k];
+          if (k.startsWith("lb:") || k === "feed" || k === "ach") delete ui.srv[k];
         }
       }
       render();

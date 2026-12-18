@@ -6,15 +6,14 @@
 //   PLAYWRIGHT_DIR=/path/to/dir/with/node_modules node --test tests/e2e/port.e2e.mjs
 // Optional: CHROMIUM=/path/to/chrome-headless-shell, SHOTS=dir for screenshots.
 //
-// Gym Party runs against a MOCKED /api/endgame: requests are intercepted with
-// page.route and answered by the real Server/functions/_lib/party.mjs over an
-// in-memory node:sqlite database built from migration 0005. It is not a
+// Signed-in Community runs against a MOCKED /api/endgame: requests are intercepted
+// with page.route and answered with the same shapes the Worker sends. It is not a
 // wrangler/Worker run; auth (/me) is faked per browser context.
+// 7.60.0: Gym Party, raid bosses, challenges, rivals and the player card / QR share were removed.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,7 +22,6 @@ const SHOTS = process.env.SHOTS || fileURLToPath(new URL("../../../../Docs/scree
 mkdirSync(SHOTS, { recursive: true });
 const require = createRequire(join(process.env.PLAYWRIGHT_DIR || process.cwd(), "noop.js"));
 const { chromium } = require("playwright");
-const { partyAction, PartyError } = await import("../../../../Server/functions/_lib/party.mjs");
 
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 test.after(() => browser.close());
@@ -42,7 +40,7 @@ const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /*
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
   "Circuit Training", "Fat Loss Shred", "Athlete Performance", "Olympic Lifting", "Calisthenics Foundations", "Longevity & Mobility", "Time-Crunched 2x", "Home Dumbbell Only",
   "Pre-Built Programs", "Combine Programs", "Quick Program Builder", "Create Your Own Workout", "Choose Your Program"];
-const COMMUNITY = ["Feed", "Leaderboard", "Friends", "Rivals", "Gym Party", "Guild", "Season", "Challenges", "Quests", "Share"];
+const COMMUNITY = ["Friends", "Feed", "Leaderboard", "Guild", "Season", "Quests"];
 
 /** Collects console errors and page errors; 401 from /api/endgame/me while signed out is expected. */
 function watch(page) {
@@ -581,30 +579,8 @@ test("every screen renders at 1280/390/360 with no errors, no overflow, labels i
   assert.deepEqual(errors, []);
 });
 
-test("offline Gym Party on one device", async () => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await gotoTab(page, "community");
-  await page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
-  await click(page, '[data-act="partyLocal"]');
-  await click(page, '[data-act="partySummon"]');
-  await click(page, '[data-act="partyLog"]');
-  const txt = await page.locator(".content").innerText();
-  assert.match(txt, /1,080/); // 135 lb × 8 reps
-  await click(page, '[data-act="partyLeave"]');
-  assert.deepEqual(errors, []);
-});
-
-// ---------- Gym Party across two browser contexts (mocked API, real party.mjs) ----------
-function partyDB() {
-  const raw = new DatabaseSync(":memory:");
-  raw.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT); INSERT INTO ef_accounts VALUES('uA','Avery'),('uB','Blake');");
-  raw.exec(readFileSync(new URL("../../../../Server/migrations/0006_gym_party.sql", import.meta.url), "utf8"));
-  const prepare = sql => ({ bind: (...a) => ({
-    first: async () => raw.prepare(sql).get(...a) || null,
-    all: async () => ({ results: raw.prepare(sql).all(...a) }),
-    run: async () => ({ meta: { changes: Number(raw.prepare(sql).run(...a).changes) } }) }) });
-  return { prepare, async batch(list) { raw.exec("BEGIN"); try { for (const s of list) await s.run(); raw.exec("COMMIT"); } catch (e) { raw.exec("ROLLBACK"); throw e; } } };
-}
+// ---------- Signed-in Community (mocked API) ----------
+const apiDB = () => ({});
 async function mockAPI(ctx, db, user) {
   await ctx.route("**/api/endgame/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.replace(/^\/api\/endgame\//, "");
@@ -615,107 +591,37 @@ async function mockAPI(ctx, db, user) {
       if (req.method() === "GET") return json(sv);
       const b = JSON.parse(req.postData() || "{}"); if (b.revision !== sv.revision) return json({ error: "conflict" }, 409);
       Object.assign(sv, { state: b.state, revision: sv.revision + 1 }); return json({ revision: sv.revision, raidRewards: [] }); }
-    if (path.startsWith("party/")) {
-      const action = path.split("/")[1];
-      const body = req.method() === "GET" ? { code: url.searchParams.get("code"), since: url.searchParams.get("since") } : JSON.parse(req.postData() || "{}");
-      try { return json(await partyAction(db, user, action, body, Math.floor(Date.now() / 1000))); }
-      catch (e) { return e instanceof PartyError ? json({ error: e.message }, e.status) : json({ error: String(e) }, 500); }
-    }
-    // Shapes match Server/functions/_lib/social-api.mjs, guilds.mjs and weekly-raids.mjs.
+    // Shapes match Server/functions/_lib/social-api.mjs and guilds.mjs.
     if (path === "social") return json({ friends: [{ id: "x", name: "Rowan", level: 4, weeklyDays: 3 }], incoming: [], outgoing: [] });
     if (path === "social/profile") return json({ ok: true, bodyweightKg: 81.6, sex: "m" });
     if (path === "social/feed") return json({ events: [{ id: "x:s1", user: "x", name: "Rowan", mine: false, title: "Upper Power", at: Date.now() - 3600000, sets: 12, volumeKg: 2400, prs: [{ exercise: "bsquat", e1rm: 140 }], kudos: { "🔥": 1 }, myKudos: null }] });
     if (path === "social/kudos") return json({ ok: true });
     if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5, scores: { normalized: true, prs: 1 } }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25, scores: { normalized: true } }] });
-    if (path === "social/challenges") return json({ challenges: [{ id: "ch1", metric: "relVolume", week: 0, status: "active", incoming: false, rival: { id: "x", name: "Rowan" }, myScore: 42.5, theirScore: 30.0, outcome: null, rewardXp: 0, endsAt: Math.floor(Date.now() / 1000) + 86400 }] });
-    if (path === "social/challenges/respond") return json({ ok: true });
     if (path === "social/achievements") return json({ achievements: [{ id: "first-blood", name: "First Blood", desc: "Finish your first workout.", xp: 50, goal: 1, progress: 1, unlocked: true }], quests: [{ id: "q-spotter@1", name: "Spotter", desc: "Give 5 kudos this week.", xp: 50, goal: 5, progress: 2, done: false }] });
     if (path === "guild/status") return json({ guild: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
-    if (path === "raid/status") return json({ boss: "Not a real boss", group: "Guild", hp: 10000, damage: 2500, rewards: [] });
-    if (path === "raid/contributors") return json({ week: 0, raid: null, contributors: [{ id: user.id, name: user.display_name, damage: 2500, hits: 3, me: true, share: 100 }] });
     return json({ error: "Not mocked" }, 404);
   });
 }
 
-test("Gym Party: create in one context, join by code in another, shared progress", async () => {
-  const db = partyDB();
-  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
-  await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
-  const A = await newPage(ctxA), B = await newPage(ctxB);
-  for (const [P, n] of [[A, "Avery"], [B, "Blake"]]) { await P.page.goto(BASE); await onboard(P.page, n); await P.page.waitForSelector(".shell"); }
-  await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
-  await click(A.page, '[data-act="partyStart"]');
-  await A.page.waitForSelector(".joincode .code");
-  const code = (await A.page.locator(".joincode .code").innerText()).trim();
-  assert.match(code, /^[A-Z2-9]{6}$/);
-
-  await gotoTab(B.page, "community"); await B.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
-  await B.page.fill('input[name="partyCode"]', code.toLowerCase());
-  await click(B.page, '[data-act="partyJoin"]');
-  await B.page.waitForSelector(".joincode .code");
-  await B.page.getByText("Avery").first().waitFor();
-  await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 }); // via polling
-  await click(B.page, '[data-act="partySummon"]');
-  await click(B.page, '[data-act="partyLog"]'); // 135 × 8 = 1,080
-  await A.page.waitForFunction(() => /14,920 \/ 16,000 HP/.test(document.querySelector(".content").innerText), null, { timeout: 6000 });
-  await click(A.page, '[data-act="partyLog"]');
-  await B.page.waitForFunction(() => /13,840 \/ 16,000 HP/.test(document.querySelector(".content").innerText), null, { timeout: 6000 });
-  await A.page.screenshot({ path: SHOTS + "party-A-390.png" });
-  await B.page.screenshot({ path: SHOTS + "party-B-1280.png" });
-  for (const P of [A, B]) { await noOffline(P.page, "party"); await noOverflow(P.page, "party"); }
-  const status = await A.page.evaluate(async () => (await import("./core.mjs")).statusText());
-  assert.match(status, /^Signed in as Avery( · answers saved to your account)?$/); // the mock keeps an account save like the Worker
-  assert.deepEqual([...A.errors, ...B.errors], []);
-  await ctxA.close(); await ctxB.close();
-});
-
-test("Gym Party QR encodes Google sign-in → ?party=CODE, and opening that return URL auto-joins", async () => {
-  const db = partyDB();
-  const ctxA = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await mockAPI(ctxA, db, { id: "uA", display_name: "Avery" });
-  await mockAPI(ctxB, db, { id: "uB", display_name: "Blake" });
-  const external = []; // the QR must draw with no third-party fetch (vendored qrcode.mjs)
-  for (const c of [ctxA, ctxB]) await c.route(u => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), r => { external.push(r.request().url()); return r.abort(); });
-  const A = await newPage(ctxA), B = await newPage(ctxB);
-  await A.page.goto(BASE); await onboard(A.page, "Avery"); await A.page.waitForSelector(".shell");
-  await gotoTab(A.page, "community"); await A.page.locator(".content").getByRole("button", { name: "Gym Party" }).first().click();
-  await click(A.page, '[data-act="partyStart"]');
-  await A.page.waitForSelector(".joincode .qr svg");
-  const code = (await A.page.locator(".joincode .code").innerText()).trim();
-  const qr = await A.page.locator(".joincode .qr").getAttribute("data-qr");
-  assert.equal(qr, `https://batesai.org/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/?party=" + code)}`);
-  await B.page.goto(BASE + `?party=${code}&signed_in=1`); await onboard(B.page, "Blake");
-  await B.page.waitForSelector(".joincode .code");
-  assert.equal((await B.page.locator(".joincode .code").innerText()).trim(), code);
-  assert.ok(!B.page.url().includes("party="), "party param stripped: " + B.page.url());
-  assert.ok(await A.page.locator(".joincode .qr svg rect, .joincode .qr svg path").count() > 0, "QR drawn");
-  assert.deepEqual(external, [], "no external requests");
-  await A.page.locator(".content").getByText("Blake").first().waitFor({ timeout: 6000 });
-  assert.deepEqual([...A.errors, ...B.errors], []);
-  await ctxA.close(); await ctxB.close();
-});
-
-test("signed in: Feed, Leaderboard, Guild, Challenges and Quests read the server (mocked shapes) with live workout sync", async () => {
+test("signed in: Friends first, then Feed, Leaderboard, Guild and Quests read the server (mocked shapes) with live workout sync", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  await mockAPI(ctx, partyDB(), { id: "uA", display_name: "Avery" });
+  await mockAPI(ctx, apiDB(), { id: "uA", display_name: "Avery" });
   const P = await newPage(ctx);
   await P.page.goto(BASE); await onboard(P.page, "Avery"); await P.page.waitForSelector(".shell");
   await gotoTab(P.page, "community");
+  await P.page.locator(".content").getByText("Rowan").first().waitFor(); // Friends opens first
+  assert.match(await P.page.locator(".content").innerText(), /Friends[\s\S]*Add a friend/);
+  for (const gone of ["Gym Party", "Rivals", "Challenges", "Share"]) assert.equal(await P.page.locator(".content .secbar").getByText(gone).count(), 0, gone + " is gone");
+  await P.page.locator(".content").getByRole("button", { name: "Feed" }).first().click();
   await P.page.locator(".content").getByText("Upper Power").waitFor();
   await P.page.locator('.content [data-act="onlineKudos"]').first().click();
   await P.page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
   await P.page.locator(".content").getByText("Rowan").waitFor();
   assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*Synced automatically/);
-  await P.page.locator(".content").getByRole("button", { name: "Challenges" }).first().click();
-  await P.page.locator(".content").getByText("vs Rowan").waitFor();
   await P.page.locator(".content").getByRole("button", { name: "Quests" }).first().click();
   await P.page.locator(".content").getByText("Spotter").waitFor();
   await P.page.locator(".content").getByRole("button", { name: "Guild" }).first().click();
   await P.page.locator(".content").getByText("Iron Owls").waitFor();
-  await P.page.locator(".content").getByText("2,500").first().waitFor();
   await noOverflow(P.page, "online community");
   assert.deepEqual(P.errors, []);
   await ctx.close();
@@ -770,7 +676,7 @@ test("signed in with a cloud save → no onboarding; answers saved back with rev
 
 test("fresh user (no legacy save, no cloud save) → onboarding", async () => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  await mockAPI(ctx, partyDB(), { id: "uN", display_name: "Nova" });
+  await mockAPI(ctx, apiDB(), { id: "uN", display_name: "Nova" });
   const P = await newPage(ctx);
   await P.page.goto(BASE);
   await P.page.waitForSelector('[data-act="obNext"]', { timeout: 15000 });
@@ -911,7 +817,6 @@ async function accountAPI(ctx, server, user, { failState = () => false } = {}) {
     const json = (b, st = 200) => route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(b) });
     if (path === "me") return json({ user });
     if (path === "social/profile") return json({ ok: true, bodyweightKg: 81.6, sex: "m" });
-    if (path === "social/challenges") return json({ challenges: [] });
     if (path === "state" && failState()) return json({ error: "no such table: ef_raid_rewards" }, 500);
     if (path === "state" && req.method() === "GET") return json({ state: server.state, revision: server.revision });
     if (path === "state" && req.method() === "PUT") {
@@ -1114,17 +1019,10 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
   assert.deepEqual(await read(), { goal: { id: "general-strength", level: "intermediate", programLevel: "beginner" }, exp: "Beginner" }, "targets move up now; the program waits for the next mesocycle");
   await click(pg, '[data-act="goalLevelUpDone"]');
   await pg.getByText("Level 2 of 4").first().waitFor();
-  // Level status for every goal shows on the profile and, when public, on the shareable player card.
+  // Level status for every goal shows on the profile (the shareable player card was removed in 7.60.0).
   await pg.evaluate(async () => (await import("./core.mjs")).actions.openAccount());
   await pg.waitForSelector("[data-goal-levels]");
-  assert.match(await pg.locator("[data-goal-levels]").innerText(), /General strength[\s\S]*\(current\)[\s\S]*Level 2 of 4 · Intermediate[\s\S]*Shown on your public profile/);
-  const card = async () => pg.evaluate(async () => { const { myCardCode } = await import("./views-community.mjs"), { decodeCard } = await import("./player-card.mjs"); return (await decodeCard(await myCardCode())).gl; });
-  assert.deepEqual(await card(), [["general-strength", 2]]);
-  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.games[s.currentPlayerId].isPublic = false; localStorage.setItem(k, JSON.stringify(s)); }, K);
-  await pg.reload(); await pg.waitForSelector(".shell");
-  assert.equal(await card(), undefined, "a private profile leaves goal levels off the card");
-  await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)); s.games[s.currentPlayerId].isPublic = true; localStorage.setItem(k, JSON.stringify(s)); }, K);
-  await pg.reload(); await pg.waitForSelector(".shell");
+  assert.match(await pg.locator("[data-goal-levels]").innerText(), /General strength[\s\S]*\(current\)[\s\S]*Level 2 of 4 · Intermediate[\s\S]*Shown on your public profile\./);
   // A new mesocycle begins.
   await pg.evaluate(k => { const s = JSON.parse(localStorage.getItem(k)), t = s.training[s.currentPlayerId]; t.cycleStartDay -= t.customProgram.meso.weeks.length * 7 * 864e5; localStorage.setItem(k, JSON.stringify(s)); }, K);
   await pg.reload(); await pg.waitForSelector(".shell");

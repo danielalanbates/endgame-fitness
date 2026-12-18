@@ -1,20 +1,19 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-// D1 handlers for /api/endgame/social/* and raid/contributors.
+// D1 handlers for /api/endgame/social/*.
 // Scores are always recomputed from stored workout logs, never trusted from clients.
 import { byId } from "./endgame-engine.mjs";
 import {
-  KUDOS, CHALLENGE_METRICS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
+  KUDOS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
   weekStart, weeklyScores, rankBoard, resolveChallenge, feedEvents,
   auditSessions, dotsCoefficient, achievementProgress, weeklyQuests, DEFAULT_BODYWEIGHT_KG, ACHIEVEMENTS,
 } from "./social.mjs";
-import { weekStart as raidWeek } from "./raid-rules.mjs";
 
 export const patternOf = (id) => byId(id)?.pattern || "";
 const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const fail = (msg) => { throw Error("Invalid " + msg); };
 const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
 export const REPORT_REASONS = ["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"];
-const REPORTS_PER_DAY = 20, CHALLENGES_PER_WEEK = 10;
+const REPORTS_PER_DAY = 20;
 export const FLAG_REPORTERS = 3, FLAG_DAYS = 30;
 // A report only counts toward quarantine from an account at least this old, so a handful of
 // throwaway sign-ins cannot hide someone from feeds and boards.
@@ -173,62 +172,23 @@ export async function leaderboard(db, user, scope, metric, epoch) {
   return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: rankBoard(entries, metric), quarantined: flagged.has(user) };
 }
 
-// ------------------------------------------------------------ rival challenges
-export async function createChallenge(db, user, body, epoch) {
-  const opponent = String(body.opponentId || ""), metric = String(body.metric || "relVolume");
-  if (!CHALLENGE_METRICS.includes(metric)) fail("challenge metric.");
-  if (!(await friendIds(db, user)).includes(opponent)) fail("challenge: you can only challenge accepted friends.");
-  if (await blockedPair(db, user, opponent)) fail("challenge: you cannot challenge this player right now.");
-  const flagged = await flaggedIds(db, epoch);
-  if (flagged.has(user)) fail("challenge: social actions are paused on your account while reports are reviewed.");
-  if (flagged.has(opponent)) fail("challenge: you cannot challenge this player right now.");
-  const week = await q(db, "SELECT count(*) AS n FROM ef_challenges WHERE challenger=? AND week=?", user, weekStart(epoch)).first();
-  if (week.n >= CHALLENGES_PER_WEEK) fail("challenge: too many duels this week (10 max).");
-  const id = crypto.randomUUID();
-  const r = await q(db, "INSERT OR IGNORE INTO ef_challenges(id,challenger,opponent,metric,week,status,created_at) VALUES(?,?,?,?,?,'pending',?)",
-    id, user, opponent, metric, weekStart(epoch), epoch).run();
-  if (!r.meta.changes) fail("challenge: you already have a challenge with this friend this week.");
-  return { ok: true, id };
-}
-export async function respondChallenge(db, user, body, epoch) {
-  if (typeof body.id !== "string" || typeof body.accept !== "boolean") fail("challenge response.");
-  const pair = await q(db, "SELECT challenger,opponent FROM ef_challenges WHERE id=?", body.id).first();
-  if (pair) {
-    const flagged = await flaggedIds(db, epoch);
-    if (flagged.has(pair.challenger) || flagged.has(pair.opponent)) fail("challenge: not found or no longer pending.");
-  }
-  const r = await q(db, "UPDATE ef_challenges SET status=? WHERE id=? AND opponent=? AND status='pending' AND week=?",
-    body.accept ? "active" : "declined", body.id, user, weekStart(epoch)).run();
-  if (!r.meta.changes) fail("challenge: not found or no longer pending.");
-  return { ok: true };
-}
-export async function listChallenges(db, user, epoch) {
+// ------------------------------------------------------------ past rival challenges
+// Friend duels were removed in 7.60.0: nobody can start or accept one now. Duels that were already running still
+// settle once their week ends (and stale pending ones close), so the XP they earned reaches socialXp below.
+async function settleChallenges(db, user, epoch) {
   const current = weekStart(epoch);
   await q(db, "UPDATE ef_challenges SET status='declined' WHERE status='pending' AND week<?", current).run();
-  const { results } = await q(db, "SELECT * FROM ef_challenges WHERE challenger=? OR opponent=? ORDER BY week DESC,created_at DESC LIMIT 50", user, user).all();
+  const { results } = await q(db, "SELECT * FROM ef_challenges WHERE status='active' AND week<? AND (challenger=? OR opponent=?)", current, user, user).all();
+  if (!results.length) return;
   const people = await loadPeople(db, results.flatMap((c) => [c.challenger, c.opponent]));
-  const out = [];
   for (const c of results) {
     const a = people.get(c.challenger), b = people.get(c.opponent);
-    if (c.status === "active" && c.week < current && a && b) {
-      const at = c.week + WEEK_SECS - 1, sa = scoresFor(a, at)[c.metric], sb = scoresFor(b, at)[c.metric];
-      const result = resolveChallenge({ [c.metric]: sa }, { [c.metric]: sb }, c.metric);
-      c.winner = result === "tie" ? "tie" : result === "challenger" ? c.challenger : c.opponent;
-      c.challenger_score = sa; c.opponent_score = sb; c.status = "done";
-      await q(db, "UPDATE ef_challenges SET status='done',winner=?,challenger_score=?,opponent_score=? WHERE id=? AND status='active'", c.winner, sa, sb, c.id).run();
-    }
-    const live = c.status === "active" && a && b;
-    const myScore = live ? scoresFor(c.challenger === user ? a : b, epoch)[c.metric] : (c.challenger === user ? c.challenger_score : c.opponent_score);
-    const theirScore = live ? scoresFor(c.challenger === user ? b : a, epoch)[c.metric] : (c.challenger === user ? c.opponent_score : c.challenger_score);
-    const outcome = c.status !== "done" ? null : c.winner === "tie" ? "tie" : c.winner === user ? "win" : "loss";
-    out.push({
-      id: c.id, metric: c.metric, week: c.week, status: c.status, incoming: c.opponent === user && c.status === "pending",
-      rival: { id: c.challenger === user ? c.opponent : c.challenger, name: (c.challenger === user ? b : a)?.name || "Former friend" },
-      myScore: myScore ?? null, theirScore: theirScore ?? null, outcome,
-      rewardXp: outcome ? CHALLENGE_REWARD_XP[outcome] : 0, endsAt: c.week + WEEK_SECS,
-    });
+    if (!a || !b) continue;
+    const at = c.week + WEEK_SECS - 1, sa = scoresFor(a, at)[c.metric], sb = scoresFor(b, at)[c.metric];
+    const result = resolveChallenge({ [c.metric]: sa }, { [c.metric]: sb }, c.metric);
+    const winner = result === "tie" ? "tie" : result === "challenger" ? c.challenger : c.opponent;
+    await q(db, "UPDATE ef_challenges SET status='done',winner=?,challenger_score=?,opponent_score=? WHERE id=? AND status='active'", winner, sa, sb, c.id).run();
   }
-  return { challenges: out };
 }
 
 // ------------------------------------------------------------ achievements + quests
@@ -262,10 +222,8 @@ export async function achievements(db, user, epoch) {
     (SELECT count(*) FROM ef_challenges WHERE winner=?) AS challengesWon,
     (SELECT count(*) FROM ef_raid_rewards WHERE user_id=? AND won=1) AS raidKills,
     EXISTS(SELECT 1 FROM ef_guild_members WHERE user_id=?) AS inGuild,
-    (SELECT count(*) FROM ef_kudos WHERE user_id=? AND created_at>=?) AS weekKudos,
-    (SELECT coalesce(sum(damage),0) FROM ef_raid_hits WHERE user_id=? AND week=?) AS weekRaid,
-    (SELECT count(*) FROM ef_challenges WHERE (challenger=? OR opponent=?) AND week=? AND status IN ('active','done')) AS weekChallenges`,
-    user, user, user, user, user, user, week, user, raidWeek(epoch), user, user, week).first();
+    (SELECT count(*) FROM ef_kudos WHERE user_id=? AND created_at>=?) AS weekKudos`,
+    user, user, user, user, user, user, week).first();
   const facts = { ...base, friends: (await friendIds(db, user)).length, inGuild: c.inGuild ? 1 : 0,
     kudosGiven: c.kudosGiven, kudosReceived: c.kudosReceived, challengesWon: c.challengesWon, raidKills: c.raidKills };
   const list = achievementProgress(facts);
@@ -275,15 +233,17 @@ export async function achievements(db, user, epoch) {
   const at = new Map(results.map((r) => [r.achievement, r.unlocked_at]));
   // Once unlocked, always unlocked (even if a friend is later removed).
   for (const a of list) if (at.has(a.id)) { a.unlocked = true; a.progress = a.goal; a.unlockedAt = at.get(a.id); }
+  // Duel and raid achievements were retired in 7.60.0: they stay (and keep their XP) for players who earned them.
+  const shown = list.filter((a) => !a.retired || a.unlocked);
   const ws = person ? scoresFor(person, epoch) : { days: 0, prs: 0, relVolume: 0 };
-  const quests = weeklyQuests(epoch, { days: ws.days, prs: ws.prs, relVolume: ws.relVolume, kudosGiven: c.weekKudos, raidDamage: c.weekRaid, challenges: c.weekChallenges });
-  return { achievements: list, quests, facts, xp: list.filter((a) => a.unlocked).reduce((n, a) => n + a.xp, 0) };
+  const quests = weeklyQuests(epoch, { days: ws.days, prs: ws.prs, relVolume: ws.relVolume, kudosGiven: c.weekKudos });
+  return { achievements: shown, quests, facts, xp: list.filter((a) => a.unlocked).reduce((n, a) => n + a.xp, 0) };
 }
 
 // Duel and social-achievement XP for the hero (client: local-game.mjs creditSocialXp). Both sources are persisted
-// once settled, so the total only grows. Finished duels are settled first, as listChallenges does.
+// once settled, so the total only grows. Duels left over from before 7.60.0 are settled first.
 export async function socialXp(db, user, epoch) {
-  await listChallenges(db, user, epoch);
+  await settleChallenges(db, user, epoch);
   const { results: duels } = await q(db, "SELECT winner FROM ef_challenges WHERE status='done' AND (challenger=? OR opponent=?)", user, user).all();
   const challengeXp = duels.reduce((n, c) => n + CHALLENGE_REWARD_XP[c.winner === "tie" ? "tie" : c.winner === user ? "win" : "loss"], 0);
   const xpById = new Map(ACHIEVEMENTS.map((a) => [a.id, a.xp]));
@@ -292,11 +252,3 @@ export async function socialXp(db, user, epoch) {
   return { xp: challengeXp + achievementXp, challengeXp, achievementXp };
 }
 
-// ------------------------------------------------------------ guild raid breakdown
-export async function raidContributors(db, user, epoch) {
-  const owner = (await q(db, "SELECT guild_id FROM ef_guild_members WHERE user_id=?", user).first())?.guild_id || "solo:" + user;
-  const week = raidWeek(epoch);
-  const raid = await q(db, "SELECT boss,hp,damage,defeated FROM ef_raids WHERE owner=? AND week=?", owner, week).first();
-  const { results } = await q(db, "SELECT h.user_id AS id,a.display_name AS name,sum(h.damage) AS damage,count(*) AS hits FROM ef_raid_hits h JOIN ef_accounts a ON a.id=h.user_id WHERE h.owner=? AND h.week=? GROUP BY h.user_id ORDER BY damage DESC", owner, week).all();
-  return { week, raid: raid || null, contributors: results.map((r) => ({ ...r, me: r.id === user, share: raid?.damage ? Math.round((r.damage / raid.damage) * 1000) / 10 : 0 })) };
-}

@@ -80,8 +80,8 @@ request, first on the preview database (step 3), then on production. `/api/endga
 npm run dev      # http://127.0.0.1:4318/dev  ·  players ada, bea, cy  ·  data is lost on exit
 ```
 
-Real API code, real migrations, in-memory database. Previews have no accounts, so signed-in calls fail there. Use two browser contexts for friends, duels, guilds,
-raids and Gym Party. `Server/tests/dev-server.test.mjs` is a two-player example over HTTP.
+Real API code, real migrations, in-memory database. Previews have no accounts, so signed-in calls fail there. Use two browser contexts for friends, feed, leaderboards
+and guilds. `Server/tests/dev-server.test.mjs` is a two-player example over HTTP.
 
 Browser end-to-end tests need Playwright and Chromium:
 
@@ -105,7 +105,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 
 1. `program-generator.mjs` is the only program source. No prebuilt program library or combiner.
 2. These pairs stay byte-identical (`Web/local-app/` ↔ `Server/functions/_lib/`): `engine.mjs` ↔
-   `endgame-engine.mjs`, `social.mjs`, `gym-party.mjs`, `player-card.mjs`, `legacy-movement-ids.mjs`, `science.mjs`, `pain-rules.mjs`.
+   `endgame-engine.mjs`, `social.mjs`, `legacy-movement-ids.mjs`, `science.mjs`, `pain-rules.mjs`.
 3. Every module imported by `app.mjs` is listed in `scripts/build-web.mjs` (`FILES`) and `Web/local-app/sw.js`.
 4. When `style.css` changes, update `?v=css-<8 hex of sha256>` in `index.html` and `sw.js`.
 4b. Look: Forge design system (`Docs/DESIGN_SYSTEM.md`). No emoji in screens, only icons from `icons.mjs` (no icon packs), colours only from tokens.
@@ -133,14 +133,15 @@ batesai.org/endgamefitness and open on GitHub.
 - Players rank priorities (muscle, longevity, range of motion and so on).
 - Training is built around availability and session time limits, and by default asks for what is optimal,
   including two or more sessions a day.
-- Social: friends, duels, guilds, raids, parties, feed.
+- Social: friends first, then feed, leaderboards, guilds, seasons and quests. Daniel (2026-12-17) had the player card, QR share,
+  Gym Party, raid bosses and challenges removed (7.60.0); do not bring them back without asking him.
 
 ## 8. Next pathways
 
 1. (Done 7.6.0) Duel and social-achievement XP credited to the hero: `GET social/xp` + client `creditSocialXp` (credits only the increase on sign-in). Next: credit it mid-session too, and season XP if wanted.
 2. First-session weight calibration for lifts without a 5RM; scale the next mesocycle from logged RIR.
 3. (Done 7.9.2) Block, report, rate limits and quarantine exist; quarantine counts only reporters at least 7 days old. Reports are reviewed by hand (`Docs/MODERATION.md`). Next: an appeal path, if Daniel wants one.
-4. Scheduled cleanup of expired `ef_native_codes` and idle `ef_parties`.
+4. Scheduled cleanup of expired `ef_native_codes` (Gym Party was removed in 7.60.0; `ef_parties` gets no new rows).
 5. Mac parity for web 7.3 to 7.5 (only on a Mac).
 
 6. (Done 7.13.0) Goals are a tree with four levels: `Docs/GOALS_TREE.md`. Next: level-shaped programming, distance/pace logging, a coach review of the target tables.
@@ -175,5 +176,14 @@ batesai.org/endgamefitness and open on GitHub.
 30. (Done 7.48.0) Launch guard: the app can no longer sit on "Loading…" forever (`launch-guard.mjs`, `window.__egfReady`, `__egfLaunchProblem`; see Docs/STATUS.md). Daniel's Dec 16 "not loading" cause is still unknown; if he reports the "didn't start" screen, its "What went wrong" line names the error.
 31. (Done 7.56.0) Forge look: the app's own icons, no emoji, Appearance setting (`Docs/DESIGN_SYSTEM.md`). Next: move data-module emoji to icon names as modules are touched; sync Appearance with the account if wanted; port Forge to the Mac app.
 32. (Done 7.59.0) Coach notes: one plain line on each Workouts day saying why it looks the way it does, and notes on stand-in and swapped exercises (`coach-notes.mjs`; Docs/STATUS.md). Next: reuse on the Program tab and in the active workout header; add new reasons to `dayCoach` whenever the engine learns a new way to change a plan.
+
+32. (Done 7.60.0) Community is just friends: Friends opens first (who trained this week, requests, friend code, Remove/Report/Block),
+    and the player card, QR share, Gym Party, raid bosses, rival challenges and duels are gone from the app and the API (unknown
+    routes answer 404). Earned XP is kept: `raidRewards` still load from `ef_raid_rewards`, `socialXp` settles any duel still running
+    (`settleChallenges` in `social-api.mjs`) and counts past duel XP, and retired achievements carry `retired: true` and show only
+    to players who earned them (`visibleAchievements`). Old saves keep `rivals`, `household.raids` and `household.challenges` unused,
+    and the tables `ef_challenges`, `ef_raids`, `ef_raid_hits`, `ef_raid_rewards` and the 0006 party tables stay (add-only
+    migrations). Tests: `tests/community-friends.test.mjs`. Next: a later migration could drop the unused tables once Daniel agrees;
+    friend search by name (today it is a code); a friends-only leaderboard view; a real-phone look at the Friends screen.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

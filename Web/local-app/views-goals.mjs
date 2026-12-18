@@ -199,7 +199,7 @@ export function goalLevelsSection(answers, isPublic) {
   if (!list.length) return `<section class="form"><h3>Goal levels</h3><p class="caption">No goal yet. Pick one on the Goals tab and your level in it shows here.</p></section>`;
   return `<section class="form" data-goal-levels><h3>Goal levels</h3>
   ${list.map(g => `<div class="row-between"><span>${esc(g.icon)} <b>${esc(g.name)}</b>${g.current ? " <small>(current)</small>" : ""}</span><span>Level ${g.levelNumber} of 4 · ${esc(g.levelName)}</span></div>`).join("")}
-  <p class="caption">${isPublic ? "Shown on your public profile and player card." : "Hidden: your profile is private, so your player card leaves these out."} Change that under Privacy below.</p></section>`;
+  <p class="caption">${isPublic ? "Shown on your public profile." : "Hidden: your profile is private."} Change that under Privacy below.</p></section>`;
 }
 /** [[goalId, level 1-4], ...] for the public player card, or undefined when the profile is private. */
 export function cardGoalLevels(answers, isPublic) {

@@ -15,11 +15,11 @@ Google and Apple membership system is the only login system.
 
 | Area | Behavior |
 | --- | --- |
-| Web app (7.59.0, live at [batesai.org/endgamefitness](https://batesai.org/endgamefitness/)) | Super-customized adaptive programming + live social-game PWA: splash, Google/Apple BatesAI sign-in, household players with PINs, 10-step onboarding with ranked priorities, a ROM screen,, schedule modes (weekly or days on/off), daily time caps & optimal 2+ sessions/day by default, week-by-week mesocycle with SmartCoach fatigue deload detection, 188 curated exercise guides + 876-exercise library, live workout logging with 1-tap launch from Program & extra sessions, and full bidirectional cloud workout + answer sync |
-| Social | Live online Feed + 5-emoji Kudos (`social/feed`, `social/kudos`), fair bodyweight-normalized Leaderboards (relative volume, DOTS, training days), Weekly Online Friend Duels + Dashboard Duel HUD (`social/challenges`), Online Guilds & Raids (`raid/status`, `raid/contributors`), Gym Party co-op boss with live in-workout Boss HUD (`party/*`, QR + 6-char code + offline mode), Online Weekly Quests & Social Achievements (`social/achievements`), Share cards, and HMAC Player Cards |
+| Web app (7.60.0, live at [batesai.org/endgamefitness](https://batesai.org/endgamefitness/)) | Super-customized adaptive programming + live social-game PWA: splash, Google/Apple BatesAI sign-in, household players with PINs, 10-step onboarding with ranked priorities, a ROM screen,, schedule modes (weekly or days on/off), daily time caps & optimal 2+ sessions/day by default, week-by-week mesocycle with SmartCoach fatigue deload detection, 188 curated exercise guides + 876-exercise library, live workout logging with 1-tap launch from Program & extra sessions, and full bidirectional cloud workout + answer sync |
+| Social | Friends first (who trained this week, friend requests by code, Remove/Report/Block), live online Feed + Kudos (`social/feed`, `social/kudos`), fair bodyweight-normalized Leaderboards (relative volume, DOTS, training days), Online Guilds, Seasons, and Weekly Quests & Social Achievements (`social/achievements`). Player cards, QR share, Gym Party, raid bosses and challenges were removed in 7.60.0. |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
-| Data | Web training sessions, answers, game progress, and deletion tombstones sync bidirectionally via `/api/endgame/state` (`clientRev`, `updatedAt`) when signed in, feeding online leaderboards, social feed, duels, and raids |
+| Data | Web training sessions, answers, game progress, and deletion tombstones sync bidirectionally via `/api/endgame/state` (`clientRev`, `updatedAt`) when signed in, feeding online leaderboards and the social feed |
 
 > **Working on this remotely?** [`HANDOFF_MUSE.md`](HANDOFF_MUSE.md) covers testing, releasing and rollback with no Mac and no Cloudflare login.
 
@@ -78,11 +78,11 @@ xcodebuild -project App/EndgameFitness.xcodeproj -scheme EndgameFitness-macOS \
 Web 7.3.0 (branch `worldclass-round3-2026-11-29`, not deployed): the Program tab is one program generated from the player's Build Your Program answers plus its mesocycle; the prebuilt programs, combiner and editors are archived in `_archive/prebuilt-programs-2026-11-29/`. Workouts follow the mesocycle week (sets, RIR, rest, SmartCoach loads). 112 web + 34 server unit tests and 20 e2e pass. Limits: short (2-day, 30-45 min) weeks audit 84-89, bodyweight-only cannot reach biceps MEV, 5RM load seeds are judgement fractions, rebuilding resets swaps and restarts the mesocycle. Next: merge and deploy, a first-session calibration flow, volume progression between mesocycles from logged RIR. Full detail: `Docs/STATUS.md` and `Docs/PROGRAMMING_MODEL.md`.
 
 Older 7.1.0 gap list (items 2, 3 and 5 are now done in 7.2.0):
-1. Deploy path: apply `0006_gym_party.sql`, deploy the Worker (its CSP is `script-src 'self'`; the QR library is vendored), stage `build/web`, then test Gym Party between two real phones and one real Google and Apple sign-in. None of this has been done.
+1. (Retired in 7.60.0: Gym Party and the QR library were removed.)
 2. Port `SmartPlanner.swift` and `SmartCoach.swift` function by function. The web uses the simpler split rule and double progression only; injury and bodyweight swaps are approximations.
 3. Missing screens: avatar creator, "Your Training" message card, warm-up card, live duel card, editing past workouts, Feed report/block, the workout ⋯ menu (web has a plain Discard button).
-4. Online sync of training data and server-backed leaderboard, guild and raids (web versions are same-device only).
-5. Bundle the QR library so codes draw offline; test player-card exchange against the Mac app.
+4. Online sync of training data and server-backed leaderboard and guild (raids were removed in 7.60.0).
+5. (Retired in 7.60.0: player cards and QR share were removed.)
 
 - Automated tests mock Google/Apple API responses. Complete one real production login with each provider before describing provider integration as end-to-end tested.
 - Native and browser training models differ. Design and validate a versioned migration before enabling workout synchronization; never overwrite a native history with the smaller web schema.
