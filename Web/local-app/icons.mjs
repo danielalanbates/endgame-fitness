@@ -136,6 +136,12 @@ export const ICONS = Object.freeze({
   paw: [["c", [12, 15.5, 4.2], "f"], ["c", [6, 10.5, 1.8], "f"], ["c", [9.5, 6, 1.8], "f"], ["c", [14.5, 6, 1.8], "f"], ["c", [18, 10.5, 1.8], "f"]],
   undo: [["p", "M9 5.5L4.5 10 9 14.5M4.5 10h10a5 5 0 0 1 0 10H11"]],
   flip: [["p", "M7 4.5L3.5 8 7 11.5M3.5 8h17M17 12.5l3.5 3.5-3.5 3.5M20.5 16h-17"]],
+  // Strongman (7.63.0): the event implements, plus the drag handle for ranking priorities.
+  yoke: [["p", "M6 21V4.5M18 21V4.5M3 7.5h18"], ["r", [3, 11, 4.5, 7, 1], "f"], ["r", [16.5, 11, 4.5, 7, 1], "f"]],
+  log: [["r", [2.5, 7.5, 19, 9, 4.5], "f"], ["p", "M9.5 10v4M14.5 10v4"]],
+  sandbag: [["p", "M5.5 9.5C5.5 7 8 6 12 6s6.5 1 6.5 3.5v7c0 2.5-2.5 3.5-6.5 3.5s-6.5-1-6.5-3.5z", "f"], ["p", "M9 6V3.5h6V6M5.5 13h13"]],
+  keg: [["p", "M7 3.5h10l1.5 3.5v10L17 20.5H7L5.5 17V7z", "f"], ["p", "M5.5 9h13M5.5 15h13"]],
+  grip: [["c", [9, 5.5, 1.4], "f"], ["c", [15, 5.5, 1.4], "f"], ["c", [9, 12, 1.4], "f"], ["c", [15, 12, 1.4], "f"], ["c", [9, 18.5, 1.4], "f"], ["c", [15, 18.5, 1.4], "f"]],
 });
 
 /** Emoji and symbols that older builds saved into a player's data, or that other players send (kudos), mapped to icons.
@@ -168,6 +174,7 @@ export const LEGACY = {
   "\u{1F9EC}":"sparkle", "\u{1F501}":"repeat", "\u{1F9E0}":"brain", "\u{25B6}":"play", "\u{25C0}":"prev", "\u{23F8}":"pause", "\u{1F50A}":"volume",
   "\u{1F507}":"mute", "\u{25BE}":"chevdown", "\u{25A4}":"list", "\u{2630}":"menu", "\u{21C4}":"swap", "\u{1F4DD}":"note", "\u{1F447}":"chevdown",
   "\u{1F446}":"chevup", "\u{1F558}":"clock", "\u{270E}":"pen", "\u{1F3E5}":"medical", "\u{1F3E2}":"building", "\u{1F44D}":"cheer", "\u{1F64C}":"cheer", "\u{1F4AB}":"sparkle",
+  "\u{26E9}":"yoke", "\u{1FAB5}":"log", "\u{1F4B0}":"sandbag", "\u{1F6E2}":"keg", "\u{1F529}":"barbell", "\u{283F}":"grip",
 };
 const bare = s => String(s).replace(/[\uFE0F\u200D\u2640\u2642]/g, "").trim();
 const LEGACY_BARE = Object.fromEntries(Object.entries(LEGACY).map(([k, v]) => [bare(k), v]));

@@ -1,5 +1,7 @@
 # Archived: "What matters most?" (priority ranking in Build Your Program)
 
+**Restored 2026-12-18 in 7.63.0** as "Set my own priorities", the alternative to following a goal (Daniel: "the user has to pick between a goal or customizing it themselves"). Live code: `prioritiesStep`, `pfRank` and the drag block in `views-programming.mjs`, with Forge icons in place of the emoji below. This page keeps the 7.17.0 version for reference.
+
 Archived 2026-12-12 (Endgame Fitness 7.18.0). Daniel: "Build your program no longer needs the what matters most
 functions. You can archive that."
 

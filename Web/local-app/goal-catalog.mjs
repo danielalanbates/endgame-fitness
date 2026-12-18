@@ -39,6 +39,7 @@ const wk = (by, label = "Cardio per week") => mins("weekly", label, "minutes-wee
 const z2 = by => mins("zone2", "Zone 2 per week", "minutes-week", by, "min");
 const lg = (by, label = "Longest session") => mins("longest", label, "minutes-session", by, "min");
 const mc = (by, label = "Metcon sessions per week") => mins("metcon", label, "sessions-week", by, "/wk");
+const ev = (by, label = "Strongman event sessions per week") => mins("events", label, "events-week", by, "/wk");
 const dy = by => mins("days", "Training days per week", "days-week", by, "/wk");
 const mb = by => mins("mobility", "Mobility sessions per week", "mobility-week", by, "/wk");
 const pace = () => ({ key: "pace", label: "Required average pace", kind: "pace", needsTime: true, informational: true, unit: "/mi", by: [0, 0, 0, 0] });
@@ -112,8 +113,22 @@ export const GOAL_TREE = [
       squat([[1, 1.5, 2, 2.5], [.75, 1.1, 1.5, 1.9]]), bench([[.75, 1.1, 1.5, 1.9], [.45, .7, 1, 1.3]]), dead([[1.25, 1.75, 2.25, 2.75], [1, 1.4, 1.8, 2.25]]), dy([3, 4, 4, 5])]),
     goal("oly", "Olympic weightlifting", "🥇", "Snatch and clean & jerk: speed, technique, mobility and strength.", "SPB", [
       squat([[1, 1.5, 2, 2.5], [.75, 1.15, 1.6, 2]]), snatch([[.5, .8, 1.1, 1.4], [.35, .6, .85, 1.1]], 1), cj([[.65, 1, 1.4, 1.75], [.5, .8, 1.1, 1.4]], 1), mb([1, 2, 2, 3]), dy([3, 4, 5, 6])]),
-    goal("strongman", "Strongman", "🪨", "Heavy odd objects: deadlifts, overhead pressing, carries and events.", "SPC", [
-      squat([[1, 1.5, 2, 2.5], [.75, 1.1, 1.5, 1.9]]), dead([[1.25, 1.75, 2.25, 2.9], [1, 1.4, 1.85, 2.4]]), press([[.5, .8, 1.1, 1.4], [.3, .5, .75, 1]]), mc([0, 1, 2, 2], "Event / carry sessions per week"), dy([3, 4, 4, 5])]),
+    // Strongman (7.63.0): its own branch. Event sessions are real strongman events (strongman.mjs: the implement, or the closest
+    // substitute the player's gear allows), no longer generic metcons. "strongman" keeps its id so saved goals and levels carry over.
+    branch("strongman-sport", "Strongman", "🪨", "Odd objects and moving events: yoke, farmer's walk, log, stones and sled.", [
+      goal("strongman", "Strongman (all-round)", "🪨", "Heavy odd objects: deadlifts, overhead pressing, carries and every event.", "SPC", [
+        squat([[1, 1.5, 2, 2.5], [.75, 1.1, 1.5, 1.9]]), dead([[1.25, 1.75, 2.25, 2.9], [1, 1.4, 1.85, 2.4]]), press([[.5, .8, 1.1, 1.4], [.3, .5, .75, 1]]), ev([1, 1, 2, 3]), dy([3, 4, 4, 5])],
+        { events: ["yoke", "log", "farmers", "stones", "sled"] }),
+      goal("strongman-static", "Static strength (log, axle, deadlift)", "🪵", "Press it overhead and pull it from the floor: log, axle and the deadlift.", "SMP", [
+        dead([[1.25, 1.75, 2.3, 3], [1, 1.4, 1.9, 2.5]]), press([[.55, .85, 1.15, 1.45], [.3, .55, .8, 1.05]]), bench(BP, 1), ev([1, 1, 2, 2], "Event sessions per week (log, stones)"), dy([3, 4, 4, 5])],
+        { events: ["log", "stones"] }),
+      goal("strongman-moving", "Moving events (yoke, carries, sled)", "⛩️", "Pick it up and move: yoke, farmer's walk and sled, with the legs and lungs to match.", "SCP", [
+        squat([[1, 1.5, 2, 2.4], [.75, 1.1, 1.5, 1.85]]), dead([[1.25, 1.75, 2.2, 2.7], [1, 1.4, 1.8, 2.2]]), ev([1, 2, 2, 3], "Event sessions per week (yoke, carries, sled)"), wk([30, 45, 60, 80]), dy([3, 4, 5, 5])],
+        { events: ["yoke", "farmers", "sled"] }),
+      goal("strongman-stones", "Stones & loading", "🪨", "Lap, load and shoulder: atlas stones, kegs and sandbags.", "SPM", [
+        dead([[1.25, 1.75, 2.25, 2.8], [1, 1.4, 1.8, 2.3]]), squat([[1, 1.4, 1.9, 2.3], [.75, 1.05, 1.45, 1.8]]), row(ROW, 1), ev([1, 1, 2, 2], "Event sessions per week (stones, carries)"), dy([3, 4, 4, 5])],
+        { events: ["stones", "farmers", "yoke"] }),
+    ]),
     goal("calisthenics", "Bodyweight strength (calisthenics)", "🤸", "Master your own bodyweight: pull-ups, dips, levers and handstands.", "SBM", [
       pull(), push(), skill("pistol", "Pistol squat", "pistol", 1), skill("dip", "Dips", "dip", 0), skill("lsit", "L-sit", "lsit", 1), skill("handstand", "Freestanding handstand", "handstand", 2),
       skill("hspu", "Handstand push-ups", "hspu", 2), skill("muscleup", "Muscle-ups", "muscleUp", 2), skill("frontlever", "Front lever", "frontLever", 3), skill("planche", "Planche", "planche", 3), dy([3, 4, 4, 5])]),

@@ -57,6 +57,13 @@ the training (days, cardio, strength), not the scale.
 - Targets are judgement calls (bodyweight-multiple tables in the style of public strength standards, and weekly
   volume ranges). They have not been reviewed by a coach. Daniel should tune them; the tables are in one file.
 
+## Goal or your own priorities (7.63.0)
+A player either follows a goal (the goal sets the priority order, so its programming stays accurate) or sets their own priorities
+(drag-to-rank in Build Your Program or first-run setup; the goal is parked in `parkedGoal` and comes back on switching). Custom mode can
+add training styles (strongman events, Olympic lifts, metcons) through `goal-plan.mjs` `stylePlan`. Strongman is a branch under Strength
+with four goals (all-round, static, moving events, stones); each trains the events in `strongman.mjs`, substitutes missing implements and
+shows what an injury or missing gear rules out in the limits banner.
+
 ## Goal first (7.14.0)
 
 Daniel: "goals should take priority over preferences". The goal is now the first real onboarding question and the

@@ -11,6 +11,7 @@ import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
 import { fromDisplay, toDisplay } from "./tools.mjs";
 import { pathNodes, crumbs, nodeCards, raceField, readGoalTime, LEVEL_RULE } from "./views-goals.mjs";
+import { priorityModeChoice, prioritiesStep, styleChips } from "./views-programming.mjs";
 
 const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
 /** Onboarding keeps the three 5-rep maxes under short keys (they're typed in the player's own units). */
@@ -29,7 +30,11 @@ function levelPanel(goal) {
 }
 /** Onboarding step: pick a goal and a level (or skip and pick later from the dashboard). */
 export function onboardingGoalStep(o) {
-  const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs.</p>`;
+  // 7.63.0: pick a goal (it sets your priorities) or set your own priorities. Daniel: "the user has to pick between a goal or
+  // customizing it themselves? That way the goal programming can be accurate".
+  const choice = priorityModeChoice(o.priorityMode === "custom" ? "custom" : "goal", { act: "obPriorityMode", goalName: o.pursuit ? GL.goalById(o.pursuit.id)?.name : "" });
+  if (o.priorityMode === "custom") return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal and it sets your priorities for you, or rank them yourself.</p>${choice}${prioritiesStep(o)}${styleChips(o)}<p class="caption">You can pick a goal any time from the Goals page.</p>`;
+  const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs. Prefer to rank your own priorities? Choose Set my own priorities.</p>${choice}`;
   if (o.pursuit) {
     const g = GL.goalById(o.pursuit.id), lvl = GL.levelById(o.pursuit.level);
     const where = GL.pathTo(g.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
@@ -101,6 +106,7 @@ export const goalNeedsCard = t => needsCard(t, { dismissable: false });
 export function goalPromptCard() {
   const t = T();
   if (currentGoal(t)) return needsCard(t, { dismissable: true });
+  if (PG.normalizeAnswers(t.programming || {}).priorityMode === "custom") return ""; // they chose their own priorities over a goal
   return `<section class="card banner goal-prompt"><div><b>${I("target")} Pick your goal</b><small>Your goal comes first: it shapes your program and what we track. Running, strength, CrossFit, hiking, sport and more, each at four levels.</small></div><button class="btn primary" data-act="tab" data-tab="goals">Pick a goal</button></section>`;
 }
 
@@ -114,6 +120,16 @@ Object.assign(actions, {
     o.pursuit = { id: g.id, level: lvl.id, ...(tm.secs ? { goalTimeSecs: tm.secs } : {}) };
     o.goalSkipped = false; resetTree();
     if (!o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; }
+    render();
+  },
+  obPriorityMode(el) {
+    const o = ui.onboarding; if (!o) return;
+    o.priorityMode = el.dataset.v === "custom" ? "custom" : "goal";
+    if (o.priorityMode === "custom") {
+      o.priorities ||= [...PG.PRIORITY_IDS]; o.styles ||= [];
+      o.pursuit = null; o.goalSkipped = false; resetTree(); // the questions after this ask for what a goal needs, so no goal rides along
+      if (!o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; }
+    }
     render();
   },
   obGoalChange() { const o = ui.onboarding; if (!o) return; o.pursuit = null; resetTree(); render(); },

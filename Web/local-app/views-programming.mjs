@@ -3,7 +3,8 @@
 // engine-approved swaps. There is no program library, combiner or from-scratch editor (archived 2026-11-29).
 // Generation lives in program-generator.mjs; installing, migrating and prescribing in program-model.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { icon as I } from "./icons.mjs";
+import { icon as I, iconName } from "./icons.mjs";
+import { STYLES } from "./goal-plan.mjs";
 import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
@@ -54,6 +55,44 @@ function strengthFields(a) {
   const u = unit();
   return `<h3>Starting weights (optional)</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: your first session sets the baseline.</p>
   <div class="row3">${[["bench5", "Bench press"], ["squat5", "Squat"], ["dead5", "Deadlift"]].map(([k, l]) => `<label class="field">${l} (${u})<input name="${k}" data-change="pf5" inputmode="decimal" placeholder="Not sure" value="${a[k] ? esc(a[k]) : ""}"></label>`).join("")}</div>`;
+}
+
+// ---------- Goal or custom priorities (7.63.0: "What matters most?" restored) ----------
+// Daniel, Dec 18 2026: "the user has to pick between a goal or customizing it themselves? That way the goal programming
+// can be accurate". Follow my goal: the goal alone sets the order (read-only here). Set my own priorities: the player ranks
+// them (drag the handle, or the arrows) and can add training styles; the goal is parked, not deleted.
+const pIcon = id => I(iconName(label(id)?.icon) || "target");
+const move = (arr, i, j) => { if (i < 0 || j < 0 || i >= arr.length || j >= arr.length) return arr; const [x] = arr.splice(i, 1); arr.splice(j, 0, x); return arr; };
+const ensureRank = a => { if (!Array.isArray(a.priorities) || a.priorities.length !== PG.PRIORITY_IDS.length) a.priorities = PG.normalizeAnswers(a).priorities; return a.priorities; };
+/** The two-way choice, used by Build Your Program and by onboarding (act names the action that handles a pick). */
+export function priorityModeChoice(mode, { act = "pfPriorityMode", goalName = "" } = {}) {
+  const opts = [["goal", "target", "Follow my goal", goalName ? `${goalName} sets the order` : "Your goal sets the order"], ["custom", "grip", "Set my own priorities", "You rank what matters most"]];
+  return `<div class="cards2 sched" role="radiogroup" aria-label="How your program sets priorities">${opts.map(([v, i, l, d]) => {
+    const on = (mode === "custom") === (v === "custom");
+    return `<button class="goal ${on ? "on" : ""}" style="--c:var(--accent)" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${esc(d)}</small></button>`; }).join("")}</div>`;
+}
+/** Drag-to-rank list of the seven priorities (the 7.17.0 screen, redrawn with Forge icons). */
+export function prioritiesStep(a) {
+  const list = ensureRank(a);
+  return `<p class="caption">Drag the handle or use the arrows. <b>Your top 3 shape your program most</b>: exercise choice, reps, weekly sets and the mesocycle.</p>
+  <ol class="rank-list" data-rank-list aria-label="Priorities, most important first">${list.map((id, i) => { const p = label(id); return `<li class="rank-item ${i < 3 ? "top" : ""}" data-rank="${i}" data-id="${id}">
+    <button type="button" class="rank-handle" data-rank-handle="${i}" aria-label="Reorder ${esc(p.label)}, position ${i + 1} of ${list.length}. Drag, or press the up and down arrow keys.">${I("grip")}</button>
+    <span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${pIcon(id)}</span><b>${esc(p.label)}</b>
+    <span class="rank-btns"><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(p.label)} up">${I("chevup")}</button><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move ${esc(p.label)} down">${I("chevdown")}</button></span></li>`; }).join("")}</ol>`;
+}
+/** Optional training styles a custom program can add (strongman events, Olympic lifts, metcons). */
+export function styleChips(a) {
+  const on = a.styles || [];
+  return `<p><b>Add training styles (optional)</b></p><div class="style-picks">${STYLES.map(([id, name, ic, blurb]) => `<button type="button" class="goal ${on.includes(id) ? "on" : ""}" style="--c:var(--accent)" data-act="pfStyle" data-v="${id}" aria-pressed="${on.includes(id)}"><span>${I(ic)}</span><b>${esc(name)}</b><small>${esc(blurb)}</small></button>`).join("")}</div>`;
+}
+/** Build Your Program, first section: goal or custom, then the goal's order (read-only) or the player's ranking. */
+function prioritySection(a) {
+  const n = PG.normalizeAnswers(a), custom = n.priorityMode === "custom", goal = n.pursuitGoal || n.parkedGoal, g = goal && GL.goalById(goal.id);
+  const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal and the goal decides what comes first, so its programming stays accurate. Or rank the priorities yourself.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
+  if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. Switch back to Follow my goal and it sets the order again.</p>` : ""}`;
+  const order = `<ol class="rank-list readonly" aria-label="Priority order set by your goal">${n.priorities.slice(0, 3).map((id, i) => `<li class="rank-item top"><span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${pIcon(id)}</span><b>${esc(label(id).label)}</b></li>`).join("")}</ol>`;
+  return g ? `${head}<p class="caption"><b>${esc(g.name)}</b> sets this order:</p>${order}<p class="caption"><button class="btn link" data-act="goalChange">Pick a different goal</button></p>`
+    : `${head}<p class="card soft caption">You haven't picked a goal yet, so the program uses the order below until you do. <button class="btn link" data-act="goalChange">Pick a goal</button></p>${order}`;
 }
 
 /** Onboarding finish: save the answers and build the program from them. */
@@ -139,8 +178,8 @@ export function programView(title) {
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
   return `<div class="page">${title("Program")}
-  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"} · ${esc(a.equipment)}</small></div></div>
-  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${label(id).icon} ${esc(label(id).label)}</span>`).join("")}</p>
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"} · ${esc(a.equipment)}</small></div></div>
+  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities: </span>` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
   ${goalBanners(a, program)}
   ${checkinBanners(t)}
@@ -165,7 +204,7 @@ export function programView(title) {
 export function programmingCard() {
   const t = T(), a = t.programming, p = t.customProgram;
   return `<section class="card form"><h3>Program</h3>
-  ${a && p ? `<p>${a.pursuitGoal ? `Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)} · ` : ""}${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""}${a.dailyMinutes > 0 ? ` · max ${a.dailyMinutes} min a day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
+  ${a && p ? `<p>${a.pursuitGoal ? `Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)} · ` : a.priorityMode === "custom" ? "Your own priorities · " : ""}${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""}${a.dailyMinutes > 0 ? ` · max ${a.dailyMinutes} min a day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
   <button class="btn" data-act="pfEdit">Build Your Program</button><p class="caption">Your program is always built from these answers; there is nothing to reset.</p></section>`;
 }
 
@@ -175,7 +214,7 @@ function builderSheet(s) {
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  ${profileStep(s.a, { all: true })}${strengthFields(s.a)}
+  ${prioritySection(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
   <label class="field">Sport template (optional)<select name="sport" data-change="pf">${[["", "General athleticism"], ...PG.SPORTS].map(([v, l]) => `<option value="${v}" ${String(s.a.sport || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -227,6 +266,14 @@ Object.assign(actions, {
     openSheet("builder", { a });
   },
   pfMode(el) { const a = form(); a.scheduleMode = el.dataset.v; if (a.scheduleMode === "rolling") a.weekdays = []; render(); },
+  pfPriorityMode(el) {
+    const a = form(); if (!a) return;
+    const n = GL.setPriorityMode(a, el.dataset.v === "custom" ? "custom" : "goal");
+    for (const k of ["priorityMode", "priorities", "customPriorities", "pursuitGoal", "parkedGoal", "styles"]) a[k] = n[k];
+    render();
+  },
+  pfRank(el) { const a = form(); ensureRank(a); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); a.ranked = true; render(); },
+  pfStyle(el) { const a = form(), v = el.dataset.v, on = a.styles || []; a.styles = on.includes(v) ? on.filter(x => x !== v) : [...on, v]; render(); },
   pfRebuild(el) {
     const t = T(), a = ui.sheet.a, before = t.customProgram, continueMeso = el?.dataset?.meso === "continue";
     const days = a.weekdays || [];
@@ -271,6 +318,49 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
   pf5(el) { const a = form(); a[el.name] = el.value.trim(); },
 });
+
+// ---------- Drag-to-rank: pointer events (mouse, pen and touch) on the grip handle, plus arrow keys ----------
+if (globalThis.document && !globalThis.__rankDrag) {
+  globalThis.__rankDrag = true;
+  let drag = null;
+  const commit = () => {
+    const order = [...drag.list.querySelectorAll("[data-rank]")].map(x => x.dataset.id), moved = drag.moved;
+    drag.li.classList.remove("dragging"); drag = null;
+    const a = form();
+    if (moved && a) { a.priorities = order; a.ranked = true; }
+    render();
+  };
+  document.addEventListener("pointerdown", e => {
+    const h = e.target.closest?.("[data-rank-handle]");
+    if (!h || e.button > 0) return;
+    const li = h.closest("[data-rank]");
+    e.preventDefault();
+    drag = { li, list: li.parentElement, id: e.pointerId, moved: false };
+    li.classList.add("dragging");
+    try { h.setPointerCapture(e.pointerId); } catch {}
+  });
+  document.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    const over = [...drag.list.querySelectorAll("[data-rank]")].find(x => { if (x === drag.li) return false; const r = x.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
+    if (!over) return;
+    const r = over.getBoundingClientRect(), ref = e.clientY > r.top + r.height / 2 ? over.nextElementSibling : over;
+    if (ref !== drag.li && ref !== drag.li.nextElementSibling) { drag.list.insertBefore(drag.li, ref); drag.moved = true; }
+    else if (ref === null && drag.list.lastElementChild !== drag.li) { drag.list.appendChild(drag.li); drag.moved = true; }
+  }, { passive: false });
+  const end = e => { if (drag && e.pointerId === drag.id) commit(); };
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("keydown", e => {
+    const h = e.target.closest?.("[data-rank-handle]");
+    if (!h || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const a = form(), i = Number(h.dataset.rankHandle), j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (!a || j < 0 || j >= ensureRank(a).length) return;
+    move(a.priorities, i, j); a.ranked = true; render();
+    document.querySelector(`[data-rank-handle="${j}"]`)?.focus();
+  });
+}
 
 
 // ---------- Equipment tab: tick what you have (and which weights); the program only uses those ----------

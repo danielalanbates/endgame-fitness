@@ -112,6 +112,13 @@ function currentCard(goal, pos) {
   <div class="row-end"><button class="btn" data-act="goalSetupOpen">Review my details</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
 }
 /** `top` is extra html shown above the current goal (the "finish setting up" card from views-goal-setup.mjs). */
+// 7.63.0: a player who sets their own priorities has no active goal; picking one here switches back to "Follow my goal".
+function customNote(t) {
+  const a = PG.normalizeAnswers(t.programming || {});
+  if (a.priorityMode !== "custom") return "";
+  const parked = a.parkedGoal && GL.goalById(a.parkedGoal.id);
+  return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Your program follows your own ranking, not a goal. Pick a goal below${parked ? `, or switch back to ${esc(parked.name)},` : ""} and the goal sets the order so its programming stays accurate.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
+}
 export function goalsView(top = "") {
   const t = T(), goal = currentGoal(t);
   const pos = PM.mesoPosition(t);
@@ -119,6 +126,7 @@ export function goalsView(top = "") {
   return `<div class="page">${title("Goals")}
   <p class="muted">Pick a goal to pursue, at your level. The app measures where you are now against what it demands, then trains you toward it — the program and mesocycle re-derive automatically, and re-measure as you log training.</p>
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p>
+  ${customNote(t)}
   ${goal && !browse ? `${currentCard(goal, pos)}${top}
   ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
   <section class="card"><h3>${I("compass")} What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
@@ -178,6 +186,12 @@ Object.assign(actions, {
     ui.tab = "programs";
     note(`Stepped down to ${GL.levelById(prev).name}. Mesocycle continues at week ${pos?.week ?? 1}.`);
     render();
+  },
+  goalFollowParked() {
+    const t = T(), a = GL.setPriorityMode(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), "goal");
+    if (!a.pursuitGoal) return;
+    PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+    persist(); saveAnswersToAccount(); render(); note(`Following ${GL.goalById(a.pursuitGoal.id).name} again: your program was rebuilt and the mesocycle continues.`);
   },
   goalChange() { ui.tab = "goals"; if (actions.goalBrowse) actions.goalBrowse({ dataset: { mode: "all" } }); else render(); },
   goalClear() {

@@ -132,7 +132,7 @@ const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAny
 const STEP_INFO = {
   waiver: ["Safety first", "You need to accept these before you train."],
   intro: ["Welcome", "A quick look at what the app does for you."],
-  goal: ["Your goal", "Your goal decides which lifts and skills lead your program and how fast it moves."],
+  goal: ["Your goal or your priorities", "A goal decides which lifts and skills lead your program and how fast it moves. Or rank what matters most yourself."],
   about: ["About you", "Age and body weight set your starting loads and recovery. Units change how weights show."],
   needs: ["What your goal needs", "Recent lifts let your first sessions start at the right weight instead of a guess."],
   equipment: ["Equipment", "You only get moves you can do with what you have."],
@@ -141,7 +141,7 @@ const STEP_INFO = {
 function canContinue(o) {
   switch (stepIds(o)[o.step]) {
     case "waiver": return o.waiver;
-    case "goal": return !!o.pursuit || o.goalSkipped;
+    case "goal": return !!o.pursuit || o.goalSkipped || o.priorityMode === "custom";
     case "about": return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
     case "needs": return [o.bench, o.squat, o.deadlift].every(v => v === "" || Number(v) > 0);
     default: return true;
@@ -177,13 +177,14 @@ function finishOnboarding({ skipped = false } = {}) {
   if (!(weight > 0) || !(height > 0) || !(Number(o.age) > 0)) { alert("Error\n\nPlease enter valid numbers for all fields"); return; }
   const t = T(), g = G(), p = cur();
   const five = v => (Number(v) > 0 ? toLb(v) : 0); // optional: 0 = not given
-  const goal = GL.normalizePursuitGoal(o.pursuit);
+  const custom = o.priorityMode === "custom"; // 7.63.0: they ranked their own priorities instead of picking a goal
+  const goal = custom ? null : GL.normalizePursuitGoal(o.pursuit);
   const experience = goal ? GL.EXPERIENCE_FOR_LEVEL[goal.level] : o.experience; // a goal's level says how experienced you are in it
   const primaryGoals = GL.primaryGoalsFor(goal);
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
+  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
