@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.61.0] - 2026-12-18: Cardio logs distance, pace and heart rate
+
+Daniel picked "real cardio logging: distance, pace and heart rate, not just minutes, so Home shows real numbers".
+
+### Added
+- Cardio blocks on the workout screen (Zone 2, long sessions, intervals, walks; not warm-ups, Tabatas or metcons) get two more boxes per set: distance (MI for lb players, KM for kg players) and average heart rate (BPM). Both are optional. Typing "5k", "2 mi" or "800 m" works in either unit.
+- A line under the sets gives the total and the pace as each activity measures it: running and walking per mile or km ("11:17 /mi"), bikes as speed ("15.2 mph"), rowers and ski ergs per 500 m, swimming per 100 m, plus the time-weighted average heart rate.
+- Home's Recent Workouts: a cardio session with a distance shows it as the headline (from 7.50.0) and the line under it now reads time, pace and heart rate ("35 min · 11:17 /mi · 142 bpm") instead of sets and exercises.
+- Workout history (tap a past workout): cardio sets read "35:00 · 3.1 mi · 11:17 /mi · 142 bpm". Edit Workout has distance and average bpm fields for cardio sets. A finished cardio block's collapsed card shows its line too. "Previous" shows last time's time and distance, and tapping it copies the distance.
+
+### Notes
+- New pure module `cardio-log.mjs` (in build-web FILES and sw.js) and `tests/cardio-log.test.mjs`. Sets gain optional `distanceM` (metres) and `avgHr` (bpm); pace is never stored. Sets saved before 7.61.0 read exactly as before.
+- Timed exercises already travel to the cloud save whole (`sessionsMeta.timed`), so the new fields sync with no server or schema change. The generator is untouched (`MODEL_VERSION` stays 11).
 ## [7.60.0] - 2026-12-18: Community is just friends
 
 Daniel: "the whole card thing and share qr code isn't built out and it's a little too much. i think friends are great. i think the party and boss idea need to go. challenges need to go".
