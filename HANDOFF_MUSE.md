@@ -189,4 +189,6 @@ batesai.org/endgamefitness and open on GitHub.
     friend search by name (today it is a code); a friends-only leaderboard view; a real-phone look at the Friends screen.
 33. (Done 7.61.0) Cardio sets log distance (mi/km) and average heart rate; pace is worked out per activity (`cardio-log.mjs`). Next: goal benchmarks from distance (`goals.mjs`), distance/pace targets from the generator (bump `MODEL_VERSION`), fastest-mile/5k PRs, wearable fill-in.
 
+34. (Done 7.62.0) First-run polish: animated exercise demos in How To (`exercise-demos.mjs`, `Docs/EXERCISE_DEMOS.md`), guided setup header with skip to a starter plan and "Finish your setup" / "Save your progress" Home cards, real-device check (`Docs/REAL_DEVICE_CHECK.md`, `scripts/release-screenshots.mjs`). Next: run the screenshot script and the hands-on list on Daniel's phone and Mac; draw demos for the two multi-move AMRAP circuits (one demo per move in a circuit list) and the bigger library groups; let "Finish your setup" also revisit age and weight; an optional "show the demo" toggle in Settings if anyone finds the motion busy.
+
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

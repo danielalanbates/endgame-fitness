@@ -5,6 +5,13 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-18: Guided first-run setup, exercise demos, real-device check (7.62.0)
+
+- `exercise-demos.mjs`: a 2D figure rig (fixed bones, two-joint IK) posed in keyframes and animated with SVG SMIL, theme tokens only. `demoIdFor(name)` maps exercise names (warm-up target, guide key, single-move Tabata/EMOM/AMRAP, cardio machine, then ordered regex rules). `demoBlock` is shown at the top of the How To sheet in `views-train.mjs`; reduced motion gets start/finish frames. 76 demos; coverage 99.5% of programmed sets, 428 of 876 library names (`node scripts/demo-coverage.mjs`). How to add one: `Docs/EXERCISE_DEMOS.md`.
+- `app.mjs` onboarding: `STEP_INFO` gives each step a title and "why we ask" line (`.ob-head`). `obSkip` (only after the waiver) fills name/age 30/weight and `goalSkipped`, then `finishOnboarding({ skipped: true })` sets `t.setupSkipped`. `setupCards()` on Home shows "Finish your setup" (opens the builder; cleared by `pfRebuild` or Dismiss) and "Save your progress" (`!ui.user && store.deviceOnly && !store.saveHintDismissed` and at least one session). Intro feature line mentions animated demos.
+- Release process: `Docs/REAL_DEVICE_CHECK.md` and `scripts/release-screenshots.mjs` (Playwright from `PLAYWRIGHT_DIR`, not a repo dependency; writes to gitignored `release-shots/<version>/`).
+- Not tested here: the screenshot script was not run (no browser in the build container); no real phone or Mac look at the demos, the new setup header, or the cards. Demos were checked frame by frame as rendered PNGs.
+
 ## 2026-12-18: Cardio logs distance, pace and heart rate (7.61.0)
 - Daniel picked item 2 of the "world class" list: real cardio logging. `cardio-log.mjs` (new, pure): `logsDistance(e)` (timed cardio/intervals/walks via `tools.isCardioExercise`, not warm-ups, Tabatas, metcons), `toMeters` / `distanceValue` (mi for lb, km for kg; "5k", "2 mi", "800 m" accepted), `cleanHr` (30-240), `paceKind` + `paceText` (per mi/km; bikes speed; row/ski per 500 m; swim per 100 m), `exerciseTotals` / `exerciseSummary`, `setLine`, `prevLine`, `sessionCardio` / `sessionDetail` (cardio sessions only).
 - `views-train.mjs`: cardio set rows get MI/KM and BPM inputs (`setDistance`, `setHr`; blank clears, a typo keeps the old value), a `#cardio-pace-<ei>` line refreshed in place by `paceRefresh` (no redraw, so the cursor stays), Previous shows time · distance, history sheet uses `setLine`, Edit Workout has `ed-d-*` / `ed-h-*` fields. `app.mjs` Home row second line uses `sessionDetail` when it has something. `style.css` block "Cardio sets (7.61.0)" at the end.
