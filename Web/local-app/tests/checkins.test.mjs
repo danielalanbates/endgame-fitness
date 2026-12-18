@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as CK from "../checkins.mjs";
+import { checkinsOn, askAbout } from "../views-checkin.mjs";
 import * as AS from "../account-sync.mjs";
 import * as L from "../local-game.mjs";
 
@@ -89,9 +90,38 @@ test("once a day: no check-in yet today means ask; answers from earlier today ar
 test("once a day: skipping the questions counts as today's check-in, so later sessions don't ask either", () => {
   const t = { dayCheckin: CK.rememberDay(null, { now: at(2026, 12, 16, 7) }) };
   assert.deepEqual(t.dayCheckin, { day: "2026-12-16", skipped: true });
-  assert.deepEqual(CK.dayCheckin(t, { now: at(2026, 12, 16, 19) }), { skipped: true });
   assert.deepEqual(CK.rememberDay({ energy: 9 }, { now: at(2026, 12, 16, 7) }), { day: "2026-12-16", skipped: true }, "nothing valid answered counts as skipped");
   assert.equal(CK.dayCheckin(t, { now: at(2026, 12, 17, 7) }), null, "tomorrow asks again");
+});
+
+// Daniel: "I pressed skip and now it's not popping up when I go to start my workout. if the user had not done any
+// exercises of a workout the questionnaire should come up again" (7.67.0).
+test("skip re-asks until exercises are done: no exercises logged means the sheet comes up again", () => {
+  const skipped = { day: "2026-12-16", skipped: true }, now = at(2026, 12, 16, 19);
+  const doneSet = { exercises: [{ name: "Back Squats", sets: [{ reps: 5, weight: 225, completed: true }] }] };
+  const openSet = { exercises: [{ name: "Back Squats", sets: [{ reps: 5, weight: 225, completed: false }] }] };
+  assert.equal(CK.dayCheckin({ dayCheckin: skipped }, { now }), null, "skipped, nothing done: ask again at the next workout");
+  assert.equal(CK.dayCheckin({ dayCheckin: skipped, sessions: [] }, { now }), null);
+  assert.equal(CK.dayCheckin({ dayCheckin: skipped, active: openSet }, { now }), null, "workout open but no set finished: still ask");
+  assert.equal(CK.dayCheckin({ dayCheckin: skipped, sessions: [{ id: "a", date: new Date(at(2026, 12, 16, 8)).toISOString(), ...openSet }] }, { now }), null, "a session today with nothing completed doesn't settle the skip");
+  assert.deepEqual(CK.dayCheckin({ dayCheckin: skipped, active: doneSet }, { now }), { skipped: true }, "a set done in the open workout: skip sticks, don't ask again today");
+  assert.deepEqual(CK.dayCheckin({ dayCheckin: skipped, sessions: [{ id: "a", date: new Date(at(2026, 12, 16, 8)).toISOString(), ...doneSet }] }, { now }), { skipped: true }, "exercises done earlier today: skip sticks");
+  assert.equal(CK.dayCheckin({ dayCheckin: skipped, sessions: [{ id: "y", date: new Date(at(2026, 12, 15, 20)).toISOString(), ...doneSet }] }, { now }), null, "yesterday's training doesn't settle today's skip");
+  // Answered still wins and is reused, exercises or not; answers synced from another device beat a local skip.
+  const answered = { dayCheckin: CK.rememberDay({ energy: 3 }, { now: at(2026, 12, 16, 7) }) };
+  assert.deepEqual(CK.dayCheckin(answered, { now }), { pre: { energy: 3 } }, "answered: reused as before");
+  assert.deepEqual(CK.dayCheckin({ dayCheckin: skipped, sessions: [{ id: "a", date: new Date(at(2026, 12, 16, 8)).toISOString(), checkin: { pre: { energy: 4 } } }] }, { now }), { pre: { energy: 4 } }, "answers from another device beat the skip");
+  assert.equal(CK.exercisesDoneToday({ active: doneSet }, { now }), true);
+  assert.equal(CK.exercisesDoneToday({}, { now }), false);
+});
+
+test("opt-out and light sessions still never ask", () => {
+  assert.equal(checkinsOn({ settings: { checkins: false } }), false, "Settings opt-out: never asked");
+  assert.equal(checkinsOn({ settings: {} }), true);
+  assert.equal(checkinsOn({}), true);
+  assert.equal(askAbout({ workoutType: "Recovery Session" }), false, "light sessions are not asked about");
+  assert.equal(askAbout({ workoutType: "Steps Walk" }), false);
+  assert.equal(askAbout({ workoutType: "Strength", dayIndex: 0 }), true);
 });
 
 test("once a day: a workout finished earlier today with answers (another device, or before 7.41.0) also counts", () => {
