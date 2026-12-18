@@ -5,6 +5,15 @@ Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-18: feels native on phones: install, offline at the gym, haptics, lock-screen timer alerts (7.58.0)
+- Daniel picked "Feels native: installable to the home screen, works offline at the gym, haptics, lock-screen timers" from the world-class list ("and do 2 3 4 5 6"). Full notes, platform limits and next pathways: `Docs/NATIVE_FEEL.md`.
+- `native.mjs` (new): `haptic` (vibrate on Android, iOS 17.4+ switch tick on taps only), `keepScreenOn` (Wake Lock, re-asked when shown), `scheduleAlert`/`cancelAlert` (notification via the service worker when the app is hidden: "ends at" then "over"), `installAdvice`/`installState`/`promptInstall`. Wired into `views-train.mjs` (rest), `views-work.mjs` (timed blocks), `views-tabata.mjs`; `joy.mjs` kept as is (its test locks its own buzz rules).
+- `sw.js`: slow-navigation fallback (`SLOW_MS` 4000, saved-only window 60 s), `ignoreSearch` for navigations, `notificationclick`. New icons and `native.mjs` precached; splash images not precached.
+- `core.mjs`: sync-later flag `endgame.syncPending`, `pendingText` offline wording, `retryPendingSync` (online / visible / sign-in; 20 s throttle; no overlap with a save in flight). `app.mjs`: offline bar, Settings > Phone App card, wake lock while a workout is open.
+- Icons: `scripts/make-app-icons.py` (Pillow) draws `app-icon-*.png`, `apple-touch-icon.png`, `splash/launch-WxH.png`. `index.html` iPhone meta + launch screens; manifest maskable icons, `launch_handler`. `build-web.mjs` ships `splash/`; `cloud-build.mjs` hashes files in subfolders.
+- Tests: `tests/native.test.mjs` (13). 639 pass. Not checked: a real phone (install, notifications, wake lock, iPhone tick) and the browser e2e suite (no Chromium in the container).
+- Next pathways: server Web Push so iPhone gets the end-of-rest alert; per-minute EMOM alerts; manifest shortcuts; icon badge when a workout is due.
+
 ## 2026-12-18: visible progress: estimated max, weekly sets per muscle, named records, weekly recap (7.57.0)
 - Daniel picked "Visible progress: charts for estimated 1-rep max, volume per muscle and PRs, plus a weekly recap" from the world-class list ("and do 2 3 4 5 6").
 - `progress.mjs` (new, pure, no DOM): Epley estimate for 1 to 12 reps (`estMax`), `history` (per-lift points plus records: "max" = higher estimated max, "reps" = more weight at a rep count done before; a lift's first log is its start, never a record), `sessionRecords(session, earlier)`, `liftChoices`/`liftSeries`, `weeklyMuscleSets` (Monday weeks, hard working sets per muscle group, warm-ups, ramp-ups, mobility, cardio and unfinished sets left out), `weeklyRecap` ("last" week vs the week before, or "this" week so far vs the same days last week; one record per lift), `recentRecords`. Old saves with missing dates, sets or exercises are skipped, never thrown on.
