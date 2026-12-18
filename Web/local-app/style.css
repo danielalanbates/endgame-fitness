@@ -1006,3 +1006,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .ex-demo figcaption { color: var(--muted); font-size: .8rem; margin-top: 2px; }
 .ex-demo-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ex-demo-pair small { display: block; color: var(--muted); font-size: .75rem; }
+/* Guided first-run setup: step header, why-we-ask line and skip link (7.62.0) */
+.ob-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; }
+.ob-step { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text); }
+.ob-why { color: var(--muted); }
+.ob-skip { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 12px 0 0; text-align: center; }
+.ob-skip small { color: var(--muted); }
