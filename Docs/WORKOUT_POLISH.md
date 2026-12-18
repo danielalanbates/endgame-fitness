@@ -37,7 +37,7 @@ Daniel, Dec 15, 2026, after doing Day 3: a list of fourteen things that were unc
 
 ## 6. Pain from the exercise (`pain-skip.mjs`, `actions.painInWorkout`)
 
-- Every exercise card has a visible **🩹 Log pain** button (also still in the ⋯ menu). From a workout the sheet defaults to **"During this exercise"**, the joint is guessed from the exercise, and "Skip or swap this exercise and any later ones that load the same joint" is ticked.
+- Every exercise card has a visible **🩹 Log pain** button (the duplicate ⋯-menu entry was removed in 7.68.0 — the footer button is the one). From a workout the sheet defaults to **"During this exercise"**, the joint is guessed from the exercise, and "Skip or swap this exercise and any later ones that load the same joint" is ticked.
 - `planPainChanges` looks at the current exercise and the ones still to come (not started, not folded): it stops the current one (keeps completed sets), and for each later exercise that loads the joint (by `PG.injuryFlags`, or joint stress ≥ 1.5 from `joints.mjs`, metcons by their movements) swaps it to an approved substitute that does not load the joint, or skips it when there is none. "Other / Not sure" only affects the current exercise. The result is said in a note.
 - Skipped exercises are not saved as sets, but count in `session.plan` (so the calendar shows "partly done") and are listed in `session.skipped`; `learning.mjs` treats a planned lift with zero sets as skipped.
 
