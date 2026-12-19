@@ -85,9 +85,21 @@ if (production) {
     const { status } = await json("/api/endgame/state", { headers: { Authorization: "Bearer check-live-not-a-token" } });
     report(status === 401, "API reaches the database and rejects a bad token", "HTTP " + status);
   });
+  // Membership sign-in lives on the website project, not the app Pages project,
+  // so these checks target the membership host (same flow the app buttons use).
+  const AUTH_HOST = process.env.AUTH_HOST ?? "https://batesai.org";
+  const authGet = path => fetch(new URL(path, AUTH_HOST), { redirect: "manual" });
+  // The new domain redeems the cross-domain handoff code; a bad code must bounce to ?signin=.
+  if (!APP_PATH) {
+    await check("handoff", async () => {
+      const r = await get("/api/endgame/handoff?code=bad");
+      const loc = r.headers.get("location") || "";
+      report(r.status === 302 && loc.includes("?signin="), "handoff rejects a bad code", "HTTP " + r.status);
+    });
+  }
   for (const [provider, host] of [["google", "accounts.google.com"], ["apple", "appleid.apple.com"]]) {
     await check(provider, async () => {
-      const response = await get(`/api/auth/oauth/${provider}?return_to=%2Fendgamefitness%2F`);
+      const response = await authGet(`/api/auth/oauth/${provider}?return_to=%2Fendgamefitness%2F`);
       const location = response.headers.get("location") || "";
       report(response.status === 302 && new URL(location).host === host, `${provider} sign-in starts`, "HTTP " + response.status);
     });
