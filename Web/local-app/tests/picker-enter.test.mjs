@@ -1,19 +1,20 @@
-// picker-enter.test.mjs — Enter in an exercise search adds the top match (7.84.0).
-// Manual workouts live or die by the Add Exercise sheet: typing a name and hitting
-// Enter must open that exercise, not sit there.
-// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
+// picker-enter.test.mjs — Enter in an exercise search focuses the top result, never adds it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { firstPickIndex } from "../core.mjs";
 
-const src = await readFile(new URL("../views-train.mjs", import.meta.url), "utf8");
-
-test("the Add Exercise and swap searches are Enter-pickable", () => {
-  assert.match(src, /data-enter-pick="pickList"/);
-  assert.match(src, /data-enter-pick="swapAnyList"/);
+test("Enter focuses the first library match, skipping the custom row", () => {
+  assert.equal(firstPickIndex(["", "ex1", "ex2"]), 1);
 });
 
-test("Enter prefers a library exercise over the custom row, and never fires on empty", () => {
-  assert.match(src, /btns\.find\(b => b\.dataset\.id\) \|\| btns\[0\]/);
-  assert.match(src, /if \(!el \|\| !el\.value\.trim\(\)\) return;/);
+test("Enter with no library match focuses the first row", () => {
+  assert.equal(firstPickIndex(["", ""]), 0);
+});
+
+test("Enter with a single top match focuses it", () => {
+  assert.equal(firstPickIndex(["ex1"]), 0);
+});
+
+test("Enter with no rows focuses nothing", () => {
+  assert.equal(firstPickIndex([]), -1);
 });

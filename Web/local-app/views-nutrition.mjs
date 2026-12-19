@@ -99,7 +99,7 @@ export function nutritionView() {
   <div class="row-end"><span class="inline"><input name="nutGrams" type="number" value="150" min="1" max="5000"> g</span><select name="nutMeal">${[...N.MEALS, "Other"].map(m => `<option ${m === N.defaultMeal() ? "selected" : ""}>${m}</option>`).join("")}</select><button class="btn" data-act="nutSearch">Search</button></div>
   ${results}<div class="nut-log">${N.groupByMeal(entries).map(g => `<div class="nut-meal"><div class="row-between"><b>${esc(g.name)}</b><small>${g.entries.length ? `${g.totals.kcal} kcal · ${g.totals.protein} g protein` : "nothing logged"}</small></div>${g.entries.map(e => `<p class="row-between"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${entries.indexOf(e)}">Remove</button></p>`).join("")}</div>`).join("")}</div>
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
-  <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or tap Import from Portion Daily in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
+  <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or import your food diary in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
   ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>${esc(m.mealName || N.mealName(m.meal))}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Nutrition data stays on this device; see Settings → Nutrition for targets and rules.</p></div>`;
 }
@@ -133,8 +133,8 @@ export function nutritionSettingsCard() {
   <fieldset class="field"><legend>Food rules (a match blocks the food)</legend>${N.RULE_PRESETS.map(p => `<label class="toggle"><span>${esc(p.label)}</span><input type="checkbox" name="nutPreset" value="${p.id}" ${s.presetIds.includes(p.id) ? "checked" : ""} data-nut-preset></label>`).join("")}</fieldset>
   <label class="field">Your own banned foods (comma-separated)<input name="nutBanned" value="${esc(s.bannedTerms)}" data-nut-setting="bannedTerms" placeholder="canned tuna, smoked salmon"></label>
   <button class="btn primary" data-act="nutSaveSettings">Save nutrition settings</button>
-  <button class="btn" data-act="nutImportPd">Import from Portion Daily (settings + today's food)</button>
-  <p class="caption">Ported from Portion Daily: exact targets, protein as a floor, and hard rules enforced at search, plan and log time.</p></section>`;
+  <button class="btn" data-act="nutImportPd">Import food diary (settings + today's food)</button>
+  <p class="caption">Exact targets, protein as a floor, and hard rules enforced at search, plan and log time.</p></section>`;
 }
 
 Object.assign(actions, {
@@ -174,7 +174,7 @@ Object.assign(actions, {
   },
   nutPlan() {
     const d = state(), targets = N.dailyTargets(nutritionProfile(), d.settings);
-    if (!targets) { note("Add your age, weight and height in setup — or tap Import from Portion Daily in Settings → Nutrition — so targets can be built."); render(); return; }
+    if (!targets) { note("Add your age, weight and height in setup — or import your food diary in Settings → Nutrition — so targets can be built."); render(); return; }
     ui.nutritionPlan = N.planDay(targets, d.settings, [...N.FOODS, ...d.customFoods]);
     if (!ui.nutritionPlan.length) note("No allowed foods to plan from — loosen a rule in Settings → Nutrition.");
     render();
@@ -187,9 +187,9 @@ Object.assign(actions, {
   },
   async nutImportPd() {
     const pd = await readPortionDaily().catch(() => null);
-    if (!pd) return note("No Portion Daily data in this browser. If you moved addresses, use Settings → Move to endgamefitness.app first — then tap Import again.");
+    if (!pd) return note("No food diary data in this browser. If you moved addresses, use Settings → Move to endgamefitness.app first — then tap Import again.");
     const conv = N.convertPortionDaily(pd, today());
-    if (!conv) return note("That Portion Daily data could not be read.");
+    if (!conv) return note("That food diary data could not be read.");
     const d = state();
     d.settings = { ...N.defaultNutritionSettings(), ...conv.settings };
     const have = new Set((d.log[today()] || []).map(e => `${e.name}|${e.grams}`));

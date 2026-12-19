@@ -241,7 +241,7 @@ Object.assign(actions, {
   leaveGuild() { const g = store.household.guild; if (!confirm(`Leave ${g.name}?`)) return; delete g.members[cur().id]; const left = Object.keys(g.members); if (!left.length) store.household.guild = null; else if (g.ownerID === cur().id) { g.ownerID = left[0]; g.members[left[0]] = "owner"; } persist(); render(); },
   claimTier(el) { try { const r = L.claimSeasonTier(store, cur().id, Number(el.dataset.t), now()); persist(); note(`Claimed: ${r.label}`); } catch (e) { note(e.message); } render(); },
 });
-document.addEventListener?.("change", e => {
+globalThis.document?.addEventListener?.("change", e => {
   if (e.target.name === "feedScope") { ui.feedScope = e.target.value; render(); }
   if (e.target.name === "lbMetric") { ui.lbMetric = e.target.value; render(); }
   if (e.target.name === "lbScope") { ui.lbScope = e.target.value; render(); }

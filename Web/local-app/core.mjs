@@ -165,6 +165,13 @@ export const runAfterRender = () => { for (const fn of afterRenderHooks) try { f
 export const render = () => renderFn();
 export const openSheet = (name, data = {}) => { ui.sheet = { name, ...data }; render(); };
 export const closeSheet = () => { ui.sheet = null; render(); };
+/** Index Enter should focus in a picker list: the first entry with an id (a real match),
+ * else the first row, else none. Enter never adds anything by itself. */
+export function firstPickIndex(ids) {
+  if (!Array.isArray(ids) || !ids.length) return -1;
+  const lib = ids.findIndex(id => id);
+  return lib === -1 ? 0 : lib;
+}
 export const val = name => globalThis.document.querySelector(`[name="${name}"]`)?.value ?? "";
 export const checked = name => !!globalThis.document.querySelector(`[name="${name}"]`)?.checked;
 

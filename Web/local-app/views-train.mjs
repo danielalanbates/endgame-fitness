@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile, firstPickIndex } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
@@ -841,8 +841,8 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); persist(); paceRefresh(el, e); },
   setHr(el) { const [, e, s] = exSet(el); const hr = CL.cleanHr(el.value); if (el.value.trim() && hr === null) { el.value = s.avgHr || ""; note("Heart rate is beats per minute, between 30 and 240."); return; } if (hr === null) delete s.avgHr; else s.avgHr = hr; persist(); paceRefresh(el, e); },
 });
-// Enter in a picker search adds the top match and opens it in the workout (manual workouts live
-// or die by this sheet): the first library exercise when there is one, else "Add as custom".
+// Enter in a picker search focuses the top match (manual workouts live or die by this sheet):
+// the first library exercise when there is one, else the first row ("Add as custom").
 // An empty search does nothing — Enter must never add a random exercise.
 if (globalThis.document && !globalThis.__pickerEnter) {
   globalThis.__pickerEnter = true;
@@ -851,8 +851,8 @@ if (globalThis.document && !globalThis.__pickerEnter) {
     const el = e.target?.closest?.("input[data-enter-pick]");
     if (!el || !el.value.trim()) return;
     const btns = [...(document.getElementById(el.dataset.enterPick)?.querySelectorAll("button.row-btn") || [])];
-    const pick = btns.find(b => b.dataset.id) || btns[0];
-    if (pick) { e.preventDefault(); pick.click(); }
+    const i = firstPickIndex(btns.map(b => b.dataset.id || ""));
+    if (i >= 0) { e.preventDefault(); btns[i].focus(); }
   });
 }
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {

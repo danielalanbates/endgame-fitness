@@ -120,7 +120,8 @@ const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div>
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
   const google = signInUrl("google"), apple = signInUrl("apple");
-  return `<main class="center-card"><section class="card signin">${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
+  return `<main class="center-card" id="main"><section class="card signin"><span class="chip">Beta — free for life for beta members</span>${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
+  <ul class="feat"><li>Custom programs and mesocycles built around your goals, time and equipment</li><li>Nutrition with targets, meal plans and hard food rules</li><li>Quests, streaks, talents and community</li></ul>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
   ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
   <a class="btn primary wide" href="${google}">Continue with Google</a>
@@ -252,7 +253,14 @@ function sheets() {
   if (s.name === "managePlayers") return managePlayers();
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
+  if (s.name === "shortcuts") return shortcutsSheet();
   return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
+}
+
+/** Keyboard shortcuts (? opens this panel). */
+function shortcutsSheet() {
+  const rows = [["?", "Show this list"], ["/", "Jump to the search box"], ["Enter", "In a search, focus the top result — Enter again picks it"], ["Esc", "Close this panel"]];
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Keyboard shortcuts</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><ul class="keys">${rows.map(([k, d]) => `<li><kbd>${k}</kbd><span>${d}</span></li>`).join("")}</ul></div></div>`;
 }
 
 // ---------- Dashboard ----------
@@ -417,7 +425,7 @@ function accountSheet() {
   <section class="form"><h3>Player</h3><div class="row-between">${badge(p, 48)}<b>${esc(p?.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p?.id}">Edit</button></div>
   <button class="btn" data-act="switchPlayer">Switch player</button>
   ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
-  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Moving addresses? Download one move file here, open the new address, and import it there: program, players, training log, nutrition and Portion Daily data come along. Your account syncs separately when you sign in.</p><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
+  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Moving addresses? Download one move file here, open the new address, and import it there: program, players, training log, nutrition and food diary data come along. Your account syncs separately when you sign in.</p><div class="row"><button class="btn" data-act="shortcuts">Keyboard shortcuts…</button></div><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
   <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
   <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
@@ -538,6 +546,7 @@ Object.assign(actions, {
   async installApp() { const r = await NV.promptInstall(); if (r === "accepted") note("Endgame Fitness is going on your home screen."); render(); },
   dismissUpdate() { ui.updateDismissed = true; render(); },
   closeSheet, closeSheetBg(el, ev) { if (ev.target === el) closeSheet(); },
+  shortcuts() { openSheet("shortcuts"); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
   async unlock(el) { const id = el.dataset.id; const p = store.players.find(x => x.id === id); if ((await L.pinHash(id, val("pinEntry"))) === p.pinHash) selectPlayer(id); else openSheet("pin", { id, error: true }); },
@@ -717,6 +726,19 @@ function onClick(ev) {
   if (el.tagName !== "INPUT") ev.preventDefault();
   Promise.resolve(fn(el, ev)).catch(e => note(e.message || String(e)));
 }
+/** Site-wide keys: Esc closes a panel, ? lists shortcuts, / jumps to search. Never fires while typing. */
+function onKey(e) {
+  if (e.key === "Escape") {
+    if (ui.sheet) { e.preventDefault(); closeSheet(); }
+    else if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) document.activeElement.blur();
+    return;
+  }
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "?") { e.preventDefault(); openSheet("shortcuts"); }
+  else if (e.key === "/") { const s = document.querySelector('input[type="search"]'); if (s) { e.preventDefault(); s.focus(); } }
+}
 function onContext(ev) {
   const el = ev.target.closest(".ptile[data-id]");
   if (el) { ev.preventDefault(); openSheet("managePlayers"); }
@@ -819,6 +841,7 @@ function keepMenuOnScreen(e) {
 function boot() {
   initTheme(); // Forge dark by default; Light or Match my device from Settings > Appearance
   document.addEventListener("click", onClick);
+  document.addEventListener("keydown", onKey);
   document.addEventListener("change", onChange);
   document.addEventListener("input", onInput);
   document.addEventListener("contextmenu", onContext);

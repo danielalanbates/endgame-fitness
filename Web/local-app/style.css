@@ -1035,3 +1035,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .nut-meal { padding: 8px 0; border-top: 1px solid var(--line); }
 .nut-meal:first-child { border-top: 0; }
 .caption.blocked { color: var(--accent-text); }
+
+.feat { list-style: none; padding: 0; margin: 14px 0 4px; display: grid; gap: 8px; text-align: left; }
+.feat li { padding-left: 26px; position: relative; font-size: .95rem; }
+.feat li::before { content: ""; position: absolute; left: 4px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.keys { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 10px; text-align: left; }
+.keys li { display: flex; align-items: center; gap: 10px; }
+kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-family: monospace; font-size: .82rem; text-align: center; }
+.chip { margin-bottom: 10px; }
