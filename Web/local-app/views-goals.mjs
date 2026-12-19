@@ -15,7 +15,8 @@ import { toDisplay } from "./tools.mjs";
 const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
 /** How levels work, in plain words (shown wherever a goal is started). */
 export const LEVEL_RULE = "Everyone starts at level 1 (Beginner). Meet every benchmark for your level and you level up: a celebration pops up, and your program steps up at the end of your current mesocycle.";
-const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
+const currentGoal = t => PG.measuredGoal(PG.normalizeAnswers(t.programming || {}));
+const goalMode = t => PG.normalizeAnswers(t.programming || {}).priorityMode === "custom" ? "tracked" : "pursuit";
 const fmtLb = lb => `${Math.round(toDisplay(lb, unit()))} ${unit()}`;
 function fmtValue(b, v) {
   if (v == null) return "—";
@@ -87,12 +88,13 @@ function pickPanel(t, goal, level) {
   const derived = GL.applyGoalToAnswers(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), { id: goal.id, level, ...(secs ? { goalTimeSecs: secs } : {}) });
   const top = derived.priorities.slice(0, 3).map(p => PG.PRIORITIES.find(x => x.id === p)?.label || p);
   const same = cur?.id === goal.id && cur.level === level;
+  const customMode = answers.priorityMode === "custom";
   return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · ${esc(lvl.name)}</h3>
   <p class="muted">${esc(goal.blurb)}</p>
   ${race ? raceField(goal, time) : ""}
   ${assessmentHtml(a)}
-  <p class="card soft caption"><b>What starting this changes:</b> your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction. Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
-  <button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button></section>`;
+  <p class="card soft caption"><b>What starting this changes:</b> ${customMode ? "tracking only measures you against its benchmarks and levels — your priorities keep ruling the program." : `your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction.`} Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
+  ${customMode ? `<button class="btn primary wide" data-act="goalTrack" data-id="${goal.id}" data-level="${level}">Track for benchmarks</button><p class="caption">Your priorities keep ruling the program; this goal only measures you. Want it to set the order instead? <button class="btn link" data-act="goalPick" data-id="${goal.id}" data-level="${level}">Follow it</button></p>` : `<button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button>`}</section>`;
 }
 function browseHtml(t, current) {
   const nodes = pathNodes(), last = nodes[nodes.length - 1];
@@ -102,10 +104,10 @@ function browseHtml(t, current) {
   if (current?.id === last.id) return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">This is your current goal.</p><div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div></section>`;
   return `<section class="card">${crumb}<h2>${esc(last.icon)} ${esc(last.name)}</h2><p class="muted">${esc(last.blurb)}</p><p class="caption">${esc(LEVEL_RULE)}</p></section>${pickPanel(t, last, "beginner")}`;
 }
-function currentCard(goal, pos) {
+function currentCard(goal, pos, mode) {
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
   const where = GL.pathTo(goal.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
-  return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}Your pursuit goal${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
+  return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}${mode === "tracked" ? "Tracked for benchmarks — your priorities set the program" : "Your pursuit goal"}${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
   <p class="muted">${esc(g.blurb)}</p>${g.levelNotes?.[goal.level] ? `<p class="caption">${esc(g.levelNotes[goal.level])}</p>` : ""}
   <p class="caption"><b>Level ${GL.LEVEL_IDS.indexOf(goal.level) + 1} of ${GL.LEVELS.length}.</b> ${goal.level === "competitor" ? "That's the top level." : "Meet every benchmark below and you level up, with a celebration."}${goal.programLevel ? ` Your program steps up to ${esc(lvl.name)} when this mesocycle ends.` : ""}</p>
   ${g.time ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
@@ -116,18 +118,22 @@ function currentCard(goal, pos) {
 function customNote(t) {
   const a = PG.normalizeAnswers(t.programming || {});
   if (a.priorityMode !== "custom") return "";
+  if (a.trackedGoal && GL.goalById(a.trackedGoal.id)) {
+    const g = GL.goalById(a.trackedGoal.id);
+    return `<section class="card banner"><div><b>${I("grip")} Tracking ${esc(g.icon)} ${esc(g.name)} for benchmarks</b><small>Your priorities still set the program; the goal only measures you — benchmarks and level-ups included.</small></div><div class="row-end"><button class="btn" data-act="goalStopTrack">Stop tracking</button></div></section>`;
+  }
   const parked = a.parkedGoal && GL.goalById(a.parkedGoal.id);
-  return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Your program follows your own ranking, not a goal. Pick a goal below${parked ? `, or switch back to ${esc(parked.name)},` : ""} and the goal sets the order so its programming stays accurate.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
+  return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Your program follows your own ranking, not a goal. Track a goal below for benchmarks and levels${parked ? `, or switch back to ${esc(parked.name)},` : ""} — the goal never sets the order unless you follow it.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
 }
 export function goalsView(top = "") {
-  const t = T(), goal = currentGoal(t);
+  const t = T(), goal = currentGoal(t), mode = goalMode(t);
   const pos = PM.mesoPosition(t);
   const browse = !goal || ui.goalBrowse;
   return `<div class="page">${title("Goals")}
   <p class="muted">Pick a goal to pursue, at your level. The app measures where you are now against what it demands, then trains you toward it — the program and mesocycle re-derive automatically, and re-measure as you log training.</p>
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p>
   ${customNote(t)}
-  ${goal && !browse ? `${currentCard(goal, pos)}${top}
+  ${goal && !browse ? `${currentCard(goal, pos, mode)}${top}
   ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
   <section class="card"><h3>${I("compass")} What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
   : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
@@ -187,6 +193,32 @@ Object.assign(actions, {
     note(`Stepped down to ${GL.levelById(prev).name}. Mesocycle continues at week ${pos?.week ?? 1}.`);
     render();
   },
+  goalTrack(el) {
+    const t = T(), g = GL.goalById(el.dataset.id), lvl = GL.levelById(el.dataset.level);
+    if (!g || !lvl) return;
+    if (lvl.id !== GL.LEVEL_IDS[0]) return; // tracking a goal starts at level 1, like following one
+    const tm = readGoalTime(g);
+    if (tm.error) return note(tm.error);
+    const goal = { id: g.id, level: lvl.id };
+    if (tm.secs) goal.goalTimeSecs = tm.secs;
+    const before = t.customProgram;
+    const a = GL.trackGoalInAnswers(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), goal);
+    const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined;
+    persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
+    note(`Tracking ${g.name} for benchmarks — your priorities still set the program.`);
+  },
+  goalStopTrack() {
+    const t = T(), a = PG.normalizeAnswers(t.programming || {});
+    if (a.priorityMode !== "custom" || !a.trackedGoal) return;
+    a.trackedGoal = null;
+    const before = t.customProgram;
+    const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    persist(); saveAnswersToAccount(); render();
+    note("Stopped tracking. Your priorities are untouched.");
+  },
   goalFollowParked() {
     const t = T(), a = GL.setPriorityMode(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), "goal");
     if (!a.pursuitGoal) return;
@@ -196,6 +228,8 @@ Object.assign(actions, {
   goalChange() { ui.tab = "goals"; if (actions.goalBrowse) actions.goalBrowse({ dataset: { mode: "all" } }); else render(); },
   goalClear() {
     const t = T();
+    const a = PG.normalizeAnswers(t.programming || {});
+    if (a.priorityMode === "custom") { a.trackedGoal = null; t.programming = a; }
     const pos = applyGoal(t, null);
     note(`Pursuit goal cleared. Your program keeps its current priorities; mesocycle continues at week ${pos?.week ?? 1}.`);
   },
