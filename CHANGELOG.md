@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.71.0] - 2026-12-19: Finishing workout 1 lines up workout 2, not day 2
+
+Daniel: "when i clicked finish for workout 1 it auto advanced me to day 2 programming but i had another day 1 session to do".
+
+### Fixed
+- The session summary's next-workout link now prefers a still-undone session of the same day (`auto-finish.mjs` `undoneSameDay`): finishing the first of two day-1 sessions lines up the second. Once the cycle is done the boundary still wins — rest day(s), then Day 1 of the next cycle — and the weekly fallback now advances past the session actually finished instead of the first entry of its day.
+
 ## [7.70.0] - 2026-12-18: RIR numbers on lifts, RPE everywhere else
 
 Daniel: "i would like the rir button to have just rir numbers for appropriate exercises. and it should be replaced by rpe for appropriate exercises like running or jumping jacks etc".
