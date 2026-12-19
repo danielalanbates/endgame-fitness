@@ -219,3 +219,25 @@ export function sleepEstimate(nights, targetHours = 8, todayStr, windowDays = 14
       : `${known.length} night(s) logged averaging ${Math.round(knownAvg * 10) / 10} h; ${Math.round(hitRate * 100)}% hit ${targetHours} h.`,
   };
 }
+
+/**
+ * One-time auto-import from a Portion Daily document (same batesai.org origin): fills settings,
+ * weigh-ins, logged sleep and one day's food into fresh Endgame Fitness nutrition data.
+ * Pure: returns the merged data. Only fires on fresh data so it never overwrites the user's edits.
+ */
+export function autoImportNutrition(current, pd, date) {
+  const d = current && typeof current === "object" ? current : null;
+  if (!d || !pd || typeof pd !== "object") return d;
+  const fresh = JSON.stringify(d.settings || {}) === JSON.stringify(defaultNutritionSettings())
+    && !Object.keys(d.log || {}).length && !(d.weights || []).length;
+  if (!fresh) return d;
+  const conv = convertPortionDaily(pd, date);
+  if (!conv) return d;
+  return {
+    ...d, settings: { ...defaultNutritionSettings(), ...conv.settings },
+    log: conv.entries.length ? { ...d.log, [date]: conv.entries } : d.log,
+    weights: [...(d.weights || []), ...conv.weights].sort((a, b) => a.date.localeCompare(b.date)),
+    sleep: [...(d.sleep || []), ...conv.sleep].sort((a, b) => a.date.localeCompare(b.date)),
+    autoImportedAt: date,
+  };
+}

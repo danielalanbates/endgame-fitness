@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.79.0] - 2026-12-19: Meal plan says what is missing; Settings shows your picture
+
+Daniel: meal plan was still empty; Google picture missing from Settings.
+
+### Fixed
+- Settings → Account now shows the player's picture (Google photo when signed in and linked), not a generic person icon.
+- The meal planner no longer fails silently: without age/weight/height it says to finish setup or import from Portion Daily, and the Meal plan card says the same before anything is built. Import button wording kept.
+- Fresh Endgame Fitness nutrition auto-imports Portion Daily once (same browser): settings, weigh-ins, logged sleep and today's food — so the copy and the settings fill happen on first open, not only on tap. Never overwrites later edits.
+
 ## [7.78.0] - 2026-12-19: Sleep quest, Portion Daily import, weight on the Dashboard
 
 Daniel: sleep as a daily quest whose silence teaches the estimate; copy today's Portion Daily food and fill all settings from it; weight logging moves to the Dashboard and follows the lb/kg setting; Nutrition sits under Workouts; Goals no longer indented.
