@@ -50,10 +50,32 @@ test("days on / days off: the next workout is the next day of the cycle", () => 
   const mains = RL.mainDays(t), w1 = mains[0].w;
   const ses = { id: "s0", date: new Date(at(12, 13)).toISOString(), programName: w1.workoutType, dayIndex: w1.dayIndex };
   t.sessions.push(ses);
-  const n = AF.nextWorkout(t, ses, at(12, 13, 18));
-  assert.equal(n.workout, mains[1].w, "Day 2 follows Day 1");
+  const second = t.schedule.find(w => w !== w1 && RL.dayKeyOf(w) === RL.dayKeyOf(w1));
+  if (second) {
+    const n = AF.nextWorkout(t, ses, at(12, 13, 18));
+    assert.equal(n.workout, second, "Day 1's second session comes before Day 2 (Daniel, 2026-12-19)");
+    assert.equal(n.index, t.schedule.indexOf(second));
+    t.sessions.push({ id: "s1", date: new Date(at(12, 13, 19)).toISOString(), programName: second.workoutType, dayIndex: second.dayIndex });
+  }
+  const n = AF.nextWorkout(t, t.sessions.at(-1), at(12, 13, 20));
+  assert.equal(n.workout, mains[1].w, "Day 2 follows once Day 1 is fully done");
   assert.equal(n.index, t.schedule.indexOf(mains[1].w));
   assert.match(n.label, /^Day 2 · /);
+});
+
+test("weekly program: finishing workout 1 of a two-session day lines up workout 2, not the next day", () => {
+  const t = { scheduleMode: "weekly", schedule: [
+    { dayIndex: 0, workoutType: "Full Body A", dayOfWeek: "Monday" },
+    { dayIndex: 0, workoutType: "Conditioning", dayOfWeek: "Monday" },
+    { dayIndex: 1, workoutType: "Full Body B", dayOfWeek: "Tuesday" }], sessions: [] };
+  const first = { id: "s1", date: new Date().toISOString(), programName: "Full Body A", dayIndex: 0 };
+  t.sessions.push(first);
+  const n = AF.nextWorkout(t, first);
+  assert.equal(n.index, 1, "Monday's second session is next");
+  assert.equal(n.workout.workoutType, "Conditioning");
+  const doneBoth = { id: "s2", date: new Date().toISOString(), programName: "Conditioning", dayIndex: 0 };
+  t.sessions.push(doneBoth);
+  assert.equal(AF.nextWorkout(t, doneBoth).index, 2, "then Tuesday — never back to the finished session");
 });
 
 test("timer sounds are on unless switched off: a saved profile with no value is not silent", () => {
