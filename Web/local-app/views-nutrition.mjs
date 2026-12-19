@@ -200,7 +200,7 @@ Object.assign(actions, {
     const sDates = new Set(d.sleep.map(s => s.date));
     d.sleep = [...d.sleep, ...conv.sleep.filter(s => !sDates.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
     saveNutrition(d);
-    note(`Portion Daily copied: settings filled, ${fresh.length} food item(s) for today, ${conv.weights.length} weigh-in(s).`);
+    note(`Food diary copied: settings filled, ${fresh.length} food item(s) for today, ${conv.weights.length} weigh-in(s).`);
     render();
   },
   sleepLog() {
