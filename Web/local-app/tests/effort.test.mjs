@@ -4,6 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as EF from "../effort.mjs";
 import * as CK from "../checkins.mjs";
+import { readFileSync } from "node:fs";
+
+const trainSrc = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
 
 test("RPE and reps in reserve are the same number seen from two sides", () => {
   assert.deepEqual(EF.RPE_STEPS.map(EF.rirFromRpe), [5, 4, 3, 2, 1, 0]);
@@ -28,6 +31,23 @@ test("the menu offers RPE 5-10 with plain labels, easiest first", () => {
   assert.deepEqual(EF.OPTIONS.map(o => o.rir), [5, 4, 3, 2, 1, 0]);
   assert.deepEqual(EF.OPTIONS.map(o => o.label), ["RPE 5 — 5 or more reps left: easy", "RPE 6 — about 4 reps left", "RPE 7 — about 3 reps left", "RPE 8 — about 2 reps left", "RPE 9 — 1 rep left", "RPE 10 — nothing left: all-out"]);
   assert.equal(EF.rirText(2), "2"); assert.equal(EF.rirText(7), "5+"); assert.equal(EF.rirText(0), "0"); assert.equal(EF.rirText(null), "");
+});
+
+test("lifts ask RIR numbers, everything else asks RPE (Daniel, 2026-12-18)", () => {
+  for (const e of [{ kind: "lift", tracking: "weighted", name: "Back Squats" }, { kind: "lift", tracking: "bodyweight", name: "Push-ups" },
+    { kind: "power", tracking: "weighted", name: "Clean and Jerk" }]) assert.equal(EF.isRirExercise(e), true, e.name);
+  for (const e of [{ kind: "lift", tracking: "timed", name: "Dead Hang" }, { kind: "power", tracking: "timed", name: "Skill: Tuck L-Sit Hold" },
+    { kind: "stability", name: "Dead Bug" }, { kind: "mobility", name: "Thoracic Rotations" }, { kind: "warmup", name: "Warm-up: Leg Swings (10 each leg)" },
+    { kind: "cardio", tracking: "timed", name: "Zone 2 Cardio (Bike)" }, { kind: "metcon", protocol: "emom", name: "EMOM 20" }, null, {}])
+    assert.equal(EF.isRirExercise(e), false, e?.name || "empty");
+  assert.deepEqual(EF.RIR_OPTIONS.map(o => o.rir), [5, 4, 3, 2, 1, 0]);
+  assert.deepEqual(EF.RIR_OPTIONS.map(o => o.label), ["RIR 5 — 5 or more left: easy", "RIR 4 — about 4 left", "RIR 3 — about 3 left", "RIR 2 — about 2 left", "RIR 1 — 1 left", "RIR 0 — nothing left: all-out"]);
+});
+
+test("the card wires lifts to the RIR menu and everything else to the RPE menu", () => {
+  assert.match(trainSrc, /effortCell\(s, ei, si, .*EF\.isRirExercise\(e\)\)/, "the per-set menu follows the exercise");
+  assert.match(trainSrc, /data-change="setRir"/, "the RIR menu has its own handler");
+  assert.match(trainSrc, /Finished\? Pick reps left \(RIR\)/, "the RIR lead-in says reps");
 });
 
 const sess = (id, daysAgo, post, now) => ({ id, date: new Date(now - daysAgo * 864e5).toISOString(), checkin: { post } });

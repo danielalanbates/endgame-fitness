@@ -307,10 +307,12 @@ function setupRow(e, ei) {
   const noteHtml = hasNote ? `<label class="setup-note">${I("note")} <input type="text" maxlength="120" value="${esc(e.note || "")}" placeholder="${SU.isAssisted(e) ? "Note: which band, how it is set up (e.g. 200% length)" : "Note (setup, band, anything to remember)"}" data-change="setExNote" data-ei="${ei}" aria-label="Note for ${esc(e.name)}"></label>` : "";
   return `<div class="setup-row">${boxHtml}${noteHtml}</div>`;
 }
-/** The one control that finishes a set: a single box with a drop-down menu of RPE 5–10 (Daniel, 2026-12-18); once finished, a pill. */
-function effortCell(s, ei, si, next, mini = false) {
+/** The one control that finishes a set: a single box with a drop-down menu — RIR numbers on rep-based lifts and
+ *  power work, RPE 5–10 everywhere else (Daniel, 2026-12-18); once finished, a pill. */
+function effortCell(s, ei, si, next, mini = false, rir = false) {
   const at = `data-ei="${ei}" data-si="${si}"`, lab = EF.rirText(s.rir);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished${lab ? `, ${lab} reps in reserve` : ""}. Tap to take it back" title="Tap to take this set back">${lab ? `<b>${lab}</b> RIR` : "Done"}</button>`;
+  if (rir) return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick reps left (RIR)</span>` : ""}<select data-change="setRir" ${at} aria-label="Finish set ${si + 1}: pick reps left, RIR 5 easy to 0 all-out"><option value="" selected>RIR — reps left?</option>${EF.RIR_OPTIONS.map(o => `<option value="${o.rir}">${o.label}</option>`).join("")}</select></div>`;
   return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>RPE — how hard was that set?</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
 /** One exercise on the workout screen. */
@@ -348,7 +350,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
       ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${cardio ? `<input inputmode="decimal" value="${CL.distanceValue(s.distanceM, u)}" placeholder="0" data-change="setDistance" data-ei="${ei}" data-si="${si}" aria-label="Distance in ${du === "km" ? "kilometres" : "miles"} (optional)"><input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">` : ""}`
         : `${weightCell(s, si)}<input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">`}
-        ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
+        ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
       ${cardio ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Add distance for pace, and your average heart rate if you track it. Both are optional.`)}</p>` : ""}
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button>${condensed ? plates : ""}</div></section>`;
@@ -434,7 +436,7 @@ function nextTick(a) {
 /** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
 function checkHint(done) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
-  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Pick how hard it was from the RPE menu under it.</b> That finishes the set: it is logged, your rest timer starts and the menu turns into a green pill showing the reps you had left. RPE 10 = nothing left, RPE 8 = about two more reps, RPE 5 = easy. There is no tick box any more. Tap the green pill to take a set back. The last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Pick from the menu under it — reps left (RIR) on lifts, how hard it was (RPE) everywhere else.</b> That finishes the set: it is logged, your rest timer starts and the menu turns into a green pill showing the reps you had left. RIR 0 / RPE 10 = nothing left, RIR 2 / RPE 8 = about two more, RIR 5 / RPE 5 = easy. There is no tick box any more. Tap the green pill to take a set back. The last set folds the exercise away.</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 /** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
 function timerBars() {
@@ -803,10 +805,14 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
   setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); persist(); },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
+  /** The RIR drop-down on rep-based lifts and power work: picking reps left finishes the set, stored as-is (0..5). The placeholder clears the rating without unticking. */
   setRir(el) {
-    const [, , s] = exSet(el); s.rir = el.value === "" ? undefined : Number(el.value); persist();
-    // Rating a set means it is done: choosing reps in reserve ticks it (logs it, starts the rest timer). Clearing it does not untick.
-    if (el.value !== "" && !s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } });
+    const [, , s] = exSet(el);
+    if (el.value === "") { if (s.rir != null) { delete s.rir; persist(); render(); } return; }
+    const r = Number(el.value);
+    if (!Number.isFinite(r)) return;
+    s.rir = Math.max(0, Math.min(5, Math.round(r)));
+    if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
   },
   /** The RPE drop-down: picking how hard the set was finishes it, stored as reps in reserve (10 minus RPE). The placeholder picks nothing. */
   setRpe(el) {

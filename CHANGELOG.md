@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.70.0] - 2026-12-18: RIR numbers on lifts, RPE everywhere else
+
+Daniel: "i would like the rir button to have just rir numbers for appropriate exercises. and it should be replaced by rpe for appropriate exercises like running or jumping jacks etc".
+
+### Changed
+- The per-set finisher splits by exercise: rep-based lifts and power work get an **RIR menu** ("RIR — reps left?", `RIR 5` … `RIR 0`, stored as-is via the `setRir` handler); holds, drills, warm-ups, cardio and blocks keep the **RPE menu**. The finished pill still reads RIR for both, and the first-workout hint names both menus (`effort.mjs` `isRirExercise`, `views-train.mjs` `effortCell`; `Docs/EFFORT_BOXES.md` updated).
+
 ## [7.69.0] - 2026-12-18: Warm-ups adapt to age, injury history and pain stops
 
 Daniel: "the number of warmups as well as duration and reps and sets of warmup movements should be influenced by injury history, age, and a variety of other factors".
