@@ -99,3 +99,14 @@ test("Settings shows the player's picture, including Google (7.79.0)", () => {
   const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.match(read("app.mjs"), /<h3>Account<\/h3><button class="row-btn" data-act="openAccount">\$\{badge\(p, 36\)\}/);
 });
+
+test("diary groups by meal like Portion Daily; import keeps each food's meal (7.80.0)", () => {
+  assert.equal(N.mealName(1), "Breakfast");
+  assert.equal(N.mealName(4), "Snack");
+  const groups = N.groupByMeal([{ meal: "Lunch", name: "Carrots", grams: 300, kcal: 123, protein: 3, fat: 1, carbs: 29 }, { meal: "Mystery", name: "X", grams: 10, kcal: 5, protein: 0, fat: 0, carbs: 1 }]);
+  assert.equal(groups[1].name, "Lunch");
+  assert.equal(groups[1].totals.kcal, 123);
+  assert.equal(groups.at(-1).entries[0].name, "X");
+  const pd = { goal: { type: "maintain" }, prefs: { diet: { style: "balanced" }, meals: { names: ["Breakfast", "Lunch"] }, rules: { presets: [], bannedOther: [] } }, plan: {}, weights: [], days: { "2026-12-19": { entries: [{ name: "Banana", brand: "", meal: "Breakfast", grams: 118, per100: { kcal: 89, protein: 1, fat: 0, carbs: 23, fiber: 3 } }], sleepH: null } } };
+  assert.equal(N.convertPortionDaily(pd, "2026-12-19").entries[0].meal, "Breakfast");
+});

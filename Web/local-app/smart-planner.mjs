@@ -177,8 +177,8 @@ export function makeCtx(config) {
   // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, so the set fitter may add a set
   // per move and one more move. "allOut" is the maximum recoverable workload: two more sets per move, one more
   // move, MRV volume targets and a harder RIR wave (program-generator.mjs). Anything else is balanced.
-  const intensity = ["balanced", "maxTime", "allOut"].includes(c.intensity) ? c.intensity : "balanced";
-  const setBoost = intensity === "allOut" ? 2 : intensity === "maxTime" ? 1 : 0;
+  const intensity = ["balanced", "maxTime", "allOut", "maxTraining"].includes(c.intensity) ? c.intensity : "balanced";
+  const setBoost = intensity === "allOut" || intensity === "maxTraining" ? 2 : intensity === "maxTime" ? 1 : 0;
   const extraMove = intensity === "balanced" ? 0 : 1;
   return {
     intensity,
@@ -423,7 +423,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   // more sets per surviving lift — their weekly groups are under volume from the lost lifts anyway.
   // Intensity (Daniel, 2026-12-19): maxTime and allOut spend the same leftover gap even when nothing hurts —
   // the base caps above are already raised for those modes, so one extra set per move is enough here.
-  const fillMode = ctx.intensity === "maxTime" || ctx.intensity === "allOut";
+  const fillMode = ctx.intensity === "maxTime" || ctx.intensity === "allOut" || ctx.intensity === "maxTraining";
   if ((ctx.injuries.length || ctx.avoid.length || fillMode) && time() < budget - 3) {
     const headroom = ctx.injuries.length || ctx.avoid.length ? 2 : 1;
     for (const compoundPass of [true, false]) {

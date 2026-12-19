@@ -59,3 +59,22 @@ test("the chosen intensity is stored on the program config", () => {
   assert.equal(PG.generateProgram({ ...base, intensity: "maxTime" }).config.intensity, "maxTime");
   assert.equal(PG.generateProgram({ ...base }).config.intensity, "balanced", "missing reads as balanced");
 });
+
+test("maximum mode maxes the dials but keeps the player's constraints (7.80.0)", () => {
+  const norm = PG.normalizeAnswers({ ...base, intensity: "maxTraining", sessionsPerDay: 1, dailyMinutes: 45 });
+  assert.equal(norm.intensity, "maxTraining");
+  assert.equal(norm.sessionsPerDay, 4, "up to 4 sessions a day");
+  assert.equal(norm.dailyMinutes, 0, "no daily time cap");
+  assert.equal(norm.daysPerWeek, base.daysPerWeek, "availability untouched");
+  assert.equal(norm.equipment, base.equipment, "equipment untouched");
+  const maxed = PG.generateProgram({ ...base, intensity: "maxTraining" });
+  assert.equal(maxed.config.intensity, "maxTraining");
+  const vols = PG.volumeTargets(PG.normalizeAnswers({ ...base, intensity: "maxTraining" }));
+  assert.ok(Object.values(vols).some(g => g.hi === g.mrv && g.mrv > 0), "volume sits at the MRV caps, like all-out");
+  const rir = m => PG.generateProgram({ ...base, intensity: m }).meso.weeks.filter(w => !w.deload && !w.peak).map(w => w.rir);
+  assert.deepEqual(rir("maxTraining"), rir("allOut"), "maximum runs as hard as all-out");
+  const sets = m => PG.generateProgram({ ...base, intensity: m }).days.flatMap(d => d.items).filter(i => i.kind === "lift").reduce((a, it) => a + (it.sets || 0), 0);
+  assert.ok(sets("maxTraining") >= sets("allOut"), "maximum programs at least as much as all-out on the same answers");
+  const caps = SP.makeCtx({ experience: "Intermediate", intensity: "maxTraining" });
+  assert.deepEqual([caps.maxSets, caps.isoSets, caps.maxExercises], [7, 5, 8], "maximum gets all-out set caps");
+});

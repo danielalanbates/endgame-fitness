@@ -22,7 +22,15 @@ test("the sidebar streak and week icons are their own big glyphs", () => {
   assert.match(app, /<span class="sf-ic" aria-hidden="true">\$\{I\("bars"\)\}<\/span>/);
   const rem = Number(block.match(/\.side-foot \.sf-ic \{[^}]*font-size: ([\d.]+)rem/)?.[1]);
   assert.ok(rem >= 1.4, "streak glyph at least 1.4rem (about 22 px), was about 16 px");
-  assert.ok(Number(block.match(/\.tstat b \{ font-size: ([\d.]+)rem/)?.[1]) >= 1.3, "dashboard streak tile");
+});
+
+test("the dashboard streak is its own hero card, never inside Community (7.80.0)", () => {
+  assert.match(app, /<section class="card streak-hero">/);
+  assert.match(app, /streak-flame.*\$\{I\("flame"\)\}/);
+  assert.ok(!app.includes('<div class="tstat"><b>${I("flame")}'), "the old Community streak tile is gone");
+  assert.ok(!/<h3>Community<\/h3>[\s\S]{0,300}streak-flame/.test(app), "the hero is not inside the Community card");
+  const px = Number(block.match(/\.streak-flame svg\.ico \{[^}]*width: ([\d.]+)px/)?.[1]);
+  assert.ok(px >= 60, "desktop streak flame at least 60 px");
 });
 
 test("the dragon logo spans the full sidebar width, cropped to the dragon", () => {

@@ -212,7 +212,7 @@ test("plain-words reasons cover every answer, and a rebuild lists what changed",
   const changes = PM.explainChanges(p, q).join("\n");
   assert.match(changes, /Priorities: Build muscle > Get stronger > Longevity & healthspan → Conditioning/);
   assert.match(changes, /Days per week: 4 → 5/); assert.match(changes, /Injuries: Knee → none/);
-  assert.deepEqual(PM.explainChanges(p, structuredClone(p)), ["Same answers, same program: nothing changed."]);
+  assert.deepEqual(PM.explainChanges(p, structuredClone(p)), []); // no changes: no card, nothing said
 });
 
 // ---------- Generator quality (audit 2026-11-29) ----------
