@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.75.0] - 2026-12-19: Import past training logs with the AI coach's model
+
+Daniel: "i want to build in the ability to import exercise logs. the ai we use should be able to sift it and build a data base for the user which then can be used for more accurate programming".
+
+### Added
+- The Coach tab gains Import past training logs: paste old logs, the same Workers AI model (IBM Granite 4.0 H Micro, cloud-only, no new binding) parses them into a review — one row per workout with every set — and confirming adds them to the player's log (`POST /api/endgame/log-import`, 10/hour, read-only like the coach). Names map to the exercise library so imported history keys match future workouts; unstated units read as the player's, kg converts to lb. Imports feed prescriptions, calibration and the coach, and never mint XP; confirming twice adds nothing (deterministic ids).
+- `AS.mapImportSessions` + server `validateImportRows` (both exported for tests); 8 server + 3 client tests.
+
 ## [7.74.0] - 2026-12-19: Sliding leg curl demo rides the knee high
 
 Daniel: "bodyweight sliding leg curl animation is borked".

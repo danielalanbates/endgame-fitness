@@ -10,6 +10,7 @@ import * as SP from "./smart-planner.mjs";
 import * as CK from "./checkins.mjs";
 import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
+import { normalizeName, inferTracking } from "./plan-text.mjs";
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
 const GOAL = { balanced: "General Fitness", strength: "Get Stronger", muscle: "Build Muscle" };
@@ -350,6 +351,66 @@ export function importSessions(store, playerId, sessions) {
   }
   t.sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
   return n;
+}
+
+/** Stable 8-hex id seed: re-importing the same parsed rows maps to the same ids, so importSessions skips them as dupes. */
+const fnv1a = str => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+};
+/**
+ * AI-parsed log rows (the server's validateImportRows shape) into importSessions-shaped sessions.
+ * `unit` is the player's display unit (a set's own unit wins when stated, else the player's is assumed and weights
+ * are stored in lb, exactly like mapLegacySessions). `resolve` maps a raw exercise name to a library entry
+ * ({ id, primary, category, mechanic }) or null; without it the normalized name is the key, the same fallback
+ * makeExercise uses — so imported history keys match the workouts the app programs later.
+ * Like legacy imports the sets carry completed (not done): they feed prescriptions, calibration and the coach, but
+ * mint no XP and no volume stats.
+ */
+export function mapImportSessions(rows, { unit = "lb", resolve = null } = {}) {
+  const out = [];
+  for (const s of Array.isArray(rows) ? rows : []) {
+    const date = typeof s?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? s.date : null;
+    if (!date) continue;
+    const exercises = [];
+    for (const e of Array.isArray(s.exercises) ? s.exercises : []) {
+      const raw = String(e?.name || "").trim().slice(0, 120);
+      if (!raw) continue;
+      const entry = typeof resolve === "function" ? resolve(raw) : null;
+      const sets = (Array.isArray(e.sets) ? e.sets : []).map((st, si) => {
+        const reps = Math.floor(Number(st?.reps));
+        if (!Number.isFinite(reps) || reps < 1) return null;
+        const w = st?.weight == null ? 0 : Number(st.weight);
+        if (!Number.isFinite(w) || w < 0) return null;
+        const setUnit = st?.unit === "kg" || st?.unit === "lb" ? st.unit : unit;
+        const rir = st?.rir == null ? null : Math.floor(Number(st.rir));
+        return {
+          id: `import-${fnv1a(date + "|" + raw + "|s" + si + "|" + reps + "x" + w + (setUnit || ""))}`,
+          reps, weight: Math.round(w * (setUnit === "kg" ? KG_TO_LB : 1) * 10) / 10,
+          rir: rir !== null && rir >= 0 && rir <= 10 ? rir : null, completed: true,
+        };
+      }).filter(Boolean);
+      if (!sets.length) continue;
+      const tag = date + "|" + (s.name || "") + "|" + raw;
+      exercises.push({
+        id: `import-${fnv1a(tag)}`, name: raw, key: entry?.id || normalizeName(raw), exerciseID: entry?.id || null,
+        category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [],
+        tracking: inferTracking(raw, entry || null),
+        targetSets: sets.length, targetRepMin: null, targetRepMax: null, targetSeconds: null, targetLoadLb: null, sets,
+      });
+    }
+    if (!exercises.length) continue;
+    const at = new Date(date + "T12:00:00"), iso = Number.isNaN(at.getTime()) ? new Date().toISOString() : at.toISOString();
+    const totalSets = exercises.reduce((n, e) => n + e.sets.length, 0);
+    out.push({
+      id: `import-${fnv1a(date + "|" + (s.name || "") + "|" + totalSets + "|" + exercises.map(e => e.key + e.sets.map(x => x.reps + "x" + x.weight).join(",")).join(";"))}`,
+      date: iso, day: dayKey(at), programName: String(s.name || "").trim().slice(0, 80) || "Imported workout",
+      exercises, duration: Math.min(21600, Math.max(600, totalSets * 150)),
+      completed: true, clientRev: 1, updatedAt: iso, flagged: false,
+    });
+  }
+  return out;
 }
 
 /** All old-web-app states found in localStorage: [{ key, accountId|null, state }]. */

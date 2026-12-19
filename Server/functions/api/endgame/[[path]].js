@@ -152,6 +152,59 @@ function coachRateLimited(id) {
   list.push(t); coachRate.set(id, list);
   return false;
 }
+const importRate = new Map(); // user id → [unix seconds of recent imports]; best-effort, per isolate
+function importRateLimited(id) {
+  const t = now(), list = (importRate.get(id) || []).filter(x => t - x < 3600);
+  if (list.length >= 10) { importRate.set(id, list); return true; }
+  list.push(t); importRate.set(id, list);
+  return false;
+}
+// ---------- Log import (POST /api/endgame/log-import) ----------
+// Pasted training logs become structured rows the player reviews before anything is saved: the endpoint never writes,
+// never touches the account's state, and never trusts client-supplied summaries (there are none — the model only sees
+// the pasted text). Same model and binding as the coach; the client maps exercise names to its own catalog on review.
+const IMPORT_SYSTEM = `You are a workout-log parser. Reply with ONLY a JSON object, no other text, no fences, no commentary.
+Shape: {"sessions":[{"date":"YYYY-MM-DD","name":"workout title or null","exercises":[{"name":"exercise name as written","sets":[{"reps":number,"weight":number or null,"unit":"lb" or "kg" or null,"rir":0 to 10 or null}]}]}]}
+Rules: group entries by training day (merge repeats of the same date; resolve "today", "yesterday" and weekday names against Today). A range like 8-10 reps reads as 8. Skip cardio, timed holds, warm-ups, stretches and anything without countable reps. Drop sets with no reps. Weight is null when bodyweight or unstated; unit is null unless the text states lb, lbs, pounds, kg or kilos. rir is null unless the text states reps in reserve, RIR or RPE (RPE 8 reads as rir 2, RPE 9 as 1, RPE 10 as 0). Numbers only.`;
+const IMPORT_MAX_CHARS = 12000;
+function parseImportLog(text) {
+  const t = String(text || "").trim().replace(/\0/g, "");
+  if (!t) return { error: "Paste a training log first.", status: 400 };
+  if (t.length > IMPORT_MAX_CHARS) return { error: `That paste is too long — keep it under ${IMPORT_MAX_CHARS.toLocaleString("en-US")} characters (about 40 workouts).`, status: 400 };
+  return { text: t };
+}
+/** The model's JSON, validated and bounded: bad rows are dropped, never repaired into something the log didn't say. */
+export function validateImportRows(out, today) {
+  let parsed = null;
+  try { parsed = JSON.parse(String(out || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "")); } catch { return []; }
+  const sessions = Array.isArray(parsed?.sessions) ? parsed.sessions.slice(0, 120) : [];
+  const rows = [];
+  for (const s of sessions) {
+    if (!s || typeof s !== "object") continue;
+    const date = typeof s.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && s.date >= "1990-01-01" && s.date <= today ? s.date : null;
+    if (!date) continue;
+    const exercises = [];
+    for (const e of (Array.isArray(s.exercises) ? s.exercises.slice(0, 50) : [])) {
+      if (!e || typeof e !== "object") continue;
+      const name = String(e.name || "").trim().slice(0, 120);
+      if (!name) continue;
+      const sets = [];
+      for (const st of (Array.isArray(e.sets) ? e.sets.slice(0, 30) : [])) {
+        if (!st || typeof st !== "object") continue;
+        const reps = Math.floor(Number(st.reps));
+        if (!Number.isFinite(reps) || reps < 1 || reps > 1000) continue;
+        const w = st.weight == null ? null : Math.round(Number(st.weight) * 10) / 10;
+        if (w !== null && (!Number.isFinite(w) || w < 0 || w > 5000)) continue;
+        const unit = st.unit === "kg" ? "kg" : st.unit === "lb" ? "lb" : null;
+        const rir = st.rir == null ? null : Math.floor(Number(st.rir));
+        sets.push({ reps, weight: w, unit, rir: rir !== null && Number.isFinite(rir) && rir >= 0 && rir <= 10 ? rir : null });
+      }
+      if (sets.length) exercises.push({ name, sets });
+    }
+    if (exercises.length) rows.push({ date, name: String(s.name || "").trim().slice(0, 80) || null, exercises });
+  }
+  return rows;
+}
 const PATTERN_GROUP = { squat: "Quads", hinge: "Hamstrings", push: "Chest", pull: "Back", vertical: "Shoulders", calf: "Calves", core: "Core" };
 const GOAL_LABEL = { strength: "Get Stronger", muscle: "Build Muscle", balanced: "General Fitness" };
 const EQUIP_LABEL = { gym: "Full Gym", dumbbells: "Home Gym", bodyweight: "Bodyweight" };
@@ -295,6 +348,21 @@ export async function onRequest({ request, env, params }) {
       const text = coachReplyText(out);
       if (!text) return reply({ error: "The coach answered with nothing. Try again.", summary }, 502);
       return reply({ reply: text, summary });
+    }
+    if (path === "log-import" && request.method === "POST") {
+      const raw = await boundedJSON(request);
+      const parsed = parseImportLog(typeof raw.text === "string" ? raw.text : "");
+      if (parsed.error) return reply({ error: parsed.error }, parsed.status);
+      if (importRateLimited(user.id))
+        return reply({ error: "Log imports allow 10 an hour. Try again later." }, 429);
+      if (!env.AI?.run) return reply({ error: "AI log import is not configured" }, 503);
+      const today = new Date(now() * 1000).toISOString().slice(0, 10);
+      let out;
+      try { out = await env.AI.run(COACH_MODEL, { messages: [{ role: "system", content: IMPORT_SYSTEM + "\n\nToday is " + today + "." }, { role: "user", content: parsed.text }] }); }
+      catch (e) { console.error("log-import AI failed", e?.message || e); return reply({ error: "The import could not be read right now. Try again." }, 502); }
+      const rows = validateImportRows(coachReplyText(out), today);
+      if (!rows.length) return reply({ error: "No countable strength sets found in that text. Paste sets with reps (and weights where they apply)." }, 422);
+      return reply({ sessions: rows });
     }
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
