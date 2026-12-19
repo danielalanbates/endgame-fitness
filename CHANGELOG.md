@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.74.0] - 2026-12-19: Sliding leg curl demo rides the knee high
+
+Daniel: "bodyweight sliding leg curl animation is borked".
+
+### Fixed
+- The heel travels 28 units along the floor while the hips rise, so a straight two-frame blend buckled the knee mid-rep (it sagged 5+ units below where the bones say it must be) instead of sliding. The demo now loops out and back through an IK-solved mid pose, and reduced-motion stills show the start and curled finish (`finish: 2`). A regression test samples every loop segment and fails if the drawn knee strays more than half a head-width from its IK truth; `Docs/EXERCISE_DEMOS.md` records the mid-keyframe rule for long-travel joints.
+
 ## [7.73.0] - 2026-12-19: Training intensity — max time and all-out modes
 
 Daniel: "i would like an option in the program builder for the user to maximize their programming within their time restraints. and also to do an all-out mode that programs the maximum possible work load for the given individual and their goals".

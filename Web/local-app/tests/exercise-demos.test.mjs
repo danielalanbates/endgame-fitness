@@ -102,6 +102,33 @@ test("with reduced motion the sheet shows start and finish frames side by side i
   assert.doesNotMatch(still, /<animate/);
   assert.match(still, /Start/);
   assert.match(still, /Finish/);
+  // An out-and-back loop repeats a middle pose, so the demo marks its extreme: the sliding curl shows the curled
+  // finish, not the mid slide.
+  const curl = D.demoBlock("Sliding Leg Curls", { reduced: true });
+  assert.equal((curl.match(/<svg /g) || []).length, 2);
+  assert.doesNotMatch(curl, /<animate/);
+  assert.match(curl, /Start/);
+  assert.match(curl, /Finish/);
+});
+
+test("the sliding leg curl rides the knee high through the whole loop", () => {
+  // Daniel, 2026-12-19: the animation was borked — the heel travels 28 units along the floor while the hips rise, so a
+  // straight two-frame blend buckled the knee (it sagged 5+ units below where the bones say it must be) instead of
+  // sliding. The loop runs out and back through an IK-solved mid pose, so the drawn knee stays near its IK truth.
+  const demo = D.DEMOS.slidingCurl;
+  assert.deepEqual(D.loopOf(demo).order, [0, 1, 2, 3, 0], "the loop runs out and back through the mid pose");
+  assert.equal(demo.finish, 2, "reduced-motion stills show the curled extreme");
+  const poses = demo.frames.map(D.solvePose), loop = D.loopOf(demo).order, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (let s = 0; s < loop.length - 1; s++) {
+    const F = demo.frames[loop[s]], G = demo.frames[loop[s + 1]], P = poses[loop[s]], Q = poses[loop[s + 1]];
+    for (const t of [0.25, 0.5, 0.75]) {
+      const hip = [F.hip[0] + (G.hip[0] - F.hip[0]) * t, F.hip[1] + (G.hip[1] - F.hip[1]) * t];
+      const foot = [F.foot[0] + (G.foot[0] - F.foot[0]) * t, F.foot[1] + (G.foot[1] - F.foot[1]) * t];
+      const drawn = [P.kN[0] + (Q.kN[0] - P.kN[0]) * t, P.kN[1] + (Q.kN[1] - P.kN[1]) * t];
+      const truth = D.ik(hip, foot, D.BONES.thigh, D.BONES.shin, "up").joint;
+      assert.ok(dist(drawn, truth) < 3, `loop ${loop[s]}->${loop[s + 1]} at ${t}: the knee sags ${dist(drawn, truth).toFixed(1)} (half a head-width is the limit)`);
+    }
+  }
 });
 
 test("the How To sheet shows the demo, and the module ships with the app and works offline", () => {

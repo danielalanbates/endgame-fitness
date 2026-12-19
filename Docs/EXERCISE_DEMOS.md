@@ -20,7 +20,7 @@ Angles: `0` is straight up and `90` points right (the figure faces right). The v
 1. Add an entry to `DEMOS`: `label`, `focus` (`legs`, `arms`, `torso`), optional `props`, `floor: false` for hanging moves, `dur` (seconds) and `frames`.
 2. Each frame sets `hip`, `t` (torso angle), `hand`/`hand2`, `foot`/`foot2` and, when needed, `elbow`/`knee` bend hints (`"front"`, `"back"`, `"up"`, `"down"` or a vector), `toe`, `hd` (head tilt) and `arch`. Unset near/far limbs mirror each other. Use `front: true` for a front view (flies, raises).
 3. Add a regex to `DEMO_RULES` (order matters: put specific names before general ones) and a few names to the table test in `tests/exercise-demos.test.mjs`.
-4. Run `node --test Web/local-app/tests/exercise-demos.test.mjs`. It fails if a hand or foot can't be reached (IK miss), a bone changes length, a joint leaves the frame, the head dips under the floor, or the SVG uses a hard-coded colour, emoji or image.
+4. Run `node --test Web/local-app/tests/exercise-demos.test.mjs`. It fails if a hand or foot can't be reached (IK miss), a bone changes length, a joint leaves the frame, the head dips under the floor, the SVG uses a hard-coded colour, emoji or image — or a blended joint strays from its IK truth along the loop. A joint that travels far between keyframes (a sliding heel, a rising hip) needs a mid keyframe, and an out-and-back loop through it, or the blend buckles; mark the extreme with `finish` so reduced-motion stills show start and finish.
 5. Look at it. Open the How To sheet in the app, or render frames to PNG in a scratch folder outside the repo (a converter such as cairosvg works; swap the `var(--…)` colours for hex first).
 6. Run `node scripts/demo-coverage.mjs --write` to refresh the table below.
 

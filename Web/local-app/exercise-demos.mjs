@@ -73,6 +73,10 @@ const plank = deg => { const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)); ret
 const QUAD = { hip: [44, 66], t: 90, foot: [22, 90], knee: "down", toe: 100, hand: [72, 92], elbow: "back", hd: 0 };
 const LYING = { hip: [45, 88], t: 90, hd: -14, foot: [2, 89], toe: 0, knee: "up" }; // on the back, head to the right
 const PRONE = { hip: [50, 88], t: 90, hd: -14, foot: [7, 89], toe: 255, knee: "up" }; // face down, head to the right
+// Sliding leg curl: hips low and heels out, half slid in, heels to the hips. Shoulders stay planted (hand fixed).
+const slidingStart = { hip: [54, 84], t: 98.6, hd: -12, foot: [12, 91], toe: 20, knee: "up", hand: [72, 92], elbow: "up" };
+const slidingMid = { hip: [56, 78], t: 110, hd: -16, foot: [26, 91], toe: 20, knee: "up", hand: [72, 92], elbow: "up" };
+const slidingEnd = { hip: [58, 72], t: 121.6, hd: -20, foot: [40, 91], toe: 20, knee: "up", hand: [72, 92], elbow: "up" };
 
 /**
  * Every demo: label, frames (poses), props, focus (which bones are drawn in the accent colour: legs, arms, torso),
@@ -121,7 +125,13 @@ export const DEMOS = {
   legPress: { label: "Leg press", focus: ["legs"], props: [{ type: "seatBack", x1: 18, y1: 46, x2: 44, y2: 78 }, { type: "sled", at: "aN", angle: 50 }], frames: [{ hip: [42, 74], t: -52, foot: [58, 50], toe: 40, knee: "up", hand: [40, 74], elbow: "down" }, { hip: [42, 74], t: -52, foot: [70, 42], toe: 40, knee: "up", hand: [40, 74], elbow: "down" }] },
   legExtension: { label: "Leg extension", focus: ["legs"], props: [{ type: "seat", x: 26, y: 66, w: 40 }, { type: "pad", at: "aN" }], frames: [{ hip: [44, 63], t: -6, foot: [66, 85], knee: "up", hand: [48, 63], elbow: "down" }, { hip: [44, 63], t: -6, foot: [86, 58], knee: "up", hand: [48, 63], elbow: "down" }] },
   legCurl: { label: "Lying leg curl", focus: ["legs"], props: [BENCH(30, 75, 62), { type: "pad", at: "aN" }], frames: [{ ...PRONE, hip: [50, 72], foot: [8, 74], hand: [96, 78], elbow: "down" }, { ...PRONE, hip: [50, 72], foot: [34, 50], toe: 120, hand: [96, 78], elbow: "down" }] },
-  slidingCurl: { label: "Sliding leg curl", focus: ["legs"], frames: [{ hip: [54, 84], t: 98.6, hd: -12, foot: [12, 91], toe: 20, knee: "up", hand: [72, 92], elbow: "up" }, { hip: [58, 72], t: 121.6, hd: -20, foot: [40, 91], toe: 20, knee: "up", hand: [72, 92], elbow: "up" }] },
+  // Four frames: the heel travels 28 units along the floor while the hips rise, so a straight blend of the two ends
+  // would buckle the knee (Daniel, 2026-12-19: the animation was borked). The mid pose is solved fresh by IK, and the
+  // loop runs out and back through it, so the knee rides high the whole rep. `finish` marks the curled extreme for
+  // reduced-motion stills.
+  slidingCurl: {
+    label: "Sliding leg curl", focus: ["legs"], finish: 2, frames: [slidingStart, slidingMid, slidingEnd, slidingMid],
+  },
   nordic: { label: "Nordic curl", focus: ["legs"], props: [{ type: "pad", at: "aN" }], frames: [{ hip: [52, 70], t: 0, foot: [30, 90], toe: 270, knee: "down", hand: [58, 52], elbow: "down" }, { hip: [70, 79.4], t: 55, foot: [30, 90], toe: 270, knee: "down", hand: [96, 70], elbow: "down" }] },
   dip: { label: "Dip", focus: ["arms"], floor: false, props: [{ type: "rail", x: 60, y: 41 }], frames: [{ hip: [57.2, 38.9], t: 6, foot: [48, 76], knee: "front", toe: 150, hand: [60, 41] }, { hip: [51.4, 58.4], t: 14, foot: [42, 88], knee: "front", toe: 150, hand: [60, 41], elbow: [-1, -0.4] }] },
   mountainClimber: { label: "Mountain climber", focus: ["legs"], dur: 1.6, timing: [1, 1], frames: [{ ...plank(20), foot: [62, 84], knee: [0.3, 1], foot2: [24, 89], toe2: 112, hand: [88, 92] }, { ...plank(20), foot: [24, 89], toe: 112, foot2: [62, 84], knee2: [0.3, 1], hand: [88, 92] }] },
@@ -338,8 +348,11 @@ export function demoBlock(name, { reduced = false } = {}) {
   if (!id) return "";
   const d = DEMOS[id], n = d.frames.length;
   if (reduced && n > 1) {
-    const key = n === 2 ? 1 : Math.floor(n / 2);
-    return `<figure class="ex-demo frames" data-demo="${id}"><div class="ex-demo-pair"><div>${demoSvg(id, { frame: 0, label: `${d.label}, start` })}<small>Start</small></div><div>${demoSvg(id, { frame: key, label: `${d.label}, finish` })}<small>${n === 2 ? "Finish" : "Middle"}</small></div></div><figcaption>${d.label}</figcaption></figure>`;
+    // A demo may mark its extreme frame (an out-and-back loop repeats a middle pose, so the middle index is not the
+    // finish). Otherwise the second frame, or the middle of a cyclical motion, is shown.
+    const key = n === 2 ? 1 : (d.finish ?? Math.floor(n / 2));
+    const caption = n === 2 || d.finish != null ? "Finish" : "Middle";
+    return `<figure class="ex-demo frames" data-demo="${id}"><div class="ex-demo-pair"><div>${demoSvg(id, { frame: 0, label: `${d.label}, start` })}<small>Start</small></div><div>${demoSvg(id, { frame: key, label: `${d.label}, ${caption.toLowerCase()}` })}<small>${caption}</small></div></div><figcaption>${d.label}</figcaption></figure>`;
   }
   return `<figure class="ex-demo" data-demo="${id}">${demoSvg(id)}<figcaption>${d.label}${n === 1 ? "" : " · demo loops"}</figcaption></figure>`;
 }
