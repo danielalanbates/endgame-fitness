@@ -83,3 +83,19 @@ test("the sleep quest is on the daily board every day; wearables sit in Settings
   assert.match(read("game-rules.mjs"), /sleep_8h/);
   assert.match(read("views-game.mjs"), /sleepQuestCard/);
 });
+
+test("auto-import fills fresh nutrition from Portion Daily once, never overwrites (7.79.0)", () => {
+  const fresh = { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], sleep: [] };
+  const pd = { goal: { type: "lose" }, prefs: { diet: { style: "balanced" }, meals: { names: ["Breakfast", "Lunch"] }, rules: { presets: ["milk"], bannedOther: [] } }, plan: { committed: { kcal: 3190 } }, weights: [{ date: "2026-12-18", kg: 80.9 }], days: { "2026-12-19": { entries: [{ name: "Banana", brand: "", grams: 118, per100: { kcal: 89, protein: 1.1, fat: 0.3, carbs: 22.8, fiber: 2.6 } }], sleepH: null } } };
+  const merged = N.autoImportNutrition(fresh, pd, "2026-12-19");
+  assert.equal(merged.settings.customKcal, 3190);
+  assert.equal(merged.settings.mealsPerDay, 2);
+  assert.equal(merged.log["2026-12-19"].length, 1);
+  assert.equal(merged.weights.length, 1);
+  assert.equal(N.autoImportNutrition(merged, pd, "2026-12-19"), merged); // second run is a no-op
+});
+
+test("Settings shows the player's picture, including Google (7.79.0)", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.match(read("app.mjs"), /<h3>Account<\/h3><button class="row-btn" data-act="openAccount">\$\{badge\(p, 36\)\}/);
+});

@@ -13,11 +13,18 @@ const key = () => "endgamefitness.nutrition.v1." + (cur()?.id || "guest");
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function loadNutrition() {
+  let d = null;
   try {
-    const d = JSON.parse(globalThis.localStorage?.getItem(key()) || "null");
-    if (d && typeof d === "object") return { settings: { ...N.defaultNutritionSettings(), ...(d.settings || {}) }, log: d.log || {}, weights: d.weights || [], wearable: d.wearable || [], customFoods: d.customFoods || [], sleep: d.sleep || [] };
+    const raw = JSON.parse(globalThis.localStorage?.getItem(key()) || "null");
+    if (raw && typeof raw === "object") d = { settings: { ...N.defaultNutritionSettings(), ...(raw.settings || {}) }, log: raw.log || {}, weights: raw.weights || [], wearable: raw.wearable || [], customFoods: raw.customFoods || [], sleep: raw.sleep || [] };
   } catch {}
-  return { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], sleep: [] };
+  if (!d) d = { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], sleep: [] };
+  try {
+    const pd = JSON.parse(globalThis.localStorage?.getItem("portiondaily.v2") || "null");
+    const merged = N.autoImportNutrition(d, pd, today());
+    if (merged !== d) { d = merged; saveNutrition(d); }
+  } catch {}
+  return d;
 }
 export function saveNutrition(d) { try { globalThis.localStorage?.setItem(key(), JSON.stringify(d)); } catch {} }
 const state = () => (ui.nutrition ||= loadNutrition());
@@ -53,7 +60,7 @@ export function nutritionView() {
   <div class="row-end"><span class="inline"><input name="nutGrams" type="number" value="150" min="1" max="5000"> g</span><button class="btn" data-act="nutSearch">Search</button></div>
   ${results}<div class="nut-log">${entries.map((e, i) => `<p class="row-between"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${i}">Remove</button></p>`).join("") || `<p class="muted">Nothing logged yet today.</p>`}</div>
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
-  <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">A day built to your targets from foods your rules allow. Blocked foods are never planned.</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
+  <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or tap Import from Portion Daily in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
   ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>Meal ${m.meal}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Nutrition data stays on this device; see Settings → Nutrition for targets and rules.</p></div>`;
 }
@@ -123,9 +130,10 @@ Object.assign(actions, {
     saveNutrition(d); note(`${name} added.`); render();
   },
   nutPlan() {
-    const d = state();
-    ui.nutritionPlan = N.planDay(N.dailyTargets(nutritionProfile(), d.settings), d.settings, [...N.FOODS, ...d.customFoods]);
-    if (!ui.nutritionPlan.length) note("No allowed foods to plan from — check your rules in Settings.");
+    const d = state(), targets = N.dailyTargets(nutritionProfile(), d.settings);
+    if (!targets) { note("Add your age, weight and height in setup — or tap Import from Portion Daily in Settings → Nutrition — so targets can be built."); render(); return; }
+    ui.nutritionPlan = N.planDay(targets, d.settings, [...N.FOODS, ...d.customFoods]);
+    if (!ui.nutritionPlan.length) note("No allowed foods to plan from — loosen a rule in Settings → Nutrition.");
     render();
   },
   nutWeigh() {

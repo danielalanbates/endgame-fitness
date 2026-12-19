@@ -353,7 +353,7 @@ export function questRow(q) {
 function settingsView() {
   const s = T().settings, p = cur();
   return `<div class="page">${title("Settings")}
-  <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount"><span>${I("person")}</span>${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
+  <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount">${badge(p, 36)}${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
   <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label><p class="caption">Dark is the Forge look. Light keeps the same ember orange on a pale background. Match my device follows your phone or computer setting.</p></section>
   ${phoneAppCard(s)}
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
