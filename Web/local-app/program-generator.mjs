@@ -28,6 +28,13 @@ export const PRIORITIES = [
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
 export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head"];
+/** Focus areas (Daniel, 2026-12-19): body parts follow the engine's own muscle groups, plus the two
+ *  anaerobic energy systems. Up to three; they boost volume and bend the week's mix toward them. */
+export const FOCUS_SYSTEMS = [["phosphagen", "Explosive power (ATP-PC)"], ["glycolytic", "Lactate power (glycolytic)"]];
+export const FOCUS_BODY = [...SP.MUSCLE_GROUPS];
+export const FOCUS_AREAS = [...FOCUS_BODY.map(g => [g, g]), ...FOCUS_SYSTEMS];
+export const FOCUS_IDS = FOCUS_AREAS.map(([id]) => id);
+export const FOCUS_LABEL = Object.fromEntries(FOCUS_AREAS);
 /** Range-of-motion screen areas (WORLD_CLASS_GAPS Objective 4): restricted areas steer mobility drills. */
 export const ROM_AREAS = [["shoulder", "Shoulders"], ["hip", "Hips"], ["ankle", "Ankles"], ["tspine", "Upper back"]];
 /**
@@ -111,7 +118,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], focusAreas: [], priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -133,6 +140,7 @@ export function normalizeAnswers(a = {}) {
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
   o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
+  o.focusAreas = [...new Set((Array.isArray(a.focusAreas) ? a.focusAreas : []).filter(id => FOCUS_IDS.includes(id)))].slice(0, 3);
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
   // Saves from before two-a-days keep one session a day; new answers start from defaultAnswers() (2, optimal).
@@ -265,8 +273,10 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
   const a = normalizeAnswers(answers), exp = experienceFor(yearsOf(a)), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const covered = coveredGroups(a.priorities[0]);
   const out = {};
+  const focused = new Set((a.focusAreas || []).filter(id => id !== "phosphagen" && id !== "glycolytic"));
   for (const lm of LANDMARKS) {
     let lo = 0, hi = 0;
+    const focus = focused.has(lm.group); // a focused part trains ~1.5x within its recoverable cap
     for (const p of PRIORITIES) { const [l, h] = SP.targetRange(lm.group, { goal: p.goal, experience: exp }); lo += weights[p.id] * l; hi += weights[p.id] * h; }
     const cap = Math.floor(lm.mrv * tier.mrv * sx.mrv);
     // The #1 priority's groups get at least the literature MEV (age-scaled): a blended floor alone left muscle-first
@@ -275,11 +285,11 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     // Individual calibration (WORLD_CLASS_GAPS Objective 2): the user's own response scales the population
     // targets. MRV caps and MEV floors stay population — safety limits are not personalized.
     const f = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
-    hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f, mev + 2));
+    hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f * (focus ? 1.5 : 1), mev + 2));
     // All-out (Daniel, 2026-12-19): weekly volume targets sit at the MRV caps — the maximum recoverable workload.
     if (a.intensity === "allOut" || a.intensity === "maxTraining") hi = cap;
-    lo = Math.min(hi, Math.max(lo * tier.volume * f, mev));
-    out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) };
+    lo = Math.min(hi, Math.max(lo * tier.volume * f * (focus ? 1.25 : 1), mev));
+    out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) || focus };
   }
   return out;
 }
@@ -703,6 +713,15 @@ function buildProgram(a, w, calibration, zone2) {
   const strengthIdx = best.map((s, i) => (s.kind === "strength" || s.kind === "mixed" ? i : -1)).filter(i => i >= 0);
   const mix = intensityMix(w, strengthIdx.length, a.priorities);
   strengthIdx.forEach((i, k) => { best[i] = { ...best[i], intensity: mix[k] || best[i].intensity }; });
+  // Focus areas (Daniel, 2026-12-19): explosive power turns a strength day heavy, lactate power
+  // turns one into a circuit (placement decides which weekday; with one strength day, power wins).
+  // Goal mix is untouched otherwise.
+  const sys = new Set(a.focusAreas || []);
+  if (strengthIdx.length && (sys.has("phosphagen") || sys.has("glycolytic"))) {
+    if (sys.has("phosphagen")) best[strengthIdx[0]] = { ...best[strengthIdx[0]], intensity: "heavy" };
+    const last = strengthIdx.at(-1);
+    if (sys.has("glycolytic") && (last !== strengthIdx[0] || !sys.has("phosphagen"))) best[last] = { ...best[last], intensity: "circuit" };
+  }
   // A cardio-led goal that names barbell lifts (a runner's squat, a Hyrox athlete's deadlift) lifts them heavy: its strength
   // days are not endurance circuits, which would also rule those lifts out of the session (the engine keeps heavy lifts off endurance days).
   if (plan?.enduranceLed && plan.featured.length && !tier.jointSafe) for (const i of strengthIdx) if (best[i].kind === "strength") best[i] = { ...best[i], intensity: "heavy" };
