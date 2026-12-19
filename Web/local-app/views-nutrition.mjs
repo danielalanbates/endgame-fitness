@@ -157,7 +157,11 @@ Object.assign(actions, {
     const d = state(), m = (ui.nutritionPlan || []).find(x => x.meal === Number(el.dataset.meal));
     if (!m) return;
     (d.log[today()] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber });
-    saveNutrition(d); note(`Meal ${m.meal} logged.`); render();
+    saveNutrition(d);
+    const p = cur(), f = [...N.FOODS, ...d.customFoods].find(x => x.id === m.foodId);
+    if (p && f && N.isCleanPick(f)) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`Meal ${m.meal} logged — clean fuel, quest progress.`); }
+    else note(`Meal ${m.meal} logged.`);
+    render();
   },
   nutRemove(el) { const d = state(); d.log[today()]?.splice(Number(el.dataset.i), 1); saveNutrition(d); render(); },
   nutCustom() {

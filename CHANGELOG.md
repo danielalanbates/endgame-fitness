@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.82.0] - 2026-12-19: Manual workout button, Clean Fuel quest
+
+Daniel: log a manual workout instead of the day's programming; incentivise not picking junk food.
+
+### Added
+- Workouts page leads with "Log a Manual Workout" (was "Start Empty Workout", buried at the bottom) — a blank session with the full exercise picker, no program required.
+- "Clean Fuel" daily quest: logging a protein or fiber all-star advances it for XP. Clean picks are tagged where the choice happens (food search). Rewards only — nothing is deducted and no food is ever called junk.
+
 ## [7.81.0] - 2026-12-19: Mobile Nutrition tab, today's food actually shows
 
 Daniel: mobile should have Nutrition in place of the Progress tab; today's Portion Daily food still missing; Breakfast/Lunch/Dinner must all list.

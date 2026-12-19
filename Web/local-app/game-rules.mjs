@@ -108,6 +108,7 @@ export const DAILY_QUESTS = [
   { key: "minutes_30", title: "Half Hour Hero", desc: "Train for 30 minutes", metric: "minutes", target: 30, xp: 45 },
   { key: "react_friend", title: "Hype Squad", desc: "React to a household member's activity", metric: "reactions", target: 1, xp: 20 },
   { key: "volume_10k", title: "Heavy Day", desc: "Move 10,000 lb of total volume", metric: "volume", target: 10000, xp: 90 },
+  { key: "clean_3", title: "Clean Fuel", desc: "Log 3 clean-fuel foods (protein or fiber all-stars)", metric: "cleanMeals", target: 3, xp: 40 },
 ];
 export const WEEKLY_QUESTS = [
   { key: "workouts_3", title: "Consistency", desc: "Train 3 times this week", metric: "workouts", target: 3, xp: 150 },
