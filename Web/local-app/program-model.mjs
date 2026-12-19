@@ -19,7 +19,7 @@ import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 13; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 14; // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -93,6 +93,11 @@ export function holdAvoidKeys(t, now = Date.now()) {
   const h = PH.holdInputs(t, now);
   return painAvoidKeys(h.pain, Math.floor(now / 1000), { holdDays: h.holdDays, extra: h.checkins, boundarySec: h.boundary });
 }
+/** The areas pain currently stops for player `t` now (same inputs as the stop keys): warm-ups route around them too. */
+export function holdPainAreas(t, now = Date.now()) {
+  const h = PH.holdInputs(t, now);
+  return PR.stopAreas([...h.pain, ...h.checkins], Math.floor(now / 1000), { holdDays: h.holdDays });
+}
 /**
  * When each injury the player ticked was first noted (`t.injurySince`, ms), so pain-hold.mjs can let it come off once the check-ins
  * have been clean for a full hold. `t.injuryAsked` is from the old "Is it better?" card (before 7.51.0) and is only tidied away here.
@@ -162,9 +167,11 @@ export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   const calibration = scaleCalibration(PG.calibrateGroups(t.sessions), skipVolume);
   const zone2 = PG.zone2Adjustment(t.sessions);
   // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
-  // swap and substitute suggestions respect it too (tests: program-pain.test.mjs).
+  // swap and substitute suggestions respect it too (tests: program-pain.test.mjs). The stop areas travel too so
+  // warm-ups route around them and add extra prep (tests: warmup-personal.test.mjs).
   const avoid = holdAvoidKeys(t, now);
-  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid });
+  const painAreas = holdPainAreas(t, now);
+  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid, painAreas });
   built.avoid = avoid;
   if (skipVolume !== 1) built.skipVolume = skipVolume;
   return installProgram(t, applyLearned(built, t.prefs), now, opts);

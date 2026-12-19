@@ -439,7 +439,7 @@ function plannerConfig(a, w, extra = {}) {
   const tier = ageTier(a.age), primary = PRIORITIES.find(p => p.id === a.priorities[0]).goal;
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
   return { goal: primary, experience: experienceFor(yearsOf(a)), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
-    sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [],
+    sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [], painAreas: a.painAreas || [],
     maxHR: a.maxHR || null,
     goalId: a.pursuitGoal?.id || null, age: Number.isFinite(a.age) ? a.age : null, // cardio-modality.mjs: the goal picks the activity, age gives an estimated heart-rate band
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
@@ -652,9 +652,10 @@ export function generateProgram(answers, opts = {}) {
   }
   return program;
 }
-function generateCore(answers, { calibration, zone2, avoid = [] } = {}) {
+function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [] } = {}) {
   // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
-  const a = { ...normalizeAnswers(answers), avoid: [...avoid] }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
+  // painAreas: the areas those stops cover — warm-ups route around them and add extra prep instead of just skipping lifts.
+  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas] }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
