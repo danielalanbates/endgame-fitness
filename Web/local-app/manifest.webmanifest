@@ -2,22 +2,50 @@
   "name": "Endgame Fitness",
   "short_name": "Endgame",
   "description": "A training program built from your answers, with workouts, timers and progress saved on your device. Works offline at the gym.",
-  "id": "/endgamefitness/",
-  "start_url": "/endgamefitness/",
-  "scope": "/endgamefitness/",
+  "id": ".",
+  "start_url": ".",
+  "scope": ".",
   "display": "standalone",
-  "display_override": ["standalone"],
-  "launch_handler": { "client_mode": "focus-existing" },
+  "display_override": [
+    "standalone"
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "background_color": "#0C0D10",
   "theme_color": "#0C0D10",
   "lang": "en-US",
   "dir": "ltr",
-  "categories": ["health", "fitness", "sports"],
+  "categories": [
+    "health",
+    "fitness",
+    "sports"
+  ],
   "prefer_related_applications": false,
   "icons": [
-    { "src": "./app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./app-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "./app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "./app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./app-icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./app-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

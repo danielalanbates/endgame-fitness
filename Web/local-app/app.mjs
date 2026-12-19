@@ -103,17 +103,29 @@ export const stepper = (name, value, min, max, step = 1, label = v => v) => `<di
 export const segmented = (name, options, value) => `<div class="seg" role="radiogroup">${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`; }).join("")}</div>`;
 
 // ---------- Launch flow ----------
+// New domain (7.86.0): the app lives at endgamefitness.app; batesai.org/endgamefitness redirects there.
+// Google sign-in on the new domain goes through batesai.org (already registered with Google) and comes
+// back with a one-use handoff code. Apple sign-in stays on batesai.org only.
+const NEW_HOSTS = ["endgamefitness.app", "www.endgamefitness.app"];
+const isNewHost = () => NEW_HOSTS.includes(location.hostname);
+export function signInUrl(provider = "google") {
+  const back = encodeURIComponent(location.pathname + location.hash);
+  if (!isNewHost()) return `/api/auth/oauth/${provider}?return_to=${back}`;
+  if (provider !== "google") return "";
+  return `https://batesai.org/api/auth/oauth/google?return_to=${back}&web_handoff=${location.hostname}`;
+}
+const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>We've moved to endgamefitness.app</b><small>This address keeps working, but the app's new home is <a href="https://endgamefitness.app/">endgamefitness.app</a> — sign in with Google there and your account syncs over.</small></div></section>`;
 function signIn() {
-  const back = encodeURIComponent("/endgamefitness/" + location.hash);
-  const err = new URLSearchParams(location.search).get("auth_error");
+  const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
+  const google = signInUrl("google"), apple = signInUrl("apple");
   return `<main class="center-card"><section class="card signin">${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
   ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
-  <a class="btn primary wide" href="/api/auth/oauth/google?return_to=${back}">Continue with Google</a>
-  <a class="btn wide" href="/api/auth/oauth/apple?return_to=${back}">Continue with Apple</a>
+  <a class="btn primary wide" href="${google}">Continue with Google</a>
+  ${apple ? `<a class="btn wide" href="${apple}">Continue with Apple</a>` : `<p class="caption">Apple sign-in lives on batesai.org for now — Google signs you into the same account here.</p>`}
   <p class="caption">Use your existing BatesAI account. Signed in, your onboarding answers are saved to your account so any device can restore them.</p>
   <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
-  <a class="caption" href="https://batesai.org/endgamefitness/privacy.html">Privacy and data</a></section></main>`;
+  <a class="caption" href="./privacy.html">Privacy and data</a></section></main>`;
 }
 function picker() {
   const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">${I("lock")}</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
@@ -247,7 +259,7 @@ function setupCards() {
   const t = T();
   const finish = t.setupSkipped ? `<section class="card banner setup-card"><div><b>Finish your setup</b><small>You're on a starter plan. Answer the setup questions (schedule, equipment, injuries) so your program fits you. Takes about two minutes.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Finish Setup</button><button class="btn" data-act="dismissSetup">Dismiss</button></div></section>` : "";
   const save = !ui.user && store.deviceOnly && !store.saveHintDismissed && t.sessions.length > 0
-    ? `<section class="card banner save-card"><div><b>Save your progress</b><small>Your training is only on this device. Sign in with Google to back it up and pick it up on your other devices.</small></div><div class="row-end"><a class="btn primary" href="/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/")}">Sign In with Google</a><button class="btn" data-act="dismissSaveHint">Not Now</button></div></section>` : "";
+    ? `<section class="card banner save-card"><div><b>Save your progress</b><small>Your training is only on this device. Sign in with Google to back it up and pick it up on your other devices.</small></div><div class="row-end"><a class="btn primary" href="${signInUrl("google")}">Sign In with Google</a><button class="btn" data-act="dismissSaveHint">Not Now</button></div></section>` : "";
   return finish + save;
 }
 const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Review your new programming questions</b><small>We carried over your earlier answers and filled in priorities, sex, training age and injuries with sensible defaults. Check them when you have a minute.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
@@ -256,7 +268,7 @@ function dashboardView() {
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streak = L.calculateStreak(t.sessions);
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page"><div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${setupCards()}${goalPromptCard()}
+    return `<div class="page">${movedBanner()}<div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${setupCards()}${goalPromptCard()}
     ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">${I("flame")} ${streak}-day streak</span><span class="chip">${I("star")} Level ${g.level}</span></div></div></div>`;
   }
@@ -279,7 +291,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
+  return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <section class="card streak-hero"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${g.streak.current || streak}-day streak</b><small>${g.streak.freezes ? `+ ${g.streak.freezes} freeze${g.streak.freezes === 1 ? "" : "s"} banked ${I("snowflake", { cls: "ico-sm" })}` : "Train today to keep it burning"}</small></div></section>
@@ -402,8 +414,8 @@ function accountSheet() {
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Player</h2><button class="btn primary sm" data-act="closeSheet">Done</button></header>
   <section class="form"><h3>Player</h3><div class="row-between">${badge(p, 48)}<b>${esc(p?.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p?.id}">Edit</button></div>
   <button class="btn" data-act="switchPlayer">Switch player</button>
-  ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="/api/auth/oauth/google?return_to=${encodeURIComponent("/endgamefitness/")}">Sign in to BatesAI (optional)</a>`}</section>
-  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
+  ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
+  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Moving addresses? Download one move file here, open the new address, and import it there: program, players, training log, nutrition and Portion Daily data come along. Your account syncs separately when you sign in.</p><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
   <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
   <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
@@ -622,6 +634,18 @@ Object.assign(actions, {
   },
   exportPlayer() { download(`endgame-fitness-${cur().name}.json`, L.exportPlayer(store, cur().id)); },
   exportWorkouts() { try { download("endgame-fitness-workouts.json", L.exportWorkouts(T().sessions)); note(`Exported ${plural(T().sessions.length, "workout")}.`); } catch { note("Export failed."); } },
+  exportMove() {
+    try {
+      const keys = {};
+      for (let i = 0; i < globalThis.localStorage.length; i++) {
+        const k = globalThis.localStorage.key(i);
+        if (/^(endgamefitness[.-]|endgame-fitness|portiondaily\.)/.test(k || "")) keys[k] = globalThis.localStorage.getItem(k);
+      }
+      if (!Object.keys(keys).length) return note("Nothing saved on this device yet.");
+      download("endgamefitness-move.json", JSON.stringify({ app: "endgamefitness-move", v: 1, exportedAt: Date.now(), origin: location.origin, keys }));
+      note(`Move file downloaded (${Object.keys(keys).length} saved items). Open the new address and import it there.`);
+    } catch { note("Export failed."); }
+  },
   async signOut() { try { await api("logout", "POST", {}); } catch {} try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
     const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
@@ -648,6 +672,16 @@ const changes = {
     const r = L.importWorkouts(T().sessions, text);
     if (r.error) return note(r.error);
     T().sessions = r.sessions; persist(); note(`Imported ${plural(r.added, "workout")}.`); render();
+  },
+  async importMove(el) {
+    const text = await el.files?.[0]?.text(); if (!text) return;
+    let doc; try { doc = JSON.parse(text); } catch { return note("That file could not be read."); }
+    if (!doc || doc.app !== "endgamefitness-move" || typeof doc.keys !== "object") return note("That is not an Endgame Fitness move file.");
+    const names = Object.keys(doc.keys);
+    if (!names.length) return note("That move file is empty.");
+    if (!confirm(`Import ${names.length} saved items from ${doc.origin || "the other address"}?\n\nThis overwrites what's saved here. This cannot be undone.`)) return;
+    try { for (const [k, v] of Object.entries(doc.keys)) globalThis.localStorage.setItem(k, v); } catch { return note("Import failed: storage is full or blocked."); }
+    location.reload();
   },
   async importPlayer(el) {
     const text = await el.files[0]?.text(); if (!text) return;
@@ -747,7 +781,16 @@ async function doCheckAuth() {
 }
 async function afterLaunch() {
   try {
+    try {
+      const q = new URLSearchParams(location.search), s = q.get("signin");
+      if (s) { q.delete("signin"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); if (s === "ok") ui.justSignedIn = true; else ui.signinError = true; }
+    } catch {}
     if (!ui.authChecked) await checkAuth();
+    if (ui.justSignedIn) { ui.justSignedIn = false; if (ui.user) note(`Signed in — welcome${ui.user.display_name ? `, ${ui.user.display_name}` : ""}.`); }
+    try {
+      const aq = new URLSearchParams(location.search);
+      if (aq.get("auth_error") && !ui.user) { aq.delete("auth_error"); history.replaceState(null, location.pathname + (aq.toString() ? "?" + aq : "") + location.hash); note("Sign-in could not be completed. Please try again."); }
+    } catch {}
     if (!ui.user && !store.deviceOnly && !store.players.length) { ui.stage = "signin"; render(); return; }
     route(); handleDeepLinks();
   } catch (e) { console.error(e); if (typeof window !== "undefined" && window.__egfLaunchProblem) window.__egfLaunchProblem(e); } // launch-guard.mjs shows it

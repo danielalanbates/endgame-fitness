@@ -67,6 +67,9 @@ test("install advice: a button where the browser can install, Share -> Add to Ho
   const p = NV.installAdvice({ canPrompt: true }); assert.equal(p.kind, "prompt"); assert.equal(p.button, "Install");
   const s = NV.installAdvice({ ios: true, safari: true }); assert.equal(s.kind, "ios-safari"); assert.match(s.text, /Share/); assert.match(s.text, /Add to Home Screen/); assert.equal(s.button, "");
   const o = NV.installAdvice({ ios: true, safari: false }); assert.equal(o.kind, "ios-other"); assert.match(o.text, /Safari/);
+  globalThis.location = { host: "endgamefitness.app", pathname: "/" };
+  assert.match(NV.installAdvice({ ios: true, safari: false }).text, /endgamefitness\.app\//, "install advice follows the address");
+  delete globalThis.location;
   assert.equal(NV.installAdvice({}).show, false, "desktop Firefox and the like: no card");
   for (const a of [p, s, o]) assert.doesNotMatch(a.text + a.title, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, "no emoji");
 });
@@ -74,7 +77,7 @@ test("install advice: a button where the browser can install, Share -> Add to Ho
 test("the manifest makes it installable: standalone, its own scope, maskable icons that exist", () => {
   const m = JSON.parse(read("manifest.webmanifest"));
   assert.equal(m.display, "standalone");
-  assert.equal(m.start_url, "/endgamefitness/"); assert.equal(m.scope, "/endgamefitness/"); assert.equal(m.id, "/endgamefitness/");
+  assert.equal(m.start_url, "."); assert.equal(m.scope, "."); assert.equal(m.id, ".", "one build installs at / and at /endgamefitness/");
   assert.ok(m.name && m.short_name && m.short_name.length <= 12, "a short name that fits under a home-screen icon");
   const sizes = p => m.icons.filter(i => i.purpose === p).map(i => i.sizes).sort();
   assert.deepEqual(sizes("any"), ["192x192", "512x512"]);

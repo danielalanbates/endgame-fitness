@@ -190,7 +190,7 @@ export function installAdvice({ standalone, canPrompt, ios, safari, justInstalle
   if (standalone || justInstalled) return { show: false, kind: "installed", title: "Installed", text: "Endgame Fitness is on your home screen.", button: "" };
   if (canPrompt) return { show: true, kind: "prompt", title: "Install the app", text: "Put Endgame Fitness on your home screen. It opens full screen like any app and works at the gym without signal.", button: "Install" };
   if (ios && safari) return { show: true, kind: "ios-safari", title: "Add to your home screen", text: "Tap the Share button at the bottom of Safari, then Add to Home Screen. It opens full screen and works at the gym without signal.", button: "" };
-  if (ios) return { show: true, kind: "ios-other", title: "Add to your home screen", text: "Open batesai.org/endgamefitness in Safari, tap Share, then Add to Home Screen. Some other browsers have Add to Home Screen in their Share menu too.", button: "" };
+  if (ios) return { show: true, kind: "ios-other", title: "Add to your home screen", text: `Open ${(globalThis.location?.host || "endgamefitness.app") + (globalThis.location?.pathname || "/")} in Safari, tap Share, then Add to Home Screen. Some other browsers have Add to Home Screen in their Share menu too.`, button: "" };
   return { show: false, kind: "other", title: "", text: "", button: "" };
 }
 /** installAdvice for this browser right now. */

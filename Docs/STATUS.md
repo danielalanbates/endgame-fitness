@@ -1,7 +1,7 @@
 # Endgame Fitness current status
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 

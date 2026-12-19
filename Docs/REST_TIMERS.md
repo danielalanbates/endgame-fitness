@@ -1,7 +1,7 @@
 # Rest timers (7.24.0)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Daniel (2026-12-13): "Certain exercises don't need a cooldown or rest between sets. And we need to make sure the timer goes off for rest between sets differently than it goes off between rest between exercises."
 

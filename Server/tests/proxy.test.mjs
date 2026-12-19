@@ -1,7 +1,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
-import proxy, { UPSTREAM } from "../proxy/worker.mjs";
+import proxy, { NEW_HOME, UPSTREAM } from "../proxy/worker.mjs";
 
 async function through(url, init, reply = () => new Response("ok")) {
   const seen = [];
@@ -26,12 +26,20 @@ test("look-alike paths stay with the website", async () => {
   const { seen } = await through("https://batesai.org/endgamefitness-other");
   assert.equal(seen[0].request.url, "https://batesai.org/endgamefitness-other");
 });
-test("upstream redirects never leak the pages.dev host", async () => {
-  const { response } = await through("https://batesai.org/endgamefitness", {}, () =>
-    new Response(null, { status: 308, headers: { Location: `https://${UPSTREAM}/endgamefitness/` } }));
-  assert.equal(response.headers.get("Location"), "/endgamefitness/");
+test("app pages 301 to the new domain, API still proxies", async () => {
+  const app = await through("https://batesai.org/endgamefitness/?a=1");
+  assert.equal(app.response.status, 301);
+  assert.equal(app.response.headers.get("Location"), `${NEW_HOME}/?a=1`);
+  assert.equal(app.seen.length, 0, "no upstream fetch for a redirect");
+  const root = await through("https://www.batesai.org/endgamefitness");
+  assert.equal(root.response.headers.get("Location"), `${NEW_HOME}/`);
 });
-test("www serves the same app", async () => {
-  const { seen } = await through("https://www.batesai.org/endgamefitness/app.mjs");
-  assert.equal(seen[0].request.url, `https://${UPSTREAM}/endgamefitness/app.mjs`);
+test("upstream redirects never leak the pages.dev host", async () => {
+  const { response } = await through("https://batesai.org/api/endgame/me", {}, () =>
+    new Response(null, { status: 308, headers: { Location: `https://${UPSTREAM}/api/endgame/me` } }));
+  assert.equal(response.headers.get("Location"), "/api/endgame/me");
+});
+test("API on www still proxies to the project", async () => {
+  const { seen } = await through("https://www.batesai.org/api/endgame/me");
+  assert.equal(seen[0].request.url, `https://${UPSTREAM}/api/endgame/me`);
 });

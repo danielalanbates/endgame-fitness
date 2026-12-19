@@ -187,7 +187,7 @@ Object.assign(actions, {
   },
   async nutImportPd() {
     const pd = await readPortionDaily().catch(() => null);
-    if (!pd) return note("No Portion Daily data in this browser. Open batesai.org/portion-daily once in this same browser, then tap Import again.");
+    if (!pd) return note("No Portion Daily data in this browser. If you moved addresses, use Settings → Move to endgamefitness.app first — then tap Import again.");
     const conv = N.convertPortionDaily(pd, today());
     if (!conv) return note("That Portion Daily data could not be read.");
     const d = state();

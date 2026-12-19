@@ -1,7 +1,7 @@
 # Workout check-ins (7.23.0; conditions 7.65.0)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Daniel (2026-12-13): "Can we work in beginning and exit questionnaires to workouts to better understand where the user is at?"
 

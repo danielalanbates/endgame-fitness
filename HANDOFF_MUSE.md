@@ -1,7 +1,7 @@
 # Endgame Fitness: remote handoff (Muse and other agents)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Live app: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Live app: https://endgamefitness.app/ (batesai.org/endgamefitness 301-redirects there) · Support: help@batesai.org
 
 Everything needed to change, test and ship the web app and its API with Daniel's Mac off.
 GitHub `main` is the source of truth. Any Google Drive copy is a snapshot; do not build on it.
@@ -29,7 +29,7 @@ to give your GitHub connection write access to this repository.
 | 2 | Open a PR. Cloudflare builds the branch, checks that every shipped module loads and runs the unit tests; the "Cloudflare Pages" check shows the result. Browser end-to-end tests and the Mac self-test are not run there. No container needed. |
 | 3 | Open the preview URL from that check, add `/endgamefitness/`. Also read `/api/endgame/version` there: `schema.ok` must be `true`. |
 | 4 | Merge to `main`. **Merging releases to real users**, usually within a few minutes. |
-| 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://batesai.org/api/endgame/version` (that SHA, `schema.ok: true`) and `https://batesai.org/endgamefitness/version.json` (that SHA). |
+| 5 | `node scripts/check-live.mjs <merge commit SHA>`. Without a container, read `https://endgamefitness.app/api/endgame/version` (that SHA, `schema.ok: true`) and `https://endgamefitness.app/version.json` (that SHA). |
 
 A red check releases nothing: the previous version stays live.
 
@@ -46,7 +46,7 @@ If you change `package.json` `version`, update the README's version line too.
 |---|---|
 | `endgame-fitness-app` | Cloudflare Pages project built from this repository (`node scripts/cloud-build.mjs`, output `dist/`) |
 | `functions/api/endgame/[[path]].js` | the API entry point; the code is under `Server/` |
-| `Server/proxy/` | small Worker that sends `batesai.org/endgamefitness*` and `/api/endgame/*` to that project. Do not edit: it is not part of releases. |
+| `Server/proxy/` | small Worker (deployed with wrangler when edited, not part of releases): `batesai.org/endgamefitness*` 301-redirects to endgamefitness.app, `/api/endgame/*` still proxies to that project so old installs sync. |
 | `batesai-db` / `endgame-fitness-preview` | production database / separate empty database for previews |
 
 Never run `wrangler deploy` from the archived `_archive/standalone-worker-2026-12-04/`.
@@ -129,7 +129,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 ## 7. Product goal
 
 A world-class fitness app that blurs the line between a social game and training, usable now at
-batesai.org/endgamefitness and open on GitHub.
+endgamefitness.app and open on GitHub.
 
 - Super-customized programming: questions build a custom program and mesocycle.
 - Players rank priorities (muscle, longevity, range of motion and so on).

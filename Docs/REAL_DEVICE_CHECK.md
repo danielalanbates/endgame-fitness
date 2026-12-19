@@ -14,7 +14,7 @@ Unit tests and the Cloudflare build can't tell whether the app feels right on a 
 On any machine with Node and Playwright (it is not a repo dependency, so don't add it to `package.json`):
 
 ```
-BASE=https://batesai.org/endgamefitness/ PLAYWRIGHT_DIR=/path/to/folder/with/node_modules node scripts/release-screenshots.mjs
+BASE=https://endgamefitness.app/ PLAYWRIGHT_DIR=/path/to/folder/with/node_modules node scripts/release-screenshots.mjs
 ```
 
 It walks a brand-new, signed-out player (Dana) through sign-in, setup (waiver, welcome, goal), the skip to a starter plan, Home, Program, an exercise demo, Workouts, Progress and Settings, at phone size (390 × 844) and Mac size (1440 × 900). Pictures land in `release-shots/<version>/` (gitignored). Look for cut-off text, overlapping buttons, missing icons, wrong colours and empty screens. Set `BASE=http://127.0.0.1:4318/` to check a branch before merging (serve it with `node tests/e2e/serve.mjs .` from `Web/local-app`).
@@ -25,7 +25,7 @@ Use a real iPhone (Safari, and the Home Screen app if installed) and a real Mac 
 
 | # | Phone | Mac | Check |
 | --- | --- | --- | --- |
-| 1 | ☐ | ☐ | The app loads at batesai.org/endgamefitness and Settings shows the new version number. |
+| 1 | ☐ | ☐ | The app loads at endgamefitness.app and Settings shows the new version number. |
 | 2 | ☐ | ☐ | Your saved progress is still there: current day, history, streak and level. |
 | 3 | ☐ | ☐ | Text is readable without zooming, and nothing runs off the side of the screen. |
 | 4 | ☐ | ☐ | Every button is easy to tap or click. Bottom tabs on the phone, sidebar on the Mac. |

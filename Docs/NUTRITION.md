@@ -44,5 +44,5 @@ target defaults to 8 h (Settings → Nutrition), advice compares last imported/l
 `endgamefit.com`, `getendgamefitness.com`, `myendgamefitness.com`, `trainendgame.com`, `portiondaily.com`,
 `endgamefitness.app`, `endgamefitness.io`. Taken: `endgame.fitness`, `tryendgame.com`, `playendgame.com`,
 `goendgame.com`, `endgamehq.com`, `endgametraining.com`. Recommendation: register `endgamefit.com`
-(short, ownable) + `portiondaily.com` (defensive), keep batesai.org/endgamefitness as the live home.
+(short, ownable) + `portiondaily.com` (defensive), endgamefitness.app is the live home since 7.86.0 (batesai.org/endgamefitness redirects there).
 Availability changes; re-check before purchase, and a trademark search is separate from domain availability.

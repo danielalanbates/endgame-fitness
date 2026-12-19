@@ -1,7 +1,7 @@
 # Feels native on phones (7.58.0)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Daniel (2026-12-18) picked "Feels native: installable to the home screen, works offline at the gym, haptics, lock-screen timers" from the world-class list.
 
