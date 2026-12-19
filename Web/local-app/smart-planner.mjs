@@ -411,6 +411,23 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
       }
     }
   }
+  // Backfill (Daniel, 2026-12-19): injuries and pain stops can empty whole patterns, leaving the session well
+  // under its time with the survivors already at their normal caps. Spend the gap where it is safe: up to two
+  // more sets per surviving lift — their weekly groups are under volume from the lost lifts anyway.
+  if ((ctx.injuries.length || ctx.avoid.length) && time() < budget - 3) {
+    for (const compoundPass of [true, false]) {
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const it of items) {
+          if (isCompound(it.pattern) !== compoundPass) continue;
+          const cap = (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + 2;
+          const step = it.superset ? it.perSet * 0.65 : it.perSet;
+          if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
+        }
+      }
+    }
+  }
   return items;
 }
 /** A mobility scheme done as a single set: "2x10" -> "1x10", "2x45s" -> "1x45s". The reps or hold per set stay the same. */
@@ -571,6 +588,18 @@ export function build(spec, ctx, avoid = new Set()) {
       items = strengthItems(pats, spec.variant, spec.intensity, budget, ctx, used);
       items = [...liftWarmup(items, ctx, len), ...items];
       items = items.concat(drills(finisher, ctx.goal === "Longevity", false, spec.variant * 3, ctx, used, ctx.jointSafe && noCoreLift(), true));
+      // Backfill, part 2 (Daniel, 2026-12-19): what is still left after lifts and the finisher goes to a joint-safe
+      // conditioner — an injured day should use the allotted time, not bank it. Pain stops count as injuries here.
+      {
+        const spent = items.reduce((a, it) => a + duration(it), 0);
+        const hurt = ctx.injuries.length + ctx.avoid.length > 0;
+        const hasCardio = items.some(it => it.kind === "cardio" || it.kind === "intervals");
+        if (hurt && !hasCardio && len - spent >= 10) {
+          const safe = { ...ctx, injuries: [...ctx.injuries, ...(ctx.painAreas || [])] };
+          const z = Math.min(20, Math.floor((len - spent) / 5) * 5);
+          if (z >= 10) items.push(zone2(z, safe));
+        }
+      }
       const shown = spec.intensity === "heavy" && !items.some(it => it.heavyLoad) ? "endurance" : spec.intensity;
       label = spec.label ?? strengthLabel(groups[0], shown, spec.variant);
       if (spec.label == null && items.some(it => it.superset)) label += " (Push/Pull Superset)";
