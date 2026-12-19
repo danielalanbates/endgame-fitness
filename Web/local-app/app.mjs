@@ -34,14 +34,16 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 
 // Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
-// Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), shown as a sub-item of it.
+// Mac/desktop sidebar order (Daniel 2026-12-19): Program, Nutrition, Goals together, then Coach and
+// Community above Quests; Equipment above Tools above Settings.
 const SIDE_SUB = {};
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"],
-  ["programs", "Program", "Program", "program", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"], ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
-  ["coach", "Coach", "Coach", "chat", "var(--accent)"],
-  ["community", "Community", "Community", "people", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"],
+  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
+  ["programs", "Program", "Program", "program", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"],
+  ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Community", "Community", "people", "var(--accent)"],
+  ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
+  ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"],
   ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
 ];
 // Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
