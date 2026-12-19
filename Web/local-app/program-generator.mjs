@@ -118,7 +118,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], focusAreas: [], priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -161,13 +161,15 @@ export function normalizeAnswers(a = {}) {
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
   o.parkedGoal = normalizePursuitGoal(a?.parkedGoal);
+  o.trackedGoal = normalizePursuitGoal(a?.trackedGoal);
   if (o.priorityMode === "custom") {
     if (o.pursuitGoal) o.parkedGoal = o.pursuitGoal; // parked, not lost: switching back to the goal brings it (and its level) back
-    o.pursuitGoal = null;
+    o.pursuitGoal = null; // the tracked goal measures; it never rules the priorities
     o.customPriorities = [...o.priorities];
   } else {
     if (!o.pursuitGoal && o.parkedGoal) o.pursuitGoal = o.parkedGoal; // back to following the goal they had
     o.parkedGoal = null;
+    o.trackedGoal = null; // goal mode: the pursuit goal measures; nothing is tracked on the side
     o.styles = []; // the goal decides the specialised work
     // The goal is the main determinant of the programming: with one, the priorities are the goal's own, in its order, and the
     // rest follow in the default order. The player's own ranking (customPriorities) is kept for a switch to custom, but steers nothing here.
@@ -175,7 +177,7 @@ export function normalizeAnswers(a = {}) {
     else o.customPriorities = [...o.priorities];
   }
   o.goalConfirmed = typeof a?.goalConfirmed === "string" ? a.goalConfirmed : null; // goal id whose questionnaire answers the player confirmed
-  o.goalLevels = mergeGoalLevels(a?.goalLevels, o.pursuitGoal); // best level reached in each goal, shown on the profile
+  o.goalLevels = mergeGoalLevels(a?.goalLevels, o.pursuitGoal || o.trackedGoal); // best level reached in each goal, shown on the profile
   o.maxHR = finite(Number(a?.maxHR)) && a.maxHR >= 120 && a.maxHR <= 220 ? Math.round(a.maxHR) : null;
   o.sport = SPORTS.some(([id]) => id === a?.sport) ? a.sport : null;
   o.gear = [...new Set((Array.isArray(o.gear) ? o.gear : []).filter(g => GEAR_IDS.includes(g)))];
@@ -253,7 +255,9 @@ export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competit
  *  level 1 and earn each level by meeting its benchmarks (a level-up reaches the program at the next mesocycle, so
  *  `programLevel` holds the level the program was built at until then); the level IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no
  *  goal, the "how long have you trained" answer is used. */
-export const yearsOf = a => LEVEL_YEARS[a?.pursuitGoal?.programLevel ?? a?.pursuitGoal?.level] ?? (Number(a?.trainingYears) || 0);
+/** The goal that measures the player: the pursuit goal, else a goal tracked alongside custom priorities. */
+export const measuredGoal = a => a?.pursuitGoal || a?.trackedGoal || null;
+export const yearsOf = a => LEVEL_YEARS[((a?.pursuitGoal || a?.trackedGoal)?.programLevel ?? (a?.pursuitGoal || a?.trackedGoal)?.level)] ?? (Number(a?.trainingYears) || 0); // a goal's level says how experienced you are in it
 /** Age tiers: recovery/volume factor, MRV factor, loading weeks before a deload, joint-safe selection. */
 export function ageTier(age) {
   if (age >= 55) return { id: "55+", volume: 0.8, mrv: 0.8, maxLoadingWeeks: 3, jointSafe: true, preferLongevity: true, minRir: 2, balance: true };

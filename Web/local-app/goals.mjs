@@ -167,6 +167,16 @@ export function applyGoalToAnswers(answers, goal) {
 // Daniel, Dec 18 2026: "the user has to pick between a goal or customizing it themselves? That way the goal
 // programming can be accurate". "goal": the pursuit goal sets the priority order and the program follows it.
 // "custom": the player ranks the priorities; the goal is parked (kept, not deleted) so switching back restores it.
+// A tracked goal (7.84.0) measures a custom program — benchmarks, levels, experience shaping — without
+// touching the player's own priority order.
+/** Answers tracking a goal for measurement while the player's own priorities keep ruling the program. */
+export function trackGoalInAnswers(answers, goal) {
+  const a = setPriorityMode(answers || {}, "custom");
+  const g = normalizePursuitGoal(goal);
+  if (g?.id !== a.trackedGoal?.id) a.goalConfirmed = null; // a different goal: its answers are confirmed afresh
+  a.trackedGoal = g;
+  return normalizeAnswers(a);
+}
 /** Answers switched to "goal" or "custom" priority mode, keeping both the goal and the player's own ranking. */
 export function setPriorityMode(answers, mode) {
   const a = normalizeAnswers(answers || {});

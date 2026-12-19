@@ -13,13 +13,28 @@ import { fromDisplay, toDisplay } from "./tools.mjs";
 import { pathNodes, crumbs, nodeCards, raceField, readGoalTime, LEVEL_RULE } from "./views-goals.mjs";
 import { priorityModeChoice, prioritiesStep, styleChips } from "./views-programming.mjs";
 
-const currentGoal = t => PG.normalizeAnswers(t.programming || {}).pursuitGoal;
+const currentGoal = t => PG.measuredGoal(PG.normalizeAnswers(t.programming || {}));
 /** Onboarding keeps the three 5-rep maxes under short keys (they're typed in the player's own units). */
 const OB_KEY = { squat5RM: "squat", deadlift5RM: "deadlift", benchPress5RM: "bench" };
 const skillChips = (list, picked, act) => `<div class="weights skills" role="group" aria-label="Bodyweight skills">${list.map(s => `<button type="button" class="wchip ${picked.includes(s.id) ? "on" : ""}" data-act="${act}" data-id="${s.id}" aria-pressed="${picked.includes(s.id)}">${esc(s.label)}</button>`).join("")}</div>`;
 const resetTree = () => { ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; };
 
 // ---------- Onboarding: the goal ----------
+/** Leaf panel for tracking (custom mode): no level choice — tracking starts at level 1 and levels up through benchmarks. */
+function trackPanel(goal) {
+  const lvl = GL.levelById(GL.LEVEL_IDS[0]), measured = GL.benchmarksFor(goal.id, lvl.id).filter(b => !b.informational);
+  return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · tracked from level 1 (${esc(lvl.name)})</h3>
+  <p class="muted">${esc(goal.blurb)}</p><p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. Your priorities still set the program; this goal only measures you.</p>
+  <button class="btn primary wide" data-act="obTrackPick" data-id="${goal.id}">Track this goal</button></section>`;
+}
+/** Goal tree browser for the custom step: same shared path state, leaf offers tracking instead of following. */
+function trackBrowser() {
+  const nodes = pathNodes(), last = nodes[nodes.length - 1], crumb = nodes.length ? crumbs(nodes) : "";
+  const body = !last ? nodeCards(null, null)
+    : GL.isBranch(last) ? `${crumb}<h3>${esc(last.icon)} ${esc(last.name)}</h3><p class="muted">${esc(last.blurb)}</p>${nodeCards(last.id, null)}`
+    : `${crumb}${trackPanel(last)}`;
+  return `${body}`;
+}
 function levelPanel(goal) {
   const level = GL.LEVEL_IDS[0], lvl = GL.levelById(level), measured = GL.benchmarksFor(goal.id, level).filter(b => !b.informational);
   return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · starts at level 1 (${esc(lvl.name)})</h3>
@@ -33,7 +48,14 @@ export function onboardingGoalStep(o) {
   // 7.63.0: pick a goal (it sets your priorities) or set your own priorities. Daniel: "the user has to pick between a goal or
   // customizing it themselves? That way the goal programming can be accurate".
   const choice = priorityModeChoice(o.priorityMode === "custom" ? "custom" : "goal", { act: "obPriorityMode", goalName: o.pursuit ? GL.goalById(o.pursuit.id)?.name : "" });
-  if (o.priorityMode === "custom") return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal and it sets your priorities for you, or rank them yourself.</p>${choice}${prioritiesStep(o)}${styleChips(o)}<p class="caption">You can pick a goal any time from the Goals page.</p>`;
+  if (o.priorityMode === "custom") {
+    const tracked = GL.normalizePursuitGoal(o.trackedGoal);
+    const trackSec = tracked && GL.goalById(tracked.id) ? `<section class="card soft"><h3>${esc(GL.goalById(tracked.id).icon)} Tracking ${esc(GL.goalById(tracked.id).name)} for benchmarks</h3>
+    <p class="caption">Your ranking still rules the program; this goal only measures you. Change or stop any time.</p>
+    <div class="row-end"><button class="btn" data-act="obTrackBrowse">Change</button><button class="btn link" data-act="obTrackClear">Stop tracking</button></div></section>`
+    : `<h3>Track a goal for benchmarks? (optional)</h3><p class="muted">Your ranking still rules the program; a tracked goal only measures you against its benchmarks and levels.</p>${trackBrowser(tracked)}`;
+    return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal and it sets your priorities for you, or rank them yourself.</p>${choice}${prioritiesStep(o)}${styleChips(o)}${trackSec}<p class="caption">You can track, change or stop a goal any time from the Goals page.</p>`;
+  }
   const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs. Prefer to rank your own priorities? Choose Set my own priorities.</p>${choice}`;
   if (o.pursuit) {
     const g = GL.goalById(o.pursuit.id), lvl = GL.levelById(o.pursuit.level);
@@ -122,6 +144,13 @@ Object.assign(actions, {
     if (!o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; }
     render();
   },
+  obTrackPick(el) {
+    const o = ui.onboarding; if (!o) return;
+    const g = GL.goalById(el.dataset.id); if (!g) return;
+    o.trackedGoal = { id: g.id, level: GL.LEVEL_IDS[0] }; resetTree(); render();
+  },
+  obTrackClear() { const o = ui.onboarding; if (!o) return; o.trackedGoal = null; resetTree(); render(); },
+  obTrackBrowse() { const o = ui.onboarding; if (!o) return; resetTree(); render(); },
   obPriorityMode(el) {
     const o = ui.onboarding; if (!o) return;
     o.priorityMode = el.dataset.v === "custom" ? "custom" : "goal";
@@ -255,21 +284,22 @@ const LEVEL_NAME = id => GL.levelById(id)?.name || id;
 export function goalProgressCheck() {
   const t = T();
   if (t.active || !t.programming) return;
-  const a = PG.normalizeAnswers(t.programming), goal = a.pursuitGoal;
+  const a = PG.normalizeAnswers(t.programming), goal = PG.measuredGoal(a);
   if (!goal) return;
+  const key = a.pursuitGoal ? "pursuitGoal" : "trackedGoal";
   let celebrate = null, advanced = false;
   // One level at a time: the next is earned only after the program has stepped up to the last one (the end of a mesocycle).
   const to = goal.programLevel ? null : GL.earnedLevel(goal, { profile: t.profile, sessions: t.sessions, answers: a, maxSteps: 1 });
   if (to) {
-    a.pursuitGoal = GL.normalizePursuitGoal({ ...goal, level: to, programLevel: goal.programLevel || goal.level });
+    a[key] = GL.normalizePursuitGoal({ ...goal, level: to, programLevel: goal.programLevel || goal.level });
     t.programming = a; t.goalLevelCycle = PM.mesoPosition(t)?.cycle ?? 0;
     celebrate = { goalId: goal.id, from: goal.level, to };
   }
-  const g = a.pursuitGoal;
+  const g = a[key];
   if (g.programLevel) {
     const pos = PM.mesoPosition(t);
     if (!pos || pos.cycle > (t.goalLevelCycle ?? 0)) { // a new mesocycle has begun since the level-up
-      a.pursuitGoal = GL.normalizePursuitGoal({ ...g, programLevel: undefined });
+      a[key] = GL.normalizePursuitGoal({ ...g, programLevel: undefined });
       const before = t.customProgram, program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
       t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
       advanced = true;
@@ -277,8 +307,8 @@ export function goalProgressCheck() {
   }
   if (!celebrate && !advanced) return;
   persist(); saveAnswersToAccount();
-  if (celebrate && !ui.sheet) openSheet("goalLevelUp", { ...celebrate, pending: !!a.pursuitGoal.programLevel, pos: PM.mesoPosition(T()) });
-  else if (advanced) note(`New mesocycle: your program stepped up to ${LEVEL_NAME(a.pursuitGoal.level)}.`);
+  if (celebrate && !ui.sheet) openSheet("goalLevelUp", { ...celebrate, pending: !!a[key].programLevel, pos: PM.mesoPosition(T()) });
+  else if (advanced) note(`New mesocycle: your program stepped up to ${LEVEL_NAME(a[key].level)}.`);
   else render();
 }
 export function goalLevelUpSheet(s) {
