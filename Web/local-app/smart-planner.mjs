@@ -174,7 +174,14 @@ export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable",
 export function makeCtx(config) {
   const c = { goal: "General Fitness", experience: "Beginner", equipment: "Full Gym", injuries: [], sessionLength: 60, includeDeload: true, mesocycleWeeks: 6, ...config };
   const goal = c.goal, exp = c.experience, beginner = exp === "Beginner";
+  // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, so the set fitter may add a set
+  // per move and one more move. "allOut" is the maximum recoverable workload: two more sets per move, one more
+  // move, MRV volume targets and a harder RIR wave (program-generator.mjs). Anything else is balanced.
+  const intensity = ["balanced", "maxTime", "allOut"].includes(c.intensity) ? c.intensity : "balanced";
+  const setBoost = intensity === "allOut" ? 2 : intensity === "maxTime" ? 1 : 0;
+  const extraMove = intensity === "balanced" ? 0 : 1;
   return {
+    intensity,
     config: c, goal, beginner, injuries: [...c.injuries],
     length: Math.min(120, Math.max(15, c.sessionLength)),
     skills: Array.isArray(c.skills) ? c.skills : null, // null = not answered: no skill gating
@@ -187,10 +194,10 @@ export function makeCtx(config) {
     romAreas: Array.isArray(c.romAreas) ? [...c.romAreas] : [], // ROM screen fails steer mobility drills first
     maxHR: Number.isFinite(c.maxHR) && c.maxHR >= 120 && c.maxHR <= 220 ? Math.round(c.maxHR) : null, // tested max HR anchors zone 2 bands
     flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
-    maxExercises: { Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5,
-    maxSets: beginner ? 4 : 5,
-    compoundSets: { Beginner: 2, Intermediate: 3 }[exp] ?? 4,
-    isoSets: beginner ? 2 : 3,
+    maxExercises: ({ Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5) + extraMove,
+    maxSets: (beginner ? 4 : 5) + setBoost,
+    compoundSets: ({ Beginner: 2, Intermediate: 3 }[exp] ?? 4) + setBoost,
+    isoSets: (beginner ? 2 : 3) + setBoost,
     weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
     featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
     cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
@@ -414,14 +421,18 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   // Backfill (Daniel, 2026-12-19): injuries and pain stops can empty whole patterns, leaving the session well
   // under its time with the survivors already at their normal caps. Spend the gap where it is safe: up to two
   // more sets per surviving lift — their weekly groups are under volume from the lost lifts anyway.
-  if ((ctx.injuries.length || ctx.avoid.length) && time() < budget - 3) {
+  // Intensity (Daniel, 2026-12-19): maxTime and allOut spend the same leftover gap even when nothing hurts —
+  // the base caps above are already raised for those modes, so one extra set per move is enough here.
+  const fillMode = ctx.intensity === "maxTime" || ctx.intensity === "allOut";
+  if ((ctx.injuries.length || ctx.avoid.length || fillMode) && time() < budget - 3) {
+    const headroom = ctx.injuries.length || ctx.avoid.length ? 2 : 1;
     for (const compoundPass of [true, false]) {
       let grew = true;
       while (grew) {
         grew = false;
         for (const it of items) {
           if (isCompound(it.pattern) !== compoundPass) continue;
-          const cap = (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + 2;
+          const cap = (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + headroom;
           const step = it.superset ? it.perSet * 0.65 : it.perSet;
           if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
         }

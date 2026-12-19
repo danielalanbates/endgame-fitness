@@ -47,6 +47,8 @@ export function profileStep(a, { all = false } = {}) {
   <label class="field">Sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label>
   <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" inputmode="numeric" min="20" max="300" value="${a.dailyMinutes > 0 ? a.dailyMinutes : ""}" placeholder="No limit" data-change="pf" aria-label="Max daily workout time in minutes"></label>
   <p class="caption">Everything that day fits inside it: the main session, warm-up and any extra sessions. Leave it empty and each session is sized to its work. Lift days split work into a second midday session; at most one cardio session a day. Steps walks and breathing drills belong to rest days.</p>
+  <label class="field">Training intensity${sel("intensity", a.intensity ?? "balanced", [["balanced", "Balanced (recommended)"], ["maxTime", "Max time — fill every minute"], ["allOut", "All-out — maximum workload"]])}</label>
+  <p class="caption">Balanced trains at your optimal dose. Max time fills the whole session with more sets and exercises. All-out programs the maximum recoverable workload: top volume, harder sets, still shaped to your goal and safe for your injuries.</p>
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x === "Head" ? "Head / migraines" : x}</button>`).join("")}</div>
   <p class="caption">Nothing in your program will load a marked area.</p>`;
@@ -178,7 +180,7 @@ export function programView(title) {
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
   return `<div class="page">${title("Program")}
-  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"} · ${esc(a.equipment)}</small></div></div>
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · ${a.intensity === "allOut" ? "all-out" : "max time"}` : ""} · ${esc(a.equipment)}</small></div></div>
   <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities: </span>` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
   ${goalBanners(a, program)}
@@ -311,7 +313,7 @@ Object.assign(actions, {
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
-    const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR", "sport"].includes(el.name) ? el.value : Number(el.value);
+    const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR", "sport", "intensity"].includes(el.name) ? el.value : Number(el.value);
     if (el.name === "dailyMinutes") { a.dailyMinutes = Number(el.value) > 0 ? Math.round(Number(el.value)) : 0; a.sessionLengthAuto = true; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();
