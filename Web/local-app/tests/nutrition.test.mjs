@@ -110,3 +110,13 @@ test("diary groups by meal like Portion Daily; import keeps each food's meal (7.
   const pd = { goal: { type: "maintain" }, prefs: { diet: { style: "balanced" }, meals: { names: ["Breakfast", "Lunch"] }, rules: { presets: [], bannedOther: [] } }, plan: {}, weights: [], days: { "2026-12-19": { entries: [{ name: "Banana", brand: "", meal: "Breakfast", grams: 118, per100: { kcal: 89, protein: 1, fat: 0, carbs: 23, fiber: 3 } }], sleepH: null } } };
   assert.equal(N.convertPortionDaily(pd, "2026-12-19").entries[0].meal, "Breakfast");
 });
+
+test("sleep estimate uses local day math; PD body stats fill missing profile (7.81.0)", () => {
+  const est = N.sleepEstimate([{ date: "2026-12-18", hours: 8.5, source: "quest" }], 8, "2026-12-19", 7);
+  assert.equal(est.knownNights, 1);
+  assert.equal(N.sleepEstimate([], 8, "not-a-date", 7), null);
+  const fb = N.pdBodyStats({ profile: { birthDate: "1987-12-10", heightCm: 177.8, sex: "male" }, weights: [{ date: "2026-12-18", kg: 80.9 }] });
+  assert.equal(fb.weightKg, 80.9);
+  assert.equal(fb.heightCm, 177.8);
+  assert.ok(fb.age >= 38 && fb.age <= 40);
+});

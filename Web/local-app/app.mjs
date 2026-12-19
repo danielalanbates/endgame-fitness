@@ -56,8 +56,8 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 }
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "nutrition", "programs", "goals", "equipment", "coach", "tools"]],
-  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
+  ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition", "progress", "quests", "achievements"]],
   ["community", "Community", "people", "var(--accent)", ["community"]],
   ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
 ];

@@ -10,7 +10,8 @@ import * as N from "./nutrition.mjs";
 import * as W from "./wearable.mjs";
 
 const key = () => "endgamefitness.nutrition.v1." + (cur()?.id || "guest");
-const today = () => new Date().toISOString().slice(0, 10);
+const pad2 = n => String(n).padStart(2, "0");
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }; // local day, like Portion Daily (UTC files evening meals under tomorrow)
 
 export function loadNutrition() {
   let d = null;
@@ -33,10 +34,40 @@ const dispWeight = kg => kg == null ? "" : unit() === "kg" ? `${Math.round(kg * 
 export function nutritionProfile() {
   const t = T(), g = G(), p = t.profile || {};
   const lb = Number(p.weight || p.initialWeight || g.bodyWeight) || 0;
-  return {
+  const out = {
     weightKg: lb ? lb / 2.20462 : 0, heightCm: (Number(p.height || g.heightInches) || 0) * 2.54,
-    age: Number(p.age) || 35, sex: t.programming?.sex || "unspecified", activity: "active",
+    age: Number(p.age) || 0, sex: t.programming?.sex || "unspecified", activity: "active",
   };
+  try {
+    const fb = N.pdBodyStats(JSON.parse(globalThis.localStorage?.getItem("portiondaily.v2") || "null"));
+    if (!(out.weightKg > 0) && fb.weightKg) out.weightKg = fb.weightKg;
+    if (!(out.heightCm > 0) && fb.heightCm) out.heightCm = fb.heightCm;
+    if (!(out.age > 0) && fb.age) out.age = fb.age;
+    if (out.sex === "unspecified" && fb.sex) out.sex = fb.sex;
+  } catch {}
+  if (!(out.age > 0)) out.age = 35;
+  return out;
+}
+/** Portion Daily, same origin: the localStorage mirror first, then its IndexedDB durable copy. */
+function readPortionDaily() {
+  return new Promise(resolve => {
+    try {
+      const ls = globalThis.localStorage?.getItem("portiondaily.v2");
+      if (ls) { resolve(JSON.parse(ls)); return; }
+    } catch {}
+    try {
+      if (typeof indexedDB === "undefined") return resolve(null);
+      const req = indexedDB.open("portion-daily", 1);
+      req.onsuccess = () => {
+        try {
+          const get = req.result.transaction("kv", "readonly").objectStore("kv").get("state");
+          get.onsuccess = () => resolve(get.result || null);
+          get.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      };
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
 }
 
 const bar = (label, have, want, unitName) => {
@@ -45,6 +76,14 @@ const bar = (label, have, want, unitName) => {
 };
 
 export function nutritionView() {
+  if (!ui.pdImportTried && !((state().log[today()] || []).length)) {
+    ui.pdImportTried = true;
+    readPortionDaily().then(pd => {
+      if (!pd) return;
+      const merged = N.autoImportNutrition(state(), pd, today());
+      if (merged !== state()) { ui.nutrition = merged; saveNutrition(merged); render(); }
+    }).catch(() => {});
+  }
   const d = state(), s = d.settings, targets = N.dailyTargets(nutritionProfile(), s);
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = N.nextFoodHint(entries, targets, s, [...N.FOODS, ...d.customFoods]);
   const trend = N.weightTrend(d.weights);
@@ -142,10 +181,9 @@ Object.assign(actions, {
     d.weights = [...d.weights.filter(w => w.date !== today()), { date: today(), kg }];
     saveNutrition(d); note("Weight logged."); render();
   },
-  nutImportPd() {
-    let pd = null;
-    try { pd = JSON.parse(globalThis.localStorage?.getItem("portiondaily.v2") || "null"); } catch {}
-    if (!pd) return note("No Portion Daily data found in this browser. Open Portion Daily once on this device first.");
+  async nutImportPd() {
+    const pd = await readPortionDaily().catch(() => null);
+    if (!pd) return note("No Portion Daily data in this browser. Open batesai.org/portion-daily once in this same browser, then tap Import again.");
     const conv = N.convertPortionDaily(pd, today());
     if (!conv) return note("That Portion Daily data could not be read.");
     const d = state();
