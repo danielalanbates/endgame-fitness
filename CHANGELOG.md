@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.83.0] - 2026-12-19: Focus areas — body parts and anaerobic systems
+
+Daniel: add focus areas that shape programming a lot: body parts or anaerobic systems.
+
+### Added
+- Build Your Program gains "Focus areas? (optional, up to 3)": ten body parts plus Explosive power (ATP-PC) and Lactate power (glycolytic). A focused part trains ~1.5x volume within its recoverable cap with priority in scoring; explosive power turns a strength day heavy, lactate power turns one into a circuit. Caps, injuries, equipment and age rules still hold. Shown in the program summary and the What-changed list; saved programs rebuild once (model 17).
+
 ## [7.82.0] - 2026-12-19: Manual workout button, Clean Fuel quest
 
 Daniel: log a manual workout instead of the day's programming; incentivise not picking junk food.
