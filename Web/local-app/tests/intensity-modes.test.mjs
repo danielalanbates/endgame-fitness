@@ -1,0 +1,61 @@
+// intensity-modes.test.mjs — the Build Your Program intensity choice: balanced, max time, all-out.
+// From Daniel's report on 2026-12-19: "i would like an option in the program builder for the user to maximize
+// their programming within their time restraints. and also to do an all-out mode that programs the maximum
+// possible workload for the given individual and their goals".
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as PG from "../program-generator.mjs";
+import * as SP from "../smart-planner.mjs";
+
+const base = { ...PG.defaultAnswers(), daysPerWeek: 4, sessionLength: 90, equipment: "Full Gym", trainingYears: 3, priorities: ["muscle", "strength", "longevity", "mobility"] };
+// Long single sessions bind the per-move set caps instead of the clock, so the modes separate cleanly here.
+const longBase = { ...PG.defaultAnswers(), daysPerWeek: 3, sessionsPerDay: 1, sessionLength: 120, sessionLengthAuto: false, equipment: "Full Gym", trainingYears: 5, priorities: ["muscle", "strength", "longevity", "mobility"] };
+
+test("intensity defaults to balanced and validates", () => {
+  assert.equal(PG.defaultAnswers().intensity, "balanced");
+  assert.equal(PG.normalizeAnswers({}).intensity, "balanced", "missing reads as balanced");
+  assert.equal(PG.normalizeAnswers({ intensity: "silly" }).intensity, "balanced", "unknown reads as balanced");
+  assert.equal(PG.normalizeAnswers({ intensity: "maxTime" }).intensity, "maxTime");
+  assert.equal(PG.normalizeAnswers({ intensity: "allOut" }).intensity, "allOut");
+});
+
+test("all-out pushes weekly volume targets to the MRV caps", () => {
+  const norm = PG.volumeTargets(PG.normalizeAnswers(base));
+  const maxed = PG.volumeTargets(PG.normalizeAnswers({ ...base, intensity: "allOut" }));
+  for (const g of Object.keys(maxed)) assert.ok(maxed[g].hi >= norm[g].hi, `${g}: all-out targets at least as much volume`);
+  assert.ok(Object.values(maxed).some(g => g.hi === g.mrv && g.mrv > 0), "at least one group sits exactly at its MRV cap");
+});
+
+test("all-out runs the mesocycle a rep harder; max time keeps balanced effort", () => {
+  const rir = mode => PG.generateProgram({ ...base, intensity: mode }).meso.weeks.filter(w => !w.deload && !w.peak).map(w => w.rir);
+  const bal = rir("balanced"), all = rir("allOut"), mt = rir("maxTime");
+  assert.deepEqual(mt, bal, "max time changes volume, not effort");
+  assert.ok(all.length && all.every((r, i) => r <= bal[i] - (i === 0 ? 1 : 0)) && all[0] === bal[0] - 1, `all-out runs harder (floor 1 RIR): ${all} vs ${bal}`);
+});
+
+test("all-out programs at least as much work as balanced on the same answers", () => {
+  const sets = mode => PG.generateProgram({ ...base, intensity: mode }).days.flatMap(d => d.items).filter(i => i.kind === "lift").reduce((a, it) => a + (it.sets || 0), 0);
+  assert.ok(sets("allOut") >= sets("balanced"), "all-out does not program less");
+});
+
+test("the set caps rise per mode and unknown reads as balanced", () => {
+  const caps = mode => { const c = SP.makeCtx({ experience: "Intermediate", intensity: mode }); return [c.maxSets, c.isoSets, c.maxExercises]; };
+  assert.deepEqual(caps(undefined), [5, 3, 7], "no key reads as balanced");
+  assert.deepEqual(caps("silly"), [5, 3, 7], "unknown reads as balanced");
+  assert.deepEqual(caps("balanced"), [5, 3, 7]);
+  assert.deepEqual(caps("maxTime"), [6, 4, 8], "max time: a set per move and one more move");
+  assert.deepEqual(caps("allOut"), [7, 5, 8], "all-out: two sets per move and one more move");
+});
+
+test("the modes form a work ladder on long sessions: balanced <= max time <= all-out", () => {
+  const work = mode => { const p = PG.generateProgram({ ...longBase, intensity: mode }); return p.days.flatMap(d => d.items).filter(i => i.kind === "lift").reduce((a, it) => a + (it.sets || 0), 0); };
+  const bal = work("balanced"), mt = work("maxTime"), all = work("allOut");
+  assert.ok(mt >= bal, `max time fills at least as much as balanced: ${mt} vs ${bal}`);
+  assert.ok(all > mt, `all-out programs strictly more than max time: ${all} vs ${mt}`);
+});
+
+test("the chosen intensity is stored on the program config", () => {
+  assert.equal(PG.generateProgram({ ...base, intensity: "maxTime" }).config.intensity, "maxTime");
+  assert.equal(PG.generateProgram({ ...base }).config.intensity, "balanced", "missing reads as balanced");
+});

@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.73.0] - 2026-12-19: Training intensity — max time and all-out modes
+
+Daniel: "i would like an option in the program builder for the user to maximize their programming within their time restraints. and also to do an all-out mode that programs the maximum possible work load for the given individual and their goals".
+
+### Added
+- Build Your Program's sessions section gains a Training intensity selector: **Balanced** (recommended, builds exactly as before), **Max time** (fills the whole session — raised per-move set caps, one extra move, leftover time spent on survivors' sets) and **All-out** (maximum recoverable workload — MRV volume targets, a harder RIR wave, +2 sets per move). The choice is stored on the program config and shown in the Program header; old saves read as balanced.
+- `MODEL_VERSION` 16: saved programs rebuild once (mesocycle week kept) so the intensity choice takes effect.
+
 ## [7.72.0] - 2026-12-19: Injured days use the allotted time instead of banking it
 
 Daniel: a 2-hour limit produced about an hour of programming — "if the user is injured, shouldn't the program be implementing more beneficial training to get the best possible training in the user's allotted time?"

@@ -111,7 +111,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null };
+  return { priorities: [...PRIORITY_IDS], priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -144,6 +144,9 @@ export function normalizeAnswers(a = {}) {
   o.sessionLengthAuto = a.sessionLengthAuto === undefined ? a.sessionLength === undefined : !!o.sessionLengthAuto;
   if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
+  // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, "allOut" programs the maximum
+  // recoverable workload. Anything else reads as the balanced default, so old saves build exactly as before.
+  o.intensity = ["balanced", "maxTime", "allOut"].includes(a?.intensity) ? a.intensity : "balanced";
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
   o.parkedGoal = normalizePursuitGoal(a?.parkedGoal);
@@ -270,6 +273,8 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     // targets. MRV caps and MEV floors stay population — safety limits are not personalized.
     const f = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
     hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f, mev + 2));
+    // All-out (Daniel, 2026-12-19): weekly volume targets sit at the MRV caps — the maximum recoverable workload.
+    if (a.intensity === "allOut") hi = cap;
     lo = Math.min(hi, Math.max(lo * tier.volume * f, mev));
     out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) };
   }
@@ -440,6 +445,7 @@ function plannerConfig(a, w, extra = {}) {
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
   return { goal: primary, experience: experienceFor(yearsOf(a)), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [], painAreas: a.painAreas || [],
+    intensity: a.intensity || "balanced", // makeCtx raises the per-move set caps and move count for maxTime / allOut
     maxHR: a.maxHR || null,
     goalId: a.pursuitGoal?.id || null, age: Number.isFinite(a.age) ? a.age : null, // cardio-modality.mjs: the goal picks the activity, age gives an estimated heart-rate band
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
@@ -1026,8 +1032,9 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   loading = clamp(loading, 3, tier.maxLoadingWeeks);
   const growth = w.muscle + 0.5 * w.strength + 0.3 * w.sport;
   const rampEnd = 1 + (tier.id === "55+" ? 0.5 : 1) * 0.3 * growth;
-  const startRir = 3;
-  const endRir = Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3)), 1);
+  // All-out (Daniel, 2026-12-19): the whole wave runs a rep harder — maximum workload, still shaped to the goal.
+  const startRir = a.intensity === "allOut" ? 2 : 3;
+  const endRir = Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (a.intensity === "allOut" ? 1 : 0));
   const weeks = [];
   for (let i = 0; i < loading; i++) {
     const t = loading === 1 ? 1 : i / (loading - 1);
