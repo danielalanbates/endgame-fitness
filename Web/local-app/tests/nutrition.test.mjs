@@ -56,3 +56,30 @@ test("wearables live in Settings; live HR shows only in an active workout when c
   assert.match(read("app.mjs"), /wearablesSettingsCard\(\)/);
   assert.match(read("views-train.mjs"), /ui\.nutritionHr \? ` <span class="chip">.*id="live-hr"/);
 });
+
+test("Portion Daily conversion fills settings and copies a day's food (7.78.0)", () => {
+  const pd = { goal: { type: "lose" }, prefs: { diet: { style: "balanced" }, meals: { names: ["Breakfast", "Lunch", "Dinner"] }, rules: { presets: ["milk", "peanut", "wheat", "soy", "gluten", "lowhistamine"], bannedOther: ["smoked salmon"] } },
+    plan: { committed: { kcal: 3190 } }, weights: [{ date: "2026-12-18", kg: 80.9 }],
+    days: { "2026-12-19": { entries: [{ name: "Almond Flour Tortillas", brand: "Maria and Ricardo's", grams: 44, per100: { kcal: 364, protein: 11.4, fat: 25, carbs: 29.6, fiber: 11.4 } }], sleepH: null } } };
+  const c = N.convertPortionDaily(pd, "2026-12-19");
+  assert.deepEqual(c.settings.presetIds.sort(), ["gluten", "lowHistamine", "milk", "peanut", "soy"]);
+  assert.equal(c.settings.customKcal, 3190);
+  assert.equal(c.settings.mealsPerDay, 3);
+  assert.equal(c.entries[0].kcal, 160);
+  assert.equal(N.checkFood("Almond Flour Tortillas", c.settings).ok, true); // almond flour is not wheat
+  assert.equal(N.checkFood("Smoked salmon plate", c.settings).ok, false);
+});
+
+test("sleep estimate: claimed nights at face value, unclaimed nights count short", () => {
+  const est = N.sleepEstimate([{ date: "2026-12-18", hours: 8.5, source: "quest" }], 8, "2026-12-19", 7);
+  assert.equal(est.knownNights, 1);
+  assert.ok(est.missedNights >= 5 && est.hours < 8.5);
+  assert.match(est.verdict, /unclaimed/);
+  assert.equal(N.sleepEstimate([], 8, "2026-12-19", 7).missedNights, 6);
+});
+
+test("the sleep quest is on the daily board every day; wearables sit in Settings", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.match(read("game-rules.mjs"), /sleep_8h/);
+  assert.match(read("views-game.mjs"), /sleepQuestCard/);
+});

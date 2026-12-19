@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.78.0] - 2026-12-19: Sleep quest, Portion Daily import, weight on the Dashboard
+
+Daniel: sleep as a daily quest whose silence teaches the estimate; copy today's Portion Daily food and fill all settings from it; weight logging moves to the Dashboard and follows the lb/kg setting; Nutrition sits under Workouts; Goals no longer indented.
+
+### Added
+- "Sleep 8 Hours" daily quest every day (Quests + Dashboard): log last night's sleep under Quests to complete it; `sleepEstimate` in `nutrition.mjs` averages claimed nights at face value and counts unclaimed nights as short, so the estimate learns the user's real pattern. Nutrition's sleep card is gone.
+- Settings → Nutrition → "Import from Portion Daily": reads Portion Daily's on-device data (same batesai.org origin) and fills every nutrition setting (goal, style, meals, rule presets, banned list, his committed 3190 kcal), copies today's food log and weigh-ins. Portion Daily rule ids map over (wheat folds into gluten; almond/coconut flour no longer blocked).
+- Dashboard gains the Weight card (trend + log a weigh-in). Nutrition has no weight section.
+
+### Changed
+- Nutrition moves under Workouts (Train group on phones, indented sub-item on desktop); Goals is a top-level sidebar item again. All weight displays and the weigh-in field use the player's lb/kg unit.
+
 ## [7.77.0] - 2026-12-19: Wearables move to Settings
 
 Daniel: wearables belong under Settings; live heart rate only inside an active workout when connected.

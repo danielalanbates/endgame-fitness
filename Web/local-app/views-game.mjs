@@ -6,6 +6,8 @@ import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as LQ from "./lifetime-quests.mjs";
 import { title, questRow } from "./app.mjs";
+import * as N from "./nutrition.mjs";
+import { loadNutrition } from "./views-nutrition.mjs";
 
 /** Every achievement pays XP, adds a title you can wear, and unlocks a badge you can use as your profile picture. */
 export const ACH_BADGE = { first_workout: "drop", workouts_10: "ticket", workouts_50: "medal", workouts_100: "burst", streak_7: "calendar", streak_30: "chain", volume_100k: "crown",
@@ -26,6 +28,7 @@ export function questsView() {
   const qs = L.activeQuests(store, p.id, now()), stats = LQ.lifetimeStats(G(), T().sessions);
   return `<div class="page">${title("Quests")}
   <section class="card"><h3>${I("sun")} Daily Quests</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day.</p></section>
+  ${sleepQuestCard()}
   <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${qs.filter(q => q.kind === "weekly").map(questRow).join("")}</section>
   <section class="card"><h3>${I("mountain")} Lifetime Quests</h3><p class="caption">Ten ranks each. Every rank pays XP; rank 10 takes about ten years of steady training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div>`;
 }
@@ -58,4 +61,15 @@ export function playerProfile(id, badge, unit, fmtWeight) {
   <h3>Recent workouts</h3>${recent.map(s => `<details class="ses"><summary><b>${esc(s.programName || "Workout")}</b> <small>${new Date(s.date).toLocaleDateString()} · ${(s.exercises || []).length} exercises</small></summary>
     ${(s.exercises || []).map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${(e.sets || []).filter(x => x.completed !== false).map(x => x.durationSecs ? `${x.durationSecs}s` : `${x.reps}×${fmtWeight(x.weight || 0, unit)}`).join(", ")}${e.safety?.length ? ` · ${I("shield")} ${e.safety.length}` : ""}</p>`).join("")}</details>`).join("") || `<p class="muted">No workouts yet.</p>`}
   <p class="caption">Everyone in your household can see everyone's training: full transparency.</p></div></div>`;
+}
+
+/** Sleep is a daily quest (7.78.0): log last night here; the backend estimate learns from claims and silence. */
+function sleepQuestCard() {
+  const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const est = N.sleepEstimate([...d.sleep, ...d.wearable.filter(w => w.sleepHours).map(w => ({ date: w.date, hours: w.sleepHours, source: "wearable" }))], target, todayStr);
+  const claimedToday = d.sleep.some(s => s.date === todayStr);
+  return `<section class="card form"><h3>${I("moon")} Sleep — daily quest</h3>
+  <p class="caption">${est ? `Estimated sleep: about ${est.hours} h a night. ${esc(est.verdict)}` : `Get ${target} hours of sleep and log it here to claim the quest. Nights you don't claim count as probably short, so the estimate learns your real pattern.`}</p>
+  ${claimedToday ? `<p class="caption">Tonight's sleep is logged. If it hit ${target} h, claim the XP on the quest above.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="hours slept"> <button class="btn primary" data-act="sleepLog">Log last night's sleep</button></span>`}</section>`;
 }

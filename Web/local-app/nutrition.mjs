@@ -32,7 +32,7 @@ export const RULE_PRESETS = [
   { id: "egg", label: "Eggs", terms: ["egg", "mayonnaise", "meringue"], except: ["eggplant", "egg free"] },
   { id: "peanut", label: "Peanuts", terms: ["peanut", "groundnut"], except: [] },
   { id: "soy", label: "Soy", terms: ["soy", "tofu", "tempeh", "edamame", "miso"], except: [] },
-  { id: "gluten", label: "Gluten", terms: ["gluten", "wheat", "barley", "rye", "malt", "bread", "flour"], except: ["gluten free", "buckwheat", "rice flour", "oat flour"] },
+  { id: "gluten", label: "Gluten", terms: ["gluten", "wheat", "barley", "rye", "malt", "bread", "flour"], except: ["gluten free", "buckwheat", "rice flour", "oat flour", "almond flour", "coconut flour", "chickpea flour", "tapioca flour"] },
   { id: "vegetarian", label: "Vegetarian", terms: ["beef", "pork", "chicken", "turkey", "lamb", "bacon", "ham", "sausage", "salmon", "tuna", "fish", "meat"], except: ["meat free", "meatless", "oyster mushroom"] },
   { id: "vegan", label: "Vegan", terms: ["beef", "pork", "chicken", "turkey", "lamb", "bacon", "ham", "sausage", "salmon", "tuna", "fish", "meat", "milk", "cheese", "egg", "honey", "whey", "yogurt"], except: ["oat milk", "almond milk", "meat free", "honeydew"] },
   { id: "halal", label: "Halal-style (no pork/alcohol)", terms: ["pork", "bacon", "ham", "lard", "wine", "beer", "vodka", "whiskey"], except: ["turkey bacon", "root beer", "halal"] },
@@ -155,3 +155,67 @@ export const sleepAdvice = (hours, target = 8) =>
   hours == null ? `Aim for about ${target} hours tonight. Sleep is when training adapts.` :
   hours >= target ? `${hours} h logged — at or above your ${target} h target.` :
   `${hours} h logged — ${(target - hours).toFixed(1)} h short of ${target} h. An earlier lights-out beats a harder session tomorrow.`;
+
+/** Portion Daily preset ids → Endgame Fitness preset ids (wheat folds into gluten; both were in his list). */
+const PD_PRESET_MAP = { milk: "milk", egg: "egg", peanut: "peanut", soy: "soy", wheat: "gluten", gluten: "gluten", lowhistamine: "lowHistamine", vegetarian: "vegetarian", vegan: "vegan", halal: "halal", kosher: "kosher" };
+
+/**
+ * Convert a Portion Daily state document (localStorage `portiondaily.v2`, same batesai.org origin)
+ * into Endgame Fitness nutrition data: all settings, one day's food, weigh-ins and logged sleep.
+ * Pure: pass the parsed document. Blocked-by-current-rules foods are still copied — Portion Daily
+ * already enforced the user's rules when they were logged; the report says how many came over.
+ */
+export function convertPortionDaily(pd, date) {
+  if (!pd || typeof pd !== "object") return null;
+  const rules = pd.prefs?.rules || {}, meals = pd.prefs?.meals?.names?.length || 3;
+  const presetIds = [...new Set((rules.presets || []).map(id => PD_PRESET_MAP[String(id).toLowerCase()]).filter(Boolean))];
+  const banned = [...(rules.bannedOther || []), ...(rules.allergies || []), ...(rules.histamine || []), ...(rules.notKosher || [])];
+  const settings = {
+    goal: pd.goal?.type === "lose" ? "lose" : pd.goal?.type === "gain" ? "gain" : "maintain",
+    dietStyle: pd.prefs?.diet?.style || "balanced",
+    mealsPerDay: Math.min(8, Math.max(1, meals)),
+    presetIds, bannedTerms: banned.join(", "),
+    customKcal: Number(pd.plan?.committed?.kcal) || 0,
+    sleepTargetHours: 8,
+  };
+  const day = pd.days?.[date] || {};
+  const entries = (day.entries || []).map(e => ({
+    name: e.brand ? `${e.name} (${e.brand})` : e.name, grams: Number(e.grams) || 0,
+    ...scaleFood({ kcal: e.per100?.kcal || 0, protein: e.per100?.protein || 0, fat: e.per100?.fat || 0, carbs: e.per100?.carbs || 0, fiber: e.per100?.fiber || 0 }, Number(e.grams) || 0),
+  })).filter(e => e.grams > 0);
+  const weights = (pd.weights || []).filter(w => w.date && w.kg > 0).map(w => ({ date: w.date, kg: w.kg }));
+  const sleep = Object.entries(pd.days || {}).filter(([, v]) => v.sleepH > 0).map(([d, v]) => ({ date: d, hours: v.sleepH, source: "portion-daily" }));
+  return { settings, entries, weights, sleep };
+}
+
+/**
+ * Backend sleep estimate (pure logic, shared by the Quests screen and the coach context):
+ * logged nights count at face value; nights with no claim count as probably short — the longer
+ * the silence, the more the estimate assumes the target is being missed, never the reverse.
+ * nights: [{date, hours, source}]. Returns null with no data at all.
+ */
+export function sleepEstimate(nights, targetHours = 8, todayStr, windowDays = 14) {
+  const logged = new Map((nights || []).filter(n => n.hours > 0).map(n => [n.date, n]));
+  if (!todayStr) return null;
+  const days = [];
+  for (let i = windowDays - 1; i >= 0; i--) {
+    const d = new Date(todayStr + "T12:00:00"); d.setDate(d.getDate() - i);
+    const key = d.toISOString().slice(0, 10), hit = logged.get(key);
+    days.push({ date: key, hours: hit ? hit.hours : null, source: hit ? (hit.source || "logged") : "unclaimed", past: key < todayStr });
+  }
+  const known = days.filter(d => d.hours != null), missed = days.filter(d => d.hours == null && d.past);
+  if (!known.length && !missed.length) return null;
+  const knownAvg = known.length ? known.reduce((a, d) => a + d.hours, 0) / known.length : null;
+  // An unclaimed night is estimated short: two hours under target, or an hour under the known average, whichever is kinder.
+  const missedHours = Math.max(4, Math.min(targetHours - 2, knownAvg != null ? knownAvg - 1 : targetHours - 2));
+  const total = days.filter(d => d.past || d.hours != null);
+  const est = total.length ? total.reduce((a, d) => a + (d.hours ?? missedHours), 0) / total.length : knownAvg;
+  const hitRate = known.length ? known.filter(d => d.hours >= targetHours).length / known.length : 0;
+  return {
+    hours: Math.round(est * 10) / 10, targetHours, knownNights: known.length, missedNights: missed.length,
+    hitRate: Math.round(hitRate * 100) / 100,
+    verdict: !known.length ? `No sleep claimed in ${windowDays} days — estimating short nights (about ${missedHours} h) until you claim the quest.`
+      : missed.length >= 3 ? `${known.length} night(s) logged, ${missed.length} unclaimed — unclaimed nights count as short, so the estimate assumes the ${targetHours} h target is usually missed.`
+      : `${known.length} night(s) logged averaging ${Math.round(knownAvg * 10) / 10} h; ${Math.round(hitRate * 100)}% hit ${targetHours} h.`,
+  };
+}

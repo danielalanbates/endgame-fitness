@@ -4,7 +4,8 @@
 // adaptive notes, plus a one-line sleep card and wearable import/live heart rate. Data stays on this device
 // (localStorage, per player), exactly like Portion Daily's MVP: exportable, no account needed.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, actions, render, note, val } from "./core.mjs";
+import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now } from "./core.mjs";
+import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import * as W from "./wearable.mjs";
 
@@ -14,13 +15,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function loadNutrition() {
   try {
     const d = JSON.parse(globalThis.localStorage?.getItem(key()) || "null");
-    if (d && typeof d === "object") return { settings: { ...N.defaultNutritionSettings(), ...(d.settings || {}) }, log: d.log || {}, weights: d.weights || [], wearable: d.wearable || [], customFoods: d.customFoods || [] };
+    if (d && typeof d === "object") return { settings: { ...N.defaultNutritionSettings(), ...(d.settings || {}) }, log: d.log || {}, weights: d.weights || [], wearable: d.wearable || [], customFoods: d.customFoods || [], sleep: d.sleep || [] };
   } catch {}
-  return { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [] };
+  return { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], sleep: [] };
 }
 export function saveNutrition(d) { try { globalThis.localStorage?.setItem(key(), JSON.stringify(d)); } catch {} }
 const state = () => (ui.nutrition ||= loadNutrition());
 
+const dispWeight = kg => kg == null ? "" : unit() === "kg" ? `${Math.round(kg * 10) / 10} kg` : `${Math.round(kg * 2.20462 * 10) / 10} lb`;
 export function nutritionProfile() {
   const t = T(), g = G(), p = t.profile || {};
   const lb = Number(p.weight || p.initialWeight || g.bodyWeight) || 0;
@@ -53,10 +55,15 @@ export function nutritionView() {
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
   <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">A day built to your targets from foods your rules allow. Blocked foods are never planned.</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
   ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>Meal ${m.meal}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
-  <section class="card form"><h3>${I("chart")} Weight trend</h3><p class="caption">${trend.n ? `Latest ${trend.latestKg} kg${trend.kgPerWeek != null ? ` · ${trend.kgPerWeek > 0 ? "+" : ""}${trend.kgPerWeek} kg/week over ${trend.n} weigh-ins` : ""}` : "No weigh-ins yet."}</p>
-  <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="kg"> <button class="btn" data-act="nutWeigh">Log weight</button></span></section>
-  <section class="card"><h3>${I("moon")} Sleep</h3><p class="caption">${esc(N.sleepAdvice(lastWear?.sleepHours ?? null, s.sleepTargetHours))}</p></section>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Nutrition data stays on this device; see Settings → Nutrition for targets and rules.</p></div>`;
+}
+
+
+/** Dashboard weight card: trend + log a weigh-in, in the player's unit (moved from Nutrition, 7.78.0). */
+export function weightCard() {
+  const d = state(), trend = N.weightTrend(d.weights);
+  return `<section class="card form"><h3>${I("chart")} Weight</h3><p class="caption">${trend.n ? `Latest ${dispWeight(trend.latestKg)}${trend.kgPerWeek != null ? ` · ${trend.kgPerWeek > 0 ? "+" : ""}${trend.kgPerWeek} kg/week over ${trend.n} weigh-ins` : ""}` : "No weigh-ins yet. Log one to start your trend."}</p>
+  <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="${unit()}"> <button class="btn" data-act="nutWeigh">Log weight in ${unit()}</button></span></section>`;
 }
 
 /** Settings → Wearables: connect once here; live heart rate then shows only inside an active workout. */
@@ -80,6 +87,7 @@ export function nutritionSettingsCard() {
   <fieldset class="field"><legend>Food rules (a match blocks the food)</legend>${N.RULE_PRESETS.map(p => `<label class="toggle"><span>${esc(p.label)}</span><input type="checkbox" name="nutPreset" value="${p.id}" ${s.presetIds.includes(p.id) ? "checked" : ""} data-nut-preset></label>`).join("")}</fieldset>
   <label class="field">Your own banned foods (comma-separated)<input name="nutBanned" value="${esc(s.bannedTerms)}" data-nut-setting="bannedTerms" placeholder="canned tuna, smoked salmon"></label>
   <button class="btn primary" data-act="nutSaveSettings">Save nutrition settings</button>
+  <button class="btn" data-act="nutImportPd">Import from Portion Daily (settings + today's food)</button>
   <p class="caption">Ported from Portion Daily: exact targets, protein as a floor, and hard rules enforced at search, plan and log time.</p></section>`;
 }
 
@@ -121,10 +129,40 @@ Object.assign(actions, {
     render();
   },
   nutWeigh() {
-    const d = state(), kg = Number(val("weightKg"));
-    if (!(kg > 20 && kg < 500)) return note("Enter your weight in kilograms.");
+    const d = state(), typed = Number(val("weightKg")), kg = unit() === "kg" ? typed : typed / 2.20462;
+    if (!(kg > 20 && kg < 500)) return note(`Enter your weight in ${unit()}.`);
     d.weights = [...d.weights.filter(w => w.date !== today()), { date: today(), kg }];
     saveNutrition(d); note("Weight logged."); render();
+  },
+  nutImportPd() {
+    let pd = null;
+    try { pd = JSON.parse(globalThis.localStorage?.getItem("portiondaily.v2") || "null"); } catch {}
+    if (!pd) return note("No Portion Daily data found in this browser. Open Portion Daily once on this device first.");
+    const conv = N.convertPortionDaily(pd, today());
+    if (!conv) return note("That Portion Daily data could not be read.");
+    const d = state();
+    d.settings = { ...N.defaultNutritionSettings(), ...conv.settings };
+    const have = new Set((d.log[today()] || []).map(e => `${e.name}|${e.grams}`));
+    const fresh = conv.entries.filter(e => !have.has(`${e.name}|${e.grams}`));
+    d.log[today()] = [...(d.log[today()] || []), ...fresh];
+    const wDates = new Set(d.weights.map(w => w.date));
+    d.weights = [...d.weights, ...conv.weights.filter(w => !wDates.has(w.date))].sort((a, b) => a.date.localeCompare(b.date));
+    const sDates = new Set(d.sleep.map(s => s.date));
+    d.sleep = [...d.sleep, ...conv.sleep.filter(s => !sDates.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
+    saveNutrition(d);
+    note(`Portion Daily copied: settings filled, ${fresh.length} food item(s) for today, ${conv.weights.length} weigh-in(s).`);
+    render();
+  },
+  sleepLog() {
+    const hours = Number(val("sleepHours"));
+    if (!(hours >= 1 && hours <= 16)) return note("Enter how long you slept, in hours (1 to 16).");
+    const d = state(), date = today();
+    d.sleep = [...d.sleep.filter(s => s.date !== date), { date, hours, source: "quest" }].sort((a, b) => a.date.localeCompare(b.date));
+    saveNutrition(d);
+    const p = cur();
+    if (p && hours >= (d.settings.sleepTargetHours || 8)) { L.advanceQuests(store, p.id, { sleep: 1 }, now()); persist(); }
+    note(hours >= (d.settings.sleepTargetHours || 8) ? "Sleep logged — claim your quest XP above." : `Sleep logged (${hours} h). Under your ${d.settings.sleepTargetHours || 8} h target, so no quest credit today.`);
+    render();
   },
   nutSaveSettings() {
     const d = state();
@@ -156,6 +194,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
       rows.forEach(r => byDate.set(r.date, r));
       d.wearable = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
       rows.filter(r => r.kg).forEach(r => { if (!d.weights.some(w => w.date === r.date)) d.weights.push({ date: r.date, kg: r.kg }); });
+      rows.filter(r => r.sleepHours).forEach(r => { if (!d.sleep.some(s => s.date === r.date)) d.sleep.push({ date: r.date, hours: r.sleepHours, source: "wearable" }); });
       saveNutrition(d); note(`Imported ${rows.length} day(s) from your wearable export.`); render();
     }).catch(() => note("That file could not be read."));
   },

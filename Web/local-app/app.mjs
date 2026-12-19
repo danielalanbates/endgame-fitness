@@ -23,7 +23,7 @@ import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
-import { nutritionView, nutritionSettingsCard, wearablesSettingsCard } from "./views-nutrition.mjs";
+import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -35,12 +35,11 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 // Desktop order; tags only matter for deep links. The Program section (one generated program + its mesocycle) replaces
 // the Mac app's Programs and Mesocycle tabs: the only Mac-parity exception (standing decision 2026-11-29).
 // Mac/desktop sidebar: Goals sits right under Program (Daniel 2026-12-13), shown as a sub-item of it.
-const SIDE_SUB = { goals: "programs" };
+const SIDE_SUB = { nutrition: "workouts" };
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
+  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"], ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
-  ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"],
   ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"],
   ["community", "Community", "Community", "people", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
@@ -57,8 +56,8 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 }
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
-  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements", "nutrition"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "nutrition", "programs", "goals", "equipment", "coach", "tools"]],
+  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements"]],
   ["community", "Community", "people", "var(--accent)", ["community"]],
   ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
 ];
@@ -289,6 +288,7 @@ function dashboardView() {
   </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
   ${(la => la ? `<section class="card"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <section class="card"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  ${weightCard()}
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}

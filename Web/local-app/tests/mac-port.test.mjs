@@ -18,7 +18,7 @@ test("calendar keys (EngineSelfTest)", () => {
 });
 test("quest hash and deterministic board", () => {
   assert.equal(R.hash32("player-1|daily|2026-11-16"), 1147006096);
-  assert.equal(R.board("player-1", t).map(b => b.def.key).join(","), "log_workout,reps_100,react_friend,workouts_5,workouts_3");
+  assert.equal(R.board("player-1", t).map(b => b.def.key).join(","), "log_workout,reps_100,react_friend,sleep_8h,workouts_5,workouts_3");
 });
 test("workout XP, level curve, season", () => {
   assert.equal(R.xpForWorkout(5000, 50, 1800), 389);
