@@ -133,6 +133,8 @@ export function board(userID, t) {
   const dk = dayKey(t), wk = weekKey(t);
   return [
     ...pickDeterministic(DAILY_QUESTS, 3, `${userID}|daily|${dk}`).map(def => ({ def, kind: "daily", period: dk, id: `${userID}:daily:${dk}:${def.key}`, expiresAt: dayEnd(t) })),
+    // Sleep is a daily quest every day (7.78.0): claim it by logging last night's sleep under Quests.
+    { def: { key: "sleep_8h", title: "Sleep 8 Hours", desc: "Get 8 hours of sleep and log it under Quests", metric: "sleep", target: 1, xp: 40 }, kind: "daily", period: dk, id: `${userID}:daily:${dk}:sleep_8h`, expiresAt: dayEnd(t) },
     ...pickDeterministic(WEEKLY_QUESTS, 2, `${userID}|weekly|${wk}`).map(def => ({ def, kind: "weekly", period: wk, id: `${userID}:weekly:${wk}:${def.key}`, expiresAt: weekEnd(t) })),
   ];
 }
