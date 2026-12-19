@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.86.0] - 2026-12-19: The app moves to endgamefitness.app
+
+Daniel: bought endgamefitness.app — migrate everything and launch it.
+
+### Changed
+- The app lives at endgamefitness.app (served from the domain root; still reachable under /endgamefitness/ while the move completes). batesai.org/endgamefitness 301-redirects to the new home; the API keeps proxying so old installs sync until they move.
+- Google sign-in works on the new domain with zero console changes: the dance stays on batesai.org (already registered) and comes back with a one-use handoff code that mints this domain's own session. Apple sign-in stays on batesai.org only.
+- One build installs everywhere: the manifest uses relative identity, install advice follows the address, and a banner on the old address points movers over.
+- Settings → Backup gains a move file: download everything saved on one address (program, players, logs, nutrition, Portion Daily data) and import it on the other. Signing in syncs the account side separately.
+
 ## [7.85.0] - 2026-12-19: Track a goal inside a custom program
 
 Daniel: integrate goals even when building your own program.

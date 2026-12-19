@@ -7,7 +7,7 @@
 //
 //   BASE=http://127.0.0.1:4318/ node scripts/release-screenshots.mjs        local: serve first with
 //                                                                           (cd Web/local-app && node tests/e2e/serve.mjs .)
-//   BASE=https://batesai.org/endgamefitness/ node scripts/release-screenshots.mjs        the live app after a merge
+//   BASE=https://endgamefitness.app/ node scripts/release-screenshots.mjs        the live app after a merge
 //
 // Needs Playwright somewhere on the machine (it is not a repo dependency; never add it to package.json):
 //   PLAYWRIGHT_DIR=/path/to/folder/with/node_modules   CHROMIUM=/path/to/chrome (optional)

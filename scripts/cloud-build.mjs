@@ -21,6 +21,9 @@ await writeFile(root + "Server/functions/_lib/build-info.mjs",
 
 await rm(root + "dist", { recursive: true, force: true });
 await mkdir(root + "dist", { recursive: true });
+// 7.86.0: the app lives at the domain root (endgamefitness.app) and stays reachable under
+// /endgamefitness/ while batesai.org redirects over. Same files, both paths.
+await cp(root + "build/web", root + "dist", { recursive: true });
 await cp(root + "build/web", root + "dist/endgamefitness", { recursive: true });
 // check-live compares what is served with these, so a half-published or stale release shows up.
 // Folders (splash/ since 7.58.0) are listed file by file as "splash/launch-750x1334.png".
@@ -28,9 +31,10 @@ const files = {};
 for (const name of (await readdir(root + "dist/endgamefitness", { recursive: true, withFileTypes: true }))
   .filter((d) => d.isFile()).map((d) => (d.parentPath ?? d.path).slice((root + "dist/endgamefitness").length).replace(/^[\\/]/, "").split(/[\\/]/).concat(d.name).filter(Boolean).join("/")).sort())
   files[name] = createHash("sha256").update(await readFile(root + "dist/endgamefitness/" + name)).digest("hex");
+await writeFile(root + "dist/version.json", JSON.stringify({ ...info, files }) + "\n");
 await writeFile(root + "dist/endgamefitness/version.json", JSON.stringify({ ...info, files }) + "\n");
-// Only /endgamefitness and /api/endgame are routed here from batesai.org; the root is for previews.
-await writeFile(root + "dist/_redirects", "/ /endgamefitness/ 302\n");
+// The domain root is the app now (endgamefitness.app); /endgamefitness/ keeps working while batesai.org redirects over.
+await rm(root + "dist/_redirects", { force: true });
 // Without a 404 page Pages answers a missing module with the front page, which hides broken releases.
-await writeFile(root + "dist/404.html", "<!doctype html><meta charset=utf-8><title>Not found</title><p>Not found. <a href=\"/endgamefitness/\">Endgame Fitness</a></p>\n");
+await writeFile(root + "dist/404.html", "<!doctype html><meta charset=utf-8><title>Not found</title><p>Not found. <a href=\"/\">Endgame Fitness</a></p>\n");
 console.log(`Release ${version} (${commit.slice(0, 10)}) staged in dist/`);

@@ -261,6 +261,31 @@ export async function onRequest({ request, env, params }) {
       return reply({ error: "Invalid request origin or content type" }, 403);
     if (!env.DB) return reply({ error: "Storage is unavailable" }, 503);
     await ensureSchema(env.DB);
+    // Cross-domain sign-in handoff (7.86.0): the Google dance stays on batesai.org (already registered
+    // there), whose callback mints a single-use code and sends the browser here with it. Redeeming the
+    // code creates this domain's own batesai_session cookie. No provider secrets involved.
+    if (path === "handoff" && request.method === "GET") {
+      const hurl = new URL(request.url);
+      const code = hurl.searchParams.get("code") || "";
+      const toRaw = hurl.searchParams.get("to") || "/";
+      const to = /^\/[A-Za-z0-9/_.-]*$/.test(toRaw) ? toRaw : "/";
+      const fail = (reason) => Response.redirect(`${hurl.origin}${to}${to.includes("?") ? "&" : "?"}signin=${reason}`, 302);
+      if (!/^[a-f0-9]{64}$/.test(code)) return fail("bad");
+      const handoff = await env.DB.prepare(
+        "DELETE FROM auth_handoff_codes WHERE code_hash=? AND expires_at>? RETURNING user_id"
+      ).bind(await hash(code), now()).first().catch(() => null);
+      const user = handoff && await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(handoff.user_id).first().catch(() => null);
+      if (!user) return fail("expired");
+      const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = [...tokenBytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+      await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?,?,?,?)")
+        .bind(crypto.randomUUID(), user.id, await hash(token), now() + 30 * 24 * 60 * 60).run();
+      return new Response(null, { status: 302, headers: {
+        Location: `${hurl.origin}${to}${to.includes("?") ? "&" : "?"}signin=ok`,
+        "Set-Cookie": `batesai_session=${token}; Path=/; Max-Age=${30 * 24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`,
+        "Cache-Control": "no-store",
+      } });
+    }
     const user = await session(request, env);
     if (!user)
       return reply({ error: "Sign in with your BatesAI account to continue" }, 401);

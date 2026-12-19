@@ -9,8 +9,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-const BASE = (process.env.BASE || "https://batesai.org").replace(/\/$/, "");
-const production = BASE === "https://batesai.org";
+const BASE = (process.env.BASE || "https://endgamefitness.app").replace(/\/$/, "");
+const production = BASE === "https://batesai.org" || BASE === "https://endgamefitness.app" || BASE === "https://www.endgamefitness.app";
+// 7.86.0: the app lives at the domain root on endgamefitness.app, under /endgamefitness/ on batesai.org.
+const APP_PATH = process.env.APP_PATH || (BASE.includes("endgamefitness.app") ? "" : "/endgamefitness");
 let commit = process.argv[2];
 if (!commit) {
   try { commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch {}
@@ -48,14 +50,14 @@ async function check(name, run) {
 }
 
 await check("app files", async () => {
-  const { status, body } = await settled("/endgamefitness/version.json");
+  const { status, body } = await settled(`${APP_PATH}/version.json`);
   report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
   const files = Object.entries(body?.files ?? {});
   const bad = [];
   for (let i = 0; i < files.length; i += 8) {
     await Promise.all(files.slice(i, i + 8).map(async ([name, hash]) => {
       // The query defeats name-keyed edge caching; pages may redirect to their extensionless URL.
-      const response = await get(`/endgamefitness/${name}?check=${commit.slice(0, 10)}`, { redirect: "follow" });
+      const response = await get(`${APP_PATH}/${name}?check=${commit.slice(0, 10)}`, { redirect: "follow" });
       if (response.status !== 200) return bad.push(`${name} HTTP ${response.status}`);
       if (/\.m?js$/.test(name) && !/javascript/.test(response.headers.get("content-type") || "")) bad.push(name + " wrong type");
       // Cloudflare may rewrite HTML on the way out, so only its status is checked.

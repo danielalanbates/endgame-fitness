@@ -50,7 +50,7 @@ test("Finish your setup shows after a skip and clears on a rebuild or dismiss; e
 
 test("Save your progress is for device-only players with training logged, links Google sign-in, and can be dismissed", () => {
   assert.match(app, /const save = !ui\.user && store\.deviceOnly && !store\.saveHintDismissed && t\.sessions\.length > 0/);
-  assert.match(app, /href="\/api\/auth\/oauth\/google\?return_to=\$\{encodeURIComponent\("\/endgamefitness\/"\)\}">Sign In with Google/);
+  assert.match(app, /\$\{signInUrl\("google"\)\}">Sign In with Google/, "save card signs in from wherever the app is served");
   assert.match(app, /dismissSaveHint\(\) \{ store\.saveHintDismissed = true;/);
 });
 

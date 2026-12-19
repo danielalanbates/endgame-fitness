@@ -1,7 +1,7 @@
 # Endgame Fitness design system: Forge (7.56.0)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Daniel asked for a polished look that doesn't read as a generic website with emojis, and said "All graphics should be custom made". He picked **Forge** out of two directions on 2026-12-18. This page is the reference for anyone (person or AI) changing how the web app looks.
 

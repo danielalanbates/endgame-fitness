@@ -1,7 +1,7 @@
 # Skip a workout, with a reason that reshapes the program
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Daniel (2026-12-16): "there needs to be an option to skip a workout and the user should have to say why and choose from a list. the list should effect the program in the future. and i would like a pop up window with a thinking animation while the software remakes the program for the user. there's a dragon pic you can use"
 

@@ -1,7 +1,7 @@
 # BatesAI account sign-in for Endgame Fitness
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-Website: https://batesai.org/endgamefitness/ · Support: help@batesai.org
+Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 ## Provider choice
 
