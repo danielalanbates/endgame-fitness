@@ -1019,3 +1019,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .rank-btns { display: flex; gap: 4px; flex: none; } .rank-btns .btn { min-width: 40px; min-height: 40px; display: grid; place-items: center; }
 .style-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 8px; }
 .style-picks .goal small { font-size: 12px; color: var(--muted); }
+/* Nutrition (7.76.0, merged from Portion Daily) */
+.nut-bar { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }
+.nut-track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.nut-track i { display: block; height: 100%; background: var(--accent); }
+.nut-log p { margin: 4px 0; }
+.caption.blocked { color: var(--accent-text); }
