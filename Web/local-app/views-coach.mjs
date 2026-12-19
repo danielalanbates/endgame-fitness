@@ -3,9 +3,10 @@
 // account before asking the model, and the tab shows the user exactly what the coach sees.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, api, actions, render } from "./core.mjs";
+import { ui, T, G, cur, esc, api, actions, render, persist, note, store, unit, libraryMatch, saveAnswersToAccount } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as SC from "./smart-coach.mjs";
+import * as AS from "./account-sync.mjs";
 import { coachSummary, factCheckFlags } from "./coach-summary.mjs";
 
 const KEY = "endgamefitness.coach.v1";
@@ -59,6 +60,27 @@ export function smartCoachNotes(t) {
   return notes;
 }
 
+const imp = () => (ui.coach.import ||= {});
+/** Review-then-confirm import: the server only parses, so what lands in the log is exactly what the player approved. */
+function importSection() {
+  const s = imp(), rows = Array.isArray(s.rows) ? s.rows : [];
+  const totalSets = rows.reduce((n, r) => n + r.exercises.reduce((m, e) => m + e.sets.length, 0), 0);
+  const review = rows.map(r => {
+    const ex = r.exercises.map(e => {
+      const hit = libraryMatch(e.name);
+      const sets = e.sets.map(x => `${x.reps}${x.weight ? ` @ ${x.weight}${x.unit ? ` ${x.unit}` : ""}` : ""}${x.rir != null ? ` RIR ${x.rir}` : ""}`).join(", ");
+      const label = hit && hit.name !== e.name ? `${hit.name} (as "${e.name}")` : e.name;
+      return `<li>${esc(label)} — ${esc(sets)}${hit ? "" : ` <span class="caption">new exercise</span>`}</li>`;
+    }).join("");
+    return `<div style="margin:8px 0"><b>${esc(r.date)}${r.name ? ` · ${esc(r.name)}` : ""}</b><ul>${ex}</ul></div>`;
+  }).join("");
+  return `<details class="card"${rows.length || s.error ? " open" : ""}><summary><b>Import past training logs</b></summary>
+  <p class="caption">Paste old logs from another app, a spreadsheet or your notes — the AI reads the sets into a review below, and confirming adds them to this player's log. Future weights then build from your real history instead of population estimates. Strength sets only for now; nothing saves until you confirm. Imports never mint XP.</p>
+  <label class="field">Past log<textarea name="importText" rows="5" maxlength="12000" placeholder="Dec 1: Bench Press 3x8 @ 135 lb, Rows 3x10 @ 90">${esc(s.text || "")}</textarea></label>
+  <div class="row-end">${s.busy ? `<span class="muted">Reading…</span>` : `<button class="btn" data-act="importParse">Parse with AI</button>`}${rows.length && !s.busy ? ` <button class="btn primary" data-act="importConfirm">Add ${rows.length} workout${rows.length === 1 ? "" : "s"} (${totalSets} sets) to my log</button>` : ""}${(s.text || rows.length) && !s.busy ? ` <button class="btn" data-act="importClear">Clear</button>` : ""}</div>
+  ${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}${s.done ? `<p><b>${esc(s.done)}</b></p>` : ""}${review}</details>`;
+}
+
 export function coachView() {
   const s = state(), t = T(), g = G(), p = cur();
   const input = inputFromTraining(t, g);
@@ -81,6 +103,7 @@ export function coachView() {
   <div class="row-end"><button class="btn" data-act="coachClear" ${s.messages.length ? "" : "disabled"}>Clear chat</button><button class="btn primary" data-act="coachSend" ${s.busy ? "disabled" : ""}>${s.busy ? "Thinking…" : "Ask"}</button></div>
   ${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}</section>` : ""}
   <section class="card"><h3>SmartCoach notes</h3>${notes.map(n => `<p>${esc(n)}</p>`).join("")}</section>
+  ${ui.user ? importSection() : ""}
   <details class="card"><summary><b>What the coach sees</b></summary><p class="caption">${esc(summaryCaption)}</p><pre style="white-space:pre-wrap">${esc(summaryText)}</pre></details>
   ${p ? "" : `<p class="caption">Pick a player to see their training summary.</p>`}</div>`;
 }
@@ -117,6 +140,39 @@ Object.assign(actions, {
     const s = state();
     s.messages = []; s.serverSummary = null; s.draft = ""; s.error = "";
     saveSaved();
+    render();
+  },
+  async importParse() {
+    const s = imp();
+    if (s.busy || !ui.user) return;
+    const text = (globalThis.document?.querySelector(`[name="importText"]`)?.value || "").trim();
+    s.text = text; s.rows = []; s.error = ""; s.done = "";
+    if (!text) { render(); return; }
+    s.busy = true; render();
+    try {
+      const data = await api("log-import", "POST", { text }, 60000);
+      s.rows = Array.isArray(data.sessions) ? data.sessions : [];
+      if (!s.rows.length) s.error = "No countable strength sets found in that text.";
+    } catch (e) {
+      s.error = e.status === 503 ? "AI log import isn't set up yet — ask Daniel to add the AI binding in Cloudflare."
+        : e.status === 429 ? "Slow down — log imports allow 10 an hour."
+        : (e.message || "The import couldn't be read right now.");
+    } finally { s.busy = false; render(); }
+  },
+  importConfirm() {
+    const s = imp(), p = cur();
+    if (!s.rows?.length || !p) return;
+    const mapped = AS.mapImportSessions(s.rows, { unit: p.unit || unit(), resolve: n => libraryMatch(n) || null });
+    const n = AS.importSessions(store, p.id, mapped);
+    s.rows = []; s.text = ""; s.error = "";
+    s.done = n ? `${n} workout${n === 1 ? "" : "s"} added — future weights now build from your history.` : "Those workouts are already in your log.";
+    persist();
+    saveAnswersToAccount({ edited: false, reason: "workouts" });
+    render();
+  },
+  importClear() {
+    const s = imp();
+    s.text = ""; s.rows = []; s.error = ""; s.done = "";
     render();
   },
 });

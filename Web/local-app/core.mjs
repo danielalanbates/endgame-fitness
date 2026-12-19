@@ -170,9 +170,10 @@ export const checked = name => !!globalThis.document.querySelector(`[name="${nam
 
 export const API_TIMEOUT_MS = 8000;
 /** A hung server must never strand the "Restoring your session…" screen: every call aborts after API_TIMEOUT_MS. */
-export async function api(path, method = "GET", body) {
+export async function api(path, method = "GET", body, timeoutMs = API_TIMEOUT_MS) {
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), API_TIMEOUT_MS) : null;
+  const wait = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : API_TIMEOUT_MS;
+  const timer = ctl ? setTimeout(() => ctl.abort(), wait) : null;
   let r, data = {};
   try {
     r = await fetch("/api/endgame/" + path, { method, credentials: "same-origin", cache: "no-store", signal: ctl?.signal,
