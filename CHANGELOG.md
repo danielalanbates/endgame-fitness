@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.84.0] - 2026-12-19: Enter adds the exercise
+
+Daniel: in a manual workout, pressing Enter in Add Exercise went nowhere.
+
+### Fixed
+- Enter in the Add Exercise search (and the swap sheets' search) adds the top match and opens it in the workout: the first library exercise, else "Add as custom". An empty search does nothing.
+
 ## [7.83.0] - 2026-12-19: Focus areas — body parts and anaerobic systems
 
 Daniel: add focus areas that shape programming a lot: body parts or anaerobic systems.
