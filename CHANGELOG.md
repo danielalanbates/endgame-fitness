@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.69.0] - 2026-12-18: Warm-ups adapt to age, injury history and pain stops
+
+Daniel: "the number of warmups as well as duration and reps and sets of warmup movements should be influenced by injury history, age, and a variety of other factors".
+
+### Added
+- Strength days warm up longer and gentler with age and when anything is hurt: 55+ gets an extra drill and a longer pulse raise when the session is long enough to absorb it (75+ minutes), anyone with a ticked injury or a pain stop gets an extra drill, and drill reps scale down from 40+ (10s become 8s, timed build-ups untouched). Short sessions stay tight — they keep the gentler reps and the injury-aware routing instead of extra minutes.
+- Warm-up drills now route around pain stops, not just ticked injuries: a stopped joint gets no drill (the stop areas travel with the program like the stop keys do), and skill drills already carry their LADDER blocked areas.
+- `MODEL_VERSION` 14: saved programs rebuild once (mesocycle week kept) so the new warm-ups reach existing players.
+
 ## [7.68.0] - 2026-12-18: One Log pain button per exercise card
 
 Daniel: "the ... menu doesn't need log pain when it's a button already displayed".

@@ -195,6 +195,7 @@ export function makeCtx(config) {
     featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
     cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
     avoid: Array.isArray(c.avoid) ? c.avoid : [], // painKey()s of movements with a pain "stop" flag (pain-rules.mjs)
+    painAreas: Array.isArray(c.painAreas) ? [...c.painAreas] : [], // the areas those stops cover: warm-ups route around them and add extra prep
     goalId: c.goalId || null, age: Number.isFinite(c.age) ? c.age : null, // cardio-modality.mjs: the pursuit goal decides which activity the cardio uses; age gives an estimated heart-rate band
     modalityDay: c.modalityDay || null, // cardio-modality.mjs daysAround(): the leg training around this day and its place in the week's cardio
   };
@@ -493,9 +494,20 @@ export const WARM_DRILLS = {
 };
 export const BUILD_UPS = "Build-up Efforts (3 x 20 s, getting faster)";
 export function strengthWarmup(len, ctx) {
-  if (len >= 45) return { raise: 5, drills: ctx.healthGoal ? 4 : 3, ramp: 3 };
-  if (len >= 30) return { raise: 3, drills: 3, ramp: 2 };
-  return { raise: 2, drills: 3, ramp: 2 };
+  const base = len >= 45 ? { raise: 5, drills: ctx.healthGoal ? 4 : 3, ramp: 3 } : len >= 30 ? { raise: 3, drills: 3, ramp: 2 } : { raise: 2, drills: 3, ramp: 2 };
+  // Older, hurt, or previously-hurt players warm up longer and gentler (Daniel, 2026-12-18): an extra drill at 55+
+  // and when anything is marked injured or stopped, a longer pulse raise at 55+, and fewer reps per drill from 40+
+  // (scaled where the drills are picked — rep guidance costs no session time). Extra minutes only land when the
+  // session is long enough to absorb them (75+): short sessions are time-pressed by definition, and those players
+  // still get the gentler reps and the injury-aware drill routing. The session budget still wins: fitTime trims
+  // easy cardio first, and drill counts stay small so small-muscle volume still reaches MEV.
+  const sore = (ctx.injuries?.length || 0) + (ctx.painAreas?.length || 0) > 0;
+  const roomy = len >= 75, older = ctx.age >= 55;
+  return {
+    raise: base.raise + (older && roomy ? 1 : 0),
+    drills: base.drills + (older && roomy ? 1 : 0) + (sore ? 1 : 0),
+    ramp: base.ramp,
+  };
 }
 export const isLoadable = (it, ctx) => it.gear.filter(g => ctx.gear.includes(g)).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
 /** What the day's lifts train, from their movement patterns: "lower", "upper" or "full". */
@@ -506,15 +518,22 @@ export function trainedOf(lifts = []) {
 export const pulseRaiseName = (ctx, trained) => `Warm-up: Easy Cardio (${modalityFor(ctx, "pulse", { trained }).name})`;
 export function warmDrillItems(areasIn, count, ctx, exclude = new Set()) {
   const out = [], taken = new Set(exclude), areas = areasIn.length ? areasIn : [2, 0, 1];
+  // Ticked injuries have always ruled drills out; pain-stop areas do too now — a stopped joint gets no warm-up drill either.
+  const heldOut = [...(ctx.injuries || []), ...(ctx.painAreas || [])];
   let k = 0;
   while (out.length < count && k < 40) {
     const a = areas[k % areas.length]; k++;
-    const d = (WARM_DRILLS[a] || []).find(d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true) && !taken.has(d.name));
+    const d = (WARM_DRILLS[a] || []).find(d => disjoint(drillFlags(d, ctx), heldOut) && (d.gear ? !disjoint(d.gear, ctx.gear) : true) && !taken.has(d.name));
     if (!d) continue;
     taken.add(d.name);
-    out.push(item({ kind: "warmup", name: `Warm-up: ${d.name}`, minutes: 1, warmDrill: true }));
+    out.push(item({ kind: "warmup", name: `Warm-up: ${scaleWarmupReps(d.name, ctx)}`, minutes: 1, warmDrill: true }));
   }
   return out;
+}
+/** Fewer reps per warm-up drill from 40+: longer, gentler prep. Time-based build-ups ("3 x 20 s") are untouched. */
+export function scaleWarmupReps(name, ctx) {
+  if (!(ctx.age >= 40)) return name;
+  return String(name).replace(/\((\d+)( each (?:side|leg|way|arm))?\)/, (_, n, each) => `(${Math.max(5, Math.round(Number(n) * 0.8))}${each || ""})`);
 }
 export function liftWarmup(lifts, ctx, len) {
   const w = strengthWarmup(len, ctx), areas = [];
