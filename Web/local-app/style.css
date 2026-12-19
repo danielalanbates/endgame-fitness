@@ -1043,3 +1043,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .keys li { display: flex; align-items: center; gap: 10px; }
 kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-family: monospace; font-size: .82rem; text-align: center; }
 .chip { margin-bottom: 10px; }
+\n
+.bene { display: grid; gap: 8px; margin: 14px 0 4px; text-align: left; }
+.bene div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.bene b { display: block; font-size: .95rem; }
+.bene small { color: var(--muted); }\n

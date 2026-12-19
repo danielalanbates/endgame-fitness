@@ -120,8 +120,9 @@ const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div>
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
   const google = signInUrl("google"), apple = signInUrl("apple");
-  return `<main class="center-card" id="main"><section class="card signin"><span class="chip">Beta — free for life for beta members</span>${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
-  <ul class="feat"><li>Custom programs and mesocycles built around your goals, time and equipment</li><li>Nutrition with targets, meal plans and hard food rules</li><li>Quests, streaks, talents and community</li></ul>
+  return `<main class="center-card wide" id="main"><section class="card signin"><span class="chip">Beta — free for life for beta members</span>${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
+  <div class="bene"><div><b>Today's training, decided</b><small>Full Body Hypertrophy A · 52 min · built around your schedule, equipment and injuries</small></div><div><b>Food that fits the plan</b><small>2,400 kcal · 180 g protein · today's meals planned from foods your rules allow</small></div><div><b>Quests keep the streak alive</b><small>Sleep 8 hours · +120 XP · 6-day streak</small></div></div>
+  <ul class="feat"><li>Custom programs and mesocycles, rebuilt as life changes</li><li>Goals, focus areas and max-session training modes</li><li>Nutrition targets, meal plans, weight and sleep tracking</li><li>Manual workouts and full training history</li><li>Live heart rate from your wearable, mid-workout</li><li>Talents, PRs, progress charts and an avatar that grows with you</li><li>Quests, streaks, guilds and household players with PINs</li></ul>
   ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
   ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
   <a class="btn primary wide" href="${google}">Continue with Google</a>

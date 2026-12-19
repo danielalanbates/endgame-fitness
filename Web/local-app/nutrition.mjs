@@ -184,6 +184,22 @@ const PD_PRESET_MAP = { milk: "milk", egg: "egg", peanut: "peanut", soy: "soy", 
  * Pure: pass the parsed document. Blocked-by-current-rules foods are still copied — Portion Daily
  * already enforced the user's rules when they were logged; the report says how many came over.
  */
+/** Pull a food-diary document out of a .json file: either a move file (diary under
+ * keys["portiondaily.v2"]) or the raw diary document itself. Returns null when it is neither. */
+const isDiary = d => !!d && typeof d === "object" && !Array.isArray(d) && !!d.days && typeof d.days === "object" && !Array.isArray(d.days);
+/** Pull a food-diary document out of a .json file: either a move file (diary under
+ * keys["portiondaily.v2"]) or the raw diary document itself. Returns null when it is neither. */
+export function extractFoodDiary(doc) {
+  if (isDiary(doc)) return doc;
+  if (!doc || typeof doc !== "object") return null;
+  const raw = doc.keys?.["portiondaily.v2"];
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return isDiary(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
 export function convertPortionDaily(pd, date) {
   if (!pd || typeof pd !== "object") return null;
   const rules = pd.prefs?.rules || {}, meals = pd.prefs?.meals?.names?.length || 3;

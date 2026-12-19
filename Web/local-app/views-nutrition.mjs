@@ -134,7 +134,26 @@ export function nutritionSettingsCard() {
   <label class="field">Your own banned foods (comma-separated)<input name="nutBanned" value="${esc(s.bannedTerms)}" data-nut-setting="bannedTerms" placeholder="canned tuna, smoked salmon"></label>
   <button class="btn primary" data-act="nutSaveSettings">Save nutrition settings</button>
   <button class="btn" data-act="nutImportPd">Import food diary (settings + today's food)</button>
+  <label class="btn">Import food diary file…<input type="file" accept="application/json,.json" hidden data-change="nutImportFile"></label>
   <p class="caption">Exact targets, protein as a floor, and hard rules enforced at search, plan and log time.</p></section>`;
+}
+
+/** Merge a food-diary document (this browser's copy or a .json file) into today's nutrition. */
+export function importFoodDiary(pd) {
+  const conv = N.convertPortionDaily(pd, today());
+  if (!conv) return note("That food diary data could not be read.");
+  const d = state();
+  d.settings = { ...N.defaultNutritionSettings(), ...conv.settings };
+  const have = new Set((d.log[today()] || []).map(e => `${e.name}|${e.grams}`));
+  const fresh = conv.entries.filter(e => !have.has(`${e.name}|${e.grams}`));
+  d.log[today()] = [...(d.log[today()] || []), ...fresh];
+  const wDates = new Set(d.weights.map(w => w.date));
+  d.weights = [...d.weights, ...conv.weights.filter(w => !wDates.has(w.date))].sort((a, b) => a.date.localeCompare(b.date));
+  const sDates = new Set(d.sleep.map(s => s.date));
+  d.sleep = [...d.sleep, ...conv.sleep.filter(s => !sDates.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
+  saveNutrition(d);
+  note(`Food diary copied: settings filled, ${fresh.length} food item(s) for today, ${conv.weights.length} weigh-in(s).`);
+  render();
 }
 
 Object.assign(actions, {
@@ -188,20 +207,7 @@ Object.assign(actions, {
   async nutImportPd() {
     const pd = await readPortionDaily().catch(() => null);
     if (!pd) return note("No food diary data in this browser. If you moved addresses, use Settings → Move to endgamefitness.app first — then tap Import again.");
-    const conv = N.convertPortionDaily(pd, today());
-    if (!conv) return note("That food diary data could not be read.");
-    const d = state();
-    d.settings = { ...N.defaultNutritionSettings(), ...conv.settings };
-    const have = new Set((d.log[today()] || []).map(e => `${e.name}|${e.grams}`));
-    const fresh = conv.entries.filter(e => !have.has(`${e.name}|${e.grams}`));
-    d.log[today()] = [...(d.log[today()] || []), ...fresh];
-    const wDates = new Set(d.weights.map(w => w.date));
-    d.weights = [...d.weights, ...conv.weights.filter(w => !wDates.has(w.date))].sort((a, b) => a.date.localeCompare(b.date));
-    const sDates = new Set(d.sleep.map(s => s.date));
-    d.sleep = [...d.sleep, ...conv.sleep.filter(s => !sDates.has(s.date))].sort((a, b) => a.date.localeCompare(b.date));
-    saveNutrition(d);
-    note(`Food diary copied: settings filled, ${fresh.length} food item(s) for today, ${conv.weights.length} weigh-in(s).`);
-    render();
+    importFoodDiary(pd);
   },
   sleepLog() {
     const hours = Number(val("sleepHours"));
@@ -235,6 +241,15 @@ Object.assign(actions, {
 });
 
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
+  nutImportFile(input) {
+    const file = input.files?.[0]; if (!file) return;
+    file.text().then(text => {
+      let doc; try { doc = JSON.parse(text); } catch { return note("That file could not be read."); }
+      const pd = N.extractFoodDiary(doc);
+      if (!pd) return note("That file is not a food diary.");
+      importFoodDiary(pd);
+    }).catch(() => note("That file could not be read."));
+  },
   nutWear(input) {
     const file = input.files?.[0]; if (!file) return;
     file.text().then(text => {

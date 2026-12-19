@@ -130,3 +130,13 @@ test("clean-fuel picks earn quest progress, never penalties (7.82.0)", () => {
   const def = G.DAILY_QUESTS.find(q => q.key === "clean_3");
   assert.equal(def.metric, "cleanMeals");
 });
+
+test("extractFoodDiary accepts a move file or a raw diary, nothing else", () => {
+  const diary = { days: { "2026-12-19": { entries: [] } } };
+  assert.equal(N.extractFoodDiary(diary), diary);
+  assert.deepEqual(N.extractFoodDiary({ app: "endgamefitness-move", keys: { "portiondaily.v2": JSON.stringify(diary) } }), diary);
+  assert.equal(N.extractFoodDiary({ app: "endgamefitness-move", keys: {} }), null);
+  assert.equal(N.extractFoodDiary({ days: [1, 2] }), null);
+  assert.equal(N.extractFoodDiary(null), null);
+  assert.equal(N.extractFoodDiary("days"), null);
+});
