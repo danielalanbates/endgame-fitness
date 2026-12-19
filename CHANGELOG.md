@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.76.0] - 2026-12-19: Nutrition — Portion Daily merged in
+
+Daniel: combine Portion Daily into Endgame Fitness as a total health app; add its settings; one sleep line, not a sleep section; wearables if the web allows.
+
+### Added
+- Nutrition tab (Progress group on phones): exact targets from the training profile (protein as a floor), hard-rule food logging (a blocked food cannot be searched, planned or logged), a meal planner using allowed foods only, weight trend, custom foods — ported from Portion Daily (`nutrition.mjs`, `views-nutrition.mjs`, `Docs/NUTRITION.md`). Settings → Nutrition holds every Portion Daily setting. Sleep is one card (8 h default target). Wearables: live BLE heart rate where Web Bluetooth exists, plus Apple Health/CSV export import; HealthKit has no web API and is documented, not faked (`wearable.mjs`). Brand-domain findings in `Docs/NUTRITION.md`.
+
 ## [7.75.0] - 2026-12-19: Import past training logs with the AI coach's model
 
 Daniel: "i want to build in the ability to import exercise logs. the ai we use should be able to sift it and build a data base for the user which then can be used for more accurate programming".

@@ -23,6 +23,7 @@ import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
+import { nutritionView, nutritionSettingsCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -39,6 +40,7 @@ const SIDE_SUB = { goals: "programs" };
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"], ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
+  ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"],
   ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"],
   ["community", "Community", "Community", "people", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
@@ -56,7 +58,7 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
   ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
-  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements"]],
+  ["progress", "Progress", "chart", "var(--accent)", ["progress", "quests", "achievements", "nutrition"]],
   ["community", "Community", "people", "var(--accent)", ["community"]],
   ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
 ];
@@ -218,6 +220,7 @@ function content() {
     case "progress": return progressView();
     case "tools": return toolsView();
     case "coach": return coachView();
+    case "nutrition": return nutritionView();
     case "community": return communityView();
     case "settings": return settingsView();
     default: return dashboardView();
@@ -361,6 +364,7 @@ function settingsView() {
   <p class="caption">Between sets you hear one short beep; between exercises, three rising beeps and a longer buzz, and the bar says what is next. Warm-ups, stretches, cardio and walks never start a timer, and a superset only rests after the second exercise. Change or turn off one exercise's timer in its ⋯ menu during a workout. A Tabata has its own built-in timer with a different beep for go, rest, the last round and the finish; the same sound and vibration switches apply. If you are playing music or a podcast, timer beeps play over it and it keeps going. On an iPhone with the silent switch on, that means the beeps are silent. “Beep even with the silent switch on” makes them heard anyway, but then each beep pauses your music and you have to press play again: iPhone does not let a web app restart another app's audio.</p></section>
   <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, how your program protects you, and when to get medical care. It is built into the app and nothing is sent anywhere. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
+  ${nutritionSettingsCard()}
   ${programmingCard()}
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
