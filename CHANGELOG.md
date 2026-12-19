@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.72.0] - 2026-12-19: Injured days use the allotted time instead of banking it
+
+Daniel: a 2-hour limit produced about an hour of programming — "if the user is injured, shouldn't the program be implementing more beneficial training to get the best possible training in the user's allotted time?"
+
+### Added
+- When injuries or pain stops empty whole patterns, the session no longer ends short: surviving lifts grow up to two sets past their normal caps (their weekly groups are under volume from the lost lifts anyway), then a joint-safe Zone 2 block tops the day up to the time budget (capped at 20 min; pain-stop areas count as injuries when picking the modality). Healthy programs build exactly as before.
+- `MODEL_VERSION` 15: saved programs rebuild once (mesocycle week kept) so injured players get the fuller days.
+
 ## [7.71.0] - 2026-12-19: Finishing workout 1 lines up workout 2, not day 2
 
 Daniel: "when i clicked finish for workout 1 it auto advanced me to day 2 programming but i had another day 1 session to do".
