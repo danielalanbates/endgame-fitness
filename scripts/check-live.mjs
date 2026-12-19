@@ -49,7 +49,15 @@ async function check(name, run) {
   try { await run(); } catch (e) { report(false, name, e.message); }
 }
 
+const LEGACY = BASE === "https://batesai.org";
+// The old home keeps no app files anymore: it redirects everything to the new home.
 await check("app files", async () => {
+  if (LEGACY) {
+    const r = await get("/endgamefitness/version.json");
+    const loc = r.headers.get("location") || "";
+    report(r.status === 301 && loc === "https://endgamefitness.app/version.json", "old app URL redirects to the new home", "HTTP " + r.status);
+    return;
+  }
   const { status, body } = await settled(`${APP_PATH}/version.json`);
   report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
   const files = Object.entries(body?.files ?? {});
@@ -68,6 +76,11 @@ await check("app files", async () => {
 });
 await check("app page", async () => {
   const response = await get("/endgamefitness/");
+  if (LEGACY) {
+    const loc = response.headers.get("location") || "";
+    report(response.status === 301 && loc === "https://endgamefitness.app/", "old app page redirects to the new home", "HTTP " + response.status);
+    return;
+  }
   report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
 });
 await check("api version", async () => {
