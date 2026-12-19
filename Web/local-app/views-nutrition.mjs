@@ -56,11 +56,16 @@ export function nutritionView() {
   <section class="card form"><h3>${I("chart")} Weight trend</h3><p class="caption">${trend.n ? `Latest ${trend.latestKg} kg${trend.kgPerWeek != null ? ` · ${trend.kgPerWeek > 0 ? "+" : ""}${trend.kgPerWeek} kg/week over ${trend.n} weigh-ins` : ""}` : "No weigh-ins yet."}</p>
   <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="kg"> <button class="btn" data-act="nutWeigh">Log weight</button></span></section>
   <section class="card"><h3>${I("moon")} Sleep</h3><p class="caption">${esc(N.sleepAdvice(lastWear?.sleepHours ?? null, s.sleepTargetHours))}</p></section>
-  <section class="card form"><h3>${I("heart")} Wearables</h3><p class="caption">${W.wearableSupport().bluetooth ? "Live heart rate works in this browser." : "Live heart rate needs Chrome/Edge (Web Bluetooth). Everywhere else, import a health export file."} Direct phone-health sync has no web API, so it needs a future native shell.</p>
-  <button class="btn" data-act="nutHr">Connect heart-rate device</button> <span id="nut-hr" class="caption"></span>
-  <label class="btn">Import health export / CSV…<input type="file" accept=".xml,.csv,text/xml,text/csv" hidden data-change="nutWear"></label>
-  ${lastWear ? `<p class="caption">Last import: ${esc(lastWear.date)}${lastWear.steps ? ` · ${Math.round(lastWear.steps)} steps` : ""}${lastWear.restingHr ? ` · resting ${Math.round(lastWear.restingHr)} bpm` : ""}${lastWear.sleepHours ? ` · ${lastWear.sleepHours} h sleep` : ""}</p>` : ""}</section>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Nutrition data stays on this device; see Settings → Nutrition for targets and rules.</p></div>`;
+}
+
+/** Settings → Wearables: connect once here; live heart rate then shows only inside an active workout. */
+export function wearablesSettingsCard() {
+  const d = state(), lastWear = d.wearable.at(-1), conn = ui.nutritionHr;
+  return `<section class="card form"><h3>Wearables</h3><p class="caption">${W.wearableSupport().bluetooth ? "Live heart rate works in this browser. Connect a strap or watch in broadcast mode here; during a workout your heart rate shows at the top of the workout screen. Nowhere else." : "Live heart rate needs Chrome/Edge (Web Bluetooth). Everywhere else, import a health export file."} Direct phone-health sync has no web API, so it needs a future native shell.</p>
+  ${conn ? `<p class="row-between"><span>${I("heart")} ${esc(conn.name)}${ui.nutritionHrBpm ? ` · <b id="nut-hr">${ui.nutritionHrBpm} bpm</b>` : ` · <span id="nut-hr">waiting…</span>`}</span><button class="btn sm" data-act="nutHrStop">Disconnect</button></p>` : `<button class="btn" data-act="nutHr">Connect heart-rate device</button>`}
+  <label class="btn">Import health export / CSV…<input type="file" accept=".xml,.csv,text/xml,text/csv" hidden data-change="nutWear"></label>
+  ${lastWear ? `<p class="caption">Last import: ${esc(lastWear.date)}${lastWear.steps ? ` · ${Math.round(lastWear.steps)} steps` : ""}${lastWear.restingHr ? ` · resting ${Math.round(lastWear.restingHr)} bpm` : ""}${lastWear.sleepHours ? ` · ${lastWear.sleepHours} h sleep` : ""}</p>` : ""}</section>`;
 }
 
 /** Settings → Nutrition: every Portion Daily setting, in Endgame Fitness (goal, style, meals, rules, banned list, sleep). */
@@ -131,13 +136,14 @@ Object.assign(actions, {
     saveNutrition(d); note("Nutrition settings saved."); render();
   },
   async nutHr() {
-    const el = document.getElementById("nut-hr");
     try {
-      const conn = await W.connectHeartRate(bpm => { const e = document.getElementById("nut-hr"); if (e) e.textContent = `${conn.name}: ${bpm} bpm (tap Connect again to stop)`; });
-      ui.nutritionHr?.disconnect?.(); ui.nutritionHr = conn;
-      if (el) el.textContent = `${conn.name}: waiting for heart rate…`;
+      const conn = await W.connectHeartRate(bpm => { ui.nutritionHrBpm = bpm; ui.nutritionHrAt = Date.now(); const e = document.getElementById("live-hr"); if (e) e.textContent = `${bpm} bpm`; const s = document.getElementById("nut-hr"); if (s) s.textContent = `${bpm} bpm`; });
+      ui.nutritionHr?.disconnect?.(); ui.nutritionHr = conn; ui.nutritionHrBpm = null;
+      note(`${conn.name} connected. Your heart rate will show during workouts.`);
+      render();
     } catch (e) { note(e.message || "Could not connect."); }
   },
+  nutHrStop() { ui.nutritionHr?.disconnect?.(); ui.nutritionHr = null; ui.nutritionHrBpm = null; note("Heart-rate device disconnected."); render(); },
 });
 
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {

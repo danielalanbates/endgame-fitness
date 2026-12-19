@@ -23,7 +23,7 @@ import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { coachView } from "./views-coach.mjs";
-import { nutritionView, nutritionSettingsCard } from "./views-nutrition.mjs";
+import { nutritionView, nutritionSettingsCard, wearablesSettingsCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -365,6 +365,7 @@ function settingsView() {
   <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, how your program protects you, and when to get medical care. It is built into the app and nothing is sent anywhere. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
   ${nutritionSettingsCard()}
+  ${wearablesSettingsCard()}
   ${programmingCard()}
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
 }

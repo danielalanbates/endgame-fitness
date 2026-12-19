@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.77.0] - 2026-12-19: Wearables move to Settings
+
+Daniel: wearables belong under Settings; live heart rate only inside an active workout when connected.
+
+### Changed
+- Settings gains a Wearables card (connect/disconnect a BLE heart-rate device, import a health export). The Nutrition tab no longer carries it. During an active workout — and only then, and only while a device is connected — the workout header shows live bpm (`live-hr`, updated in place, never re-rendering the workout).
+
 ## [7.76.0] - 2026-12-19: Nutrition — Portion Daily merged in
 
 Daniel: combine Portion Daily into Endgame Fitness as a total health app; add its settings; one sleep line, not a sleep section; wearables if the web allows.
