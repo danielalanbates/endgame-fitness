@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.81.0] - 2026-12-19: Mobile Nutrition tab, today's food actually shows
+
+Daniel: mobile should have Nutrition in place of the Progress tab; today's Portion Daily food still missing; Breakfast/Lunch/Dinner must all list.
+
+### Fixed
+- Phones now have a Nutrition bottom tab where Progress was (Nutrition, Progress, Quests, Achievements under it); Train no longer lists Nutrition twice.
+- The diary day is the LOCAL calendar day, like Portion Daily (the UTC key filed evening meals under tomorrow, so today looked empty). Same fix for the sleep quest date.
+- Targets fall back to the Portion Daily body stats (latest weigh-in, height, age, sex) when the training profile lacks them — read-only, training answers untouched. Import also reads Portion Daily's IndexedDB copy when the localStorage mirror is missing, and says plainly to open Portion Daily in the same browser when neither has it.
+
 ## [7.80.0] - 2026-12-19: Streak hero, meal-grouped diary, Tools order, wording
 
 Daniel: streak still undersized and wrongly inside Community; Nutrition should list meals like Portion Daily; Tools below Equipment; "nothing changed" never said; "max sessions per day".

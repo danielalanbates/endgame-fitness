@@ -66,7 +66,7 @@ export function playerProfile(id, badge, unit, fmtWeight) {
 /** Sleep is a daily quest (7.78.0): log last night here; the backend estimate learns from claims and silence. */
 function sleepQuestCard() {
   const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const nowD = new Date(), todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`; // local day, like the diary
   const est = N.sleepEstimate([...d.sleep, ...d.wearable.filter(w => w.sleepHours).map(w => ({ date: w.date, hours: w.sleepHours, source: "wearable" }))], target, todayStr);
   const claimedToday = d.sleep.some(s => s.date === todayStr);
   return `<section class="card form"><h3>${I("moon")} Sleep — daily quest</h3>

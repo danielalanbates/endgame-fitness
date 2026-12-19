@@ -214,13 +214,17 @@ export function convertPortionDaily(pd, date) {
  * the silence, the more the estimate assumes the target is being missed, never the reverse.
  * nights: [{date, hours, source}]. Returns null with no data at all.
  */
+const pad2 = n => String(n).padStart(2, "0");
+const dayKeyLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
 export function sleepEstimate(nights, targetHours = 8, todayStr, windowDays = 14) {
   const logged = new Map((nights || []).filter(n => n.hours > 0).map(n => [n.date, n]));
-  if (!todayStr) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(todayStr || "")) return null;
+  const [Y, M, D] = todayStr.split("-").map(Number), noon = new Date(Y, M - 1, D, 12);
   const days = [];
   for (let i = windowDays - 1; i >= 0; i--) {
-    const d = new Date(todayStr + "T12:00:00"); d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10), hit = logged.get(key);
+    const d = new Date(noon); d.setDate(d.getDate() - i);
+    const key = dayKeyLocal(d), hit = logged.get(key);
     days.push({ date: key, hours: hit ? hit.hours : null, source: hit ? (hit.source || "logged") : "unclaimed", past: key < todayStr });
   }
   const known = days.filter(d => d.hours != null), missed = days.filter(d => d.hours == null && d.past);
@@ -260,4 +264,22 @@ export function autoImportNutrition(current, pd, date) {
     sleep: [...(d.sleep || []), ...conv.sleep].sort((a, b) => a.date.localeCompare(b.date)),
     autoImportedAt: date,
   };
+}
+
+/**
+ * Body stats from a Portion Daily document for targets when the training profile
+ * is missing them. Read-only: nothing here writes to the training answers.
+ */
+export function pdBodyStats(pd) {
+  try {
+    const prof = pd?.profile || {};
+    const w = (pd?.weights || []).filter(x => x.date && x.kg > 0).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    let age = null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(prof.birthDate || "");
+    if (m) {
+      const t = new Date();
+      age = t.getFullYear() - Number(m[1]) - ((t.getMonth() + 1 < Number(m[2]) || (t.getMonth() + 1 === Number(m[2]) && t.getDate() < Number(m[3]))) ? 1 : 0);
+    }
+    return { weightKg: w?.kg || null, heightCm: Number(prof.heightCm) || null, age, sex: prof.sex || null };
+  } catch { return { weightKg: null, heightCm: null, age: null, sex: null }; }
 }
