@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as N from "../nutrition.mjs";
 import * as W from "../wearable.mjs";
+import { readFileSync } from "node:fs";
 
 const prof = { weightKg: 80, heightCm: 178, age: 30, sex: "male", activity: "active" };
 
@@ -47,4 +48,11 @@ test("wearable import parses CSV and health-export XML", () => {
   const rows = W.parseAppleHealthXml(xml);
   assert.equal(rows[0].steps, 5000);
   assert.equal(W.wearableSupport().directSync, false); // no web API: documented, not faked
+});
+
+test("wearables live in Settings; live HR shows only in an active workout when connected", () => {
+  const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.doesNotMatch(read("views-nutrition.mjs").split("Settings → Wearables")[0].split("export function nutritionView")[1], /Wearables|nutHr/);
+  assert.match(read("app.mjs"), /wearablesSettingsCard\(\)/);
+  assert.match(read("views-train.mjs"), /ui\.nutritionHr \? ` <span class="chip">.*id="live-hr"/);
 });
