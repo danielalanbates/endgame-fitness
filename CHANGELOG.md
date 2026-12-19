@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.85.0] - 2026-12-19: Track a goal inside a custom program
+
+Daniel: integrate goals even when building your own program.
+
+### Added
+- Custom-priority players can track a goal for measurement: benchmarks, level-ups with celebrations, goal-level experience shaping and level history — while their own ranking keeps ruling the program. Track from the Goals page ("Track for benchmarks") or while setting priorities in onboarding; stop any time without touching priorities. Saved custom programs pick up tracking on rebuild (model 18); following a goal works exactly as before.
+
 ## [7.84.0] - 2026-12-19: Enter adds the exercise
 
 Daniel: in a manual workout, pressing Enter in Add Exercise went nowhere.
