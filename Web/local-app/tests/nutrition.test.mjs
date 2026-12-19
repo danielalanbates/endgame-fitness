@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as N from "../nutrition.mjs";
 import * as W from "../wearable.mjs";
+import * as G from "../game-rules.mjs";
 import { readFileSync } from "node:fs";
 
 const prof = { weightKg: 80, heightCm: 178, age: 30, sex: "male", activity: "active" };
@@ -119,4 +120,13 @@ test("sleep estimate uses local day math; PD body stats fill missing profile (7.
   assert.equal(fb.weightKg, 80.9);
   assert.equal(fb.heightCm, 177.8);
   assert.ok(fb.age >= 38 && fb.age <= 40);
+});
+
+test("clean-fuel picks earn quest progress, never penalties (7.82.0)", () => {
+  assert.equal(N.isCleanPick({ protein: 31, fiber: 0 }), true, "chicken breast");
+  assert.equal(N.isCleanPick({ protein: 9, fiber: 8 }), true, "lentils, fiber all-star");
+  assert.equal(N.isCleanPick({ protein: 1.1, fiber: 2.6 }), false, "banana: fine food, no bonus");
+  assert.equal(N.isCleanPick({}), false);
+  const def = G.DAILY_QUESTS.find(q => q.key === "clean_3");
+  assert.equal(def.metric, "cleanMeals");
 });

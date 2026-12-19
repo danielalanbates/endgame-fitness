@@ -152,6 +152,7 @@ export function workoutsView() {
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout">${condensed ? `${I("list")} Condensed` : `${I("menu")} Detailed`}</button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
+  <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Log a Manual Workout</button></div>
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
@@ -160,8 +161,7 @@ export function workoutsView() {
       <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
       ${startable(page) ? "" : `<p class="caption center wk-preview-note">A look ahead: ${esc(RL.cycleLabel(cyc).toLowerCase())}, planned for mesocycle week ${pos?.week ?? "–"}. It opens once this microcycle is done.</p>`}
       ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}</section></div>`}
-  <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Start Empty Workout</button>
-  ${t.schedule.length ? `<button class="btn wide" data-act="startRecovery">${I("walk")} Start Recovery Session</button>` : ""}</div></div>`;
+  ${t.schedule.length ? `<div class="wk-quick-actions"><button class="btn wide" data-act="startRecovery">${I("walk")} Start Recovery Session</button></div>` : ""}</div>`;
 }
 /** What setup.mjs needs to know about the player and the exercise. */
 function setupCtx(ex) {

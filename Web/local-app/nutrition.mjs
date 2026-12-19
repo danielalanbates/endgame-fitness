@@ -283,3 +283,9 @@ export function pdBodyStats(pd) {
     return { weightKg: w?.kg || null, heightCm: Number(prof.heightCm) || null, age, sex: prof.sex || null };
   } catch { return { weightKg: null, heightCm: null, age: null, sex: null }; }
 }
+
+/**
+ * A clean-fuel pick: protein or fiber all-star per 100 g (a whole-food signal from
+ * the macros the diary tracks). Rewards only — no food is ever labeled junk.
+ */
+export const isCleanPick = food => (Number(food?.protein) || 0) >= 15 || (Number(food?.fiber) || 0) >= 6;
