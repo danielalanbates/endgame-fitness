@@ -145,8 +145,11 @@ export function normalizeAnswers(a = {}) {
   if (o.dailyMinutes) o.sessionLengthAuto = true;
   if (!["Full Gym", "Home Gym", "Minimal", "Bodyweight"].includes(o.equipment)) o.equipment = d.equipment;
   // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, "allOut" programs the maximum
-  // recoverable workload. Anything else reads as the balanced default, so old saves build exactly as before.
-  o.intensity = ["balanced", "maxTime", "allOut"].includes(a?.intensity) ? a.intensity : "balanced";
+  // recoverable workload. "maxTraining" (Maximum, fastest progress) is all-out work run as often as the schedule
+  // allows: it maxes the sessions and time dials while days, equipment, injuries and age rules stay untouched.
+  // Anything else reads as the balanced default, so old saves build exactly as before.
+  o.intensity = ["balanced", "maxTime", "allOut", "maxTraining"].includes(a?.intensity) ? a.intensity : "balanced";
+  if (o.intensity === "maxTraining") { o.sessionsPerDay = 4; o.dailyMinutes = 0; }
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
   o.parkedGoal = normalizePursuitGoal(a?.parkedGoal);
@@ -274,7 +277,7 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     const f = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
     hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f, mev + 2));
     // All-out (Daniel, 2026-12-19): weekly volume targets sit at the MRV caps — the maximum recoverable workload.
-    if (a.intensity === "allOut") hi = cap;
+    if (a.intensity === "allOut" || a.intensity === "maxTraining") hi = cap;
     lo = Math.min(hi, Math.max(lo * tier.volume * f, mev));
     out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) };
   }
@@ -1033,8 +1036,9 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   const growth = w.muscle + 0.5 * w.strength + 0.3 * w.sport;
   const rampEnd = 1 + (tier.id === "55+" ? 0.5 : 1) * 0.3 * growth;
   // All-out (Daniel, 2026-12-19): the whole wave runs a rep harder — maximum workload, still shaped to the goal.
-  const startRir = a.intensity === "allOut" ? 2 : 3;
-  const endRir = Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (a.intensity === "allOut" ? 1 : 0));
+  const maxed = a.intensity === "allOut" || a.intensity === "maxTraining";
+  const startRir = maxed ? 2 : 3;
+  const endRir = Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (maxed ? 1 : 0));
   const weeks = [];
   for (let i = 0; i < loading; i++) {
     const t = loading === 1 ? 1 : i / (loading - 1);

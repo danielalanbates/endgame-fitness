@@ -40,9 +40,9 @@ const SIDE_SUB = {};
 export const TABS = [
   ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"], ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
-  ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"],
-  ["community", "Community", "Community", "people", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
+  ["community", "Community", "Community", "people", "var(--accent)"], ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"],
+  ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
 ];
 // Phones: five bottom tabs, like sections grouped (Daniel 2026-12-02: bottom menu bar, combine categories to fit). A group
 // with several sections shows a sub-tab strip at the top of the page; its bottom tab reopens the last section used.
@@ -282,8 +282,8 @@ function dashboardView() {
   return `<div class="page">${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
+  <section class="card streak-hero"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${g.streak.current || streak}-day streak</b><small>${g.streak.freezes ? `+ ${g.streak.freezes} freeze${g.streak.freezes === 1 ? "" : "s"} banked ${I("snowflake", { cls: "ico-sm" })}` : "Train today to keep it burning"}</small></div></section>
   <section class="card soft"><h3>Community</h3><div class="today">
-    <div class="tstat"><b>${I("flame")} ${g.streak.current || streak}</b><small>streak ${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div>
     <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
   </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
   ${(la => la ? `<section class="card"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}

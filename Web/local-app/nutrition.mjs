@@ -6,6 +6,25 @@
 
 export const NUTRITION_VERSION = 1;
 
+/** Meal names, shared with Portion Daily. Anything logged outside them lands under Other. */
+export const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
+export const mealName = n => MEALS[(Number(n) || 1) - 1] || `Meal ${n}`;
+/** Entries grouped for the diary: one section per meal, in meal order, then anything else. */
+export function groupByMeal(entries) {
+  const groups = [...MEALS, "Other"].map(name => ({ name, entries: [], totals: { kcal: 0, protein: 0, fat: 0, carbs: 0 } }));
+  for (const e of entries || []) {
+    const g = groups.find(g => g.name === e.meal) || groups.at(-1);
+    g.entries.push(e);
+    g.totals.kcal += e.kcal || 0; g.totals.protein += e.protein || 0; g.totals.fat += e.fat || 0; g.totals.carbs += e.carbs || 0;
+  }
+  return groups;
+}
+/** The meal it most likely is, from the time of day. */
+export function defaultMeal(date = new Date()) {
+  const h = date.getHours();
+  return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snack";
+}
+
 /** Built-in starter foods (per 100 g unless noted). Values are common USDA-style figures; users can add custom foods. */
 export const FOODS = [
   { id: "chicken-breast", name: "Chicken breast, cooked", kcal: 165, protein: 31, fat: 3.6, carbs: 0, fiber: 0 },
@@ -135,7 +154,7 @@ export function planDay(targets, settings, foods = FOODS) {
   for (let m = 0; m < Math.max(1, s.mealsPerDay); m++) {
     const main = byProtein[m % byProtein.length];
     const grams = Math.max(50, Math.round((perMealKcal * 0.7 / (main.kcal / 100)) / 10) * 10);
-    plans.push({ meal: m + 1, foodId: main.id, name: main.name, grams, ...scaleFood(main, grams) });
+    plans.push({ meal: m + 1, mealName: mealName(m + 1), foodId: main.id, name: main.name, grams, ...scaleFood(main, grams) });
   }
   return plans;
 }
@@ -180,6 +199,7 @@ export function convertPortionDaily(pd, date) {
   };
   const day = pd.days?.[date] || {};
   const entries = (day.entries || []).map(e => ({
+    meal: e.meal || "Other",
     name: e.brand ? `${e.name} (${e.brand})` : e.name, grams: Number(e.grams) || 0,
     ...scaleFood({ kcal: e.per100?.kcal || 0, protein: e.per100?.protein || 0, fat: e.per100?.fat || 0, carbs: e.per100?.carbs || 0, fiber: e.per100?.fiber || 0 }, Number(e.grams) || 0),
   })).filter(e => e.grams > 0);

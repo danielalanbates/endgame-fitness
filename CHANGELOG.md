@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.80.0] - 2026-12-19: Streak hero, meal-grouped diary, Tools order, wording
+
+Daniel: streak still undersized and wrongly inside Community; Nutrition should list meals like Portion Daily; Tools below Equipment; "nothing changed" never said; "max sessions per day".
+
+### Changed
+- The Dashboard streak is its own hero card above Community (64 px flame on desktop, 52 px elsewhere) — never inside the Community section again.
+- The Nutrition diary lists every meal (Breakfast, Lunch, Dinner, Snack, Other) with per-meal totals, like Portion Daily. Logging picks a meal (defaulted from the time of day); the Portion Daily import keeps each food's meal; the planner names its slots after the meals.
+- Sidebar order is now Program, Equipment, Tools, Settings. The Build Your Program question and the change list read "Max sessions per day".
+- Rebuilding with identical answers shows no change card at all instead of announcing that nothing changed.
+- New "Maximum — fastest progress" training intensity: all-out work run as often as the schedule allows (4 sessions a day, no daily time cap) while days, equipment, injuries and age rules stay untouched.
+
 ## [7.79.0] - 2026-12-19: Meal plan says what is missing; Settings shows your picture
 
 Daniel: meal plan was still empty; Google picture missing from Settings.

@@ -791,6 +791,8 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
   .side-foot > div:not(.caption) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .side-foot .sf-ic { font-size: 1.5rem; line-height: 1; vertical-align: -4px; margin-right: 2px; }
   .tstat b { font-size: 1.35rem; }
+  .streak-flame svg.ico { width: 64px; height: 64px; }
+  .streak-body b { font-size: 2rem; }
   .pcard-head .right b { font-size: 1.35rem; }
   .wk-head-left small { font-size: .95rem; }
   .btn.icon { font-size: 1.15rem; }
@@ -890,6 +892,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .stat { border-top: 3px solid var(--accent); }
 .tstat b, .stat b { font-family: "EF Display", "EF Text", sans-serif; font-weight: 800; letter-spacing: .01em; }
 .tstat.ring b { background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--panel-3) 0); color: var(--text); }
+/* Streak hero (7.80.0): the streak is its own card above Community, never inside it, with a big flame. */
+.streak-hero { display: flex; align-items: center; gap: 14px; }
+.streak-flame { color: var(--accent); line-height: 0; }
+.streak-flame svg.ico { width: 52px; height: 52px; }
+.streak-body b { font-size: 1.6rem; font-weight: 800; display: block; letter-spacing: .01em; }
+.streak-body small { color: var(--muted); }
 .stat.xp-big b, .levelup .lv { background: var(--hero); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .bar { background: var(--panel-3); height: 6px; } .bar span { background: var(--hero); }
 .bar.red span { background: var(--red); } .bar.blue span { background: var(--blue); }
@@ -1024,4 +1032,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .nut-track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .nut-track i { display: block; height: 100%; background: var(--accent); }
 .nut-log p { margin: 4px 0; }
+.nut-meal { padding: 8px 0; border-top: 1px solid var(--line); }
+.nut-meal:first-child { border-top: 0; }
 .caption.blocked { color: var(--accent-text); }

@@ -57,11 +57,11 @@ export function nutritionView() {
   <p class="caption">Targets from your body stats (BMR ${targets.bmr}, TDEE ~${targets.tdee}). Protein is a floor to clear, not a ceiling. ${hint ? esc(hint.text) : ""}</p></section>`
   : `<section class="card"><h3>${I("plate")} Today</h3><p class="muted">Add your age, weight and height in setup so nutrition targets can be built for you.</p></section>`}
   <section class="card form"><h3>Log food</h3><label class="field">Search foods<input name="nutQuery" type="search" placeholder="chicken, oats, yogurt…"></label>
-  <div class="row-end"><span class="inline"><input name="nutGrams" type="number" value="150" min="1" max="5000"> g</span><button class="btn" data-act="nutSearch">Search</button></div>
-  ${results}<div class="nut-log">${entries.map((e, i) => `<p class="row-between"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${i}">Remove</button></p>`).join("") || `<p class="muted">Nothing logged yet today.</p>`}</div>
+  <div class="row-end"><span class="inline"><input name="nutGrams" type="number" value="150" min="1" max="5000"> g</span><select name="nutMeal">${[...N.MEALS, "Other"].map(m => `<option ${m === N.defaultMeal() ? "selected" : ""}>${m}</option>`).join("")}</select><button class="btn" data-act="nutSearch">Search</button></div>
+  ${results}<div class="nut-log">${N.groupByMeal(entries).map(g => `<div class="nut-meal"><div class="row-between"><b>${esc(g.name)}</b><small>${g.entries.length ? `${g.totals.kcal} kcal · ${g.totals.protein} g protein` : "nothing logged"}</small></div>${g.entries.map(e => `<p class="row-between"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${entries.indexOf(e)}">Remove</button></p>`).join("")}</div>`).join("")}</div>
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
   <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or tap Import from Portion Daily in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
-  ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>Meal ${m.meal}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
+  ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>${esc(m.mealName || N.mealName(m.meal))}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Nutrition data stays on this device; see Settings → Nutrition for targets and rules.</p></div>`;
 }
 
@@ -110,14 +110,14 @@ Object.assign(actions, {
     if (!food) return;
     const check = N.checkFood(food.name, d.settings);
     if (!check.ok) return note(`Blocked — ${check.blockedBy}. It was not logged.`);
-    const grams = ui.nutritionGrams || 150;
-    (d.log[today()] ||= []).push({ name: food.name, grams, ...N.scaleFood(food, grams) });
+    const grams = ui.nutritionGrams || 150, meal = val("nutMeal") || N.defaultMeal();
+    (d.log[today()] ||= []).push({ meal, name: food.name, grams, ...N.scaleFood(food, grams) });
     saveNutrition(d); note(`${food.name} logged.`); render();
   },
   nutLogPlan(el) {
     const d = state(), m = (ui.nutritionPlan || []).find(x => x.meal === Number(el.dataset.meal));
     if (!m) return;
-    (d.log[today()] ||= []).push({ name: m.name, grams: m.grams, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber });
+    (d.log[today()] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber });
     saveNutrition(d); note(`Meal ${m.meal} logged.`); render();
   },
   nutRemove(el) { const d = state(); d.log[today()]?.splice(Number(el.dataset.i), 1); saveNutrition(d); render(); },
