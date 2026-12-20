@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.76.0] - 2026-12-20: Serving-first food logging with Daniel's breakfast seeds
+
+Daniel: "trying to log it in endgamefitness.app … it should default to serving sizes as the primary quantity as well. not grams."
+
+### Added
+- New `Web/local-app/food.mjs`: servings are the primary quantity on every entry (`{ foodId, servings, meal }`) and grams are never stored — `servingsFromGrams`/`gramsFromServings` only convert in and out for weighed amounts. Seed database covers the reported breakfast: Kirkland Signature protein bar (1 bar, 190 kcal, 21 g protein — previously missing), Quest protein bar, canned coconut milk (1/4 cup servings, so 150 g logs as 2.5 servings), homemade peanut-butter cookie and hazelnut chocolate treat (marked estimates). `customFood` shapes user-added foods the same way; `dayTotals` sums a meal or day. 6 tests in `Web/local-app/tests/food.test.mjs`.
+- `food.mjs` ships in the PWA build (`scripts/build-web.mjs` FILES).
+
+
 ## [7.75.0] - 2026-12-19: Import past training logs with the AI coach's model
 
 Daniel: "i want to build in the ability to import exercise logs. the ai we use should be able to sift it and build a data base for the user which then can be used for more accurate programming".
