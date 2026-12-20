@@ -263,10 +263,11 @@ function searchResults(d) {
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
-    const serving = food.portions?.[0];
-    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(food.id)}" aria-label="Log ${grams} grams of ${esc(food.name)}" title="Log ${grams} g">${I("plus")}</button>`;
-    const portion = serving ? ` <button class="nut-portion" data-act="nutLog" data-id="${esc(food.id)}" data-g="${serving.grams}">Log ${esc(serving.label)} · ${Math.round(serving.grams)} g</button>` : "";
-    return foodRow(food.name + (check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`), `${grams} g`, N.scaleFood(food, grams), s, act, check.ok ? "" : "flag", portion);
+    const serving = N.servingOf(food);
+    const each = serving ? serving.grams : grams; // serving first: the grams box stays for custom amounts
+    const amount = serving ? `${serving.label} (${Math.round(serving.grams)} g)` : `${each} g`;
+    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(food.id)}" data-g="${each}" aria-label="Log ${serving ? esc(serving.label) + " of " : ""}${esc(food.name)}" title="Log ${serving ? esc(serving.label) : `${each} g`}">${I("plus")}</button>`;
+    return foodRow(food.name + (check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`), amount, N.scaleFood(food, each), s, act, check.ok ? "" : "flag");
   }).join("");
   return `${rows ? `<table class="nut-table">${tableHead("Search result", s)}<tbody>${rows}</tbody></table>` : ""}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}</p>`).join("")}${!found.length ? `<p class="caption">No food found. Add it as a custom food below.</p>` : ""}`;
 }

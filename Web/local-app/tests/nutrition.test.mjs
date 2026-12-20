@@ -146,3 +146,19 @@ test("a planned day lands near the targets instead of stacking protein", () => {
     near(day.fat, targets.fatG, 0.6, 1.35, "fat");
   }
 });
+
+test("7.93.0: breakfast seeds exist and servings are the default amount", () => {
+  for (const id of ["kirkland-protein-bar", "quest-protein-bar", "coconut-milk-canned", "pb-cookie-homemade", "hazelnut-chocolate-treat"]) {
+    assert.ok(N.FOODS.some(f => f.id === id), "seed missing: " + id);
+  }
+  assert.ok(N.searchFoods("kirkland", {}).some(r => r.food.id === "kirkland-protein-bar"));
+  assert.ok(N.searchFoods("quest", {}).some(r => r.food.id === "quest-protein-bar"));
+  const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
+  assert.deepEqual(N.servingOf(kirkland), { label: "1 bar", grams: 60 });
+  assert.deepEqual(N.scaleFood(kirkland, 60), { kcal: 190, protein: 21, fat: 7, carbs: 16, fiber: 10, sugar: 2 });
+  assert.equal(N.defaultAmount(kirkland, 150), 60); // serving wins over the grams box
+  const chicken = N.FOODS.find(f => f.id === "chicken-breast");
+  assert.equal(N.servingOf(chicken), null);
+  assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
+  assert.equal(N.scaleFood(N.FOODS.find(f => f.id === "coconut-milk-canned"), 150).kcal, 296); // 150 g = 2.5 servings
+});

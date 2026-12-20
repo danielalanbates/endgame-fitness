@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.0] - 2026-12-20: Servings first in food search, with Daniel's breakfast seeds
+
+Daniel: "trying to log it in endgamefitness.app … it should default to serving sizes as the primary quantity as well. not grams." Plus the Kirkland protein bar had no entry at all.
+
+### Added
+- Search results with a labeled serving now lead with it: the row shows "1 bar (60 g)" with serving macros and the primary button logs one serving. The grams box stays for custom amounts, and weight-only foods read exactly as before. `N.servingOf`/`N.defaultAmount` (both exported for tests) pick the serving; entries still store grams so cloud sync, saved meals and the Portion Daily import read unchanged.
+- Five seed foods: Kirkland Signature protein bar (1 bar, 190 kcal, 21 g protein), Quest protein bar, canned coconut milk (1/4 cup servings, so 150 g is 2.5 servings), homemade peanut-butter cookie and hazelnut chocolate treat (values are common figures, not label data).
+
+### Fixed
+- "kirkland" and "quest" previously matched no food — only the search vocabulary knew those words.
+
 ## [7.92.0] - 2026-12-19: A manual workout counts for what is in it
 
 Before this, any manual workout ticked off the whole day, whatever it was.

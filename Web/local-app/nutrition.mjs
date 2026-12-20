@@ -52,6 +52,12 @@ export const FOODS = [
   { id: "lentils", name: "Lentils, cooked", kcal: 116, protein: 9, fat: 0.4, carbs: 20, fiber: 8 },
   { id: "bread", name: "Bread, whole wheat", kcal: 247, protein: 13, fat: 4, carbs: 41, fiber: 7 },
   { id: "cheese-cheddar", name: "Cheddar cheese (aged)", kcal: 416, protein: 25, fat: 34, carbs: 0, fiber: 0 },
+  // Packaged and homemade servings (Dec 20 2026: Daniel's breakfast — the Kirkland bar was missing from search).
+  { id: "kirkland-protein-bar", name: "Protein Bar, Kirkland Signature", kcal: 317, protein: 35, fat: 11.7, carbs: 26.7, fiber: 16.7, sugar: 3.3, portions: [{ label: "1 bar", grams: 60 }] },
+  { id: "quest-protein-bar", name: "Protein Bar, Quest", kcal: 317, protein: 33.3, fat: 11.7, carbs: 30, fiber: 21.7, sugar: 1.7, portions: [{ label: "1 bar", grams: 60 }] },
+  { id: "coconut-milk-canned", name: "Coconut milk, canned (full-fat)", kcal: 197, protein: 2, fat: 21.3, carbs: 2.8, fiber: 0, portions: [{ label: "1/4 cup", grams: 60 }] },
+  { id: "pb-cookie-homemade", name: "Peanut butter cookie, homemade", kcal: 486, protein: 14.3, fat: 28.6, carbs: 45.7, fiber: 2.9, sugar: 28.6, portions: [{ label: "1 cookie", grams: 35 }] },
+  { id: "hazelnut-chocolate-treat", name: "Hazelnut chocolate treat", kcal: 584, protein: 8, fat: 40, carbs: 48, fiber: 0, sugar: 40, portions: [{ label: "1 piece", grams: 12.5 }] },
 ];
 
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
@@ -104,6 +110,16 @@ export const searchFoods = (query, settings, foods = FOODS) =>
 export const EXTRAS = ["sugar", "satFat", "sodiumMg", "alcohol"];
 const emptyTotals = () => ({ kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0, sugar: 0, satFat: 0, sodiumMg: 0, alcohol: 0 });
 const addTo = (t, e) => { for (const k in t) t[k] += e[k] || 0; };
+
+/** First labeled serving, if the food has one ({ label, grams }); null when it only comes by weight. */
+export const servingOf = food => {
+  const p = food?.portions?.[0];
+  const label = p?.label ?? (Array.isArray(p) ? p[0] : null);
+  const grams = Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN));
+  return grams > 0 && label ? { label: String(label), grams } : null;
+};
+/** Serving-first default amount: the serving when the food has one, else the typed gram fallback. */
+export const defaultAmount = (food, fallbackGrams = 150) => servingOf(food)?.grams ?? Math.max(1, Number(fallbackGrams) || 150);
 
 /** Scale a per-100 g food to a gram amount. */
 export const scaleFood = (food, grams) => {
