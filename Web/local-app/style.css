@@ -1053,6 +1053,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 18px; }
 .rules legend { grid-column: 1 / -1; }
 \n
+.page.nutrition { max-width: 640px; }
 .nut-hero { display: flex; gap: 16px; align-items: center; margin: 4px 0 10px; }
 .nut-hero svg { width: 118px; height: 118px; flex: none; }
 .nut-ring-bg { fill: none; stroke: var(--line); stroke-width: 12; }

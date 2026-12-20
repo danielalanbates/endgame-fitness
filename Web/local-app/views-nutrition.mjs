@@ -97,7 +97,7 @@ export function nutritionView() {
   const results = (ui.nutritionSearch || []).map(({ food, check }) => check.ok
     ? `<button class="row-btn" data-act="nutLog" data-id="${food.id}"><span>${esc(food.name)}</span><em>${food.kcal} kcal · ${food.protein} g protein /100 g</em></button>`
     : `<p class="caption blocked">${I("warning")} ${esc(food.name)} — blocked by ${esc(check.blockedBy)}</p>`).join("");
-  return `<div class="page"><h1 class="page-title">Nutrition</h1>
+  return `<div class="page nutrition"><h1 class="page-title">Nutrition</h1>
   ${targets ? `<section class="card"><h3>${I("plate")} Today</h3>${nutRing(totals.kcal, targets.kcal)}${bar("Protein (floor)", totals.protein, targets.proteinG, "g")}${bar("Fat", totals.fat, targets.fatG, "g")}${bar("Carbs", totals.carbs, targets.carbsG, "g")}
   <p class="caption">Targets from your body stats (BMR ${targets.bmr}, TDEE ~${targets.tdee}). Protein is a floor to clear, not a ceiling.</p></section>
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}`
