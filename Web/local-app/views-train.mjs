@@ -102,7 +102,7 @@ export function workoutsView() {
   const todayStr = new Date().toDateString();
   const weekdayOf = w => String(w.dayOfWeek || "").split("·")[0].trim() || null;
   const doneToday = (label, w) => t.sessions.some(s => {
-    if (new Date(s.date).toDateString() !== todayStr || !RL.sameWorkout(s.programName, label)) return false;
+    if (!RL.matchesScheduledDay(s, label, w?.dayIndex, todayStr)) return false;
     const di = w?.dayIndex, wd = weekdayOf(w || {});
     if (Number.isInteger(s.dayIndex) && Number.isInteger(di)) return s.dayIndex === di;
     if (!wd || /^Day \d+$/i.test(wd)) return true;
@@ -495,6 +495,15 @@ function exSet(el) { const a = T().active; const e = a.exercises[Number(el.datas
 
 function finishSession(a) {
   const t = T(); cancelAutoFinish();
+  // A manual workout counts for today's scheduled day: stamp the open day's markers so the day
+  // shows done (rolling lap credit via rollDay, weekly via dayIndex). The "Workout" name stays.
+  if (!Number.isInteger(a.dayIndex) && !Number.isInteger(a.rollDay)) {
+    const tag = RL.manualDayTag(t);
+    if (tag) {
+      if (Number.isInteger(tag.dayIndex)) a.dayIndex = tag.dayIndex;
+      if (Number.isInteger(tag.rollDay)) a.rollDay = tag.rollDay;
+    }
+  }
   // planned + the rep range it was planned to: micro-cycle.mjs compares the next week against these (completed sets only are kept).
   const exercises = a.exercises.map(e => ({ ...e, plannedSets: e.sets.length, targetRepMin: e.targetRepMin ?? null, targetRepMax: e.targetRepMax ?? null,
     sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
