@@ -24,6 +24,19 @@ The diary lives in the browser under batesai.org, which this app (endgamefitness
 `batesai.org/portion-daily/` (website repo, `public/portion-daily/index.html`) downloads it; Settings → Nutrition →
 "Import food diary file" reads it. Do not put a redirect back on that path.
 
+## Account sync (7.91.0)
+
+Signed out, the diary stays in the browser. Signed in (Google or Apple), it follows the account, including health
+answers, so a safety restriction applies on every device.
+
+| Piece | Rule |
+|---|---|
+| Storage | `ef_nutrition_items` (migration 0009): one row per item: a day's food, check-in, weigh-in, sleep, wearable row, plus settings, health, plan, own foods, saved meals |
+| API | `GET/PUT /api/endgame/nutrition`, own rows only; account deletion removes them |
+| Merge | `nutrition-sync.mjs`: each edit stamps its item; the newest wins |
+| A device's first sync | The account wins for single values; food, saved meals and own foods from both sides are kept |
+| Shared devices | Only the signed-in person's own player syncs; a diary stays with the first account it synced to |
+
 ## Choosing the block
 
 Body figures, best first: measured body fat; else an estimate from waist and height; else BMI (marked rough, and the
@@ -62,13 +75,11 @@ elevated body fat is coaching judgment and the app says so.
 | Recipes | Saved meals cover repeat meals; per-serving recipes are not built |
 | Money pledges | Endgame has its own reward system; money stakes need care |
 | Per-meal alarms, menstrual-cycle-aware trend window settings, photo body check | Alarms need a native shell; photo check was experimental |
-| Account sync of nutrition | Data is on the device only; needs a D1 table and merge rules |
 
 ## Next steps, in order
 
-1. Sync nutrition to the account (same pattern as `account-sync.mjs`), keeping health answers on the device.
-2. Barcode lookup (Open Food Facts) behind the same rules gate.
-3. Let the coach read the block and today's intake.
+1. Barcode lookup (Open Food Facts) behind the same rules gate.
+2. Let the coach read the block and today's intake.
 
 ## Sleep
 

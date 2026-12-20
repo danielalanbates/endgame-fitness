@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.91.0] - 2026-12-19: Your food data follows your account
+
+Before this, only training synced; food data stayed on one device.
+
+### Added
+- Signed in, the food diary, rules, settings, health answers, weigh-ins, saved meals and nutrition plan are saved to the Google or Apple account and follow it between devices. Edits merge item by item; a new device never overwrites the account. Offline edits go up later.
+- Settings and the Nutrition tab say where the data is.
+- Deleting the Endgame profile deletes it from the account. The privacy page says what is stored.
+
 ## [7.90.1] - 2026-12-19: A way to bring a Portion Daily diary across
 
 ### Fixed

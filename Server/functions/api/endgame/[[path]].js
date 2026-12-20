@@ -2,6 +2,7 @@ import {raidRewards} from "../../_lib/weekly-raids.mjs";
 import {guildAction} from "../../_lib/guilds.mjs";
 import * as Social from "../../_lib/social-api.mjs";
 import * as Pain from "../../_lib/pain-api.mjs";
+import { getNutrition, putNutrition } from "../../_lib/nutrition-api.mjs";
 import {ensureSchema} from "../../_lib/migrate.mjs";
 import BUILD from "../../_lib/build-info.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
@@ -402,6 +403,8 @@ export async function onRequest({ request, env, params }) {
     if (path === "pain" && request.method === "GET") return reply(await Pain.listPain(env.DB,user.id,now()));
     if (path === "pain" && request.method === "POST") return reply(await Pain.logPain(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "pain/delete" && request.method === "POST") return reply(await Pain.deletePain(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "nutrition" && request.method === "GET") return reply(await getNutrition(env.DB,user.id,Number(new URL(request.url).searchParams.get("since")),Date.now()));
+    if (path === "nutrition" && request.method === "PUT") return reply(await putNutrition(env.DB,user.id,await boundedJSON(request),Date.now()));
     if (path === "social/block" && request.method === "POST") return reply(await Social.setBlock(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
@@ -514,6 +517,7 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("DELETE FROM ef_challenges WHERE challenger=? OR opponent=?").bind(user.id, user.id),
         env.DB.prepare("DELETE FROM ef_achievements WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_pain_events WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_nutrition_items WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_social_profiles WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_native_codes WHERE user_id=?").bind(
           user.id,

@@ -32,5 +32,9 @@ export default [
  {
   "name": "0008_pain.sql",
   "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- Per-exercise pain log: one row per pain report a player enters for one exercise (rules: pain-rules.mjs).\nCREATE TABLE IF NOT EXISTS ef_pain_events (\n id TEXT PRIMARY KEY,\n user_id TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n exercise TEXT NOT NULL CHECK(length(exercise) BETWEEN 1 AND 80),\n exercise_key TEXT NOT NULL,\n area TEXT,\n severity INTEGER NOT NULL CHECK(severity BETWEEN 1 AND 10),\n timing TEXT NOT NULL CHECK(timing IN ('during','after','next-day')),\n note TEXT NOT NULL DEFAULT '',\n occurred_at INTEGER NOT NULL,\n created_at INTEGER NOT NULL\n);\nCREATE INDEX IF NOT EXISTS ef_pain_user_time ON ef_pain_events(user_id, occurred_at);\n"
+ },
+ {
+  "name": "0009_nutrition.sql",
+  "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- A player's food diary and nutrition settings, one row per item (a day's food, a weigh-in, the settings), so two\n-- devices merge item by item and the newest edit of each wins (nutrition-api.mjs, Web/local-app/nutrition-sync.mjs).\nCREATE TABLE IF NOT EXISTS ef_nutrition_items (\n user_id TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n k TEXT NOT NULL CHECK(length(k) BETWEEN 1 AND 24),\n v TEXT NOT NULL,\n t INTEGER NOT NULL,\n seq INTEGER NOT NULL,\n PRIMARY KEY (user_id, k)\n);\nCREATE INDEX IF NOT EXISTS ef_nutrition_user_seq ON ef_nutrition_items(user_id, seq);\n"
  }
 ];
