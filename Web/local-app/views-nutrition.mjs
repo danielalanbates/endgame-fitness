@@ -434,8 +434,11 @@ function readSettings(d) {
 export function importFoodDiary(pd) {
   const conv = N.convertPortionDaily(pd, today());
   if (!conv) return note("That food diary data could not be read.");
-  put({ ...N.mergeFoodDiary(state(), conv), v: N.NUTRITION_VERSION });
-  note(`Food diary copied: your settings, ${Object.keys(conv.log).length} day(s) of food and ${conv.weights.length} weigh-in(s).`);
+  // File imports add rows, never replace: your settings here always win (Dec 20 2026: importing a small
+  // breakfast file must not wipe the targets). Fresh diaries still take the file's settings, since every
+  // one of theirs reads as the default (see mergeFoodDiary keepChanged).
+  put({ ...N.mergeFoodDiary(state(), conv, { keepChanged: true }), v: N.NUTRITION_VERSION });
+  note(`Food diary added: ${Object.keys(conv.log).length} day(s) of food and ${conv.weights.length} weigh-in(s). Your settings were kept.`);
   render();
 }
 
