@@ -103,8 +103,33 @@ export function checkFood(food, settings, meal = null, date = null) {
   return { ok: !r.banned, blockedBy: r.banned ? describeReasons(r.reasons) : null, unverified: r.unverified };
 }
 
+const words = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/** Token-based relevance for a food against the query. Null when a query word matches nothing.
+ *  Ranks like Portion Daily did: an exact-phrase hit beats words in order, which beat scattered words,
+ *  and a whole-word hit beats a mid-word one; shorter names win ties. */
+export function foodScore(food, query) {
+  const hay = words([food?.name, food?.brand].filter(Boolean).join(" "));
+  const toks = words(query);
+  if (!toks.length || !hay.length) return null;
+  const joined = hay.join(" ");
+  let score = 0;
+  if (joined.includes(toks.join(" "))) score += 100;
+  let order = -1, inOrder = true;
+  for (const t of toks) {
+    const i = hay.findIndex(w => w === t || w.startsWith(t) || w.includes(t));
+    if (i < 0) return null;
+    if (i <= order) inOrder = false;
+    else order = i;
+    score += hay[i] === t ? 10 : hay[i].startsWith(t) ? 5 : 2;
+  }
+  if (inOrder) score += 25;
+  return score - hay.join(" ").length / 1000;
+}
+/** Foods matching every query word, best first (was: one contiguous substring, so "kirkland protein
+ *  bar" missed "Protein Bar, Kirkland Signature"). Same { food, check } rows as before, plus score. */
 export const searchFoods = (query, settings, foods = FOODS) =>
-  foods.filter(f => f.name.toLowerCase().includes(String(query || "").toLowerCase())).map(f => ({ food: f, check: checkFood(f, settings) }));
+  foods.map(f => ({ food: f, check: checkFood(f, settings), score: foodScore(f, query) }))
+    .filter(r => r.score != null).sort((a, b) => b.score - a.score);
 
 /** Nutrients beyond the four columns, kept when the food data has them. */
 export const EXTRAS = ["sugar", "satFat", "sodiumMg", "alcohol"];

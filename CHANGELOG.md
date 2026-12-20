@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.1] - 2026-12-20: Food search ranks by relevance; diary file imports add without wiping settings
+
+Daniel: "it doesn't seem to rank results by relevance, like it did in portion daily" — "kirkland protein bar" matched nothing, because search needed one contiguous substring ("Protein Bar, Kirkland Signature" never contains it).
+
+### Fixed
+- `N.foodScore`/`N.searchFoods`: every query word must hit, in any order; exact-phrase beats words-in-order beats scattered words, whole-word beats mid-word, shorter names win ties. "kirkland protein bar" now opens with the Kirkland seed. Same `{ food, check }` rows plus `score`, best first.
+- Diary file imports (`Import food diary file`) add log rows and keep your settings here; previously the file's settings replaced them, so importing a small breakfast file would have wiped targets. Fresh diaries still take the file's settings.
+
+### Added
+- `Docs/NUTRITION.md` follow-ups note the next step: serving labels on diary rows.
+
 ## [7.93.0] - 2026-12-20: Servings first in food search, with Daniel's breakfast seeds
 
 Daniel: "trying to log it in endgamefitness.app … it should default to serving sizes as the primary quantity as well. not grams." Plus the Kirkland protein bar had no entry at all.

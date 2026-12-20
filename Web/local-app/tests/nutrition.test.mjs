@@ -162,3 +162,36 @@ test("7.93.0: breakfast seeds exist and servings are the default amount", () => 
   assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
   assert.equal(N.scaleFood(N.FOODS.find(f => f.id === "coconut-milk-canned"), 150).kcal, 296); // 150 g = 2.5 servings
 });
+
+test("7.93.1: a diary file import adds log rows and keeps your settings", () => {
+  const mine = { ...N.defaultNutritionSettings(), mealsPerDay: 5, dietStyle: "keto" };
+  const current = { settings: mine, log: {}, weights: [], sleep: [], daily: {}, customFoods: [], savedMeals: [], health: null };
+  const pd = { days: { "2026-12-20": { entries: [
+    { meal: "Breakfast", name: "Protein Bar", brand: "Kirkland Signature", grams: 60, per100: { kcal: 316.6667, protein: 35, fat: 11.6667, carbs: 26.6667, fiber: 16.6667 } },
+    { meal: "Breakfast", name: "Coconut milk, canned (full-fat)", grams: 150, per100: { kcal: 197, protein: 2, fat: 21.3, carbs: 2.8, fiber: 0 } },
+  ] } } };
+  assert.ok(N.extractFoodDiary(pd), "the file shape reads as a diary");
+  const conv = N.convertPortionDaily(pd, "2026-12-20");
+  assert.equal(conv.entries.length, 2);
+  assert.equal(conv.entries[0].name, "Protein Bar (Kirkland Signature)");
+  assert.deepEqual([conv.entries[0].kcal, conv.entries[0].protein], [190, 21]);
+  assert.equal(conv.entries[1].kcal, 296);
+  const once = N.mergeFoodDiary(current, conv, { keepChanged: true });
+  assert.equal(once.settings.mealsPerDay, 5, "customized setting survives");
+  assert.equal(once.settings.dietStyle, "keto", "customized setting survives");
+  assert.equal(once.log["2026-12-20"].length, 2, "both rows land");
+  const twice = N.mergeFoodDiary(once, conv, { keepChanged: true });
+  assert.equal(twice.log["2026-12-20"].length, 2, "importing twice adds nothing");
+});
+
+test("7.93.1: search ranks by relevance, any word order", () => {
+  assert.equal(N.searchFoods("kirkland protein bar", {})[0].food.id, "kirkland-protein-bar");
+  assert.equal(N.searchFoods("quest protein bar", {})[0].food.id, "quest-protein-bar");
+  assert.equal(N.searchFoods("coconut milk", {})[0].food.id, "coconut-milk-canned");
+  assert.equal(N.searchFoods("hazelnut chocolate", {})[0].food.id, "hazelnut-chocolate-treat");
+  const rows = N.searchFoods("protein bar", {});
+  assert.ok(rows.length > 1, "several foods match");
+  assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].score >= r.score, "best first"));
+  assert.ok(N.searchFoods("kirkland", {}).some(r => r.food.id === "kirkland-protein-bar"));
+  assert.equal(N.searchFoods("xyznosuchfood", {}).length, 0);
+});
