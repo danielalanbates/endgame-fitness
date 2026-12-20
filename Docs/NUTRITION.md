@@ -37,6 +37,15 @@ answers, so a safety restriction applies on every device.
 | A device's first sync | The account wins for single values; food, saved meals and own foods from both sides are kept |
 | Shared devices | Only the signed-in person's own player syncs; a diary stays with the first account it synced to |
 
+## Servings first (7.93.0)
+
+Search results with a labeled serving lead with it: the row reads "1 bar (60 g)" with the serving's
+macros and the primary button logs one serving. The grams box stays for custom amounts; foods without
+servings read exactly as before. Entries still store grams, so cloud sync, saved meals and the Portion
+Daily import read unchanged. Seed foods: Kirkland Signature and Quest protein bars, canned coconut milk
+(1/4-cup servings), homemade peanut-butter cookie and hazelnut chocolate treat. Follow-ups: show the
+serving label on diary rows (entries would need to carry it), and per-serving custom foods.
+
 ## Choosing the block
 
 Body figures, best first: measured body fat; else an estimate from waist and height; else BMI (marked rough, and the
