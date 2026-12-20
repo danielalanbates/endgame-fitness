@@ -9,6 +9,7 @@ import * as R from "./game-rules.mjs";
 import { KUDOS } from "./social.mjs";
 import { fmtWeight } from "./tools.mjs";
 import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs";
+import { HOME, inviteLink, share, shareNote, pendingInvite, clearInvite } from "./share.mjs";
 import { badge, title, questRow } from "./app.mjs";
 
 /** Feed reactions: the keys the server stores are the old emoji (kept so earlier reactions still count); the app draws its own icon for each. */
@@ -84,6 +85,7 @@ function friendsPane() {
   if (!ui.user) {
     const others = store.players.filter(p => p.id !== cur().id);
     return `<section class="card"><h3>${I("people")} Friends</h3><p class="muted">Sign in with BatesAI to add friends on other devices with a friend code. Everyone on this device already trains with you.</p>
+    <button class="btn sm" data-act="inviteFriend">${I("share")} Share Endgame</button>
     ${others.map(p => { const g = L.game(store, p.id); return `<div class="row-between friend"><button class="av-btn" data-act="viewPlayer" data-id="${p.id}">${badge(p, 32)} ${esc(p.name)}</button><small>Lv ${g.level} · ${R.rankBand(g.level)}</small></div>`; }).join("") || `<p class="caption">Add players on this device from the player menu.</p>`}</section>`;
   }
   const s = ui.social;
@@ -98,7 +100,7 @@ function friendsPane() {
   return `<section class="card"><div class="row-between"><h3>${I("people")} Friends</h3>${friends.length ? `<small>${active} of ${friends.length} trained this week</small>` : ""}</div>
   ${friends.length ? friends.map(row).join("") : `<p class="muted">No friends yet. Send your friend code to someone you train with, or enter theirs below.</p>`}</section>
   ${pending.length ? `<section class="card"><h3>${I("plus")} Friend requests</h3>${pending.map(f => `<div class="row-between friend"><b>${esc(f.name)}</b><span class="row-end"><button class="btn sm primary" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="1">${I("check")} Accept</button><button class="btn sm" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="0">Decline</button></span></div>`).join("")}</section>` : ""}
-  <section class="card"><h3>${I("share")} Add a friend</h3><div class="row-between"><span><small>Your friend code</small><b class="code">${esc(ui.user.friend_code)}</b></span><button class="btn sm" data-act="copyFriendCode">Copy code</button></div><div class="row2"><input name="friendCode" placeholder="Their friend code" autocomplete="off"><button class="btn primary" data-act="addFriend">Send request</button></div>
+  <section class="card"><h3>${I("share")} Add a friend</h3>${pendingInvite() && pendingInvite() !== ui.user.friend_code ? `<p class="caption"><b>A friend invited you.</b> Their code is filled in below: send the request to train together.</p>` : ""}<div class="row-between"><span><small>Your friend code</small><b class="code">${esc(ui.user.friend_code)}</b></span><span class="row-end"><button class="btn sm primary" data-act="inviteFriend">${I("share")} Invite a friend</button><button class="btn sm" data-act="copyFriendCode">Copy code</button></span></div><div class="row2"><input name="friendCode" placeholder="Their friend code" autocomplete="off" value="${esc(pendingInvite() && pendingInvite() !== ui.user.friend_code ? pendingInvite() : "")}"><button class="btn primary" data-act="addFriend">Send request</button></div>
   ${sent.length ? `<h4>Waiting for a reply</h4>${sent.map(f => `<div class="row-between friend"><span>${esc(f.name)}</span><small>Request sent</small></div>`).join("")}` : ""}
   <p class="caption">Friends, requests and levels come from your BatesAI account.</p></section>
   ${blocked ? `<section class="card">${blocked}</section>` : ""}`;
@@ -228,7 +230,12 @@ Object.assign(actions, {
   postComment(el) { const f = store.household.feed.find(x => x.id === el.dataset.id), text = val("comment").trim().slice(0, 500); if (text) { f.comments.push({ id: crypto.randomUUID(), playerId: cur().id, name: cur().name, text, at: now() }); persist(); render(); } },
   feedMore() { ui.feedLimit = (ui.feedLimit || 30) + 30; render(); },
   reloadSocial() { ui.social = null; render(); },
-  async addFriend() { try { await api("friends", "POST", { code: val("friendCode").trim() }); note("Friend request sent."); ui.social = null; render(); } catch (e) { note(e.message); } },
+  async inviteFriend() {
+    const url = ui.user?.friend_code ? inviteLink(ui.user.friend_code) : HOME;
+    const msg = shareNote(await share({ text: ui.user ? "Train with me on Endgame Fitness" : "A training program built around your goal", url }), url);
+    if (msg) note(msg);
+  },
+  async addFriend() { try { await api("friends", "POST", { code: val("friendCode").trim() }); clearInvite(); note("Friend request sent."); ui.social = null; render(); } catch (e) { note(e.message); } },
   async respondFriend(el) { try { await api("friends/respond", "POST", { id: el.dataset.id, accept: el.dataset.ok === "1" }); ui.social = null; render(); } catch (e) { note(e.message); } },
   createGuild() {
     const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A guild name is 3–32 characters.");

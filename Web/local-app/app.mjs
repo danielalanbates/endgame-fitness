@@ -22,6 +22,8 @@ import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
+import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
 import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
@@ -119,17 +121,8 @@ export function signInUrl(provider = "google") {
 const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>We've moved to endgamefitness.app</b><small>This address keeps working, but the app's new home is <a href="https://endgamefitness.app/">endgamefitness.app</a> — sign in with Google there and your account syncs over.</small></div></section>`;
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
-  const google = signInUrl("google"), apple = signInUrl("apple");
-  return `<main class="center-card wide" id="main"><section class="card signin"><span class="chip">Beta — free for life for beta members</span>${dragon(140)}<h1 class="grad">Endgame Fitness</h1><p class="muted">Real training. Epic progress. Your next level.</p>
-  <div class="bene"><div><b>Today's training, decided</b><small>Full Body Hypertrophy A · 52 min · built around your schedule, equipment and injuries</small></div><div><b>Food that fits the plan</b><small>2,400 kcal · 180 g protein · today's meals planned from foods your rules allow</small></div><div><b>Quests keep the streak alive</b><small>Sleep 8 hours · +120 XP · 6-day streak</small></div></div>
-  <ul class="feat"><li>Custom programs and mesocycles, rebuilt as life changes</li><li>Goals, focus areas and max-session training modes</li><li>Nutrition targets, meal plans, weight and sleep tracking</li><li>Manual workouts and full training history</li><li>Live heart rate from your wearable, mid-workout</li><li>Talents, PRs, progress charts and an avatar that grows with you</li><li>Quests, streaks, guilds and household players with PINs</li></ul>
-  ${!ui.authChecked ? `<p class="muted"><span class="spinner"></span> Restoring your session…</p>` : ""}
-  ${err ? `<p class="error">Sign-in could not be completed. Please try again.</p>` : ""}
-  <a class="btn primary wide" href="${google}">Continue with Google</a>
-  ${apple ? `<a class="btn wide" href="${apple}">Continue with Apple</a>` : `<p class="caption">Apple sign-in lives on batesai.org for now — Google signs you into the same account here.</p>`}
-  <p class="caption">Use your existing BatesAI account. Signed in, your onboarding answers are saved to your account so any device can restore them.</p>
-  <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
-  <a class="caption" href="./privacy.html">Privacy and data</a></section></main>`;
+  // The home page for people without an account (views-landing.mjs, 7.87.0).
+  return landingPage({ checking: !ui.authChecked, error: !!err, google: signInUrl("google"), apple: signInUrl("apple") });
 }
 function picker() {
   const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">${I("lock")}</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
@@ -143,8 +136,8 @@ function picker() {
 // Waiver → intro → GOAL → about you → what the goal needs (lifts, skills; skipped if it needs none) → equipment →
 // training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
-const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0 });
-const stepIds = o => ["waiver", "intro", "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
+const stepIds = o => ["waiver", ...(o.fromLanding ? [] : ["intro"]), "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
 // Forge-style step header: "Step N of M · Title" plus one line on why the step is asked.
 const STEP_INFO = {
   waiver: ["Safety first", "You need to accept these before you train."],
@@ -184,7 +177,7 @@ function onboarding() {
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = profileStep(o);
   const last = id === "profile";
-  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
+  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : o.fromLanding && !ui.user ? `<button class="btn" data-act="lpHome">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>${I("medical")} Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
 function finishOnboarding({ skipped = false } = {}) {
@@ -204,7 +197,7 @@ function finishOnboarding({ skipped = false } = {}) {
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
+  clearLandingPlan(); ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
 }
 
 // ---------- Shell ----------
@@ -271,7 +264,9 @@ function setupCards() {
   const finish = t.setupSkipped ? `<section class="card banner setup-card"><div><b>Finish your setup</b><small>You're on a starter plan. Answer the setup questions (schedule, equipment, injuries) so your program fits you. Takes about two minutes.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Finish Setup</button><button class="btn" data-act="dismissSetup">Dismiss</button></div></section>` : "";
   const save = !ui.user && store.deviceOnly && !store.saveHintDismissed && t.sessions.length > 0
     ? `<section class="card banner save-card"><div><b>Save your progress</b><small>Your training is only on this device. Sign in with Google to back it up and pick it up on your other devices.</small></div><div class="row-end"><a class="btn primary" href="${signInUrl("google")}">Sign In with Google</a><button class="btn" data-act="dismissSaveHint">Not Now</button></div></section>` : "";
-  return finish + save;
+  const invite = ui.user && pendingInvite() && pendingInvite() !== ui.user.friend_code
+    ? `<section class="card banner save-card"><div><b>A friend invited you</b><small>Send them a request to see each other's training and climb the same leaderboard.</small></div><div class="row-end"><button class="btn primary" data-act="tab" data-tab="community">Add your friend</button><button class="btn" data-act="dismissInvite">Not Now</button></div></section>` : "";
+  return finish + save + invite;
 }
 const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Review your new programming questions</b><small>We carried over your earlier answers and filled in priorities, sex, training age and injuries with sensible defaults. Check them when you have a minute.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
 function dashboardView() {
@@ -283,7 +278,6 @@ function dashboardView() {
     ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">${I("flame")} ${streak}-day streak</span><span class="chip">${I("star")} Level ${g.level}</span></div></div></div>`;
   }
-  const today = todaysWorkout(t);
   const xpNow = g.xp - R.xpForLevel(g.level), xpNeed = R.xpForLevel(g.level + 1) - R.xpForLevel(g.level);
   const quests = p ? L.activeQuests(store, p.id, now()).filter(q => q.kind === "daily") : [];
   const last7 = t.sessions.filter(s => !L.isRecovery(s) && Date.now() - new Date(s.date) < 7 * 864e5).length;
@@ -305,16 +299,20 @@ function dashboardView() {
   return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
+  <div class="dash"><div class="dash-main">
   <section class="card streak-hero"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${g.streak.current || streak}-day streak</b><small>${g.streak.freezes ? `+ ${g.streak.freezes} freeze${g.streak.freezes === 1 ? "" : "s"} banked ${I("snowflake", { cls: "ico-sm" })}` : "Train today to keep it burning"}</small></div></section>
-  <section class="card soft"><h3>Community</h3><div class="today">
-    <div class="tstat ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b><small>${p ? `${fmt(xpNow)} XP / to level ${g.level + 1}` : "Pick a player / to earn XP"}</small></div>
-  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}</div></section>
-  ${(la => la ? `<section class="card"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
-  <section class="card"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
-  ${weightCard()}
+  <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
+  </div><div class="dash-side">
+  <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
+    <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
+    <div class="lvl-info">${p ? `<b>${esc(g.title || R.rankBand(g.level))}</b><div class="meter"><i style="width:${Math.min(100, Math.round(xpNow / Math.max(1, xpNeed) * 100))}%"></i></div><small>${fmt(xpNow)} of ${fmt(xpNeed)} XP to level ${g.level + 1}</small>` : `<small>Pick a player to earn XP</small>`}</div>
+  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
+  ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
+  <div class="dash-weight">${weightCard()}</div>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
-  <div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
-  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}
+  </div></div>
   </div>`;
 }
 // ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard) ----------
@@ -524,7 +522,7 @@ function paint() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content">${subtabs()}${offlineBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content" data-tab="${ui.tab}">${subtabs()}${offlineBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -536,10 +534,18 @@ function paint() {
   runAfterRender();
 }
 setRender(doRender);
+initLanding(route, checkAuth);
 
 // ---------- Actions ----------
 Object.assign(actions, {
-  deviceOnly() { store.deviceOnly = true; persist(); route(); },
+  async deviceOnly() { await checkAuth(); if (!ui.user) { store.deviceOnly = true; persist(); } route(); },
+  dismissInvite() { clearInvite(); render(); },
+  lpHome() { // back from setup to the home page: drop the unused player the "Start" button made
+    const p = cur();
+    if (p && !L.game(store, p.id).onboarded && !L.training(store, p.id).sessions.length) L.deletePlayer(store, p.id);
+    if (!store.players.length) store.deviceOnly = false;
+    persist(); clearLandingPlan(); ui.onboarding = null; ui.stage = store.players.length ? "picker" : "signin"; render(); window.scrollTo(0, 0);
+  },
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
   tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
@@ -857,7 +863,9 @@ function boot() {
   addEventListener("hashchange", handleDeepLinks);
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; if (updateBusy(safeT(), ui)) { ui.updateReady = true; ui.updateDismissed = false; render(); return; } reloaded = true; location.reload(); }); } // mid-workout: wait and offer the update when it's done (update-bar.mjs)
-  checkAuth().then(() => { if (ui.stage === "signin") route(); });
+  // A first visit opens on the home page at once, not on "Loading…" while the account check runs.
+  if (!store.players.length && !store.deviceOnly && !new URLSearchParams(location.search).has("signin")) ui.stage = "signin";
+  checkAuth().then(() => { if (ui.stage === "signin" && ui.user) route(); else if (ui.stage === "signin") render(); });
   handleDeepLinks(); // strips old ?party= / #card= links (features removed in 7.60.0)
   render();
   afterLaunch(); // no splash screen: go straight to sign-in, the player picker or the app
