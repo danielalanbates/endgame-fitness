@@ -93,7 +93,7 @@ export function searchByName(items, query, nameOf = x => x.name) {
 
 const TIMED_PHRASES = ["plank", "hold", "wall sit", "side bridge", "dead hang", "cardio", "mobility", "stretch", "flow", "yoga",
   "incline walk", "jog", "jogging", "run", "running", "treadmill", "bike", "cycling", "elliptical", "min", "minute",
-  "battle rope", "battling rope", "sled push", "sled drag", "carry", "warm up", "cool down", "brisk walk", "easy walk",
+  "hike", "hiking", "swim", "swimming", "skiing", "skating", "kayaking", "paddling", "bike ride", "outdoor walk", "battle rope", "battling rope", "sled push", "sled drag", "carry", "warm up", "cool down", "brisk walk", "easy walk",
   "foam rolling", "breathing"];
 const STRAP_PHRASES = ["suspension", "trx", "inverted row", "ring row", "ring dip", "ring push up", "australian pull up", "body row"];
 /** ExerciseLibrary.inferTracking (name-only path plus library entry when known). */
@@ -104,7 +104,7 @@ export function inferTracking(name, entry) {
   const single = t => t.replace(/\bups\b/g, "up");
   const words = " " + single(normalizeName(parseTarget(name).name)) + " ";
   const has = p => words.includes(" " + single(normalizeName(p)) + " ");
-  if (TIMED_PHRASES.some(has)) return "timed";
+  if (TIMED_PHRASES.some(has) || /^ (walk|walking) $/.test(words)) return "timed";
   // Straps, rings and inverted rows are your own bodyweight on the gear. The library files several of them under "other" or no
   // equipment, which would otherwise read as a loaded lift, so these names win before the library entry is consulted.
   if (STRAP_PHRASES.some(has)) return "bodyweight";

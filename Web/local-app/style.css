@@ -1236,3 +1236,15 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .nut-days { border: 0; padding: 0; }
 .nut-days label { display: inline-flex; gap: 4px; margin: 0 12px 8px 0; align-items: center; }
 .nut-days input { appearance: auto; width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+
+/* What a manual workout already covers of today (manual-credit.mjs) */
+.wk-credit { display: grid; gap: 8px; }
+.wk-credit > div:first-child small { display: block; }
+.wk-credit-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+.wk-credit-list small { display: block; color: var(--muted); }
+.wk-credit-list .tag { flex: none; white-space: nowrap; }
+.wk-credit .wk-credit-list .tag.green { background: var(--ok); color: white; }
+.wk-credit-min { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wk-credit-min input { width: 6em; }
+.wk-plan-list li.wk-did > span { color: var(--muted); }
+.wk-plan-list li.wk-did .scheme-pill { opacity: .55; }

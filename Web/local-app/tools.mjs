@@ -85,10 +85,13 @@ export function plannedSets(ex, sessions, excludingId) {
 // Daniel (Dec 17 2026): "The Home Screen shouldn't show pounds next to cardio sessions but maybe distance".
 // The app logs cardio as time (durationSecs, or the block's planned minutes), not distance, so a cardio
 // session shows its distance only when a set carries one (distanceM, metres) and its cardio time otherwise.
-const AEROBIC_NAME = /\b(cardio|zone 2|bike|cycle|cycling|row|rower|rowing|run|running|jog|walk|swim|elliptical|stair|stairs|ski|treadmill|jump rope)\b/i;
+const AEROBIC_NAME = /\b(cardio|zone 2|bike|biking|bicycling|cycle|cycling|row|rower|rowing|run|running|jog|jogging|walk|walking(?! lunge)|hike|hiking|swim|swimming|elliptical|stair|stairs|stairmaster|step mill|ski|skiing|skating|paddling|kayaking|treadmill|jump rope)\b/i;
+// "Seated Cable Row" and "Farmer's Walk" read like cardio but are lifts.
+const CARRY_NAME = /\b(farmer'?s?|carry|monster|lunge)\b/i;
+const weighted = e => (e.sets || []).some(x => x.weight > 0 && x.reps > 0) && !(e.sets || []).some(x => x.durationSecs > 0);
 /** A cardio exercise: kind cardio / intervals / walk, or an aerobic name. Warm-ups never count. */
 export const isCardioExercise = e => !!e && e.kind !== "warmup" && !/^warm-up\b/i.test(e.name || "") &&
-  (["cardio", "intervals", "walk"].includes(e.kind) || AEROBIC_NAME.test(e.name || ""));
+  (["cardio", "intervals", "walk"].includes(e.kind) || (e.kind !== "lift" && AEROBIC_NAME.test(e.name || "") && !CARRY_NAME.test(e.name || "") && !weighted(e)));
 const done = x => x && x.completed !== false;
 /** Pounds lifted (completed sets, ramp-up sets left out). */
 export const liftVolume = s => (s?.exercises || []).filter(e => !e.ramp).reduce((v, e) => v + (e.sets || []).reduce((a, x) => a + (done(x) ? (x.reps || 0) * (x.weight || 0) : 0), 0), 0);

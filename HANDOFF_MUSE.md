@@ -128,6 +128,7 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
     is involved. The coach endpoint treats `env.AI` as optional and answers 503 when it is absent; the tab
     then falls back to SmartCoach notes. The coach is read-only: it recommends only and never changes the
     program. Llama 3.2 1B/3B are deprecated (410 Gone since 2026-11-20) — do not use them.
+- A manual workout finishes a day only when its contents cover it (`Web/local-app/manual-credit.mjs`, tests/manual-credit.test.mjs). Never stamp a day on a manual session without measuring it.
 
 ## 7. Product goal
 

@@ -65,30 +65,6 @@ export function matchesScheduledDay(s, label, dayIndex, todayStr) {
   return di !== null && Number.isInteger(dayIndex) && di === dayIndex;
 }
 
-/** Which scheduled day a manual workout belongs to: today's open day when it is still unfinished.
- * Rolling programs use the cycle day; weekly programs use today's weekday entry. Null when there
- * is nothing scheduled (rest day) or nothing unfinished. Manual sessions stamped with the returned
- * markers show the day done. */
-export function manualDayTag(t, now = Date.now()) {
-  if (!t || !Array.isArray(t.schedule)) return null;
-  const todayStr = new Date(now).toDateString();
-  const r = rollingState(t, now);
-  if (r) {
-    if (r.rest || !r.entry || !Number.isInteger(r.k)) return null;
-    const di = r.entry.dayIndex;
-    return { dayIndex: Number.isInteger(di) ? di : null, rollDay: r.k };
-  }
-  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const todayName = days[new Date(now).getDay()];
-  const wdOf = w => String(w.weekday || w.dayOfWeek || "").split("·")[0].trim();
-  const doneIdx = new Set((t.sessions || []).filter(s => s && new Date(s.date).toDateString() === todayStr && Number.isInteger(s.dayIndex)).map(s => s.dayIndex));
-  for (const w of t.schedule) {
-    if (!w || !Number.isInteger(w.dayIndex) || wdOf(w) !== todayName) continue;
-    if (doneIdx.has(w.dayIndex)) continue;
-    return { dayIndex: w.dayIndex, rollDay: null };
-  }
-  return null;
-}
 
 /**
  * Writes the day number (rollDay) onto every finished session that does not have one yet, read against the schedule the
