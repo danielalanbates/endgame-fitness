@@ -70,6 +70,12 @@ function readPortionDaily() {
   });
 }
 
+/** PD-style hero ring: eaten vs target, theme tokens only (no hex — see the token-only style test). */
+const nutRing = (eaten, target) => {
+  const pct = target > 0 ? Math.min(1, eaten / target) : 0, r = 52, c = 2 * Math.PI * r, left = target - eaten;
+  const center = left >= 0 ? `${Math.round(left)}` : `+${Math.round(-left)}`, sub = left >= 0 ? "kcal left" : "kcal over";
+  return `<div class="nut-hero"><svg viewBox="0 0 140 140" role="img" aria-label="${Math.round(eaten)} of ${Math.round(target)} kilocalories eaten"><circle cx="70" cy="70" r="${r}" class="nut-ring-bg"/><circle cx="70" cy="70" r="${r}" class="nut-ring-fg" stroke-dasharray="${(pct * c).toFixed(1)} ${c.toFixed(1)}"/></svg><div><b>${center}</b><small>${sub} · ${Math.round(eaten)} of ${Math.round(target)}</small></div></div>`;
+};
 const bar = (label, have, want, unitName) => {
   const pct = want > 0 ? Math.min(100, Math.round((have / want) * 100)) : 0;
   return `<div class="nut-bar"><span>${esc(label)}</span><div class="nut-track"><i style="width:${pct}%"></i></div><b>${Math.round(have)} / ${Math.round(want)} ${unitName}</b></div>`;
@@ -92,12 +98,13 @@ export function nutritionView() {
     ? `<button class="row-btn" data-act="nutLog" data-id="${food.id}"><span>${esc(food.name)}</span><em>${food.kcal} kcal · ${food.protein} g protein /100 g</em></button>`
     : `<p class="caption blocked">${I("warning")} ${esc(food.name)} — blocked by ${esc(check.blockedBy)}</p>`).join("");
   return `<div class="page"><h1 class="page-title">Nutrition</h1>
-  ${targets ? `<section class="card"><h3>${I("plate")} Today</h3>${bar("Calories", totals.kcal, targets.kcal, "kcal")}${bar("Protein (floor)", totals.protein, targets.proteinG, "g")}${bar("Fat", totals.fat, targets.fatG, "g")}${bar("Carbs", totals.carbs, targets.carbsG, "g")}
-  <p class="caption">Targets from your body stats (BMR ${targets.bmr}, TDEE ~${targets.tdee}). Protein is a floor to clear, not a ceiling. ${hint ? esc(hint.text) : ""}</p></section>`
+  ${targets ? `<section class="card"><h3>${I("plate")} Today</h3>${nutRing(totals.kcal, targets.kcal)}${bar("Protein (floor)", totals.protein, targets.proteinG, "g")}${bar("Fat", totals.fat, targets.fatG, "g")}${bar("Carbs", totals.carbs, targets.carbsG, "g")}
+  <p class="caption">Targets from your body stats (BMR ${targets.bmr}, TDEE ~${targets.tdee}). Protein is a floor to clear, not a ceiling.</p></section>
+  ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}`
   : `<section class="card"><h3>${I("plate")} Today</h3><p class="muted">Add your age, weight and height in setup so nutrition targets can be built for you.</p></section>`}
   <section class="card form"><h3>Log food</h3><label class="field">Search foods<input name="nutQuery" type="search" placeholder="chicken, oats, yogurt…"></label>
   <div class="row-end"><span class="inline"><input name="nutGrams" type="number" value="150" min="1" max="5000"> g</span><select name="nutMeal">${[...N.MEALS, "Other"].map(m => `<option ${m === N.defaultMeal() ? "selected" : ""}>${m}</option>`).join("")}</select><button class="btn" data-act="nutSearch">Search</button></div>
-  ${results}<div class="nut-log">${N.groupByMeal(entries).map(g => `<div class="nut-meal"><div class="row-between"><b>${esc(g.name)}</b><small>${g.entries.length ? `${g.totals.kcal} kcal · ${g.totals.protein} g protein` : "nothing logged"}</small></div>${g.entries.map(e => `<p class="row-between"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${entries.indexOf(e)}">Remove</button></p>`).join("")}</div>`).join("")}</div>
+  ${results}${N.groupByMeal(entries).map(g => `<section class="card"><div class="row-between"><h3>${esc(g.name)}</h3><button class="btn sm" data-act="nutMealFocus" data-meal="${esc(g.name)}">Log here</button></div><p class="caption">${g.entries.length ? `${g.totals.kcal} kcal · ${g.totals.protein} g protein` : "Nothing logged yet."}</p>${g.entries.map(e => `<p class="row-between nut-row"><span>${esc(e.name)} · ${e.grams} g</span><b>${e.kcal} kcal · ${e.protein} g P</b><button class="btn link" data-act="nutRemove" data-i="${entries.indexOf(e)}">Remove</button></p>`).join("")}</section>`).join("")}
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
   <section class="card"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or import your food diary in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>
   ${(ui.nutritionPlan || []).map(m => `<p class="row-between"><span>${esc(m.mealName || N.mealName(m.meal))}: ${esc(m.name)} · ${m.grams} g</span><b>${m.kcal} kcal · ${m.protein} g P</b><button class="btn link" data-act="nutLogPlan" data-meal="${m.meal}">Log it</button></p>`).join("")}</section>
@@ -157,6 +164,12 @@ export function importFoodDiary(pd) {
 }
 
 Object.assign(actions, {
+  nutMealFocus(el) {
+    const sel = document.querySelector('select[name="nutMeal"]');
+    if (sel) sel.value = el.dataset.meal || sel.value;
+    const q = document.querySelector('input[name="nutQuery"]');
+    if (q) q.focus();
+  },
   nutSearch() {
     const d = state();
     ui.nutritionSearch = N.searchFoods(val("nutQuery"), d.settings, [...N.FOODS, ...d.customFoods]);
