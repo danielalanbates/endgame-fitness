@@ -334,3 +334,61 @@
   .lp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
 @media (max-width: 360px) { .lp-brand b { display: none; } }
+
+/* 7.88.0: pick a goal and the programming starts. */
+.lp-pick { margin: 26px 0 14px; scroll-margin-top: 90px; }
+.lp-pick:focus { outline: none; }
+.lp .lp-pick-head { font: 800 1.25rem/1.2 "EF Display", sans-serif; text-transform: uppercase; letter-spacing: .02em; color: var(--text); margin: 0 0 12px; }
+.lp-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lp-goal { min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-bg); color: var(--text); font: 700 .95rem/1.2 inherit; text-align: left; cursor: pointer; }
+.lp-goal:hover, .lp-goal:focus-visible { border-color: var(--accent); background: rgb(var(--accent-rgb) / .14); }
+.lp-search { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.lp-search:focus-within { border-color: var(--accent); }
+.lp-search .ico { flex: none; color: var(--accent-text); }
+.lp .lp-search input { flex: 1; min-width: 0; min-height: 48px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 1rem; outline: none; box-shadow: none; }
+.lp-results ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.lp-results button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+.lp-results button:hover, .lp-results button:focus-visible { border-color: var(--accent); }
+.lp-results b { flex: 1; min-width: 0; }
+.lp-results small { color: var(--muted); }
+.lp .lp-none { margin: 8px 0 0; color: var(--muted); font-size: .9rem; }
+.lp-cat.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.lp-area { scroll-margin: 90px; }
+.lp-area-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin: 22px 0 10px; }
+.lp-area-head b { font: 800 1.5rem/1.1 "EF Display", sans-serif; text-transform: uppercase; }
+.lp-area-head small { color: var(--muted); }
+.lp-area-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.lp .lp-all { margin: 20px 0 0; text-align: center; }
+.lp-all a { color: var(--accent-text); }
+.lp-busy { display: grid; place-items: center; min-height: 420px; }
+.lp-busy .think-box li::after { opacity: 1; }
+.lp-shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+.lp-shots img { display: block; width: 100%; height: auto; border-radius: 26px; border: 6px solid var(--panel-3); background: var(--panel); box-shadow: 0 24px 60px rgb(0 0 0 / .35); }
+.lp-shots b { display: block; margin-top: 14px; font: 800 1.25rem/1.2 "EF Display", sans-serif; text-transform: uppercase; }
+.lp .lp-shots p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+@media (min-width: 961px) { .lp-hero h1 { font-size: clamp(3.4rem, 6.4vw, 5.6rem); } .lp-pick { max-width: 540px; } /* clear of the cards that float off the phone */ }
+@media (max-width: 960px) { .lp-pick { max-width: 520px; margin-inline: auto; } .lp-goal { text-align: center; } }
+@media (max-width: 720px) {
+  .lp-shots { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 64%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 10px; gap: 14px; }
+  .lp-shots li { scroll-snap-align: center; }
+}
+
+/* 7.88.0: the static page for each goal (scripts/goal-pages.mjs). */
+.lp-static a.lp-brand { text-decoration: none; color: var(--text); }
+.lp-static .lp-links a { color: var(--muted); text-decoration: none; font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.lp-static .lp-nav-cta { margin-left: auto; }
+.lp-static .lp-links { gap: 28px; }
+.lp-static .lp-sec { padding: 52px 0; }
+.lp-static a.lp-btn { text-decoration: none; }
+.lp .lp-goal-hero { padding: 44px 0 52px; }
+.lp .lp-goal-hero h1 { font-size: clamp(2.6rem, 6vw, 4.6rem); margin: 8px 0 18px; }
+.lp .lp-goal-hero .lp-lead { max-width: 62ch; }
+.lp-crumbs { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .85rem; margin: 0; }
+.lp-crumbs a { color: var(--accent-text); }
+.lp-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.lp-levels ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .92rem; }
+.lp .lp-honesty { margin: 16px 0 0; color: var(--muted); font-size: .82rem; max-width: 80ch; }
+.lp-related { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.lp-related a { display: flex; align-items: center; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-bg); color: var(--text); font-weight: 700; text-decoration: none; }
+.lp-related a:hover { border-color: var(--accent); }
+

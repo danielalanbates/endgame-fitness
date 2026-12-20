@@ -5,6 +5,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconName } from "./icons.mjs";
 import { STYLES } from "./goal-plan.mjs";
+import { thinking, STEPS } from "./thinking.mjs";
 import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
@@ -289,6 +290,7 @@ Object.assign(actions, {
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     t.programmingReview = null; t.previousProgram = null; delete t.setupSkipped; // a rebuild from real answers finishes a skipped setup
     persist(); closeSheet(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "programs"; render();
+    thinking("Building your program");
     note(!before ? "Your program is ready." : continueMeso ? `Program rebuilt: mesocycle continues at week ${PM.mesoPosition(t)?.week ?? 1}.` : "Program rebuilt: mesocycle restarted at week 1.");
   },
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
@@ -430,6 +432,7 @@ Object.assign(actions, {
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.gearDraft = null; persist(); saveAnswersToAccount(); render();
     note("Equipment saved. Your program now uses only what you ticked.");
+    thinking("Building your program", { steps: STEPS.gear });
   },
 });
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {

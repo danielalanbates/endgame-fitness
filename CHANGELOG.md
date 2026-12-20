@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.88.0] - 2026-12-19: Pick a goal and it starts programming
+
+Daniel: "instead of a demo, we should just have the visiter select their goal and then it should start programming for them ... there should be a 1s thinking animation too", "there needs to be standardized calorie, and macro columns for each food item inside of each meal", "its not taking advantage of teh space in a landscape view".
+
+### Added
+- Home page goal picker: eight one-tap goals and a search over all of them. One tap opens setup with the goal already chosen.
+- A one-second building animation whenever a goal is chosen or a program or meal plan is built.
+- A page for every goal (`/goals/<id>`), an index of them and a generated sitemap, so people can find a goal in a search engine.
+- Real app screenshots on the home page (demo data).
+
+### Changed
+- Nutrition: one table for the day with Calories, Protein, Fat and Carbs columns for every food, subtotals per meal, day total and target. Search results and the meal plan use the same columns. Wide and landscape screens use two columns.
+- The meal planner builds each meal from a protein, a carb and a fat sized to the targets. It had planned more than twice the protein target and almost no carbs.
+- Setup started from the home page skips the goal step; "Change" brings it back.
+
+### Fixed
+- The home page offered a level choice although every goal starts at level 1. Removed.
+
 ## [7.87.0] - 2026-12-19: A home page that sells it, and Mac layouts
 
 Daniel: "the home page looks really lame for people who don't have an account. it needs to SELL the site as a service ... show off what makes ours different and its goal-centered approach." Also: some pages look bad on a Mac.

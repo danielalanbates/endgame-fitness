@@ -14,6 +14,13 @@ export function readPlan(hash) {
   const m = /^#plan=([\w-]+)\.([a-z]+)\.(\d)\.(\d{1,3})\.([0-3])$/.exec(hash || "");
   return m ? { goal: m[1], level: m[2], days: Number(m[3]), minutes: Number(m[4]), gear: PLAN_GEAR[Number(m[5])] } : null;
 }
+/** A link that starts programming for one goal (the goal pages use it). */
+export const goalLink = id => `${HOME}#goal=${id}`;
+/** The goal id from "#goal=…", or null. The page checks that the goal exists. */
+export function readGoal(hash) {
+  const m = /^#goal=([\w-]{2,40})$/.exec(hash || "");
+  return m ? m[1] : null;
+}
 /** A friend code from "#invite=…", or null. */
 export function readInvite(hash) {
   const m = /^#invite=([0-9A-Za-z-]+)$/.exec(hash || "");

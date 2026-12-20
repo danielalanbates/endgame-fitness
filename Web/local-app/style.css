@@ -1010,6 +1010,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .ob-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; }
 .ob-step { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent-text); }
 .ob-why { color: var(--muted); }
+.ob-goal { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ob-goal .ico { color: var(--accent-text); }
+.ob-goal span { flex: 1; min-width: 0; }
 .ob-skip { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 12px 0 0; text-align: center; }
 .ob-skip small { color: var(--muted); }
 
@@ -1031,10 +1034,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .nut-bar { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }
 .nut-track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .nut-track i { display: block; height: 100%; background: var(--accent); }
-.nut-log p { margin: 4px 0; }
-.nut-meal p.row-between { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); align-items: baseline; }
-.nut-meal { padding: 8px 0; border-top: 1px solid var(--line); }
-.nut-meal:first-child { border-top: 0; }
 .caption.blocked { color: var(--accent-text); }
 
 .feat { list-style: none; padding: 0; margin: 14px 0 4px; display: grid; gap: 8px; text-align: left; }
@@ -1053,7 +1052,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 18px; }
 .rules legend { grid-column: 1 / -1; }
 
-.page.nutrition { max-width: 640px; }
+.page.nutrition { max-width: 1320px; container: nutpage / inline-size; }
 .nut-hero { display: flex; gap: 16px; align-items: center; margin: 4px 0 10px; }
 .nut-hero svg { width: 118px; height: 118px; flex: none; }
 .nut-ring-bg { fill: none; stroke: var(--line); stroke-width: 12; }
@@ -1062,7 +1061,55 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-hero small { color: var(--muted); }
 .coach-line { display: flex; gap: 10px; align-items: flex-start; }
 .coach-line p { margin: 0; }
-.nut-row { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+/* 7.88.0: food tables. Fixed columns, so calories and macros line up down every meal, search result and plan. */
+.nut-layout, .nut-side, .nut-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nut-main { container: nutmain / inline-size; }
+.nut-layout > * > .card { margin: 0; }
+.nut-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.nut-table col.c-amt { width: 68px; }
+.nut-table col.c-n { width: 70px; }
+.nut-table col.c-act { width: 36px; }
+.nut-table th, .nut-table td { padding: 5px 4px; text-align: left; vertical-align: middle; line-height: 1.25; }
+.nut-table .n { text-align: right; }
+.nut-table .amt { text-align: right; color: var(--muted); }
+.nut-table thead th { font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.nut-table thead .s, .nut-table .food small { display: none; }
+.nut-table tbody td { border-bottom: 1px solid var(--line); font-size: .92rem; }
+.nut-table .food span { overflow-wrap: anywhere; }
+.nut-table tr.meal th, .nut-table tr.meal td { padding-top: 10px; font-weight: 800; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.nut-table tr.meal th { padding-left: 8px; }
+.nut-table tr.empty td { color: var(--muted); font-size: .82rem; padding-left: 8px; }
+.nut-table .none { color: var(--muted); font-weight: 400; }
+.nut-table tfoot th, .nut-table tfoot td { padding-top: 8px; font-weight: 800; }
+.nut-table tfoot th { padding-left: 8px; }
+.nut-table tfoot tr.target th, .nut-table tfoot tr.target td { padding-top: 0; font-weight: 400; color: var(--muted); }
+.nut-table .act { text-align: right; padding-right: 0; }
+.nut-act { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); }
+.nut-act.add { color: var(--accent-text); }
+.nut-act:hover { border-color: var(--accent); color: var(--accent-text); }
+.nut-act .ico { width: 16px; height: 16px; }
+.nut-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nut-search input[type="search"] { flex: 1 1 220px; min-width: 0; margin: 0; }
+.nut-search .inline input { width: 84px; margin: 0; }
+.nut-search select { width: auto; margin: 0; }
+@container nutmain (max-width: 600px) {
+  .nut-table col.c-amt { width: 0; }
+  .nut-table col.c-n { width: 42px; }
+  .nut-table col.c-act { width: 32px; }
+  .nut-table .amt { padding: 0; font-size: 0; }
+  .nut-table thead .w { display: none; }
+  .nut-table thead .s { display: inline; }
+  .nut-table thead th { letter-spacing: 0; }
+  .nut-table th, .nut-table td { padding-inline: 2px; }
+  .nut-table .food small { display: block; color: var(--muted); font-size: .74rem; }
+  .nut-table tbody td { font-size: .84rem; }
+  .nut-day.card, .nut-log.card, .nut-plan.card { padding-inline: 10px; }
+}
+@container nutpage (min-width: 660px) { /* a phone held sideways, a tablet, any Mac window */
+  .nut-layout { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); align-items: start; gap: 14px; }
+  .nut-side .nut-bar { grid-template-columns: 1fr auto; row-gap: 3px; }
+  .nut-side .nut-bar .nut-track { grid-column: 1 / -1; grid-row: 2; }
+}
 
 /* ---------- 7.87.0: wide-screen layouts (Mac). Phones and narrow windows keep the single column above. ---------- */
 .dash { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
@@ -1111,3 +1158,31 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
   .content[data-tab="tools"] .quick.tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .page .btn.wide { display: flex; justify-content: center; max-width: 440px; margin-left: auto; margin-right: auto; }
 }
+
+/* 7.88.0: the one-second "building your program" curtain (thinking.mjs). */
+.think { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.think-box { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(100%, 320px); text-align: center; }
+.think-bar { width: 200px; height: 80px; }
+.think-bar .bar { stroke: var(--muted); stroke-width: 5; stroke-linecap: round; fill: none; }
+.think-bar .p { fill: var(--accent); }
+.think-box b { font: 800 1.7rem/1.1 "EF Display", sans-serif; text-transform: uppercase; }
+.think-box ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; justify-items: start; }
+.think-box li { position: relative; padding-left: 24px; font-size: .9rem; color: var(--muted); }
+.think-box li::before { content: ""; position: absolute; left: 0; top: .2em; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 50%; }
+.think-box li::after { content: ""; position: absolute; left: 0; top: .2em; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
+.think-line { width: 100%; height: 4px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.think-line i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .think-bar .p { animation: thinkPlate .24s cubic-bezier(.2, .9, .3, 1.3) both; }
+  .think-bar .p1 { animation-delay: .24s; }
+  .think-bar .p2 { animation-delay: .48s; }
+  .think-bar .left .p { --from: -34px; }
+  .think-bar .right .p { --from: 34px; }
+  .think-box li { animation: thinkText .2s both; animation-delay: var(--d); }
+  .think-box li::after { animation: thinkTick .2s both; animation-delay: calc(var(--d) + .12s); }
+  .think-line i { animation: thinkFill 1s cubic-bezier(.3, .1, .4, 1) both; }
+}
+@keyframes thinkPlate { from { opacity: 0; transform: translateX(var(--from)); } }
+@keyframes thinkText { from { opacity: .25; } }
+@keyframes thinkTick { from { opacity: 0; transform: scale(.4); } }
+@keyframes thinkFill { from { transform: scaleX(0); } }
