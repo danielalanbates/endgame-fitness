@@ -192,7 +192,16 @@ export async function api(path, method = "GET", body, timeoutMs = API_TIMEOUT_MS
 }
 
 /** Library helpers (ExerciseLibrary.match / entry). */
-export function setLibrary(list) {
+const activity = (name, how) => ({ id: name.replace(/\W+/g, "_"), name, category: "cardio", equipment: "outdoors", level: "beginner", mechanic: null, force: null, primary: ["cardio"], secondary: [], instructions: [how] });
+export const ACTIVITIES = [
+  activity("Hiking", "Log the time you were moving, and the distance if you know it."),
+  activity("Walking, Outdoor", "Log the time you were moving, and the distance if you know it."),
+  activity("Running, Outdoor", "Log the time you were moving, and the distance if you know it."),
+  activity("Cycling, Outdoor", "Log the time you were riding, and the distance if you know it."),
+  activity("Swimming", "Log your swimming time, and the distance if you know it."),
+];
+export function setLibrary(library) {
+  const names = new Set(library.map(e => e.name)), list = [...library, ...ACTIVITIES.filter(a => !names.has(a.name))];
   ui.library = list;
   ui.libraryById = new Map(list.map(e => [e.id, e]));
   ui.libraryByName = new Map(list.map(e => [normalizeName(e.name), e]));

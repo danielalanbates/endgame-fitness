@@ -42,7 +42,7 @@ const entryDoneOn = (t, w, dayStr) => {
  * Another session of the finished session's own day with nothing logged on it, or null. Finishing workout 1 of a
  * two-session day lines that one up next — not the next day (Daniel, 2026-12-19).
  */
-export function undoneSameDay(t, session, now = Date.now()) {
+export function undoneSameDay(t, session, now = Date.now(), covered = new Set()) {
   const sched = t?.schedule || []; if (!sched.length || !session) return null;
   const mine = entryOfSession(t, session);
   if (!mine) return null;
@@ -51,7 +51,7 @@ export function undoneSameDay(t, session, now = Date.now()) {
   const dayStr = new Date(session?.date ?? now).toDateString();
   for (const e of group.entries) {
     const w = sched[e.idx];
-    if (w !== mine && !entryDoneOn(t, w, dayStr)) return { index: e.idx, workout: w };
+    if (w !== mine && !covered.has(e.idx) && !entryDoneOn(t, w, dayStr)) return { index: e.idx, workout: w };
   }
   return null;
 }
@@ -62,12 +62,12 @@ export function undoneSameDay(t, session, now = Date.now()) {
  * A still-undone session of the same day wins over the next day — until the cycle is done, when the boundary wins
  * (rest day(s), then the next cycle's Day 1; leftover extras stay startable on their day pages).
  */
-export function nextWorkout(t, session, now = Date.now()) {
+export function nextWorkout(t, session, now = Date.now(), covered = new Set()) {
   const sched = t?.schedule || []; if (!sched.length) return null;
   let w = null, roll = null;
   try { roll = rollingState(t, now); w = roll?.nextEntry || null; } catch { w = null; }
   if (!roll?.cycleDone) {
-    const same = undoneSameDay(t, session, now);
+    const same = undoneSameDay(t, session, now, covered); // `covered`: sessions today's other work already did (manual-credit.mjs)
     if (same) { const day = dayLabel(same.workout); return { index: same.index, workout: same.workout, label: [day, same.workout.workoutType].filter(Boolean).join(" · ") }; }
   }
   if (!w) { // a weekly program: the entry after the one actually done (not the first entry of its day)

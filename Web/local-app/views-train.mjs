@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconizeHtml } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
@@ -35,6 +35,7 @@ import * as CAL from "./calendar.mjs"; // done / partly done / missed days for t
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
 import * as WX from "./workout-exit.mjs"; // Close and Finish: save, end without saving, or keep it for later (workout-exit.mjs)
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
+import * as MC from "./manual-credit.mjs";
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
 import * as SP from "./smart-planner.mjs";
@@ -108,9 +109,13 @@ export function workoutsView() {
     if (!wd || /^Day \d+$/i.test(wd)) return true;
     return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s.date).getDay()] === wd;
   });
+  // What today's manual workouts already cover (manual-credit.mjs). Settling also removes a day mark that the work does not earn.
+  if (ui.library?.length && MC.settle(t, creditCtx())) persist();
+  const credit = !ahead && ui.library?.length ? MC.todayCredit(t, creditCtx()) : null;
+  const covered = w => credit?.entries.find(e => e.w === w) || null;
   // Days on / days off: a day is ticked when it was done in this cycle (not just today); other programs still tick "done today".
   const roll = RL.rollingState(t);
-  const doneMark = (label, w) => { if (ahead) return false; const k = roll && RL.dayNumberOf(t, w); return k ? roll.lapDone.has(k) : doneToday(label, w); };
+  const doneMark = (label, w) => { if (ahead) return false; const k = roll && RL.dayNumberOf(t, w); return (k ? roll.lapDone.has(k) : doneToday(label, w)) || !!covered(w)?.done; };
   const dayName = ms => new Date(ms).toLocaleDateString(undefined, { weekday: "long" });
   const missedCard = roll && !t.active && roll.missed >= 1 && roll.entry ? `<section class="card banner wk-missed"><div><b>Picking up at Day ${roll.k}: ${esc(roll.entry.workoutType)}</b><small>You last trained ${dayName(roll.last.day)}${roll.last.skipped ? " (you skipped that day)" : ""}. Your plan waited for you, so nothing was dropped.${AW.layoffTrim(AW.daysAway(t.sessions)) ? " Loads start a little lighter today." : ""} Not up for it? Skip it and move on.</small></div><button class="btn sm" data-act="rollSkip">Skip Day ${roll.k}</button></section>` : "";
   // After the last day of a cycle the page shows the next cycle's Day 1 (auto-finish.mjs). Its tick from the cycle just finished
@@ -144,8 +149,8 @@ export function workoutsView() {
   const sessionBlock = (e, n) => {
     const plan = plans.get(e.w), done = doneMark(e.w.workoutType, e.w), main = e.w === page.w, coach = coaches.get(e.w);
     const meta = [plural(plan.length, "exercise"), e.w.estimatedDuration ? `~${Math.round(e.w.estimatedDuration)} min` : ""].filter(Boolean).join(" · ");
-    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done && page.entries.length > 1 ? ` <span class="tag green">${I("check")} Done</span>` : ""}</h4><small class="muted">${meta}</small></div>
-      <ul class="list wk-plan-list">${plan.map((p, idx) => `<li><span>${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}${CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
+    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done && (page.entries.length > 1 || covered(e.w)) ? ` <span class="tag green">${I("check")} Done</span>` : ""}</h4><small class="muted">${meta}</small></div>
+      <ul class="list wk-plan-list">${plan.map((p, idx) => `<li class="${covered(e.w)?.items.find(i => i.pi === idx)?.done ? "wk-did" : ""}"><span>${covered(e.w)?.items.find(i => i.pi === idx)?.done ? `${I("check", { cls: "ico-sm" })} ` : ""}${condensed ? `<em class="ex-idx">${idx + 1}.</em> ` : ""}${esc(p.name)}${CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
       ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${main ? "Start This Workout" : `Start Session ${n + 1}`}</button>` : ""}</div>`;
   };
   const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(e.w.estimatedDuration) || 0), 0)) : 0;
@@ -153,6 +158,7 @@ export function workoutsView() {
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
   <div class="wk-quick-actions"><button class="btn big wide" data-act="startEmpty">Log a Manual Workout</button></div>
+  ${credit && page?.entries.some(e => covered(e.w)) ? creditCard(credit) : ""}
   ${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions and the engine builds your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
@@ -168,11 +174,42 @@ function setupCtx(ex) {
   const t = T();
   return { unit: unit(), bodyweightLb: t.profile?.weight, answers: t.customProgram?.answers, lastSets: X.lastPerformance(ex.key, t.sessions)?.sets || [] };
 }
+/** What manual-credit.mjs needs to know about plans and exercises. */
+const creditCtx = () => ({
+  planOf: w => plansFor(T(), w),
+  info: (name, id) => {
+    const entry = (id && ui.libraryById.get(id)) || libraryMatch(name), key = P.normalizeName(P.parseTarget(name).name);
+    const own = (T().customProgram?.days || []).flatMap(d => d.items || []).find(i => i.muscles && P.normalizeName(i.name) === key);
+    return entry || own ? { category: entry?.category, primary: entry?.primary, secondary: entry?.secondary, muscles: own?.muscles } : null;
+  },
+});
+const CREDIT_NAMES = { lift: "Strength", cardio: "Cardio", intervals: "Intervals", mobility: "Mobility" };
+/** One line per kind of work planned today: done, or what is still to do. */
+function creditRows(parts) {
+  return `<ul class="list wk-credit-list">${parts.map(p => {
+    const groups = Object.entries(p.groups).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", ");
+    const detail = p.kind === "lift"
+      ? (p.done ? `${p.got} of ${p.need} sets` : `${p.got} of ${p.need} sets done${groups ? ` · left: ${groups}` : ""}`)
+      : p.moves ? (p.done ? "covered by what you logged" : `${plural(p.need, "move")} planned`)
+      : p.done ? `${p.logged} min logged, ${p.need} planned` : p.got ? `${p.got} of ${p.need} min done` : `${p.need} min`;
+    return `<li><span><b>${CREDIT_NAMES[p.kind]}</b><small>${esc(detail)}</small></span><span class="tag ${p.done ? "green" : ""}">${p.done ? `${I("check")} Done` : "To do"}</span></li>`;
+  }).join("")}</ul>`;
+}
+function creditCard(credit) {
+  const untimed = credit.untimed.map(u => `<label class="wk-credit-min">How long was ${esc(u.name)}? <input inputmode="numeric" placeholder="min" data-change="creditMinutes" data-id="${esc(u.id)}" data-ei="${u.ei}" aria-label="Minutes of ${esc(u.name)}"></label>`).join("");
+  if (!credit.parts.length && !untimed) return "";
+  return `<section class="card wk-credit"><div><b>${credit.complete ? "Today is covered" : "Counted toward today"}</b><small class="muted">From what you logged: ${esc([...new Set(credit.names)].join(", ") || "nothing yet")}</small></div>
+    ${creditRows(credit.parts)}${untimed}${credit.complete ? "" : `<p class="caption">Starting a session below loads only what is left.</p>`}</section>`;
+}
+
 export function startScheduled(w) {
   const t = T();
   const go = () => {
     const program = w?.dayIndex != null ? t.customProgram : null, pos = program ? PM.mesoPosition(t) : null;
-    const exercises = plansFor(t, w).map(p => {
+    // Today's manual work comes off the plan: covered blocks and lifts are left out, part-done lifts load the sets left.
+    const done = w ? MC.todayCredit(t, creditCtx())?.entries.find(e => e.w === w || (Number.isInteger(w.dayIndex) && e.w.dayIndex === w.dayIndex)) : null; // the Program tab passes a copy of the entry
+    const left = MC.remaining(plansFor(t, w), done);
+    const exercises = left.plan.map(p => {
       const ex = makeExercise(p);
       if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
       ex.planned = true;
@@ -221,6 +258,7 @@ export function startScheduled(w) {
     }
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
     if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
+    if (left.dropped.length) note(`Left out what you already did today: ${left.dropped.join(", ")}`);
   };
   if (t.active) {
     ui.pendingStart = go;
@@ -495,15 +533,6 @@ function exSet(el) { const a = T().active; const e = a.exercises[Number(el.datas
 
 function finishSession(a) {
   const t = T(); cancelAutoFinish();
-  // A manual workout counts for today's scheduled day: stamp the open day's markers so the day
-  // shows done (rolling lap credit via rollDay, weekly via dayIndex). The "Workout" name stays.
-  if (!Number.isInteger(a.dayIndex) && !Number.isInteger(a.rollDay)) {
-    const tag = RL.manualDayTag(t);
-    if (tag) {
-      if (Number.isInteger(tag.dayIndex)) a.dayIndex = tag.dayIndex;
-      if (Number.isInteger(tag.rollDay)) a.rollDay = tag.rollDay;
-    }
-  }
   // planned + the rep range it was planned to: micro-cycle.mjs compares the next week against these (completed sets only are kept).
   const exercises = a.exercises.map(e => ({ ...e, plannedSets: e.sets.length, targetRepMin: e.targetRepMin ?? null, targetRepMax: e.targetRepMax ?? null,
     sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
@@ -525,7 +554,10 @@ function finishSession(a) {
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
   t.active = null; ui.rest = null; NV.cancelAlert("rest"); // the finish celebration buzzes on its own (joy.mjs)
-  const next = AF.nextWorkout(t, session); // the Workouts page now shows the workout that comes next
+  // A manual workout finishes a day only if its contents cover it (manual-credit.mjs).
+  if (ui.library?.length) MC.settle(t, creditCtx());
+  const credit = ui.library?.length ? MC.todayCredit(t, creditCtx()) : null;
+  const next = AF.nextWorkout(t, session, Date.now(), new Set((credit?.entries || []).filter(e => e.done).map(e => e.idx))); // the Workouts page now shows the workout that comes next
   const nextPage = next ? RL.groupIndexOf(schedulePages(t), next.index) : -1; // pages are days now: the day that holds the next workout
   ui.browseIdx = nextPage >= 0 ? nextPage : null;
   ui.browseCycle = null; // the next cycle's Day 1 after the last day of a cycle (rolling.mjs defaultCycle)
@@ -534,7 +566,7 @@ function finishSession(a) {
   syncSocialProfile();
   const nextWhen = next?.opensAt ? `, after your rest day${next.restDays > 1 ? "s" : ""}, on ${new Date(next.opensAt).toLocaleDateString(undefined, { weekday: "long" })}` : "";
   res.records = records;
-  openSheet("summary", { session, res, next: next ? `${next.label}${nextWhen}` : "" });
+  openSheet("summary", { session, res, next: next ? `${next.label}${nextWhen}` : "", credit: MC.isManual(session) ? credit : null });
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */
@@ -845,6 +877,10 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     }
   },
   amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
+  creditMinutes(el) {
+    if (!MC.setMinutes(T(), el.dataset.id, Number(el.dataset.ei), el.value)) { note("Type the minutes, for example 45."); return; }
+    MC.settle(T(), creditCtx()); persist(); saveAnswersToAccount({ edited: false, reason: "workouts" }); render();
+  },
   setTime(el) { const [, e, s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); paceRefresh(el, e); },
   // Cardio distance and average heart rate (7.61.0, cardio-log.mjs). Blank clears; a typo leaves the old value.
   setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); persist(); paceRefresh(el, e); },
@@ -1050,7 +1086,8 @@ export function trainSheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><p class="congrats joy-in" style="--d:0s">${I("confetti")} <b>Workout complete. Great work!</b>${ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p><div class="stats3">${(h => `<div class="stat joy-in" style="--d:.05s"><small>${h.label}</small><b>${h.label === "Volume" ? `${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}` : esc(h.value)}</b></div>`)(X.sessionHeadline(ses, unit()))}<div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
     ${r.records?.length ? VP.summaryRecords(r.records) : r.prs ? `<p class="joy-in" style="--d:.4s">${I("trophy")} New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
     ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>${I("brain")} Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
-    ${s.next ? `<p class="next-up"><b>Next workout</b><br><span>${esc(s.next)}</span><br><span class="muted">It is ready on your Workouts page.</span></p>` : ""}
+    ${s.credit?.parts.length ? `<div class="wk-credit"><b>${s.credit.complete ? "Today is covered" : "Counted toward today"}</b>${creditRows(s.credit.parts)}${s.credit.untimed.length ? `<p class="caption">${esc(s.credit.untimed.map(u => u.name).join(", "))} has no time yet. Add the minutes on the Workouts page.</p>` : ""}</div>` : ""}
+    ${s.next && !(s.credit?.parts.length && !s.credit.complete) ? `<p class="next-up"><b>Next workout</b><br><span>${esc(s.next)}</span><br><span class="muted">It is ready on your Workouts page.</span></p>` : ""}
     <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
     <button class="btn primary" data-act="summaryDone">Done</button><p class="caption">XP is worked out on this device from your logged sets.</p></div></div>`;
   }

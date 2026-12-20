@@ -5,6 +5,23 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.92.0] - 2026-12-19: A manual workout counts for what is in it
+
+Before this, any manual workout ticked off the whole day, whatever it was.
+
+### Changed
+- Manual and off-plan work is measured (cardio, intervals, mobility, sets per muscle group) and matched to each of today's sessions. The Workouts page and the finish screen show what is done and what is left.
+- A day is finished only when its main work is covered: 70% of the lifting sets and the cardio. A walk or hike covers easy cardio, never lifting or intervals.
+- Starting a session loads only what is left: covered cardio and lifts are left out, part-done lifts load the remaining sets.
+- A day ticked off by the old rule today is opened again if the work does not cover it.
+
+### Added
+- Hiking, outdoor walking, running and cycling, and swimming in the exercise search. Cardio logged without a time can be given one.
+
+### Fixed
+- A custom "Hike" or "Walk" asked for weight and reps instead of time.
+- Rows and farmer's walks with weight were counted as cardio.
+
 ## [7.91.0] - 2026-12-19: Your food data follows your account
 
 Before this, only training synced; food data stayed on one device.

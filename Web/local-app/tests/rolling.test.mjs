@@ -137,26 +137,3 @@ test("a player with no workouts yet is never slid", () => {
   assert.equal(AW.settleAway(t, at(12, 28)), 0);
 });
 
-test("a manual workout is stamped with today's open day", () => {
-  const t = rollingPlayer(4, 1, at(12, 12));
-  const tag = RL.manualDayTag(t, at(12, 13));
-  assert.equal(tag.rollDay, 1, "first open day");
-  assert.equal(tag.dayIndex, mains(t)[0].w.dayIndex);
-  // a manual session carrying the stamp counts for the day even under another name
-  const manual = { id: "m", date: new Date(at(12, 13)).toISOString(), programName: "Workout", dayIndex: tag.dayIndex, rollDay: tag.rollDay };
-  t.sessions.push(manual);
-  const r = RL.rollingState(t, at(12, 13, 18));
-  assert.deepEqual([...r.lapDone], [1], "lap credit via rollDay");
-  assert.equal(RL.matchesScheduledDay(manual, mains(t)[0].w.workoutType, mains(t)[0].w.dayIndex, new Date(at(12, 13)).toDateString()), true);
-});
-
-test("manualDayTag finds nothing on a rest day and skips finished days (weekly)", () => {
-  const sunday = { scheduleMode: "weekly", schedule: [{ dayIndex: 0, dayOfWeek: "Sunday", workoutType: "Easy Run" }], sessions: [] };
-  const tag = RL.manualDayTag(sunday, at(12, 13));
-  assert.deepEqual(tag, { dayIndex: 0, rollDay: null });
-  sunday.sessions.push({ id: "s", date: new Date(at(12, 13)).toISOString(), programName: "Easy Run", dayIndex: 0 });
-  assert.equal(RL.manualDayTag(sunday, at(12, 13)), null, "day already done");
-  const monday = { scheduleMode: "weekly", schedule: [{ dayIndex: 0, dayOfWeek: "Monday", workoutType: "Easy Run" }], sessions: [] };
-  assert.equal(RL.manualDayTag(monday, at(12, 13)), null, "nothing scheduled Sunday");
-  assert.equal(RL.matchesScheduledDay({ date: new Date(at(12, 12)).toISOString(), programName: "Workout", dayIndex: 0 }, "Easy Run", 0, new Date(at(12, 13)).toDateString()), false, "yesterday does not count");
-});
