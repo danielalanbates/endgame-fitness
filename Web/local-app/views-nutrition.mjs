@@ -1,13 +1,15 @@
 // views-nutrition.mjs — the Nutrition tab and its settings. Portion Daily's diary, rules, targets and diet
 // planning, inside Endgame Fitness and driven by the training goal (7.90.0; merged in 7.76.0).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
-// Data stays on this device (localStorage, per player): exportable, no account needed.
+// Data is stored on the device (localStorage, per player) and, when signed in, kept in that account (nutrition-sync.mjs).
+// Signing in is optional.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now } from "./core.mjs";
+import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now, api } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import * as D from "./diet.mjs";
 import * as W from "./wearable.mjs";
+import * as NS from "./nutrition-sync.mjs";
 import { CONDITIONS, SCOFF_ITEMS } from "./diet-safety.mjs";
 import { DIET_STYLES } from "./diet-targets.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
@@ -37,10 +39,57 @@ export function loadNutrition() {
   } catch {}
   return d;
 }
-export function saveNutrition(d) { try { globalThis.localStorage?.setItem(key(), JSON.stringify(d)); } catch {} }
+const writeDoc = (k, d) => { try { globalThis.localStorage?.setItem(k, JSON.stringify(d)); } catch {} };
+export function saveNutrition(d) {
+  let prev = null;
+  try { prev = JSON.parse(globalThis.localStorage?.getItem(key()) || "null"); } catch {}
+  writeDoc(key(), NS.stamp(prev, d, Date.now()));
+  if (NS.pending(d).length) queueSync();
+}
 const state = () => (ui.nutrition?.owner === key() ? ui.nutrition : (ui.nutrition = { owner: key(), data: loadNutrition() })).data;
 const put = data => { ui.nutrition = { owner: key(), data }; saveNutrition(data); };
 const commit = () => saveNutrition(state());
+
+// ---------- Account sync ----------
+let syncing = null, again = false, syncTimer = 0;
+/** The signed-in account this player's diary belongs to, or null (signed out, or someone else's player on a shared device). */
+function syncAccount() {
+  const account = ui.user && (ui.user.membership_user_id || ui.user.id);
+  return account && cur() && store.membershipLinks[account] === cur().id ? account : null;
+}
+function queueSync() {
+  if (!syncAccount()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncFood, 800);
+}
+/** Pull, merge and push this player's diary. Safe to call at any time. */
+export function syncFood() {
+  const account = syncAccount(), k = key();
+  if (!account) return Promise.resolve(false);
+  if (syncing) { again = true; return syncing; }
+  syncing = NS.syncNutrition({
+    account, send: api,
+    doc: () => state(), write: d => writeDoc(k, d),
+    alive: () => key() === k && syncAccount() === account,
+  }).then(r => {
+    ui.foodSync = { owner: k, state: r.state, at: Date.now() };
+    if (r.changed || ui.tab === "settings" || ui.tab === "nutrition") redraw();
+    return r.state === "synced";
+  }).catch(() => { ui.foodSync = { owner: k, state: "pending" }; return false; })
+    .finally(() => { syncing = null; if (again) { again = false; queueSync(); } });
+  return syncing;
+}
+/** Redraw, unless someone is in the middle of typing (the next redraw shows it). */
+const redraw = () => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(globalThis.document?.activeElement?.tagName || "")) render(); };
+/** One line saying where the diary is kept. */
+export function syncLine() {
+  if (!ui.user) return "Saved on this device only. Sign in with Google or Apple to keep it in your account.";
+  if (!syncAccount()) return "Saved on this device only: this player is not the signed-in account's own.";
+  const s = ui.foodSync?.owner === key() ? ui.foodSync : null;
+  if (s?.state === "other-account") return "Saved on this device only: this diary belongs to a different account.";
+  if (s?.state === "synced") return `Saved to your account. Last synced ${new Date(s.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.`;
+  return s?.state === "pending" ? "Saved on this device; it goes to your account when the connection is back." : "Saving to your account…";
+}
 
 const dispWeight = kg => kg == null ? "" : unit() === "kg" ? `${Math.round(kg * 10) / 10} kg` : `${Math.round(kg * 2.20462 * 10) / 10} lb`;
 export function nutritionProfile() {
@@ -250,6 +299,7 @@ export function nutritionView() {
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
   <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "A meal plan needs calorie targets."}</p>${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? planTable(plan, s) : ""}</section>
   </div></div>
+  <p class="caption nut-sync">${esc(syncLine())}</p>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Food values: USDA FoodData Central. Nutrition data stays on this device.</p></div>`;
 }
 
@@ -295,7 +345,7 @@ export function nutritionSettingsCard() {
   const wUnit = unit(), goalW = s.goalWeightKg ? Math.round((metric ? s.goalWeightKg : s.goalWeightKg * 2.20462) * 10) / 10 : "";
   const waist = s.waistCm ? Math.round((metric ? s.waistCm : s.waistCm / 2.54) * 10) / 10 : "";
   const conds = new Set(h.conditions || []);
-  return `<section class="card form nut-settings"><h3>Nutrition</h3><p class="caption">Your training goal drives these. Change anything below, then save.</p>
+  return `<section class="card form nut-settings"><h3>Nutrition</h3><p class="caption">Your training goal drives these. Change anything below, then save.</p><p class="caption nut-sync">${esc(syncLine())}</p>
   ${group("goal", "Goal and pace", `
     ${pick("What to pursue", "pursue", D.PURSUE, s.pursue)}
     <label class="field">Goal weight (${wUnit}, optional)<input type="number" name="nut_goalW" data-nut-weight value="${goalW}" step="0.5" min="30" max="700"></label>
@@ -539,7 +589,7 @@ Object.assign(actions, {
       ...Object.fromEntries(q("[data-nut-health]").map(el => [el.dataset.nutHealth, el.checked])),
       conditions: q("[data-nut-condition]:checked").map(el => el.value), scoff: q("[data-nut-scoff]").map(el => el.checked),
     };
-    ui.nutOpen = "health"; commit(); note("Health answers saved on this device."); render();
+    ui.nutOpen = "health"; commit(); note("Health answers saved."); render();
   },
   async nutHr() {
     try {

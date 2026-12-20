@@ -27,7 +27,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, fuelCard } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, fuelCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -101,7 +101,7 @@ async function checkForUpdate() {
 if (globalThis.document) {
   // A tab left open for days: when it comes back, moves whose pain has aged out return and injury dates are kept (ensureProgram).
   const refreshProgram = () => { try { if (store.players?.length && cur() && PM.ensureProgram(T(), G())) { persist(); render(); } } catch { /* the program is rebuilt at the next launch */ } };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); retryPendingSync(); } }); // a workout logged with no signal syncs once the app is back (7.58.0)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); retryPendingSync(); } syncFood(); }); // leaving the app sends what was just logged, coming back fetches; a workout logged with no signal syncs once the app is back (7.58.0)
   checkForUpdate();
 }
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${I(icon)}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">${I("arrow")}</span></button>`;
@@ -807,6 +807,7 @@ async function doCheckAuth() {
       }
     }
     retryPendingSync(true); // a save that didn't reach the account last time (no signal at the gym) goes now
+    syncFood(); // the food diary, settings and plan follow the account (7.91.0)
     if (L.game(store, id).onboarded) {
       syncSocialProfile();
       syncPainLog(id);
@@ -871,7 +872,7 @@ function boot() {
   // and don't ask for it again this visit.
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
   document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
-  addEventListener("online", () => { ui.online = true; render(); retryPendingSync(true); }); // sync what was logged offline (7.58.0)
+  addEventListener("online", () => { ui.online = true; render(); retryPendingSync(true); syncFood(); }); // sync what was logged offline (7.58.0)
   addEventListener("offline", () => { ui.online = false; render(); });
   NV.useSettings(() => safeT()?.settings); // background timer alerts follow Settings (native.mjs)
   NV.onInstallChange(() => { if (ui.tab === "settings") render(); }); // the Install button appears once the browser offers it
