@@ -355,7 +355,8 @@ export function nutritionSettingsCard() {
     <button class="btn" data-act="nutCsv" data-what="food">Export the food log (CSV)</button>
     <button class="btn" data-act="nutCsv" data-what="weight">Export weigh-ins (CSV)</button>
     <button class="btn" data-act="nutImportPd">Import food diary (settings and history)</button>
-    <label class="btn">Import food diary file…<input type="file" accept="application/json,.json" hidden data-change="nutImportFile"></label>`)}
+    <label class="btn">Import food diary file…<input type="file" accept="application/json,.json" hidden data-change="nutImportFile"></label>
+    <p class="caption">Used Portion Daily? <a href="https://batesai.org/portion-daily/">Download your diary there</a>, then import the file here.</p>`)}
   <button class="btn primary" data-act="nutSaveSettings">Save nutrition settings</button></section>`;
 }
 
@@ -499,7 +500,7 @@ Object.assign(actions, {
   },
   async nutImportPd() {
     const pd = await readPortionDaily().catch(() => null);
-    if (!pd) return note("No food diary data in this browser. If you moved addresses, use Settings → Move to endgamefitness.app first, then tap Import again.");
+    if (!pd) return note("No food diary data at this address. Used Portion Daily? Download your diary at batesai.org/portion-daily, then choose Import food diary file.");
     importFoodDiary(pd);
   },
   nutCsv(el) {

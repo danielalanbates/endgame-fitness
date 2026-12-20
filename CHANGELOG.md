@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.90.1] - 2026-12-19: A way to bring a Portion Daily diary across
+
+### Fixed
+- Portion Daily's old address redirected away, so a diary saved in the browser could not be read. batesai.org/portion-daily now offers it as a file, and Settings → Nutrition says where to get it and imports it.
+
 ## [7.90.0] - 2026-12-19: Your goal drives your food
 
 Requested: the training goal should drive nutrition, Portion Daily's settings should come back, and the app should use body fat and other markers to choose what to pursue, one mesocycle at a time.
