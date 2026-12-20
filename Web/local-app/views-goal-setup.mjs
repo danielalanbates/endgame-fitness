@@ -5,6 +5,7 @@
 // views-goals.mjs; what a goal needs comes from goals.mjs (goalNeeds / missingForGoal).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
+import { thinking, STEPS } from "./thinking.mjs";
 import { saveAnswersToAccount, ui, persist, T, G, esc, note, actions, render, unit, val, openSheet, closeSheet } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
@@ -143,11 +144,13 @@ Object.assign(actions, {
     o.goalSkipped = false; resetTree();
     if (!o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; }
     render();
+    thinking(`Setting your goal: ${g.name}`, { steps: STEPS.goal });
   },
   obTrackPick(el) {
     const o = ui.onboarding; if (!o) return;
     const g = GL.goalById(el.dataset.id); if (!g) return;
     o.trackedGoal = { id: g.id, level: GL.LEVEL_IDS[0] }; resetTree(); render();
+    thinking(`Setting your goal: ${g.name}`, { steps: STEPS.goal });
   },
   obTrackClear() { const o = ui.onboarding; if (!o) return; o.trackedGoal = null; resetTree(); render(); },
   obTrackBrowse() { const o = ui.onboarding; if (!o) return; resetTree(); render(); },
@@ -161,7 +164,7 @@ Object.assign(actions, {
     }
     render();
   },
-  obGoalChange() { const o = ui.onboarding; if (!o) return; o.pursuit = null; resetTree(); render(); },
+  obGoalChange() { const o = ui.onboarding; if (!o) return; o.changeGoal = true; o.pursuit = null; resetTree(); render(); },
   obGoalSkip() {
     const o = ui.onboarding; if (!o) return;
     o.pursuit = null; o.goalSkipped = true; resetTree();
@@ -197,6 +200,7 @@ Object.assign(actions, {
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); render();
     note("Saved. Your program now uses these.");
+    thinking("Updating your program");
     goalProgressCheck();
   },
 });
@@ -268,6 +272,7 @@ Object.assign(actions, {
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); closeSheet();
     note("Confirmed. Your program is rebuilt around your goal and your details.");
+    thinking("Building your program");
     goalProgressCheck(); // new numbers may complete the level
   },
 });

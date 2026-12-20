@@ -1,6 +1,7 @@
 // app.mjs — Endgame Fitness web: a port of the Mac app (RootView, ContentView, Dashboard, Settings).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
+import { thinking } from "./thinking.mjs";
 import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog, retryPendingSync, syncPending } from "./core.mjs";
 import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
@@ -137,7 +138,9 @@ function picker() {
 // training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
-const stepIds = o => ["waiver", ...(o.fromLanding ? [] : ["intro"]), "goal", "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
+// A goal picked on the home page is already chosen: setup goes straight to programming it (7.88.0).
+const goalChosen = o => !!(o.fromLanding && o.pursuit && !o.changeGoal);
+const stepIds = o => ["waiver", ...(o.fromLanding ? [] : ["intro"]), ...(goalChosen(o) ? [] : ["goal"]), "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
 // Forge-style step header: "Step N of M · Title" plus one line on why the step is asked.
 const STEP_INFO = {
   waiver: ["Safety first", "You need to accept these before you train."],
@@ -162,6 +165,8 @@ function onboarding() {
   const [stepTitle, why] = STEP_INFO[id] || ["", ""];
   const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div><div class="ob-head"><span class="ob-step">Step ${o.step + 1} of ${ids.length} · ${esc(stepTitle)}</span>${why ? `<small class="ob-why">Why we ask: ${esc(why)}</small>` : ""}</div>`;
   const canSkip = o.waiver && o.step > 0 && id !== "profile"; // the waiver always comes first and can't be skipped
+  const chosen = goalChosen(o) && GL.goalById(o.pursuit.id);
+  const chosenHtml = chosen ? `<p class="ob-goal">${I("target")}<span>Programming for <b>${esc(chosen.name)}</b>, level 1</span>${o.step > 0 ? `<button class="btn link" data-act="obChangeGoal">Change</button>` : ""}</p>` : "";
   let body = "";
   if (id === "waiver") body = `<h2>${I("scale")} Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
   if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["chart", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["compass", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["book", "876 Exercises", "Searchable by muscle and equipment, with step-by-step instructions and animated demos of common moves"], ["calendar", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${I(i)}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
@@ -177,7 +182,7 @@ function onboarding() {
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = profileStep(o);
   const last = id === "profile";
-  return `<main class="onboard"><div class="card ob-card">${bar}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : o.fromLanding && !ui.user ? `<button class="btn" data-act="lpHome">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
+  return `<main class="onboard"><div class="card ob-card">${bar}${chosenHtml}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : o.fromLanding && !ui.user ? `<button class="btn" data-act="lpHome">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>${I("medical")} Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
 function finishOnboarding({ skipped = false } = {}) {
@@ -197,7 +202,9 @@ function finishOnboarding({ skipped = false } = {}) {
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
-  clearLandingPlan(); ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
+  const reveal = !!o.fromLanding; // they came for a program: show it
+  clearLandingPlan(); ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = reveal ? "programs" : "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
+  thinking("Building your program");
 }
 
 // ---------- Shell ----------
@@ -591,6 +598,7 @@ Object.assign(actions, {
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
   obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
+  obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },
   obSkip() { // after the waiver: build a starter plan from what's filled in so far plus safe defaults
     const o = ob(); if (!o.waiver) return;
     if (!o.name.trim()) o.name = cur()?.name || "Athlete";
@@ -607,6 +615,7 @@ Object.assign(actions, {
     if (id === "profile") return finishOnboarding();
     if (id === "needs" && o.pursuit && GL.goalNeeds(o.pursuit.id, o.pursuit.level).skills.length) o.skillsAnswered = true; // they were asked: none ticked means none yet
     if (id === "equipment") o.equipment = o.equipment || "Full Gym";
+    if (id === "waiver" && goalChosen(o) && !o.medicalShown) { o.medicalShown = true; ui.sheet = { name: "medical" }; } // the goal step shows it otherwise
     o.step++; render();
   },
   avatarStart() { openSheet("avatar", { step: 0, draft: AV.decodeAvatar(G().avatar), back: "account" }); },

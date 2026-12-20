@@ -1,15 +1,17 @@
 // views-landing.mjs — the home page for people without an account (signed out, no player on this device).
 // It sells one idea: name the goal, and the program, food targets and game layer follow from it. The "first week"
 // preview is not a mock-up: it runs the same generator the app uses, in the browser. Styles: landing.css.
+// 7.88.0: picking a goal anywhere on the page starts programming it (setup opens with the goal already chosen).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import { actions, esc, note, persist, render, store, ui } from "./core.mjs";
 import { icon as I, iconizeHtml } from "./icons.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as GL from "./goals.mjs";
-import { GOAL_TREE, LEVELS } from "./goal-catalog.mjs";
+import { GOAL_TREE } from "./goal-catalog.mjs";
 import * as L from "./local-game.mjs";
 import { demoSvg } from "./exercise-demos.mjs";
+import { thinking, thinkingHtml, STEPS as THINK, THINK_MS } from "./thinking.mjs";
 import * as S from "./share.mjs";
 
 export const PLAN_KEY = "ef-landing-plan";
@@ -21,8 +23,40 @@ export const DAY_CHOICES = [2, 3, 4, 5, 6];
 export const MINUTE_CHOICES = [[30, "30 min"], [45, "45 min"], [60, "60 min"], [90, "90 min"], [0, "No limit"]];
 export const GEAR_CHOICES = [["Full Gym", "Full gym"], ["Home Gym", "Home gym"], ["Minimal", "A few weights"], ["Bodyweight", "Bodyweight"]];
 
-/** What the visitor has chosen in the preview. Kept here so a redraw (sign-in check finishing) doesn't reset it. */
+/** The goals offered as one tap in the hero: the common reasons people start, in their words. */
+export const QUICK_GOALS = [
+  ["build-muscle", "Build muscle"], ["general-strength", "Get strong"], ["fat-loss", "Lose fat"], ["restart", "Get back in shape"],
+  ["run-5k", "Run a 5K"], ["marathon", "Run a marathon"], ["healthy-aging", "Age well"], ["firefighter", "Pass the fire test"],
+];
+/** Words people search for that the goal names don't contain. */
+const SYNONYMS = {
+  "fat-loss": "weight loss lose weight slim cut", "build-muscle": "gain muscle bulk hypertrophy size", "general-strength": "stronger bench squat deadlift",
+  "powerlifting": "bench squat deadlift", "restart": "beginner comeback out of shape", "calisthenics": "pull up push up bodyweight", "run-5k": "couch running jog",
+  "back-health": "back pain posture desk", "older-adults": "senior 60", "healthy-aging": "longevity live longer", "military": "army navy marines air force pt test",
+  "hiking": "hike walk", "snow": "ski snowboard", "soccer": "football futbol", "energy": "stress sleep tired",
+};
+/** Goals matching what was typed: name first, then synonyms, area and description. */
+export function searchGoals(query, limit = 6) {
+  const q = String(query || "").trim().toLowerCase();
+  if (q.length < 2) return [];
+  const score = g => {
+    const name = g.name.toLowerCase();
+    const also = SYNONYMS[g.id] || "";
+    if (name.startsWith(q)) return 0;
+    if (` ${also} `.includes(` ${q} `)) return 1; // what people call it beats a part of another goal's name
+    if (name.includes(q)) return 2;
+    if (also.includes(q)) return 3;
+    if ((GL.pathTo(g.id)[0]?.name || "").toLowerCase().includes(q)) return 4;
+    return (g.blurb || "").toLowerCase().includes(q) ? 5 : 9;
+  };
+  return GL.PURSUIT_GOALS.map(g => [score(g), g]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]).slice(0, limit).map(([, g]) => g);
+}
+
+/** What the visitor has chosen in the preview. Kept here so a redraw (sign-in check finishing) doesn't reset it.
+ *  Every goal starts at level 1, as in the app, so there is no level to pick. */
 export const pick = { cat: "health", goal: "general-fitness", level: "beginner", days: 4, minutes: 60, gear: "Full Gym" };
+/** UI state that is not part of the plan: the open goal area and the search box. */
+export const view = { area: null, query: "", busy: null };
 
 export const goalsIn = cat => GL.PURSUIT_GOALS.filter(g => GL.pathTo(g.id)[0]?.id === cat);
 
@@ -98,7 +132,7 @@ function phone(plan) {
 // ---------- Preview builder ----------
 const chips = (act, list, value, label) => `<div class="lp-chips" role="group" aria-label="${esc(label)}">${list.map(([v, l]) => `<button class="lp-chip ${String(v) === String(value) ? "on" : ""}" data-act="${act}" data-v="${esc(v)}" aria-pressed="${String(v) === String(value)}">${esc(l)}</button>`).join("")}</div>`;
 
-function weekHtml(plan) {
+export function weekHtml(plan, { actions: withActions = true } = {}) {
   const max = Math.max(...plan.weeks.map(w => w.sets), 1);
   const total = plan.days.reduce((a, d) => a + d.minutes, 0);
   const days = plan.days.map(d => `<article class="lp-day"><header><b>${esc(d.day)}</b><small>${d.minutes} min</small></header>${d.sessions.map(s => {
@@ -106,11 +140,11 @@ function weekHtml(plan) {
     return `<div class="lp-session"><h4>${esc(s.name)}</h4><ul>${s.lifts.slice(0, 4).map(([n, sc]) => `<li><span>${esc(n)}</span><em>${esc(sc)}</em></li>`).join("")}</ul>${more > 0 ? `<small>+ ${more} more</small>` : ""}</div>`;
   }).join("")}</article>`).join("");
   const bars = plan.weeks.map(w => `<div class="lp-wk ${w.deload ? "dl" : ""}"><span class="lp-wk-n">${w.sets}</span><i style="--h:${Math.max(.08, w.sets / max).toFixed(2)}"></i><small>${w.deload ? "Deload" : `Wk ${w.week}`}</small></div>`).join("");
-  return `<div class="lp-week-head"><div><small>Your first week for</small><h3>${esc(plan.goal.name)}</h3></div><p><b>${plan.days.length}</b> training days · <b>${Math.floor(total / 60)} h ${total % 60} min</b> a week</p></div>
-    ${plan.overrides.length ? `<div class="lp-override" role="note">${I("target")}<div><b>This goal asks for more than you picked</b>${plan.overrides.map(o => `<p>${esc(o)}</p>`).join("")}</div></div>` : ""}
+  return `<div class="lp-week-head"><div><small>${withActions ? "Your first week for" : "Example week for"}</small><h3>${esc(plan.goal.name)}</h3></div><p><b>${plan.days.length}</b> training days · <b>${Math.floor(total / 60)} h ${total % 60} min</b> a week</p></div>
+    ${plan.overrides.length ? `<div class="lp-override" role="note">${I("target")}<div><b>This goal asks for more than ${withActions ? "you picked" : "these sample settings"}</b>${plan.overrides.map(o => `<p>${esc(o)}</p>`).join("")}</div></div>` : ""}
     <div class="lp-days" style="--cols:${plan.days.length === 4 || plan.days.length === 2 ? 2 : 3}">${days}</div>
     <div class="lp-meso"><div><h4>Then it builds</h4><p>Hard sets per week across your first ${plan.weeks.length}-week block. Effort rises, then a deload week lets you recover and come back stronger.</p></div><div class="lp-bars" role="img" aria-label="Weekly hard sets: ${plan.weeks.map(w => `week ${w.week} ${w.sets}${w.deload ? " deload" : ""}`).join(", ")}">${bars}</div></div>
-    <div class="lp-week-cta"><button class="lp-btn primary" data-act="lpStart">Start with this plan, free ${I("arrow")}</button><button class="lp-btn" data-act="lpShare">${I("share")} Share this plan</button><small>Setup then asks your age, weight, lifts and injuries and tunes it to you.</small></div>`;
+    ${withActions ? `<div class="lp-week-cta"><button class="lp-btn primary" data-act="lpStart">Program this for me ${I("arrow")}</button><button class="lp-btn" data-act="lpShare">${I("share")} Share this plan</button><small>It then asks your age, weight, lifts and injuries and tunes the program to you.</small></div>` : ""}`;
 }
 
 function builderHtml() {
@@ -118,13 +152,32 @@ function builderHtml() {
   return `<div class="lp-controls">
       <label class="lp-field"><span>Area</span><select name="lpCat" data-change="lpCat">${GOAL_TREE.map(c => `<option value="${c.id}" ${c.id === pick.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <label class="lp-field"><span>Goal</span><select name="lpGoal" data-change="lpGoal">${goals.map(g => `<option value="${g.id}" ${g.id === pick.goal ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select></label>
-      <div class="lp-field"><span>Where you are</span>${chips("lpLevel", LEVELS.map(l => [l.id, l.name]), pick.level, "Level")}</div>
       <div class="lp-field"><span>Days a week</span>${chips("lpDays", DAY_CHOICES.map(n => [n, String(n)]), pick.days, "Days a week")}</div>
       <div class="lp-field"><span>Time on a training day</span>${chips("lpMin", MINUTE_CHOICES, pick.minutes, "Time a day")}</div>
       <div class="lp-field"><span>Equipment</span>${chips("lpGear", GEAR_CHOICES, pick.gear, "Equipment")}</div>
       <p class="lp-goalnote">${esc(GL.goalById(pick.goal)?.blurb || "")}</p>
     </div>
-    <div class="lp-week" aria-live="polite">${weekHtml(previewPlan())}</div>`;
+    <div class="lp-week" aria-live="polite">${view.busy ? `<div class="lp-busy">${thinkingHtml(view.busy, THINK.build)}</div>` : weekHtml(previewPlan())}</div>`;
+}
+
+// ---------- Goal picking: one tap starts the programming ----------
+const goalBtn = (g, label = g.name, cls = "lp-goal") => `<button class="${cls}" data-act="lpPick" data-id="${g.id}">${esc(label)}</button>`;
+export function resultsHtml(query) {
+  const found = searchGoals(query);
+  if (String(query || "").trim().length < 2) return "";
+  if (!found.length) return `<p class="lp-none">No goal by that name. Try a sport, a lift or what you want to change.</p>`;
+  return `<ul>${found.map(g => `<li><button data-act="lpPick" data-id="${g.id}"><b>${esc(g.name)}</b><small>${esc(GL.pathTo(g.id)[0]?.name || "")}</small>${I("arrow")}</button></li>`).join("")}</ul>`;
+}
+function pickerHtml() {
+  return `<div class="lp-pick" id="lp-pick" tabindex="-1"><p class="lp-pick-head">Pick your goal. We start programming.</p>
+    <div class="lp-quick">${QUICK_GOALS.map(([id, label]) => goalBtn(GL.goalById(id), label)).join("")}</div>
+    <div class="lp-search">${I("target")}<input type="search" name="lpSearch" data-input="lpSearch" value="${esc(view.query)}" placeholder="Or search all ${GL.PURSUIT_GOALS.length} goals: soccer, hiking, bench…" aria-label="Search all goals" autocomplete="off" enterkeyhint="go"></div>
+    <div class="lp-results" id="lp-results" aria-live="polite">${resultsHtml(view.query)}</div></div>`;
+}
+function areaHtml() {
+  const c = GOAL_TREE.find(x => x.id === view.area);
+  if (!c) return "";
+  return `<div class="lp-area-head"><b>${esc(c.name)}</b><small>Tap one and we start programming it.</small></div><div class="lp-area-list">${goalsIn(c.id).map(g => goalBtn(g)).join("")}</div>`;
 }
 
 // ---------- Page ----------
@@ -160,12 +213,21 @@ const FAQ = [
   ["What if I have an injury?", "Say so in setup and the program avoids moves that load that area. It is not medical advice: have new or lasting pain checked by a clinician."],
 ];
 
+// Captured from the app itself with demo data (scripts/app-screenshots notes in Docs/HOME_PAGE.md).
+export const SHOTS = [
+  ["program", "Your program", "Every session laid out for the week, inside your time and gear."],
+  ["workout", "Today's workout", "Guided sets with loads, rest timers and demos."],
+  ["progress", "Progress", "Records, weekly volume and strength over time."],
+  ["nutrition", "Food", "Calories and macros for every food, against your targets."],
+];
+const shotsHtml = () => `<ul class="lp-shots">${SHOTS.map(([id, title, text]) => `<li><img src="./shot-${id}.jpg" alt="The app's ${title} screen" width="390" height="760" loading="lazy" decoding="async"><b>${title}</b><p>${text}</p></li>`).join("")}</ul>`;
+
 /** The whole signed-out page. `checking`: the account check is still running. `google` / `apple`: sign-in URLs ("" hides Apple). */
 export function landingPage({ checking = false, error = false, google, apple }) {
   const plan = previewPlan({ cat: "health", goal: "general-fitness", level: "beginner", days: 4, minutes: 60, gear: "Full Gym" });
   const cats = GOAL_TREE.map(c => {
     const n = goalsIn(c.id).length, sample = goalsIn(c.id).slice(0, 3).map(g => g.name.replace(/\s*\(.*\)$/, "")).join(" · ");
-    return `<button class="lp-cat" data-act="lpCatGo" data-v="${c.id}"><span class="lp-cat-ic">${I(c.icon)}</span><b>${esc(c.name)}</b><small>${esc(sample)}</small><em>${n} goals ${I("arrow")}</em></button>`;
+    return `<button class="lp-cat ${view.area === c.id ? "on" : ""}" data-act="lpArea" data-v="${c.id}" aria-expanded="${view.area === c.id}"><span class="lp-cat-ic">${I(c.icon)}</span><b>${esc(c.name)}</b><small>${esc(sample)}</small><em>${n} goals ${I("arrow")}</em></button>`;
   }).join("");
 
   const effort = `<div class="lp-art lp-art-effort"><div class="lp-art-row"><small>How hard was that set?</small><div class="lp-rir">${[["4+", "Easy"], ["3", "Solid"], ["2", "Hard"], ["1", "Very hard"], ["0", "All out"]].map(([n, l], i) => `<span class="${i === 2 ? "on" : ""}"><b>${n}</b>${l}</span>`).join("")}</div></div>
@@ -193,8 +255,8 @@ export function landingPage({ checking = false, error = false, google, apple }) 
   const signin = `<a class="lp-btn" href="${google}">Sign in with Google</a>`;
   return `<main class="lp" id="main">
   <nav class="lp-nav" aria-label="Home page"><div class="lp-wrap"><button class="lp-brand" data-act="lpGo" data-to="main"><img src="./dragon-logo.webp" alt="" width="34" height="44"><b>Endgame Fitness</b></button>
-    <div class="lp-links">${go("goals", "Goals")}${go("builder", "Your plan")}${go("how", "How it works")}${go("game", "The game")}${go("faq", "FAQ")}</div>
-    <div class="lp-nav-cta"><a class="lp-signin" href="${google}">Sign in</a>${go("builder", "Start free", "lp-btn primary sm")}</div></div></nav>
+    <div class="lp-links">${go("goals", "Goals")}${go("builder", "Sample weeks")}${go("app", "The app")}${go("how", "How it works")}${go("faq", "FAQ")}</div>
+    <div class="lp-nav-cta"><a class="lp-signin" href="${google}">Sign in</a>${go("pick", "Start free", "lp-btn primary sm")}</div></div></nav>
   ${checking || error ? `<div class="lp-status" role="status">${checking ? `<span class="spinner"></span> Checking for your account…` : `<span class="error">Sign-in could not be completed. Please try again.</span>`}</div>` : ""}
   ${S.pendingInvite() ? `<div class="lp-status lp-invite" role="status">${I("people")} A friend invited you to train together. Sign in, and their invite will be waiting under Community.</div>` : ""}
 
@@ -202,16 +264,17 @@ export function landingPage({ checking = false, error = false, google, apple }) 
     <div class="lp-hero-copy">
       <span class="lp-pill">${I("flame")} Open beta · free for life for beta members</span>
       <h1>What's your <span>endgame?</span></h1>
-      <p class="lp-lead">Run your first 5K. Pull twice your body weight. Pass the firefighter test. Still be hiking at 70. Name it, and Endgame builds the program, the food targets and the daily quests to get you there, then turns every workout into progress you can see.</p>
-      <div class="lp-cta">${go("builder", `Build my program ${I("arrow")}`, "lp-btn primary lg")}<a class="lp-btn lg" href="${google}">Continue with Google</a></div>
-      <p class="lp-fine">No card. No ads. No account needed to start.</p>
+      <p class="lp-lead">Run your first 5K. Pull twice your body weight. Still be hiking at 70. Name it, and Endgame builds the program, the food targets and the daily quests to get you there.</p>
+      ${pickerHtml()}
+      <p class="lp-fine">Free. No card, no ads, no account needed. Already training with us? <a href="${google}">Sign in with Google</a>.</p>
       <dl class="lp-stats"><div><dt>${GL.PURSUIT_GOALS.length}</dt><dd>goals, four levels each</dd></div><div><dt>${EXERCISE_COUNT}</dt><dd>exercises</dd></div><div><dt>$0</dt><dd>for beta members, for life</dd></div></dl>
     </div>
     ${phone(plan)}
   </div></header>
 
-  ${section("goals", "Goal first", "Your goal runs the whole show", "Most plans start with a workout. This one starts with where you want to end up. Your goal sets the priorities, picks the lifts, paces the weeks and gives you benchmarks to level up against.", `<div class="lp-cats">${cats}</div>`)}
-  ${section("builder", "Try it now", "See your first week before you sign up", "This is the real program engine, running in your browser. Change anything and watch the plan rebuild.", `<div class="lp-builder" id="lp-builder-box">${builderHtml()}</div>`, "alt")}
+  ${section("goals", "Goal first", "Your goal runs the whole show", "Most plans start with a workout. This one starts with where you want to end up. Your goal sets the priorities, picks the lifts, paces the weeks and gives you benchmarks to level up against.", `<div class="lp-cats">${cats}</div><div class="lp-area" id="lp-area">${areaHtml()}</div><p class="lp-all"><a href="./goals/">Read about every goal: what it trains and how you level up</a></p>`)}
+  ${section("builder", "Sample weeks", "See what it would program", "This is the real program engine, running in your browser. Change anything and watch the week rebuild.", `<div class="lp-builder" id="lp-builder-box">${builderHtml()}</div>`, "alt")}
+  ${section("app", "The app", "What you get the moment you pick", "Real screens from the app, on a phone.", shotsHtml())}
   ${section("how", "How it works", "From goal to done", "", `<ol class="lp-steps">${STEPS.map(([i, t, d], n) => `<li><span class="lp-step-n">${n + 1}</span><span class="lp-step-ic">${I(i)}</span><h3>${t}</h3><p>${d}</p></li>`).join("")}</ol>`)}
   ${section("adapts", "What makes it different", "A plan that pays attention", "A template cannot tell that your knee hurts or your week fell apart. This can, because you tell it as you train.", `<div class="lp-rows">
       ${row(effort, "chart", "It learns from every set", "Say how many reps you had left. Loads and reps move next time, fatigue on a lift gets flagged, and every block ends in a deload.")}
@@ -223,17 +286,17 @@ export function landingPage({ checking = false, error = false, google, apple }) 
   ${section("features", "Everything included", "Nothing held back", "", `<ul class="lp-features">${FEATURES.map(([i, t, d]) => `<li><span>${I(i)}</span><div><b>${t}</b><p>${d}</p></div></li>`).join("")}</ul>`, "alt")}
   ${section("price", "Price", "Free while we build it with you", "", `<div class="lp-price"><div class="lp-amount"><b>$0</b><small>Free for life for beta members</small></div>
       <ul>${["Your custom program and training blocks", "All goals, levels and benchmarks", "Nutrition, sleep and weight tracking", "Quests, achievements, friends and guilds", "No ads, no card, no trial clock"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>
-      <div class="lp-price-cta">${go("builder", "Build my program", "lp-btn primary lg")}${signin}</div></div>
+      <div class="lp-price-cta">${go("pick", "Pick my goal", "lp-btn primary lg")}${signin}</div></div>
     <p class="lp-privacy">${I("lock")} Start without an account and your training stays on your device. Source code is public on <a href="${SOURCE_URL}" rel="noopener">GitHub</a>.</p>`)}
   ${section("faq", "Questions", "Fair things to ask", "", `<div class="lp-faq">${FAQ.map(([q, a]) => `<details><summary>${q}${I("chevdown")}</summary><p>${a}</p></details>`).join("")}</div>`, "alt")}
 
   <section class="lp-final"><div class="lp-wrap"><img src="./dragon-logo.webp" alt="" width="120" height="156" loading="lazy"><h2>Your endgame starts with one session</h2><p>Two minutes of questions. A program that is yours. Free.</p>
-    <div class="lp-cta">${go("builder", `Build my program ${I("arrow")}`, "lp-btn primary lg")}${signin}${apple ? `<a class="lp-btn" href="${apple}">Sign in with Apple</a>` : ""}</div>
+    <div class="lp-cta">${go("pick", `Pick my goal ${I("arrow")}`, "lp-btn primary lg")}${signin}${apple ? `<a class="lp-btn" href="${apple}">Sign in with Apple</a>` : ""}</div>
     <p class="lp-fine">Signing in uses a BatesAI account, so any device can restore your training.${apple ? "" : " Apple sign-in lives on batesai.org for now; Google signs you into the same account here."}</p>
     <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
     <p class="lp-share"><button class="btn link" data-act="lpShareSite">${I("share")} Know someone who would like this? Share it</button></p></div></section>
 
-  <footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="./privacy.html">Privacy and data</a><a href="${SOURCE_URL}" rel="noopener">Source on GitHub</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>General fitness guidance, not medical advice.</small></div></footer>
+  <footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="./goals/">All goals</a><a href="./privacy.html">Privacy and data</a><a href="${SOURCE_URL}" rel="noopener">Source on GitHub</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>General fitness guidance, not medical advice.</small></div></footer>
   </main>`;
 }
 
@@ -242,18 +305,26 @@ function redraw() {
   const box = document.getElementById("lp-builder-box");
   if (box) box.innerHTML = iconizeHtml(builderHtml());
 }
+/** A change to the sample: the chips answer at once, the week is "built" for a second, then shown. */
+let busyTimer = null;
+function rebuild(after = () => {}) {
+  view.busy = `Programming ${GL.goalById(pick.goal).name}`;
+  redraw(); after();
+  clearTimeout(busyTimer);
+  busyTimer = setTimeout(() => { view.busy = null; const box = document.querySelector("#lp-builder-box .lp-week"); if (box) box.innerHTML = iconizeHtml(weekHtml(previewPlan())); }, THINK_MS);
+}
 const reduced = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const scrollToId = id => document.getElementById(id)?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
 function setCat(cat) {
   if (!GOAL_TREE.some(c => c.id === cat)) return;
   pick.cat = cat;
   if (GL.pathTo(pick.goal)[0]?.id !== cat) pick.goal = goalsIn(cat)[0].id;
-  redraw();
+  rebuild();
 }
 /** Redraws keep the button the visitor pressed focused, so keyboard users don't lose their place. */
 function choose(el, key, value) {
-  pick[key] = value; redraw();
-  document.querySelector(`#lp-builder-box [data-act="${el.dataset.act}"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true });
+  pick[key] = value;
+  rebuild(() => document.querySelector(`#lp-builder-box [data-act="${el.dataset.act}"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }));
 }
 
 /** Onboarding answers carried over from the preview ({} when the visitor didn't come from it). */
@@ -262,53 +333,92 @@ export function landingPlan(storage = globalThis.localStorage) {
     const p = JSON.parse(storage?.getItem(PLAN_KEY) || "null");
     const goal = p && GL.normalizePursuitGoal(p.pursuit);
     if (!goal) return {};
-    return { pursuit: goal, daysPerWeek: p.daysPerWeek, dailyMinutes: p.dailyMinutes, equipment: p.equipment, fromLanding: true };
+    const picked = Object.fromEntries(["daysPerWeek", "dailyMinutes", "equipment"].filter(k => p[k] !== undefined).map(k => [k, p[k]]));
+    return { pursuit: { ...goal, level: GL.LEVEL_IDS[0] }, ...picked, fromLanding: true }; // the app's rule: every goal starts at level 1
   } catch { return {}; }
 }
 export function clearLandingPlan(storage = globalThis.localStorage) { try { storage?.removeItem(PLAN_KEY); } catch { /* storage off: nothing to clear */ } }
 
-/** A shared link sets up the preview or keeps a friend's invite, then leaves the address clean. */
+/** A shared link sets up the preview, starts a goal or keeps a friend's invite, then leaves the address clean.
+ *  Returns "plan", "goal", "invite" or null; for "goal" the id is in `pick.goal`. */
 export function takeLink(loc = globalThis.location, history = globalThis.history, storage = globalThis.localStorage) {
-  const plan = S.readPlan(loc?.hash), code = S.readInvite(loc?.hash);
-  if (!plan && !code) return null;
+  const plan = S.readPlan(loc?.hash), code = S.readInvite(loc?.hash), goal = GL.goalById(S.readGoal(loc?.hash));
+  if (!plan && !code && !goal) return null;
   if (code) S.saveInvite(code, storage);
+  if (goal) Object.assign(pick, { goal: goal.id, cat: GL.pathTo(goal.id)[0].id });
   const cat = plan && GL.pathTo(plan.goal)[0]?.id;
-  if (cat && LEVELS.some(l => l.id === plan.level) && DAY_CHOICES.includes(plan.days) && MINUTE_CHOICES.some(([m]) => m === plan.minutes))
-    Object.assign(pick, plan, { cat });
+  if (cat && DAY_CHOICES.includes(plan.days) && MINUTE_CHOICES.some(([m]) => m === plan.minutes))
+    Object.assign(pick, plan, { cat, level: GL.LEVEL_IDS[0] });
   history?.replaceState(history.state, "", loc.pathname + loc.search);
-  return plan ? "plan" : "invite";
+  return goal ? "goal" : plan ? "plan" : "invite";
 }
 const shareOut = async (url, text) => { const msg = S.shareNote(await S.share({ text, url }), url); if (msg) note(msg); };
 
+const savePlan = plan => { try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { /* storage off: setup still works, it just starts blank */ } };
+
 /** Wires the page's buttons. `route` shows the next screen and `ready` resolves once the account check has (app.mjs owns both). */
 export function initLanding(route, ready = async () => {}) {
-  globalThis.addEventListener?.("hashchange", () => { const kind = takeLink(); if (!kind) return; render(); if (kind === "plan") scrollToId("lp-builder"); });
-  if (takeLink() === "plan") setTimeout(() => scrollToId("lp-builder"), 120); // after the first draw
+  /** Opens setup with the saved pick: the programming itself. */
+  const enter = () => {
+    if (ui.user) { // an account was found: restore it; a new account keeps the picks for setup
+      if (store.currentPlayerId && L.game(store, store.currentPlayerId).onboarded) clearLandingPlan();
+      route(); return;
+    }
+    store.deviceOnly = true;
+    if (!store.players.length) store.currentPlayerId = L.addPlayer(store, { name: PLACEHOLDER }).id;
+    persist(); ui.onboarding = null; route(); globalThis.scrollTo?.(0, 0);
+  };
+  /** One tap on a goal: a second of "programming it", then setup with that goal already chosen. */
+  const start = async (id, extra = {}) => {
+    const goal = GL.goalById(id);
+    if (!goal) return;
+    savePlan({ pursuit: { id: goal.id, level: GL.LEVEL_IDS[0] }, ...extra });
+    view.query = "";
+    const known = ready();
+    const done = thinking(`Programming for ${goal.name}`, { steps: THINK.goal, until: known });
+    await known;
+    if (store.currentPlayerId && L.game(store, store.currentPlayerId).onboarded) { // a returning player keeps their program: open the goal
+      clearLandingPlan(); route(); actions.tab?.({ dataset: { tab: "goals" } }); actions.goalBrowse?.({ dataset: { mode: "all" } }); actions.goalOpen?.({ dataset: { id: goal.id } });
+    } else enter();
+    await done;
+  };
+  const linked = () => {
+    const kind = takeLink();
+    if (kind === "goal") start(pick.goal);
+    return kind;
+  };
   Object.assign(actions, {
-    lpGo(el) { scrollToId(el.dataset.to); },
+    lpGo(el) { scrollToId(el.dataset.to); if (el.dataset.to === "lp-pick") document.getElementById("lp-pick")?.focus({ preventScroll: true }); },
     lpShare() { return shareOut(S.planLink(pick), `A ${GL.goalById(pick.goal).name} plan from Endgame Fitness`); },
     lpShareSite() { return shareOut(S.HOME, "Name your goal and get the training program for it. Free for beta members."); },
-    lpCatGo(el) { setCat(el.dataset.v); scrollToId("lp-builder"); },
-    lpLevel(el) { choose(el, "level", el.dataset.v); },
+    lpArea(el) {
+      view.area = view.area === el.dataset.v ? null : el.dataset.v;
+      const box = document.getElementById("lp-area");
+      if (box) box.innerHTML = iconizeHtml(areaHtml());
+      document.querySelectorAll(".lp-cat").forEach(b => { const on = b.dataset.v === view.area; b.classList.toggle("on", on); b.setAttribute("aria-expanded", on); });
+      if (view.area) box?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
+    },
+    lpPick(el) { return start(el.dataset.id); },
     lpDays(el) { choose(el, "days", Number(el.dataset.v)); },
     lpMin(el) { choose(el, "minutes", Number(el.dataset.v)); },
     lpGear(el) { choose(el, "gear", el.dataset.v); },
-    async lpStart() {
-      try {
-        localStorage.setItem(PLAN_KEY, JSON.stringify({ pursuit: { id: pick.goal, level: pick.level }, daysPerWeek: pick.days, dailyMinutes: pick.minutes, equipment: pick.gear }));
-      } catch { /* storage off: setup still works, it just starts blank */ }
-      await ready();
-      if (ui.user) { // an account was found: restore it; a new account keeps the picks for setup
-        if (store.currentPlayerId && L.game(store, store.currentPlayerId).onboarded) clearLandingPlan();
-        route(); return;
-      }
-      store.deviceOnly = true;
-      if (!store.players.length) store.currentPlayerId = L.addPlayer(store, { name: PLACEHOLDER }).id;
-      persist(); route(); globalThis.scrollTo(0, 0);
-    },
+    lpStart() { return start(pick.goal, { daysPerWeek: pick.days, dailyMinutes: pick.minutes, equipment: pick.gear }); },
   });
   globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     lpCat(el) { setCat(el.value); document.querySelector('[name="lpCat"]')?.focus({ preventScroll: true }); },
-    lpGoal(el) { pick.goal = el.value; redraw(); document.querySelector('[name="lpGoal"]')?.focus({ preventScroll: true }); },
+    lpGoal(el) { pick.goal = el.value; rebuild(() => document.querySelector('[name="lpGoal"]')?.focus({ preventScroll: true })); },
   });
+  globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
+    lpSearch(el) { view.query = el.value; const box = document.getElementById("lp-results"); if (box) box.innerHTML = iconizeHtml(resultsHtml(view.query)); },
+  });
+  globalThis.document?.addEventListener?.("keydown", e => { // Enter in the goal search starts the first match
+    if (e.key !== "Enter" || e.target?.name !== "lpSearch") return;
+    const first = searchGoals(e.target.value)[0];
+    if (first) { e.preventDefault(); e.stopImmediatePropagation(); start(first.id); }
+  }, true);
+  globalThis.addEventListener?.("hashchange", () => { const kind = linked(); if (!kind || kind === "goal") return; render(); if (kind === "plan") scrollToId("lp-builder"); });
+  // On load: the picks apply before the first draw; starting a goal waits until the app has finished setting up.
+  const kind = takeLink();
+  if (kind === "goal") setTimeout(() => start(pick.goal), 0);
+  else if (kind === "plan") setTimeout(() => scrollToId("lp-builder"), 120);
 }

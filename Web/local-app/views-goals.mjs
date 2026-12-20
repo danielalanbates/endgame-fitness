@@ -6,6 +6,7 @@
 // assessment re-measures from logged data on every render. The tree itself lives in goal-catalog.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
+import { thinking, STEPS } from "./thinking.mjs";
 import { saveAnswersToAccount, ui, persist, T, esc, note, actions, render, unit, val } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
@@ -146,6 +147,7 @@ function applyGoal(t, goal) {
   t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
   ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; ui.needVals = null; ui.needSkills = undefined;
   persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
+  thinking(goal ? `Programming for ${GL.goalById(goal.id).name}` : "Building your program", { steps: goal ? STEPS.goal : STEPS.build });
   const pos = PM.mesoPosition(t);
   return pos;
 }
@@ -208,6 +210,7 @@ Object.assign(actions, {
     ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined;
     persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
     note(`Tracking ${g.name} for benchmarks — your priorities still set the program.`);
+    thinking(`Setting your goal: ${g.name}`, { steps: STEPS.goal });
   },
   goalStopTrack() {
     const t = T(), a = PG.normalizeAnswers(t.programming || {});
@@ -218,12 +221,14 @@ Object.assign(actions, {
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     persist(); saveAnswersToAccount(); render();
     note("Stopped tracking. Your priorities are untouched.");
+    thinking("Updating your program");
   },
   goalFollowParked() {
     const t = T(), a = GL.setPriorityMode(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), "goal");
     if (!a.pursuitGoal) return;
     PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
     persist(); saveAnswersToAccount(); render(); note(`Following ${GL.goalById(a.pursuitGoal.id).name} again: your program was rebuilt and the mesocycle continues.`);
+    thinking(`Programming for ${GL.goalById(a.pursuitGoal.id).name}`, { steps: STEPS.goal });
   },
   goalChange() { ui.tab = "goals"; if (actions.goalBrowse) actions.goalBrowse({ dataset: { mode: "all" } }); else render(); },
   goalClear() {

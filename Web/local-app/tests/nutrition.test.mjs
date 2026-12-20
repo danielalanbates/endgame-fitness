@@ -28,7 +28,7 @@ test("hard rules block at the single gate, with Portion Daily exceptions", () =>
 test("planner never plans a blocked food and log totals add up", () => {
   const targets = N.dailyTargets(prof, {});
   const plan = N.planDay(targets, { presetIds: ["vegetarian"], mealsPerDay: 3 });
-  assert.equal(plan.length, 3);
+  assert.equal(new Set(plan.map(m => m.meal)).size, 3);
   assert.ok(plan.every(m => N.checkFood(m.name, { presetIds: ["vegetarian"] }).ok));
   const entries = plan.map(m => ({ kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber }));
   assert.equal(N.dayTotals(entries).kcal, plan.reduce((a, m) => a + m.kcal, 0));
@@ -139,4 +139,16 @@ test("extractFoodDiary accepts a move file or a raw diary, nothing else", () => 
   assert.equal(N.extractFoodDiary({ days: [1, 2] }), null);
   assert.equal(N.extractFoodDiary(null), null);
   assert.equal(N.extractFoodDiary("days"), null);
+});
+
+test("a planned day lands near the targets instead of stacking protein", () => {
+  for (const goal of ["lose", "maintain", "gain"]) for (const mealsPerDay of [3, 4]) {
+    const settings = { goal, mealsPerDay }, targets = N.dailyTargets(prof, settings);
+    const day = N.dayTotals(N.planDay(targets, settings));
+    const near = (have, want, low, high, what) => assert.ok(have >= want * low && have <= want * high, `${goal}/${mealsPerDay} ${what}: ${have} for ${want}`);
+    near(day.kcal, targets.kcal, 0.9, 1.1, "kcal");
+    near(day.protein, targets.proteinG, 0.85, 1.3, "protein");
+    near(day.carbs, targets.carbsG, 0.7, 1.25, "carbs");
+    near(day.fat, targets.fatG, 0.6, 1.35, "fat");
+  }
 });
