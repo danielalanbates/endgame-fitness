@@ -22,3 +22,9 @@ test("service worker precaches the same versioned stylesheet, bumps its cache na
   assert.ok(sw.includes(`'style.css?v=css-${hash}'`));
   assert.match(sw, /fetch\(e\.request,\{cache:'no-(cache|store)'\}\)/);
 });
+
+test("the home page stylesheet is cache-busted the same way", () => {
+  const h = createHash("sha256").update(readFileSync(new URL("../landing.css", import.meta.url))).digest("hex").slice(0, 8);
+  assert.ok(read("index.html").includes(`href="./landing.css?v=css-${h}"`), `landing.css changed: set ?v=css-${h} in index.html and sw.js`);
+  assert.ok(read("sw.js").includes(`'landing.css?v=css-${h}'`));
+});

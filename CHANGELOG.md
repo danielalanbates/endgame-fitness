@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.87.0] - 2026-12-19: A home page that sells it, and Mac layouts
+
+Daniel: "the home page looks really lame for people who don't have an account. it needs to SELL the site as a service ... show off what makes ours different and its goal-centered approach." Also: some pages look bad on a Mac.
+
+### Added
+- A full home page for visitors with no account: "What's your endgame?", the 12 goal areas, a live first-week preview built by the real program engine (goal, level, days, time, equipment), how it works, what adapts, the game, food and recovery, everything included, price, questions. "Start with this plan" carries the picks into setup. Details: [`Docs/HOME_PAGE.md`](Docs/HOME_PAGE.md).
+- Share links: a plan from the preview, the app itself, and a friend invite from Community (the invite waits on the friend's device until they sign in).
+- Title, description, social preview picture, structured data, `robots.txt` and `sitemap.xml` for endgamefitness.app.
+
+### Changed
+- On wide screens the dashboard, quests, progress and settings use two columns; coach, community, tools and goals keep a readable width; wide buttons stay a sensible size. Phones are unchanged.
+- The dashboard's Community card shows rank, level and XP, with a link to friends and the leaderboard.
+- Locked achievements are readable (dashed and muted, no longer faded).
+
+### Fixed
+- Four style rules were silently ignored because of a literal `\n` in the stylesheet; Nutrition is now the narrow column it was meant to be.
+- The sleep field no longer cuts off its own placeholder; the sidebar's streak and week count stay on screen on a 900 px tall window.
+
 ## [7.86.0] - 2026-12-19: The app moves to endgamefitness.app
 
 Daniel: bought endgamefitness.app — migrate everything and launch it.

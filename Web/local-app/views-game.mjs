@@ -26,11 +26,11 @@ export function lifetimeRow(q, stats) {
 export function questsView() {
   const p = cur(); if (!p) return `<div class="page">${title("Quests")}<p>Pick a player first.</p></div>`;
   const qs = L.activeQuests(store, p.id, now()), stats = LQ.lifetimeStats(G(), T().sessions);
-  return `<div class="page">${title("Quests")}
+  return `<div class="page">${title("Quests")}<div class="quest-cols"><div>
   <section class="card"><h3>${I("sun")} Daily Quests</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day.</p></section>
   ${sleepQuestCard()}
-  <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${qs.filter(q => q.kind === "weekly").map(questRow).join("")}</section>
-  <section class="card"><h3>${I("mountain")} Lifetime Quests</h3><p class="caption">Ten ranks each. Every rank pays XP; rank 10 takes about ten years of steady training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div>`;
+  <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${qs.filter(q => q.kind === "weekly").map(questRow).join("")}</section></div><div>
+  <section class="card"><h3>${I("mountain")} Lifetime Quests</h3><p class="caption">Ten ranks each. Every rank pays XP; rank 10 takes about ten years of steady training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div></div></div>`;
 }
 export function latestAchievement(g) {
   const [id, at] = Object.entries(g.achievements || {}).sort((a, b) => b[1] - a[1])[0] || [];
