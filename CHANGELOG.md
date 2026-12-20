@@ -5,6 +5,23 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.89.0] - 2026-12-19: Keyboard handling, a search that works, learn more and support
+
+Daniel: "when i go to add exercise, i type run and press enter and it selects the top item instead of filtering the results. the website overall isn't handling keyboard shortcuts very well", and "if someone wants to learn more about batesai.org i would like to have a link at the bottom of the settings tab. as well as a support link to help@batesai.org".
+
+### Fixed
+- Add Exercise and both "swap exercise" searches never filtered: the screen used `iconizeHtml` without importing it, so every keystroke failed. A test now checks every module for a missing import.
+- Searching "run" matched "Crunch". Words now match from their start; letters inside a word count only when nothing else matches.
+- Enter in a search box no longer jumps to the first result. It keeps the list (and runs the food search, which needed a mouse before).
+- Tab and Enter no longer lose your place when a box saves and the screen redraws. A tap on a button right after typing no longer gets swallowed by that redraw.
+- The local dev server served no exercise library.
+
+### Added
+- Arrow keys move through search results; Esc clears a search, then closes the panel.
+- Enter saves or continues the form you are typing in; in a workout it goes to the next box.
+- Open panels take the keyboard, keep Tab inside, and give focus back when they close. Every control shows a focus ring.
+- Settings ends with "About and support": batesai.org and help@batesai.org.
+
 ## [7.88.0] - 2026-12-19: Pick a goal and it starts programming
 
 Daniel: "instead of a demo, we should just have the visiter select their goal and then it should start programming for them ... there should be a 1s thinking animation too", "there needs to be standardized calorie, and macro columns for each food item inside of each meal", "its not taking advantage of teh space in a landscape view".

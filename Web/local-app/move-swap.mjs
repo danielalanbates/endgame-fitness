@@ -7,6 +7,7 @@
 // the timer and the score stay the same, and the player types the reps they actually got as always.
 // This workout only: the saved program is not changed (a program-level swap for circuit moves is a next step, HANDOFF_MUSE.md).
 
+import { searchByName } from "./plan-text.mjs";
 /** Circuit-friendly families. Every name is a library name (exercise_library.json) or a generator catalog name. */
 export const FAMILIES = {
   core: ["Hanging Leg Raise", "Sit-Up", "Crunches", "Reverse Crunch", "Jackknife Sit-Up", "Flat Bench Lying Leg Raise", "Dead Bug", "Russian Twist", "Cross-Body Crunch", "Flutter Kicks", "Mountain Climbers", "Air Bike"],
@@ -50,10 +51,9 @@ export function moveOptions(name, { gear = null, injuries = [], flagsOf = () => 
 }
 /** Library search for "pick any exercise": every word must appear in the name; at most `limit` names. */
 export function searchNames(q, library = [], { exclude = [], limit = 30 } = {}) {
-  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
+  if (!String(q || "").trim()) return [];
   const skip = new Set(exclude);
-  return library.filter(x => !skip.has(x.name) && words.every(w => x.name.toLowerCase().includes(w))).slice(0, limit).map(x => x.name);
+  return searchByName(library.filter(x => !skip.has(x.name)), q).slice(0, limit).map(x => x.name);
 }
 /**
  * The circuit block with move `mi` replaced by `to`, same reps. Returns a new exercise object (the old one is untouched).

@@ -1186,3 +1186,8 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 @keyframes thinkText { from { opacity: .25; } }
 @keyframes thinkTick { from { opacity: 0; transform: scale(.4); } }
 @keyframes thinkFill { from { transform: scaleX(0); } }
+
+/* Keyboard (7.89.0): every control shows where the keyboard is; a panel that takes focus does not ring itself. */
+button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.sheet:focus, .alert:focus { outline: none; }
+.sheet > input[type="search"] { margin-bottom: 8px; }

@@ -47,7 +47,7 @@ export function searchGoals(query, limit = 6) {
     if (name.includes(q)) return 2;
     if (also.includes(q)) return 3;
     if ((GL.pathTo(g.id)[0]?.name || "").toLowerCase().includes(q)) return 4;
-    return (g.blurb || "").toLowerCase().includes(q) ? 5 : 9;
+    return ` ${(g.blurb || "").toLowerCase()}`.includes(` ${q}`) ? 5 : 9;
   };
   return GL.PURSUIT_GOALS.map(g => [score(g), g]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]).slice(0, limit).map(([, g]) => g);
 }
@@ -171,7 +171,7 @@ export function resultsHtml(query) {
 function pickerHtml() {
   return `<div class="lp-pick" id="lp-pick" tabindex="-1"><p class="lp-pick-head">Pick your goal. We start programming.</p>
     <div class="lp-quick">${QUICK_GOALS.map(([id, label]) => goalBtn(GL.goalById(id), label)).join("")}</div>
-    <div class="lp-search">${I("target")}<input type="search" name="lpSearch" data-input="lpSearch" value="${esc(view.query)}" placeholder="Or search all ${GL.PURSUIT_GOALS.length} goals: soccer, hiking, bench…" aria-label="Search all goals" autocomplete="off" enterkeyhint="go"></div>
+    <div class="lp-search">${I("target")}<input type="search" name="lpSearch" data-input="lpSearch" data-results="lp-results" value="${esc(view.query)}" placeholder="Or search all ${GL.PURSUIT_GOALS.length} goals: soccer, hiking, bench…" aria-label="Search all goals" autocomplete="off" enterkeyhint="go"></div>
     <div class="lp-results" id="lp-results" aria-live="polite">${resultsHtml(view.query)}</div></div>`;
 }
 function areaHtml() {
@@ -411,11 +411,6 @@ export function initLanding(route, ready = async () => {}) {
   globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
     lpSearch(el) { view.query = el.value; const box = document.getElementById("lp-results"); if (box) box.innerHTML = iconizeHtml(resultsHtml(view.query)); },
   });
-  globalThis.document?.addEventListener?.("keydown", e => { // Enter in the goal search starts the first match
-    if (e.key !== "Enter" || e.target?.name !== "lpSearch") return;
-    const first = searchGoals(e.target.value)[0];
-    if (first) { e.preventDefault(); e.stopImmediatePropagation(); start(first.id); }
-  }, true);
   globalThis.addEventListener?.("hashchange", () => { const kind = linked(); if (!kind || kind === "goal") return; render(); if (kind === "plan") scrollToId("lp-builder"); });
   // On load: the picks apply before the first draw; starting a goal waits until the app has finished setting up.
   const kind = takeLink();
