@@ -1032,6 +1032,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .nut-track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .nut-track i { display: block; height: 100%; background: var(--accent); }
 .nut-log p { margin: 4px 0; }
+.nut-meal p.row-between { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); align-items: baseline; }
 .nut-meal { padding: 8px 0; border-top: 1px solid var(--line); }
 .nut-meal:first-child { border-top: 0; }
 .caption.blocked { color: var(--accent-text); }
@@ -1048,3 +1049,6 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .bene div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .bene b { display: block; font-size: .95rem; }
 .bene small { color: var(--muted); }\n
+
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 18px; }
+.rules legend { grid-column: 1 / -1; }

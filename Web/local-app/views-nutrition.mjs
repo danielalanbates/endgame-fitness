@@ -130,7 +130,7 @@ export function nutritionSettingsCard() {
   <label class="field">Meals per day<input type="number" name="nutMeals" min="1" max="8" value="${s.mealsPerDay}" data-nut-setting="mealsPerDay"></label>
   <label class="field">Custom calories (0 = automatic)<input type="number" name="nutKcal" min="0" max="10000" value="${s.customKcal}" data-nut-setting="customKcal"></label>
   <label class="field">Sleep target (hours)<input type="number" name="nutSleep" min="4" max="12" step="0.5" value="${s.sleepTargetHours}" data-nut-setting="sleepTargetHours"></label>
-  <fieldset class="field"><legend>Food rules (a match blocks the food)</legend>${N.RULE_PRESETS.map(p => `<label class="toggle"><span>${esc(p.label)}</span><input type="checkbox" name="nutPreset" value="${p.id}" ${s.presetIds.includes(p.id) ? "checked" : ""} data-nut-preset></label>`).join("")}</fieldset>
+  <fieldset class="field rules"><legend>Food rules (a match blocks the food)</legend>${N.RULE_PRESETS.map(p => `<label class="toggle"><span>${esc(p.label)}</span><input type="checkbox" name="nutPreset" value="${p.id}" ${s.presetIds.includes(p.id) ? "checked" : ""} data-nut-preset></label>`).join("")}</fieldset>
   <label class="field">Your own banned foods (comma-separated)<input name="nutBanned" value="${esc(s.bannedTerms)}" data-nut-setting="bannedTerms" placeholder="canned tuna, smoked salmon"></label>
   <button class="btn primary" data-act="nutSaveSettings">Save nutrition settings</button>
   <button class="btn" data-act="nutImportPd">Import food diary (settings + today's food)</button>
