@@ -1,28 +1,68 @@
-# Nutrition (merged from Portion Daily, 7.76.0)
+# Nutrition: driven by the training goal (7.90.0)
 
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. help@batesai.org
 
-Daniel (2026-12-19) merged Portion Daily into Endgame Fitness so one app covers training and food.
-Portion Daily stays live at batesai.org/portion-daily; this is the same coaching inside Endgame Fitness.
+Portion Daily is retired into this tab. 7.76.0 carried over a thin copy (most settings were lost); 7.90.0 brings the
+whole engine and its settings, and adds what Portion Daily did not have: the training goal and the body choose the
+nutrition block, and blocks run in training mesocycles.
 
-## What moved over
+## Pieces
 
-| Portion Daily piece | Endgame Fitness home |
+| File | What it does |
 |---|---|
-| Exact targets, protein floor (`engine/targets.js`) | `nutrition.mjs` `dailyTargets()` (Mifflin-St Jeor BMR × activity, goal adjustment) |
-| Hard rules as code (`engine/rules.js`) | `nutrition.mjs` `checkFood()` + `RULE_PRESETS`; one gate for search, planner and logging |
-| Food logging, day totals, what-to-eat-next | `views-nutrition.mjs` Nutrition tab (Progress group on phones, sidebar on desktop) |
-| Meal planner (allowed foods only, swap by rebuild) | `planDay()` + "Build today's plan" |
-| Weight trend / adaptive direction | `weightTrend()` (least-squares kg/week) |
-| All settings (goal, diet style, meals/day, presets, banned list) | Settings → Nutrition (`nutritionSettingsCard()`) |
-| Body stats | Reuses the training profile (weight/height/age/sex already asked in setup) |
+| `diet-*.mjs` | Portion Daily's engine, unchanged in behavior: targets, safety screen, diet phases, energy use, weight trend, body estimate, food rules, week shape, USDA search |
+| `diet.mjs` | Endgame layer: `goalKind`, `bodyMarkers`, `recommend`, `alignWeeks`, `tickPlan`, `roadmap`, `runDiet` (pure; tests in `tests/diet.test.mjs`) |
+| `nutrition.mjs` | Settings shape and migration, food rules gate, diary totals, meal planner, Portion Daily import |
+| `views-nutrition.mjs` | Tab, dashboard "Fuel for your goal" card, Settings → Nutrition |
+| `foods-usda.json` | 12,881 foods (USDA FoodData Central, public domain), loaded on first search, then cached |
 
-Data is per-player in `localStorage` (`endgamefitness.nutrition.v1.<playerId>`): settings, daily log,
-weigh-ins, custom foods, wearable imports. No server change, no migration, no `ef_` table — nutrition
-syncing to the account is a named next step, not part of this merge.
+Rules and sources: [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md).
 
-Kept honest from Portion Daily: word filters cannot see cross-contamination or wrong labels; the tab
-says so wherever rules are on. Protein is a floor to clear, never a ceiling.
+## Choosing the block
+
+Body figures, best first: measured body fat; else an estimate from waist and height; else BMI (marked rough, and the
+app asks for a waist). Bands: high = body fat 25%+ men / 35%+ women (or BMI 30+ without it); elevated = 20%+ / 30%+
+(or BMI 27+); lean = 15% / 25% or under; under = BMI below 18.5.
+
+| Goal asks for | high | elevated | middle | lean |
+|---|---|---|---|---|
+| Muscle | cut (beginner: recomposition) | cut (beginner: recomposition) | lean gain | lean gain |
+| Strength | cut | recomposition if eligible, else maintain | beginner gain, else maintain | lean gain |
+| Endurance, power-to-weight, look, health | cut | cut | maintain (look: recomposition or cut) | maintain |
+| Sport, weight class, tactical | cut | recomposition if eligible, else maintain | maintain | maintain |
+| Fat loss | cut | cut | cut | gentle cut |
+| Recomposition | recomposition | recomposition | beginner only | beginner only, else gain |
+
+The safety screen always wins (no deficit when underweight, pregnant, under 18 and so on). The thresholds for
+recomposition and leanness are from the science file (C1, C6); the order "cut before gaining" for muscle goals at
+elevated body fat is coaching judgment and the app says so.
+
+## Blocks and mesocycles
+
+- New user: 2 weeks at maintenance (G10), with a button to skip it.
+- Cut and recomposition about 12 weeks, gain about 16, recovery at least max(8, half the cut) where a whole mesocycle
+  allows (never under 4). Lengths are rounded so a block ends on a deload week.
+- A diet break is placed on the deload week of a long cut (G3).
+- Blocks change only at their end, when the goal or the user's choice changes, or for safety.
+- Calories are held between weekly reviews; after 2 to 3 weeks of logging, energy use is blended from the user's own
+  intake and weight trend (A6, A7).
+
+## Not carried over (decide before building)
+
+| Portion Daily feature | Why not yet |
+|---|---|
+| Barcode scanner, packaged and restaurant foods | Needs network lookups and about 2 MB more data |
+| Vitamins and minerals level | 1.2 MB more data; no screen for it here |
+| Recipes | Saved meals cover repeat meals; per-serving recipes are not built |
+| Money pledges | Endgame has its own reward system; money stakes need care |
+| Per-meal alarms, menstrual-cycle-aware trend window settings, photo body check | Alarms need a native shell; photo check was experimental |
+| Account sync of nutrition | Data is on the device only; needs a D1 table and merge rules |
+
+## Next steps, in order
+
+1. Sync nutrition to the account (same pattern as `account-sync.mjs`), keeping health answers on the device.
+2. Barcode lookup (Open Food Facts) behind the same rules gate.
+3. Let the coach read the block and today's intake.
 
 ## Sleep
 

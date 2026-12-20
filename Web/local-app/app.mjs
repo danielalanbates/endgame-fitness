@@ -27,7 +27,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard } from "./views-nutrition.mjs";
+import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, fuelCard } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -318,6 +318,7 @@ function dashboardView() {
     <div class="lvl-info">${p ? `<b>${esc(g.title || R.rankBand(g.level))}</b><div class="meter"><i style="width:${Math.min(100, Math.round(xpNow / Math.max(1, xpNeed) * 100))}%"></i></div><small>${fmt(xpNow)} of ${fmt(xpNeed)} XP to level ${g.level + 1}</small>` : `<small>Pick a player to earn XP</small>`}</div>
   </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
+  <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-weight">${weightCard()}</div>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   </div></div>

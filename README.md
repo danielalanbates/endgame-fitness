@@ -16,7 +16,8 @@ Google and Apple membership system is the only login system.
 | Area | Behavior |
 | --- | --- |
 | Home page (signed out) | Pick a goal and the app starts programming it: one-tap goals, search, a live first-week preview from the real engine, app screenshots, a page per goal for search engines, share links. [`Docs/HOME_PAGE.md`](Docs/HOME_PAGE.md) |
-| Web app (7.89.0, live at [endgamefitness.app](https://endgamefitness.app/) (batesai.org/endgamefitness redirects there)) | Super-customized adaptive programming + live social-game PWA: splash, Google/Apple BatesAI sign-in, household players with PINs, 10-step onboarding with ranked priorities, a ROM screen,, schedule modes (weekly or days on/off), daily time caps & optimal 2+ sessions/day by default, week-by-week mesocycle with SmartCoach fatigue deload detection, 188 curated exercise guides + 876-exercise library, live workout logging with 1-tap launch from Program & extra sessions, and full bidirectional cloud workout + answer sync |
+| Web app (7.90.0, live at [endgamefitness.app](https://endgamefitness.app/) (batesai.org/endgamefitness redirects there)) | Super-customized adaptive programming + live social-game PWA: splash, Google/Apple BatesAI sign-in, household players with PINs, 10-step onboarding with ranked priorities, a ROM screen,, schedule modes (weekly or days on/off), daily time caps & optimal 2+ sessions/day by default, week-by-week mesocycle with SmartCoach fatigue deload detection, 188 curated exercise guides + 876-exercise library, live workout logging with 1-tap launch from Program & extra sessions, and full bidirectional cloud workout + answer sync |
+| Nutrition | The training goal and body markers choose a cut, gain, recomposition or maintenance block that runs in training mesocycles; full food rules, settings and 12,881 USDA foods, on the device ([Docs/NUTRITION.md](Docs/NUTRITION.md)) |
 | Social | Friends first (who trained this week, friend requests by code, Remove/Report/Block), live online Feed + Kudos (`social/feed`, `social/kudos`), fair bodyweight-normalized Leaderboards (relative volume, DOTS, training days), Online Guilds, Seasons, and Weekly Quests & Social Achievements (`social/achievements`). Player cards, QR share, Gym Party, raid bosses and challenges were removed in 7.60.0. |
 | Login | Existing BatesAI Google/Apple account. Web uses its secure HttpOnly `batesai_session`; Mac uses a Keychain token. The Worker verifies that token against the shared D1 `sessions` table |
 | Mac beta | Existing native training engine and local profile. First BatesAI sign-in maps the account to the selected local player so answers and local workouts remain intact |
@@ -33,6 +34,7 @@ App/Sources/EndgameFitness/    SwiftUI Mac app and native training/game engines
   WorkoutStore.swift         atomic training storage and recovery
   EngineSelfTest.swift       native engine regression checks
 Web/local-app/               dependency-free browser app and testable training engine
+  diet.mjs, diet-*.mjs       nutrition: the block chooser and the diet engine (foods-usda.json is its food table)
   views-landing.mjs          the home page for visitors with no account (landing.css)
   share.mjs                  plan, app, goal and friend-invite links
   thinking.mjs               the one-second building animation

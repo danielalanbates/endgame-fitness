@@ -5,6 +5,21 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.90.0] - 2026-12-19: Your goal drives your food
+
+Requested: the training goal should drive nutrition, Portion Daily's settings should come back, and the app should use body fat and other markers to choose what to pursue, one mesocycle at a time.
+
+### Added
+- A nutrition block chosen from the training goal and body markers (body fat, or a waist estimate, or BMI): cut, lean gain, recomposition or maintenance, with the reasons, the other options and the next two blocks. Blocks run in whole training mesocycles; diet breaks land on deload weeks. A "Fuel for your goal" card on the dashboard.
+- Portion Daily's full engine and settings: goal and pace, body details, own targets, eating pattern, protein, fat and water overrides, shape of the week, time off, meal names, new-day hour, all allergen, diet, faith and medical rules, exceptions and per-meal rules, health check, tracking level, extra trackers, units (kJ, fl oz), saved meals, check-ins, CSV export.
+- Food search over 12,881 USDA foods (was 16), with household servings.
+
+### Changed
+- Targets adapt to your own intake and weight trend, and hold between weekly reviews. Protein follows Portion Daily's rules (lower than before for some people). Until the health check is answered, the pace is gentle and the calorie minimum higher.
+- Import from Portion Daily now brings every setting and the food history, not one day. People imported by earlier versions are topped up once; settings changed here are kept.
+- The Weight Trend tool no longer has its own calorie calculator; there is one target, on the Nutrition tab.
+- On phones the food diary comes before the block explanation.
+
 ## [7.89.0] - 2026-12-19: Keyboard handling, a search that works, learn more and support
 
 Daniel: "when i go to add exercise, i type run and press enter and it selects the top item instead of filtering the results. the website overall isn't handling keyboard shortcuts very well", and "if someone wants to learn more about batesai.org i would like to have a link at the bottom of the settings tab. as well as a support link to help@batesai.org".

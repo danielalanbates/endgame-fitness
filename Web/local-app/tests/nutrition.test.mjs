@@ -7,15 +7,8 @@ import * as W from "../wearable.mjs";
 import * as G from "../game-rules.mjs";
 import { readFileSync } from "node:fs";
 
-const prof = { weightKg: 80, heightCm: 178, age: 30, sex: "male", activity: "active" };
+const TARGETS = { lose: { kcal: 2150, proteinG: 160, fatG: 72, carbsG: 216 }, maintain: { kcal: 2700, proteinG: 130, fatG: 90, carbsG: 343 }, gain: { kcal: 3000, proteinG: 130, fatG: 100, carbsG: 395 } };
 
-test("targets: protein is a floor from body weight; keto caps carbs", () => {
-  const t = N.dailyTargets(prof, { goal: "lose" });
-  assert.equal(t.proteinG, 176);
-  assert.ok(t.kcal < t.tdee);
-  assert.equal(N.dailyTargets(prof, { dietStyle: "keto" }).carbsG <= 50, true);
-  assert.equal(N.dailyTargets({}, {}), null);
-});
 
 test("hard rules block at the single gate, with Portion Daily exceptions", () => {
   assert.equal(N.checkFood("Peanut butter", { presetIds: ["milk"] }).ok, true); // not dairy butter
@@ -26,7 +19,7 @@ test("hard rules block at the single gate, with Portion Daily exceptions", () =>
 });
 
 test("planner never plans a blocked food and log totals add up", () => {
-  const targets = N.dailyTargets(prof, {});
+  const targets = TARGETS.maintain;
   const plan = N.planDay(targets, { presetIds: ["vegetarian"], mealsPerDay: 3 });
   assert.equal(new Set(plan.map(m => m.meal)).size, 3);
   assert.ok(plan.every(m => N.checkFood(m.name, { presetIds: ["vegetarian"] }).ok));
@@ -63,8 +56,9 @@ test("Portion Daily conversion fills settings and copies a day's food (7.78.0)",
     plan: { committed: { kcal: 3190 } }, weights: [{ date: "2026-12-18", kg: 80.9 }],
     days: { "2026-12-19": { entries: [{ name: "Almond Flour Tortillas", brand: "Maria and Ricardo's", grams: 44, per100: { kcal: 364, protein: 11.4, fat: 25, carbs: 29.6, fiber: 11.4 } }], sleepH: null } } };
   const c = N.convertPortionDaily(pd, "2026-12-19");
-  assert.deepEqual(c.settings.presetIds.sort(), ["gluten", "lowHistamine", "milk", "peanut", "soy"]);
-  assert.equal(c.settings.customKcal, 3190);
+  assert.deepEqual(c.settings.presetIds.sort(), ["gluten", "lowHistamine", "milk", "peanut", "soy", "wheat"]); // wheat is its own preset again
+  assert.equal(c.settings.pursue, "lose");
+  assert.equal(c.settings.targetMode, "auto", "the diary's own computed calories are not a manual override");
   assert.equal(c.settings.mealsPerDay, 3);
   assert.equal(c.entries[0].kcal, 160);
   assert.equal(N.checkFood("Almond Flour Tortillas", c.settings).ok, true); // almond flour is not wheat
@@ -89,7 +83,7 @@ test("auto-import fills fresh nutrition from Portion Daily once, never overwrite
   const fresh = { settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], sleep: [] };
   const pd = { goal: { type: "lose" }, prefs: { diet: { style: "balanced" }, meals: { names: ["Breakfast", "Lunch"] }, rules: { presets: ["milk"], bannedOther: [] } }, plan: { committed: { kcal: 3190 } }, weights: [{ date: "2026-12-18", kg: 80.9 }], days: { "2026-12-19": { entries: [{ name: "Banana", brand: "", grams: 118, per100: { kcal: 89, protein: 1.1, fat: 0.3, carbs: 22.8, fiber: 2.6 } }], sleepH: null } } };
   const merged = N.autoImportNutrition(fresh, pd, "2026-12-19");
-  assert.equal(merged.settings.customKcal, 3190);
+  assert.equal(merged.settings.pursue, "lose");
   assert.equal(merged.settings.mealsPerDay, 2);
   assert.equal(merged.log["2026-12-19"].length, 1);
   assert.equal(merged.weights.length, 1);
@@ -143,7 +137,7 @@ test("extractFoodDiary accepts a move file or a raw diary, nothing else", () => 
 
 test("a planned day lands near the targets instead of stacking protein", () => {
   for (const goal of ["lose", "maintain", "gain"]) for (const mealsPerDay of [3, 4]) {
-    const settings = { goal, mealsPerDay }, targets = N.dailyTargets(prof, settings);
+    const settings = { mealsPerDay }, targets = TARGETS[goal];
     const day = N.dayTotals(N.planDay(targets, settings));
     const near = (have, want, low, high, what) => assert.ok(have >= want * low && have <= want * high, `${goal}/${mealsPerDay} ${what}: ${have} for ${want}`);
     near(day.kcal, targets.kcal, 0.9, 1.1, "kcal");
