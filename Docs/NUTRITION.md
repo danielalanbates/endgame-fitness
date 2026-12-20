@@ -18,6 +18,12 @@ nutrition block, and blocks run in training mesocycles.
 
 Rules and sources: [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md).
 
+## Bringing a Portion Daily diary across
+
+The diary lives in the browser under batesai.org, which this app (endgamefitness.app) cannot read.
+`batesai.org/portion-daily/` (website repo, `public/portion-daily/index.html`) downloads it; Settings → Nutrition →
+"Import food diary file" reads it. Do not put a redirect back on that path.
+
 ## Choosing the block
 
 Body figures, best first: measured body fat; else an estimate from waist and height; else BMI (marked rough, and the
