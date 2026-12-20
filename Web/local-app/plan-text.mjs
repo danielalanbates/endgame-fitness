@@ -76,6 +76,21 @@ export function normalizeName(text) {
   return s.split(" ").filter(Boolean).map(w => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)).join(" ");
 }
 
+/** Search by name: every word typed must start a word of the name ("run" finds Running, not Crunch), and names that
+ *  start with what was typed come first. Letters from the middle of a word only count when nothing else matches. */
+export function searchByName(items, query, nameOf = x => x.name) {
+  const typed = normalizeName(query).split(" ").filter(Boolean);
+  if (!typed.length) return [...items];
+  const phrase = typed.join(" "), joined = typed.join(""), ranked = [], loose = [];
+  for (const item of items) {
+    const name = normalizeName(nameOf(item)), words = name.split(" ");
+    if (typed.every(t => words.some(w => w.startsWith(t)))) ranked.push([name.startsWith(phrase) ? 0 : 1, item]);
+    else if (joined.length >= 4 && name.replaceAll(" ", "").includes(joined)) ranked.push([2, item]); // "pull up" finds Pullups
+    else if (typed.every(t => name.includes(t))) loose.push(item);
+  }
+  return ranked.length ? ranked.sort((a, b) => a[0] - b[0]).map(r => r[1]) : loose;
+}
+
 const TIMED_PHRASES = ["plank", "hold", "wall sit", "side bridge", "dead hang", "cardio", "mobility", "stretch", "flow", "yoga",
   "incline walk", "jog", "jogging", "run", "running", "treadmill", "bike", "cycling", "elliptical", "min", "minute",
   "battle rope", "battling rope", "sled push", "sled drag", "carry", "warm up", "cool down", "brisk walk", "easy walk",

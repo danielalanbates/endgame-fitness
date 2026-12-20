@@ -164,3 +164,8 @@ test("every food row has the same columns, so calories and macros line up", () =
   assert.match(html, /Day total<\/th><td class="n">493<\/td><td class="n">15<\/td><td class="n">5<\/td><td class="n">96<\/td>/);
 });
 
+test("settings ends with a way to learn more and to get help", () => {
+  const settings = read("app.mjs").split("function settingsView()")[1].split("\n}\n")[0];
+  assert.match(settings, /href="https:\/\/batesai\.org"/);
+  assert.match(settings, /href="mailto:help@batesai\.org/);
+});

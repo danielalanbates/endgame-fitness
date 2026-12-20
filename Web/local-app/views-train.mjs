@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { icon as I } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile, firstPickIndex } from "./core.mjs";
+import { icon as I, iconizeHtml } from "./icons.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
@@ -850,20 +850,6 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); persist(); paceRefresh(el, e); },
   setHr(el) { const [, e, s] = exSet(el); const hr = CL.cleanHr(el.value); if (el.value.trim() && hr === null) { el.value = s.avgHr || ""; note("Heart rate is beats per minute, between 30 and 240."); return; } if (hr === null) delete s.avgHr; else s.avgHr = hr; persist(); paceRefresh(el, e); },
 });
-// Enter in a picker search focuses the top match (manual workouts live or die by this sheet):
-// the first library exercise when there is one, else the first row ("Add as custom").
-// An empty search does nothing — Enter must never add a random exercise.
-if (globalThis.document && !globalThis.__pickerEnter) {
-  globalThis.__pickerEnter = true;
-  document.addEventListener("keydown", e => {
-    if (e.key !== "Enter") return;
-    const el = e.target?.closest?.("input[data-enter-pick]");
-    if (!el || !el.value.trim()) return;
-    const btns = [...(document.getElementById(el.dataset.enterPick)?.querySelectorAll("button.row-btn") || [])];
-    const i = firstPickIndex(btns.map(b => b.dataset.id || ""));
-    if (i >= 0) { e.preventDefault(); btns[i].focus(); }
-  });
-}
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   pickerQ(el) { ui.sheet.q = el.value; const list = document.getElementById("pickList"); if (list) list.innerHTML = iconizeHtml(pickerList()); },
   swapMoveQ(el) { ui.sheet.q = el.value; const list = document.getElementById("swapAnyList"); if (list) list.innerHTML = iconizeHtml(anyList("swapMovePick")); },
@@ -881,11 +867,11 @@ function anyList(act) {
   return names.length ? names.map(n => `<button class="row-btn" data-act="${act}" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No exercise matches “${esc(s.q.trim())}”.</p>`;
 }
 function anySearch(act, input) {
-  return `<h3 class="sub">Or pick any exercise</h3><input type="search" placeholder="Search exercises" value="${esc(ui.sheet.q || "")}" data-input="${input}" data-enter-pick="swapAnyList" aria-label="Search all exercises"><div id="swapAnyList">${anyList(act)}</div>`;
+  return `<h3 class="sub">Or pick any exercise</h3><input type="search" placeholder="Search exercises" value="${esc(ui.sheet.q || "")}" data-input="${input}" data-results="swapAnyList" enterkeyhint="search" aria-label="Search all exercises"><div id="swapAnyList">${anyList(act)}</div>`;
 }
 function pickerList() {
-  const s = ui.sheet, tokens = P.normalizeName(s.q).split(" ").filter(Boolean);
-  const all = ui.library.filter(e => (!s.muscle || e.primary.includes(s.muscle)) && (!s.equipment || (e.equipment || "other") === s.equipment) && tokens.every(t => P.normalizeName(e.name).includes(t)));
+  const s = ui.sheet;
+  const all = P.searchByName(ui.library.filter(e => (!s.muscle || e.primary.includes(s.muscle)) && (!s.equipment || (e.equipment || "other") === s.equipment)), s.q);
   return `${s.q.trim() ? `<button class="row-btn" data-act="pickExercise" data-id="">Add “${esc(s.q.trim())}” as a custom exercise</button>` : ""}
   ${all.slice(0, 60).map(e => `<button class="row-btn" data-act="pickExercise" data-id="${esc(e.id)}"><span>${esc(e.name)}</span><small>${esc(e.primary.join(", "))} · ${esc(e.equipment || "other")}</small></button>`).join("")}
   <p class="caption">Showing ${Math.min(60, all.length)} of ${all.length}. Search or filter to narrow it down.</p>`;
@@ -1020,7 +1006,7 @@ export function trainSheets(s) {
   if (s.name === "replaceWorkout") return `<div class="alert-wrap"><div class="alert"><h3>Workout in progress</h3><p>Starting ${esc(s.title)} would replace the workout you have going. Its logged sets would be deleted.</p><button class="btn primary" data-act="resumeCurrent">Resume Current Workout</button><button class="btn danger" data-act="discardAndStart">Discard and Start New</button></div></div>`;
   if (s.name === "picker") {
     const muscles = [...new Set(ui.library.flatMap(e => e.primary))].sort(), equip = [...new Set(ui.library.map(e => e.equipment || "other"))].sort();
-    return `<div class="sheet-wrap"><div class="sheet"><header><h2>Add Exercise</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><input type="search" placeholder="Search" value="${esc(s.q)}" data-input="pickerQ" data-enter-pick="pickList" autofocus>
+    return `<div class="sheet-wrap"><div class="sheet"><header><h2>Add Exercise</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><input type="search" placeholder="Search" value="${esc(s.q)}" data-input="pickerQ" data-results="pickList" enterkeyhint="search" aria-label="Search exercises" autofocus>
     <div class="row2"><select data-change="pickMuscle"><option value="">Any muscle</option>${muscles.map(m => `<option ${m === s.muscle ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><select data-change="pickEquip"><option value="">Any equipment</option>${equip.map(m => `<option ${m === s.equipment ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
     <div id="pickList">${pickerList()}</div><p class="caption">Exercise data: free-exercise-db (public domain).</p></div></div>`;
   }

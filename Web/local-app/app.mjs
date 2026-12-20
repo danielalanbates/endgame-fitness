@@ -24,6 +24,7 @@ import { painSheets } from "./views-pain.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
+import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
 import { nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard } from "./views-nutrition.mjs";
@@ -260,7 +261,7 @@ function sheets() {
 
 /** Keyboard shortcuts (? opens this panel). */
 function shortcutsSheet() {
-  const rows = [["?", "Show this list"], ["/", "Jump to the search box"], ["Enter", "In a search, focus the top result — Enter again picks it"], ["Esc", "Close this panel"]];
+  const rows = [["/", "Jump to the search box"], ["↓ ↑", "Move through search results"], ["Enter", "Search, save or continue. On a highlighted result, pick it. In a workout, go to the next box"], ["Tab", "Next control"], ["Esc", "Clear the search, then close the panel"], ["?", "Show this list"]];
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Keyboard shortcuts</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><ul class="keys">${rows.map(([k, d]) => `<li><kbd>${k}</kbd><span>${d}</span></li>`).join("")}</ul></div></div>`;
 }
 
@@ -395,6 +396,8 @@ function settingsView() {
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
   ${programmingCard()}
+  <section class="card form"><h3>About and support</h3><a class="btn" href="https://batesai.org" target="_blank" rel="noopener">Learn more at batesai.org</a>
+  <a class="btn" href="mailto:help@batesai.org?subject=Endgame%20Fitness%20support">Email support: help@batesai.org</a></section>
   <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
 // ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
@@ -512,6 +515,7 @@ export function selectPlayer(id) {
 let rendering = false, renderAgain = false;
 function doRender() {
   if (rendering) { renderAgain = true; return; }
+  if (holdPaint()) return; // the keyboard or finger is still on its way somewhere (keys.mjs)
   rendering = true;
   try { paint(); }
   catch (e) { if (typeof window !== "undefined" && !window.__egfReady && window.__egfLaunchProblem) { console.error(e); window.__egfLaunchProblem(e); } else throw e; } // never a silent "Loading…"
@@ -533,7 +537,7 @@ function paint() {
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
-  root.innerHTML = iconizeHtml(html); ui.paintedStage = ui.stage;
+  keepPlace(root, ui.sheet?.name, () => { root.innerHTML = iconizeHtml(html); }); ui.paintedStage = ui.stage;
   { const t = safeT(); NV.keepScreenOn(ui.stage === "app" && !!t?.active && t.settings?.keepAwake !== false); } // screen stays on during a workout (7.58.0)
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
@@ -753,7 +757,7 @@ function onKey(e) {
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "?") { e.preventDefault(); openSheet("shortcuts"); }
-  else if (e.key === "/") { const s = document.querySelector('input[type="search"]'); if (s) { e.preventDefault(); s.focus(); } }
+  else if (e.key === "/") { const s = document.querySelector('.sheet-wrap input[type="search"]') || document.querySelector('input[type="search"]'); if (s) { e.preventDefault(); s.focus(); } }
 }
 function onContext(ev) {
   const el = ev.target.closest(".ptile[data-id]");
@@ -856,6 +860,7 @@ function keepMenuOnScreen(e) {
 }
 function boot() {
   initTheme(); // Forge dark by default; Light or Match my device from Settings > Appearance
+  initKeys(doRender); // before the app's own handlers, so a held redraw is released before a click acts
   document.addEventListener("click", onClick);
   document.addEventListener("keydown", onKey);
   document.addEventListener("change", onChange);

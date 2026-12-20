@@ -134,8 +134,8 @@ export function nutritionView() {
   : `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">Add your age, weight and height in setup so nutrition targets can be built for you.</p></section>`}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" aria-label="Search foods" placeholder="Search foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${grams}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${[...N.MEALS, "Other"].map(m => `<option ${m === N.defaultMeal() ? "selected" : ""}>${m}</option>`).join("")}</select><button class="btn" data-act="nutSearch">Search</button></div>
-  ${results}
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${grams}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${[...N.MEALS, "Other"].map(m => `<option ${m === N.defaultMeal() ? "selected" : ""}>${m}</option>`).join("")}</select><button class="btn" data-act="nutSearch">Search</button></div>
+  <div id="foodResults">${results}</div>
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${mealsTable(entries, targets)}</section>
   <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "Your targets need your age, weight and height first — finish setup or import your food diary in Settings → Nutrition, then build the plan."}</p><button class="btn primary" data-act="nutPlan">Build today's plan</button>${planned}</section>
@@ -204,7 +204,8 @@ Object.assign(actions, {
   },
   nutSearch() {
     const d = state();
-    ui.nutritionSearch = N.searchFoods(val("nutQuery"), d.settings, [...N.FOODS, ...d.customFoods]);
+    ui.nutritionQuery = val("nutQuery");
+    ui.nutritionSearch = N.searchFoods(ui.nutritionQuery, d.settings, [...N.FOODS, ...d.customFoods]);
     ui.nutritionGrams = Math.max(1, Number(val("nutGrams")) || 100);
     render();
   },

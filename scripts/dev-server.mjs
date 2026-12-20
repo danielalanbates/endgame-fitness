@@ -82,8 +82,8 @@ export async function startDevServer({ port = 4318, db = memoryD1() } = {}) {
       if (path === "/" || path === "/endgamefitness") return send(302, { Location: "/endgamefitness/" + url.search });
       if (path.startsWith("/endgamefitness/")) {
         let rel = decodeURIComponent(path.slice("/endgamefitness/".length)) || "index.html";
-        const file = rel === "exercise_library.json" ? join(ROOT, "App", "Resources", rel) : resolve(WEB, rel);
-        if (rel !== "exercise_library.json" && !file.startsWith(WEB + sep)) return send(404, {}, "Not found");
+        const file = resolve(WEB, rel);
+        if (!file.startsWith(WEB + sep)) return send(404, {}, "Not found");
         return send(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream" }, await readFile(file));
       }
       return send(404, {}, "Not found");
