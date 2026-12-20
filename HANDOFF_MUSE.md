@@ -112,6 +112,8 @@ PLAYWRIGHT_DIR=/dir/with/node_modules CHROMIUM=/path/to/chromium node --test Web
 4. When `style.css` changes, update `?v=css-<8 hex of sha256>` in `index.html` and `sw.js`.
 4b. Look: Forge design system (`Docs/DESIGN_SYSTEM.md`). No emoji in screens, only icons from `icons.mjs` (no icon packs), colours only from tokens.
 5. `sw.js` never intercepts `/api/`.
+5b. Nutrition: every number and safety rule lives in `diet-*.mjs` and is backed by `Docs/NUTRITION_SCIENCE.md`. Change both, run
+    `tests/diet.test.mjs`, and keep health answers on the device. `Docs/NUTRITION.md` lists what is not built yet.
 6. No Apple Health, HealthKit, Game Center or "Endgame Engine" wording in the web UI.
 7. The web app mirrors the Mac app's layout and names, and stays mobile friendly.
 8. Copyright line in every code file; PolyForm Noncommercial 1.0.0 with the 10% commercial rider.

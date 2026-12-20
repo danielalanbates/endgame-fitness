@@ -1,23 +1,32 @@
 // nutrition.mjs — Nutrition, merged from Portion Daily (batesai.org/portion-daily) into Endgame Fitness.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
 // Pure functions: daily targets, hard dietary rules, food log totals, a simple meal planner, weight trend.
-// Ported and condensed from portion-daily public/portion-daily/js/engine/{targets,rules,nutrition,planner,trend}.js.
+// Targets, diet blocks, safety rules and food rules run on the Portion Daily engine (diet.mjs and diet-*.mjs).
 // A banned food cannot be planned or logged: checkFood() is the single gate, used by search, planner and logging.
 
-export const NUTRITION_VERSION = 1;
+import { PRESETS, checkFood as ruleCheck, activeMealRules, describeReasons } from "./diet-rules.mjs";
+
+export const NUTRITION_VERSION = 2;
 
 /** Meal names, shared with Portion Daily. Anything logged outside them lands under Other. */
 export const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
 export const mealName = n => MEALS[(Number(n) || 1) - 1] || `Meal ${n}`;
 /** Entries grouped for the diary: one section per meal, in meal order, then anything else. */
-export function groupByMeal(entries) {
-  const groups = [...MEALS, "Other"].map(name => ({ name, entries: [], totals: { kcal: 0, protein: 0, fat: 0, carbs: 0 } }));
+export function groupByMeal(entries, names = MEALS) {
+  const groups = [...new Set(names), "Other"].map(name => ({ name, entries: [], totals: emptyTotals() }));
   for (const e of entries || []) {
     const g = groups.find(g => g.name === e.meal) || groups.at(-1);
     g.entries.push(e);
-    g.totals.kcal += e.kcal || 0; g.totals.protein += e.protein || 0; g.totals.fat += e.fat || 0; g.totals.carbs += e.carbs || 0;
+    addTo(g.totals, e);
   }
   return groups;
+}
+/** The user's own meal names, in order; blanks fall back to the usual ones. */
+export function mealNames(settings) {
+  const n = Math.min(8, Math.max(1, Number(settings?.mealsPerDay) || 3)), own = settings?.mealNames || [];
+  const names = Array.from({ length: n }, (_, i) => String(own[i] || "").trim() || mealName(i + 1));
+  if (n <= 3 && !names.includes("Snack") && !own.some(Boolean)) names.push("Snack");
+  return names;
 }
 /** The meal it most likely is, from the time of day. */
 export function defaultMeal(date = new Date()) {
@@ -45,99 +54,78 @@ export const FOODS = [
   { id: "cheese-cheddar", name: "Cheddar cheese (aged)", kcal: 416, protein: 25, fat: 34, carbs: 0, fiber: 0 },
 ];
 
-/** Dietary rule presets ported from Portion Daily. A match blocks the food. Word filters cannot see cross-contamination. */
-export const RULE_PRESETS = [
-  { id: "milk", label: "Milk / dairy", terms: ["milk", "cream", "butter", "cheese", "whey", "yogurt", "yoghurt", "ghee", "lactose"], except: ["oat milk", "almond milk", "soy milk", "coconut milk", "peanut butter", "cocoa butter"] },
-  { id: "egg", label: "Eggs", terms: ["egg", "mayonnaise", "meringue"], except: ["eggplant", "egg free"] },
-  { id: "peanut", label: "Peanuts", terms: ["peanut", "groundnut"], except: [] },
-  { id: "soy", label: "Soy", terms: ["soy", "tofu", "tempeh", "edamame", "miso"], except: [] },
-  { id: "gluten", label: "Gluten", terms: ["gluten", "wheat", "barley", "rye", "malt", "bread", "flour"], except: ["gluten free", "buckwheat", "rice flour", "oat flour", "almond flour", "coconut flour", "chickpea flour", "tapioca flour"] },
-  { id: "vegetarian", label: "Vegetarian", terms: ["beef", "pork", "chicken", "turkey", "lamb", "bacon", "ham", "sausage", "salmon", "tuna", "fish", "meat"], except: ["meat free", "meatless", "oyster mushroom"] },
-  { id: "vegan", label: "Vegan", terms: ["beef", "pork", "chicken", "turkey", "lamb", "bacon", "ham", "sausage", "salmon", "tuna", "fish", "meat", "milk", "cheese", "egg", "honey", "whey", "yogurt"], except: ["oat milk", "almond milk", "meat free", "honeydew"] },
-  { id: "halal", label: "Halal-style (no pork/alcohol)", terms: ["pork", "bacon", "ham", "lard", "wine", "beer", "vodka", "whiskey"], except: ["turkey bacon", "root beer", "halal"] },
-  { id: "kosher", label: "Kosher-style (no pork/shellfish)", terms: ["pork", "bacon", "ham", "lard", "shrimp", "crab", "lobster", "clam", "oyster", "scallop"], except: ["turkey bacon", "kosher"] },
-  { id: "lowHistamine", label: "Lower-histamine", terms: ["aged cheese", "cheddar", "parmesan", "sauerkraut", "kimchi", "wine", "beer", "smoked", "canned tuna", "spinach", "avocado", "tomato", "fermented"], except: [] },
-];
+/** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
+export const RULE_PRESETS = PRESETS.map(p => ({ id: p.id, label: p.label, kind: p.kind }));
+
+export const TRACKERS = [["water", "Water"], ["fiber", "Fiber"], ["sugar", "Added sugar"], ["satFat", "Saturated fat"], ["sodium", "Sodium"], ["alcohol", "Alcohol"], ["steps", "Steps"], ["hunger", "Hunger"], ["energy", "Energy level"], ["mood", "Mood"], ["sleep", "Sleep"]];
 
 export const defaultNutritionSettings = () => ({
-  goal: "maintain", // lose | maintain | gain
-  dietStyle: "balanced", // balanced | highProtein | lowCarb | keto | plantBased
-  mealsPerDay: 3,
-  presetIds: [],
-  bannedTerms: "", // comma-separated, user's own words
-  customKcal: 0, // 0 = auto from body stats
-  sleepTargetHours: 8,
+  // goal and pace
+  pursue: "auto", goalWeightKg: 0, ratePct: 0, why: "", skipBaseline: false, dietBreaks: true,
+  holidayStart: "", holidayEnd: "",
+  // body
+  bodyFatPct: 0, waistCm: 0, activity: "light", cycle: false,
+  // targets
+  targetMode: "auto", manual: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0, fiberG: 0, waterMl: 0 }, manualClinician: false,
+  dietStyle: "balanced", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
+  weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
+  // food
+  mealsPerDay: 3, mealNames: [], dayStartHour: 0,
+  presetIds: [], allergyTerms: "", bannedTerms: "", exceptions: "", mealRules: [], strictRules: true,
+  // tracking and display
+  tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily",
+  energyUnit: "kcal", volumeUnit: "ml", sleepTargetHours: 8,
 });
 
-/** Mifflin-St Jeor resting energy. sex: "male" | "female" | other → average of the two. */
-export function bmr({ weightKg, heightCm, age, sex }) {
-  if (!(weightKg > 0) || !(heightCm > 0) || !(age > 0)) return null;
-  const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
-  return Math.round(sex === "female" ? base - 161 : sex === "male" ? base + 5 : base - 78);
-}
-
-const ACTIVITY = { sedentary: 1.2, light: 1.375, active: 1.55, athlete: 1.725 };
-
-/** Daily targets. Protein is a floor to clear, never a ceiling (Portion Daily rule). */
-export function dailyTargets(profile, settings) {
-  const s = { ...defaultNutritionSettings(), ...(settings || {}) };
-  const rest = bmr(profile || {});
-  if (!rest) return null;
-  const tdee = Math.round(rest * (ACTIVITY[profile.activity] || ACTIVITY.active));
-  const adj = s.goal === "lose" ? -450 : s.goal === "gain" ? 300 : 0;
-  const kcal = Math.max(1200, s.customKcal > 0 ? s.customKcal : tdee + adj);
-  const kg = profile.weightKg;
-  const proteinG = Math.round(kg * (s.goal === "lose" ? 2.2 : 1.8));
-  const fatShare = s.dietStyle === "keto" ? 0.7 : s.dietStyle === "lowCarb" ? 0.4 : 0.3;
-  const fatG = Math.round((kcal * fatShare) / 9);
-  const carbCap = s.dietStyle === "keto" ? 50 : s.dietStyle === "lowCarb" ? 130 : Infinity;
-  const carbsG = Math.min(carbCap, Math.max(0, Math.round((kcal - proteinG * 4 - fatG * 9) / 4)));
-  return { kcal, proteinG, fatG, carbsG, fiberG: Math.round(kcal / 1000 * 14), waterMl: Math.round(kg * 35), tdee, bmr: rest };
-}
-
-/** The one gate: returns { ok, blockedBy } for a food name against presets + the user's own banned terms. */
-export function checkFood(name, settings) {
-  const s = { ...defaultNutritionSettings(), ...(settings || {}) };
-  const text = " " + String(name || "").toLowerCase() + " ";
-  const hit = (terms, except) => {
-    if ((except || []).some(e => text.includes(e))) {
-      const cleaned = (except || []).reduce((t, e) => t.split(e).join(" "), text);
-      return terms.find(t => cleaned.includes(t)) || null;
-    }
-    return terms.find(t => text.includes(t)) || null;
-  };
-  for (const id of s.presetIds || []) {
-    const p = RULE_PRESETS.find(x => x.id === id);
-    if (p) { const t = hit(p.terms, p.except); if (t) return { ok: false, blockedBy: `${p.label}: “${t}”` }; }
+const list = text => String(text || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+/** "word: allowed phrase, allowed phrase" per line → { word: [phrases] } for every listed word. */
+function exceptionsOf(text) {
+  const out = {};
+  for (const line of String(text || "").split(/[\n;]/)) {
+    const [word, rest] = line.split(":");
+    if (rest && word.trim()) out[word.trim().toLowerCase()] = list(rest);
   }
-  const own = String(s.bannedTerms || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
-  const ownHit = hit(own, []);
-  if (ownHit) return { ok: false, blockedBy: `Your banned list: “${ownHit}”` };
-  return { ok: true, blockedBy: null };
+  return out;
+}
+export const rulesOf = s => ({ presets: s.presetIds || [], allergies: list(s.allergyTerms), bannedOther: list(s.bannedTerms), except: exceptionsOf(s.exceptions) });
+
+/** The one gate: returns { ok, blockedBy, unverified } for a food (or a name) against every rule that applies. */
+export function checkFood(food, settings, meal = null, date = null) {
+  const s = { ...defaultNutritionSettings(), ...(settings || {}) };
+  const item = typeof food === "string" ? { name: food } : food;
+  const r = ruleCheck(item, rulesOf(s), meal, activeMealRules(s.mealRules, date));
+  return { ok: !r.banned, blockedBy: r.banned ? describeReasons(r.reasons) : null, unverified: r.unverified };
 }
 
 export const searchFoods = (query, settings, foods = FOODS) =>
-  foods.filter(f => f.name.toLowerCase().includes(String(query || "").toLowerCase())).map(f => ({ food: f, check: checkFood(f.name, settings) }));
+  foods.filter(f => f.name.toLowerCase().includes(String(query || "").toLowerCase())).map(f => ({ food: f, check: checkFood(f, settings) }));
+
+/** Nutrients beyond the four columns, kept when the food data has them. */
+export const EXTRAS = ["sugar", "satFat", "sodiumMg", "alcohol"];
+const emptyTotals = () => ({ kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0, sugar: 0, satFat: 0, sodiumMg: 0, alcohol: 0 });
+const addTo = (t, e) => { for (const k in t) t[k] += e[k] || 0; };
 
 /** Scale a per-100 g food to a gram amount. */
 export const scaleFood = (food, grams) => {
   const k = (Number(grams) || 0) / 100;
-  return { kcal: Math.round(food.kcal * k), protein: Math.round(food.protein * k), fat: Math.round(food.fat * k), carbs: Math.round(food.carbs * k), fiber: Math.round((food.fiber || 0) * k) };
+  const out = { kcal: Math.round(food.kcal * k), protein: Math.round(food.protein * k), fat: Math.round(food.fat * k), carbs: Math.round(food.carbs * k), fiber: Math.round((food.fiber || 0) * k) };
+  for (const x of EXTRAS) if (food[x] > 0) out[x] = Math.round(food[x] * k * 10) / 10;
+  return out;
 };
 
 export function dayTotals(entries) {
-  const t = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 };
-  for (const e of entries || []) { t.kcal += e.kcal || 0; t.protein += e.protein || 0; t.fat += e.fat || 0; t.carbs += e.carbs || 0; t.fiber += e.fiber || 0; }
+  const t = emptyTotals();
+  for (const e of entries || []) addTo(t, e);
   return t;
 }
 
 /** What to eat next: the protein (then calorie) gap, and the allowed food that closes it best per 100 g. */
 export function nextFoodHint(entries, targets, settings, foods = FOODS) {
-  if (!targets) return null;
+  if (!(targets?.kcal > 0) || !(targets.proteinG >= 0)) return null;
   const t = dayTotals(entries);
   const proteinLeft = Math.max(0, targets.proteinG - t.protein), kcalLeft = Math.max(0, targets.kcal - t.kcal);
   if (!proteinLeft && !kcalLeft) return { done: true, text: "Targets hit for today. Protein floor cleared." };
-  const allowed = foods.filter(f => checkFood(f.name, settings).ok).sort((a, b) => b.protein - a.protein);
+  const allowed = foods.filter(f => checkFood(f, settings).ok).sort((a, b) => b.protein - a.protein);
   const best = allowed[0];
   if (!proteinLeft) return { done: false, proteinLeft, kcalLeft, food: null, text: `Protein floor cleared. ${Math.round(kcalLeft)} kcal left for the day.` };
   return { done: false, proteinLeft, kcalLeft, food: best || null, text: best ? `${proteinLeft} g protein to go — ${best.name} gives ${best.protein} g per 100 g.` : `${proteinLeft} g protein to go.` };
@@ -156,9 +144,9 @@ const PLAN_MAX = { "rice-cooked": 500, oats: 120, bread: 150, lentils: 300, bana
 /** One day built to the targets: each meal gets a protein, a carb and, where fat is still short, fat sources, sized to
  *  that meal's share. One row per food: [{ meal, mealName, foodId, name, grams, kcal, protein, fat, carbs, fiber }]. */
 export function planDay(targets, settings, foods = FOODS) {
-  if (!targets) return [];
+  if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
-  const allowed = foods.filter(f => checkFood(f.name, settings).ok);
+  const allowed = foods.filter(f => checkFood(f, settings).ok);
   const meals = Math.max(1, s.mealsPerDay), lowCarb = s.dietStyle === "keto" || s.dietStyle === "lowCarb", plans = [], used = {};
   const share = { kcal: targets.kcal / meals, protein: targets.proteinG / meals, fat: targets.fatG / meals, carbs: targets.carbsG / meals };
   const listFor = (role, kind) => {
@@ -168,7 +156,7 @@ export function planDay(targets, settings, foods = FOODS) {
   const round = (g, step, max) => Math.min(max, Math.max(0, Math.round(g / step) * step));
   const max = (f, fallback) => PLAN_MAX[f.id] ?? fallback;
   for (let m = 0; m < meals; m++) {
-    const name = mealName(m + 1), kind = name === "Breakfast" ? "breakfast" : name === "Lunch" || name === "Dinner" ? "main" : "snack";
+    const usual = mealName(m + 1), name = String(s.mealNames?.[m] || "").trim() || usual, kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
     const turn = used[kind] = (used[kind] ?? -1) + 1; // lunch and dinner take different proteins
     const carbs = share.carbs >= 15 ? listFor("carbs", kind) : [], carb = carbs[0] || null;
     const proteins = listFor("protein", kind).filter(f => f.id !== carb?.id), protein = proteins[turn % proteins.length] || null;
@@ -236,26 +224,56 @@ export function extractFoodDiary(doc) {
 
 export function convertPortionDaily(pd, date) {
   if (!pd || typeof pd !== "object") return null;
-  const rules = pd.prefs?.rules || {}, meals = pd.prefs?.meals?.names?.length || 3;
-  const presetIds = [...new Set((rules.presets || []).map(id => PD_PRESET_MAP[String(id).toLowerCase()]).filter(Boolean))];
-  const banned = [...(rules.bannedOther || []), ...(rules.allergies || []), ...(rules.histamine || []), ...(rules.notKosher || [])];
+  const profile = pd.profile || {}, goal = pd.goal || {}, plan = pd.plan || {}, prefs = pd.prefs || {}, rules = prefs.rules || {};
+  const d = defaultNutritionSettings(), pos = v => (Number(v) > 0 ? Number(v) : 0);
+  const presets = new Set(RULE_PRESETS.map(p => p.id));
+  const known = id => presets.has(id) ? id : PD_PRESET_MAP[String(id).toLowerCase()];
+  const trackers = prefs.trackers ? Object.fromEntries(TRACKERS.map(([id]) => [id, !!prefs.trackers[id]])) : d.trackers;
+  const cycling = plan.cycling || {};
   const settings = {
-    goal: pd.goal?.type === "lose" ? "lose" : pd.goal?.type === "gain" ? "gain" : "maintain",
-    dietStyle: pd.prefs?.diet?.style || "balanced",
-    mealsPerDay: Math.min(8, Math.max(1, meals)),
-    presetIds, bannedTerms: banned.join(", "),
-    customKcal: Number(pd.plan?.committed?.kcal) || 0,
-    sleepTargetHours: 8,
+    ...d,
+    pursue: ["lose", "gain", "recomp", "maintain", "habits"].includes(goal.type) ? goal.type : "auto",
+    goalWeightKg: pos(goal.targetWeightKg), ratePct: pos(goal.ratePctPerWeek), why: String(goal.why || ""),
+    dietBreaks: plan.dietBreaks !== false,
+    bodyFatPct: pos(profile.bodyFatPct), activity: profile.activity || d.activity, cycle: !!profile.cycle,
+    targetMode: plan.mode === "manual" && plan.manualTargets?.kcal > 0 ? "manual" : "auto",
+    manual: { ...d.manual, ...Object.fromEntries(Object.keys(d.manual).map(k => [k, pos(plan.manualTargets?.[k])])) },
+    manualClinician: !!plan.manualClinician,
+    dietStyle: prefs.diet?.style || "balanced", carbPct: pos(prefs.diet?.carbPct),
+    proteinPerKg: pos(plan.custom?.proteinPerKg), fatPct: pos(plan.custom?.fatPct), waterMl: pos(plan.custom?.waterMl),
+    weekShape: cycling.enabled ? (cycling.kind === "refeed" ? "refeed" : "days") : "even",
+    highDays: cycling.highDays || [], highDeltaKcal: pos(cycling.highDeltaKcal) || d.highDeltaKcal,
+    reviewDay: prefs.coach?.checkInWeekday ?? d.reviewDay,
+    mealsPerDay: Math.min(8, Math.max(1, prefs.meals?.names?.length || 3)), mealNames: [...(prefs.meals?.names || [])],
+    dayStartHour: Number(pd.prefs?.ui?.dayStartHour) || 0,
+    presetIds: [...new Set((rules.presets || []).map(known).filter(Boolean))],
+    allergyTerms: [...(rules.allergies || []), ...(rules.histamine || [])].join(", "),
+    bannedTerms: [...(rules.bannedOther || []), ...(rules.notKosher || [])].join(", "),
+    exceptions: Object.entries(rules.except || {}).map(([k, v]) => `${k}: ${(v || []).join(", ")}`).join("\n"),
+    mealRules: Array.isArray(pd.prefs?.mealRules) ? pd.prefs.mealRules : [],
+    tracking: prefs.hideNumbers ? "hidden" : prefs.trackingMode === "habits" ? "hidden" : prefs.trackingMode && prefs.trackingMode !== "full" ? "simple" : "full",
+    trackers,
+    weighDisplay: prefs.weighing?.display || "full", weighEvery: prefs.weighing?.frequency || "daily",
+    energyUnit: profile.units?.energy === "kJ" || profile.units?.energy === "kj" ? "kj" : "kcal",
+    volumeUnit: profile.units?.volume === "floz" || profile.units?.volume === "flOz" ? "floz" : "ml",
   };
-  const day = pd.days?.[date] || {};
-  const entries = (day.entries || []).map(e => ({
-    meal: e.meal || "Other",
-    name: e.brand ? `${e.name} (${e.brand})` : e.name, grams: Number(e.grams) || 0,
-    ...scaleFood({ kcal: e.per100?.kcal || 0, protein: e.per100?.protein || 0, fat: e.per100?.fat || 0, carbs: e.per100?.carbs || 0, fiber: e.per100?.fiber || 0 }, Number(e.grams) || 0),
-  })).filter(e => e.grams > 0);
+  const entry = e => ({
+    meal: e.meal || "Other", name: e.brand ? `${e.name} (${e.brand})` : e.name, grams: Number(e.grams) || 0,
+    ...scaleFood({ kcal: 0, protein: 0, fat: 0, carbs: 0, ...(e.per100 || {}) }, Number(e.grams) || 0),
+  });
+  const log = {}, sleep = [], daily = {};
+  for (const [day, v] of Object.entries(pd.days || {}).sort().slice(-120)) {
+    const rows = (v.entries || []).map(entry).filter(e => e.grams > 0);
+    if (rows.length) log[day] = rows;
+    if (v.sleepH > 0) sleep.push({ date: day, hours: v.sleepH, source: "portion-daily" });
+    const kept = Object.fromEntries(["waterMl", "steps", "hunger", "energy", "mood"].filter(k => v[k] > 0).map(k => [k, v[k]]));
+    if (Object.keys(kept).length) daily[day] = kept;
+  }
+  const customFoods = (pd.foods?.custom || []).filter(f => f?.name).map((f, i) => ({ id: f.id || `custom-pd-${i}`, name: f.name, fiber: 0, ...(f.per100 || {}) }));
+  const savedMeals = (pd.foods?.savedMeals || []).filter(m => m?.name).map(m => ({ name: m.name, items: (m.items || []).map(entry).filter(e => e.grams > 0) })).filter(m => m.items.length);
   const weights = (pd.weights || []).filter(w => w.date && w.kg > 0).map(w => ({ date: w.date, kg: w.kg }));
-  const sleep = Object.entries(pd.days || {}).filter(([, v]) => v.sleepH > 0).map(([d, v]) => ({ date: d, hours: v.sleepH, source: "portion-daily" }));
-  return { settings, entries, weights, sleep };
+  const health = profile.screen && profile.screen.answeredAt ? { ...profile.screen } : null;
+  return { settings, entries: log[date] || [], log, daily, weights, sleep, customFoods, savedMeals, health };
 }
 
 /**
@@ -302,18 +320,44 @@ export function sleepEstimate(nights, targetHours = 8, todayStr, windowDays = 14
 export function autoImportNutrition(current, pd, date) {
   const d = current && typeof current === "object" ? current : null;
   if (!d || !pd || typeof pd !== "object") return d;
-  const fresh = JSON.stringify(d.settings || {}) === JSON.stringify(defaultNutritionSettings())
-    && !Object.keys(d.log || {}).length && !(d.weights || []).length;
-  if (!fresh) return d;
-  const conv = convertPortionDaily(pd, date);
-  if (!conv) return d;
-  return {
-    ...d, settings: { ...defaultNutritionSettings(), ...conv.settings },
-    log: conv.entries.length ? { ...d.log, [date]: conv.entries } : d.log,
-    weights: [...(d.weights || []), ...conv.weights].sort((a, b) => a.date.localeCompare(b.date)),
-    sleep: [...(d.sleep || []), ...conv.sleep].sort((a, b) => a.date.localeCompare(b.date)),
-    autoImportedAt: date,
-  };
+  const fresh = !Object.keys(d.log || {}).length && !(d.weights || []).length
+    && JSON.stringify(migrateSettings(d.settings)) === JSON.stringify(defaultNutritionSettings());
+  if (!fresh && !(d.autoImportedAt && !(d.v >= NUTRITION_VERSION))) return d;
+  const merged = mergeFoodDiary(d, convertPortionDaily(pd, date), { keepChanged: !fresh });
+  return { ...merged, autoImportedAt: d.autoImportedAt || date, v: NUTRITION_VERSION };
+}
+
+/** Merge a converted diary into stored data without duplicating anything. keepChanged: settings the user has set here win. */
+export function mergeFoodDiary(current, conv, { keepChanged = false } = {}) {
+  if (!conv) return current;
+  const d = { ...current }, base = defaultNutritionSettings(), mine = migrateSettings(d.settings);
+  d.settings = keepChanged
+    ? Object.fromEntries(Object.keys(base).map(k => [k, JSON.stringify(mine[k]) === JSON.stringify(base[k]) ? conv.settings[k] : mine[k]]))
+    : conv.settings;
+  d.log = { ...(d.log || {}) };
+  for (const [day, rows] of Object.entries(conv.log)) {
+    const have = new Set((d.log[day] || []).map(e => `${e.meal}|${e.name}|${e.grams}`));
+    d.log[day] = [...(d.log[day] || []), ...rows.filter(e => !have.has(`${e.meal}|${e.name}|${e.grams}`))];
+  }
+  const byDate = (mineRows, theirs) => { const have = new Set(mineRows.map(x => x.date)); return [...mineRows, ...theirs.filter(x => !have.has(x.date))].sort((a, b) => a.date.localeCompare(b.date)); };
+  d.weights = byDate(d.weights || [], conv.weights);
+  d.sleep = byDate(d.sleep || [], conv.sleep);
+  d.daily = { ...conv.daily, ...(d.daily || {}) };
+  const byName = (mineRows, theirs) => { const have = new Set(mineRows.map(x => x.name)); return [...mineRows, ...theirs.filter(x => !have.has(x.name))]; };
+  d.customFoods = byName(d.customFoods || [], conv.customFoods);
+  d.savedMeals = byName(d.savedMeals || [], conv.savedMeals);
+  if (conv.health && !d.health) d.health = conv.health;
+  return d;
+}
+
+/** Settings stored by 7.76-7.89 (goal, customKcal) in today's shape. `imported`: customKcal was copied from the diary, not typed. */
+export function migrateSettings(raw, imported = false) {
+  const base = defaultNutritionSettings(), r = raw || {};
+  const s = { ...base, ...r, manual: { ...base.manual, ...(r.manual || {}) }, trackers: { ...(r.trackers || base.trackers) } };
+  if (r.pursue === undefined && (r.goal === "lose" || r.goal === "gain")) s.pursue = r.goal;
+  if (r.targetMode === undefined && r.customKcal > 0 && !imported) { s.targetMode = "manual"; s.manual.kcal = r.customKcal; }
+  delete s.goal; delete s.customKcal;
+  return s;
 }
 
 /**
