@@ -644,6 +644,23 @@ function sportFinisher(a, gear, room) {
 }
 /** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
 const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head", "Abdomen", "Chest"]; // Head: explosive max-effort lifting (migraines); abdomen and chest: no violent bracing or straining
+/** Coming back from an injury, gentle rehab drills open every lifting day — ahead of the day's programming and
+ *  never trimmed for goal fit. Pain area → the mobility-pool ROM areas that nurse it back. */
+const REHAB_ROM = { Shoulder: ["shoulder"], Knee: ["ankle", "hip"], "Low back": ["hip", "tspine"], Hip: ["hip"], Neck: ["tspine", "shoulder"], Elbow: ["shoulder"], Wrist: [], Head: [], Abdomen: ["tspine"], Chest: [] };
+function rehabItems(a, c) {
+  const held = [...(a.injuries || []), ...(a.painAreas || [])];
+  const active = [...new Set(held)].filter(x => (REHAB_ROM[x] || []).length);
+  if (!active.length) return [];
+  const taken = new Set(), out = [];
+  for (const area of active) {
+    const rom = REHAB_ROM[area];
+    const d = SP.MOBILITY_POOL.find(d => !taken.has(d.name) && (d.areas || []).some(r => rom.includes(r))
+      && !injuryFlags(d.name).some(f => held.includes(f)) && (d.gear ? !disjoint(d.gear, c.gear) : true));
+    if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5, why: `Rehab first: gentle ${area.toLowerCase()} work before today's training.` })); }
+    if (out.length >= 3) break;
+  }
+  return out;
+}
 export const olympicBlocked = (gear, injuries) => (gear.includes("barbell") ? OLYMPIC_FLAGS.filter(f => injuries.includes(f)) : null);
 function olympicBlock(plan, gear, injuries, k, room) {
   if (!plan?.olympic.length || olympicBlocked(gear, injuries)?.length !== 0 || room < 12) return null;
@@ -793,11 +810,15 @@ function buildProgram(a, w, calibration, zone2) {
     if (mob + cond + (pow ? 4 : 0) > room) mob = cond = 0;
     let sport = lifting && spec.kind === "strength" ? sportFinisher(a, SP.makeCtx(cfg).gear, room - mob - cond - (skill ? 4 : 0)) : null;
     if (sport && mob + cond + (pow ? 4 : 0) + sport.minutes > room) sport = null; // priority blocks win when time is tight
-    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (oly ? oly.minutes : 0) + (evt ? evt.minutes : 0) + (sport ? sport.minutes : 0);
+    const rehab = rehabItems(a, SP.makeCtx({ ...cfg }));
+    const rehabMin = rehab.reduce((s, it) => s + (it.minutes || 0), 0);
+    mob = Math.max(0, mob - rehabMin); // rehab opens the day, so the closing mobility block shrinks to hold the time budget
+    const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (oly ? oly.minutes : 0) + (evt ? evt.minutes : 0) + (sport ? sport.minutes : 0) + rehabMin;
     const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse, modalityDay: around[i] });
     J.startDay(weekUse);
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
+    if (rehab.length && items.some(it => it.kind === "lift")) items = rehab.concat(items); // rehab opens every lifting day: it outranks the goal, so it is never trimmed or goal-fitted
     if (lifting) {
       const used = new Set(items.map(it => it.name));
       if (pow) { const pb = powerBlock(c); if (pb) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, pb); } }

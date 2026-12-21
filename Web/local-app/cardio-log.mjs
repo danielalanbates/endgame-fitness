@@ -24,6 +24,19 @@ export function logsDistance(e) {
   if (/^(warm-?up|skill)\b/i.test(e.name || "")) return false;
   return isCardioExercise(e);
 }
+/** The one variable a cardio block is logged by: time is always timed, and the player picks one of these to type.
+ *  Stored on the exercise (e.metric) so the back end reads the same signal every session. */
+export const CARDIO_METRICS = [["distance", "Distance"], ["steps", "Steps"], ["calories", "Calories"], ["hr", "Avg heart rate"]];
+export const metricOf = e => e?.metric || (logsDistance(e) ? "distance" : "hr");
+export const metricLabel = m => (CARDIO_METRICS.find(x => x[0] === m) || ["", ""])[1];
+/** Typed step/calorie counts. Blank → null (clears it); anything else that is not a plain number → undefined (leave as is). */
+export function cleanCount(text, max) {
+  const t = String(text ?? "").trim().replace(/,/g, "");
+  if (!t) return null;
+  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
+  const v = Math.round(Number(t));
+  return !Number.isFinite(v) || v < 0 || v > max ? undefined : v;
+}
 
 /** Typed distance → metres. Accepts "3.1", "3,1", "5k", "5 km", "2 mi", "800 m". Blank → null (clears it); nonsense → undefined (leave as is). */
 export function toMeters(text, unit) {
@@ -84,24 +97,26 @@ export function paceText(meters, secs, unit, kind = "pace") {
 /** Totals for one exercise's finished sets: { secs, meters, paceMeters, paceSecs, hr }.
  *  Pace uses only sets that have both a distance and a time; heart rate is weighted by each set's time. */
 export function exerciseTotals(e) {
-  let secs = 0, meters = 0, paceMeters = 0, paceSecs = 0, hrSum = 0, hrW = 0;
+  let secs = 0, meters = 0, paceMeters = 0, paceSecs = 0, hrSum = 0, hrW = 0, steps = 0, calories = 0;
   for (const x of (e?.sets || []).filter(done)) {
     const t = Number(x.durationSecs) || 0, d = Number(x.distanceM) || 0, hr = Number(x.avgHr) || 0;
-    secs += t; meters += d;
+    secs += t; meters += d; steps += Number(x.steps) || 0; calories += Number(x.calories) || 0;
     if (d > 0 && t > 0) { paceMeters += d; paceSecs += t; }
     if (hr > 0) { const w = t > 0 ? t : 1; hrSum += hr * w; hrW += w; }
   }
-  return { secs, meters, paceMeters, paceSecs, hr: hrW ? Math.round(hrSum / hrW) : null };
+  return { secs, meters, paceMeters, paceSecs, hr: hrW ? Math.round(hrSum / hrW) : null, steps, calories };
 }
 
 /** One line under a cardio exercise's sets: "3.1 mi in 35:00 · 11:17 /mi · avg 142 bpm". "" when nothing extra was logged. */
 export function exerciseSummary(e, unit) {
   const t = exerciseTotals(e);
-  if (!(t.meters > 0) && !t.hr) return "";
+  if (!(t.meters > 0) && !t.hr && !(t.steps > 0) && !(t.calories > 0)) return "";
   const parts = [];
   if (t.meters > 0) parts.push(t.secs > 0 ? `${fmtDistance(t.meters, unit)} in ${clock(t.secs)}` : fmtDistance(t.meters, unit));
   const p = paceText(t.paceMeters, t.paceSecs, unit, paceKind(e));
   if (p) parts.push(p);
+  if (t.steps > 0) parts.push(`${t.steps.toLocaleString("en-US")} steps`);
+  if (t.calories > 0) parts.push(`${t.calories.toLocaleString("en-US")} kcal`);
   if (t.hr) parts.push(`avg ${t.hr} bpm`);
   return parts.join(" · ");
 }
@@ -113,6 +128,8 @@ export function setLine(x, e, unit) {
   if (d > 0) parts.push(fmtDistance(d, unit));
   const p = paceText(d, t, unit, paceKind(e));
   if (p) parts.push(p);
+  if (Number(x?.steps) > 0) parts.push(`${Number(x.steps).toLocaleString("en-US")} steps`);
+  if (Number(x?.calories) > 0) parts.push(`${Number(x.calories).toLocaleString("en-US")} kcal`);
   if (hr > 0) parts.push(`${hr} bpm`);
   return parts.join(" · ");
 }
@@ -120,23 +137,26 @@ export function setLine(x, e, unit) {
 /** The PREVIOUS column on the workout screen: "35:00 · 3.1". */
 export function prevLine(x, unit) {
   if (!x) return "—";
-  const d = distanceValue(x.distanceM, unit);
-  return d ? `${clock(Number(x.durationSecs) || 0)} · ${d}` : clock(Number(x.durationSecs) || 0);
+  const t = clock(Number(x.durationSecs) || 0), d = distanceValue(x.distanceM, unit);
+  if (d) return `${t} · ${d}`;
+  if (Number(x.steps) > 0) return `${t} · ${Number(x.steps).toLocaleString("en-US")} st`;
+  if (Number(x.calories) > 0) return `${t} · ${Number(x.calories).toLocaleString("en-US")} kcal`;
+  return t;
 }
 
-/** A whole session's cardio: { secs, meters, pace, hr }. Pace only when all the distance came from one kind of activity. */
+/** A whole session's cardio: { secs, meters, pace, hr, steps, calories }. Pace only when all the distance came from one kind of activity. */
 export function sessionCardio(s, unit) {
-  let secs = 0, meters = 0, pm = 0, ps = 0, hrSum = 0, hrW = 0;
+  let secs = 0, meters = 0, pm = 0, ps = 0, hrSum = 0, hrW = 0, steps = 0, calories = 0;
   const kinds = new Set();
   for (const e of s?.exercises || []) {
     if (!isCardioExercise(e)) continue;
     const t = exerciseTotals(e);
-    secs += t.secs; meters += t.meters; pm += t.paceMeters; ps += t.paceSecs;
+    secs += t.secs; meters += t.meters; pm += t.paceMeters; ps += t.paceSecs; steps += t.steps; calories += t.calories;
     if (t.paceMeters > 0) kinds.add(paceKind(e));
     if (t.hr) { const w = t.secs > 0 ? t.secs : 1; hrSum += t.hr * w; hrW += w; }
   }
   const pace = kinds.size === 1 ? paceText(pm, ps, unit, [...kinds][0]) : "";
-  return { secs, meters, pace, hr: hrW ? Math.round(hrSum / hrW) : null };
+  return { secs, meters, pace, hr: hrW ? Math.round(hrSum / hrW) : null, steps, calories };
 }
 
 /** The small line under a cardio session's headline on Home: "35 min · 11:17 /mi · 142 bpm".

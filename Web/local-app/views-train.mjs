@@ -319,6 +319,8 @@ function autoFinishBar(a) {
   return `<div class="finish-bar" role="status" aria-live="polite"><div><b>${I("confetti")} Every exercise is done</b><small>Saving your workout…</small></div><div class="finish-btns"><button class="btn sm" data-act="autoFinishStop">Not yet</button><button class="btn sm primary" data-act="autoFinishNow">Finish now</button></div><i class="finish-timer" style="animation-duration:${AUTO_FINISH_MS}ms" aria-hidden="true"></i></div>`;
 }
 function cancelAutoFinish() { clearTimeout(autoTimer); autoTimer = null; ui.autoFinish = null; }
+/** Editing a finished workout's values stops the save countdown and pulls the bar, without redrawing (keeps the cursor where it is). */
+function defuseAutoFinish() { cancelAutoFinish(); globalThis.document?.querySelector?.(".finish-bar")?.remove(); }
 /** Called after anything that can complete the last open exercise. Starts the short countdown when the whole workout is done or skipped. */
 function autoFinishCheck() {
   const a = T().active;
@@ -349,10 +351,11 @@ function setupRow(e, ei) {
   return `<div class="setup-row">${boxHtml}${noteHtml}</div>`;
 }
 /** The one control that finishes a set: a single box with a drop-down menu — RIR numbers on rep-based lifts and
- *  power work, RPE 5–10 everywhere else (Daniel, 2026-12-18); once finished, a pill. */
-function effortCell(s, ei, si, next, mini = false, rir = false) {
+ *  power work, RPE 5–10 everywhere else (Daniel, 2026-12-18); stretches and holds just get Done, never a rating; once finished, a pill. */
+function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false) {
   const at = `data-ei="${ei}" data-si="${si}"`, shown = EF.displayRating(s);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished, ${shown.aria}. Tap to take it back" title="Tap to take this set back">${shown.text}</button>`;
+  if (stretch) return `<button type="button" class="btn sm" data-act="toggleSet" ${at} aria-label="Finish set ${si + 1}">Done</button>`;
   if (rir) { const v = s.rir ?? 2; return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Rate RIR</span>` : ""}<button type="button" class="btn sm" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left">−</button><b aria-live="polite">${v} RIR</b><button type="button" class="btn sm" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left">+</button></div>`; }
   return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>RPE — how hard was that set?</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
@@ -361,6 +364,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
   const last = X.lastPerformance(e.key, T().sessions)?.sets || [];
   const timed = e.tracking === "timed", rated = EF.isRated(e), assisted = SU.isAssisted(e), isWarm = /^(warm-?up|skill:)/i.test(e.name);
+  const stretch = e.kind === "mobility" || e.kind === "stability" || e.kind === "balance"; // stretches and holds finish with Done, never a rating — but pain still logs from below
   if (e.closed) {
     const n = e.sets.filter(x => x.completed).length;
     if (e.skipped) return `<section class="card ex closed skipped"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : e.skipReason === "injury" ? " because of your injury" : e.skipReason === "conditions" ? " for how you feel today" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
@@ -383,18 +387,26 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const weightCell = (s, si) => assisted
     ? `<span class="neg-wrap"><b class="neg" aria-hidden="true">−</b><input inputmode="decimal" value="${s.assistLb ? disp(s.assistLb) : ""}" placeholder="0" data-change="setAssist" data-ei="${ei}" data-si="${si}" aria-label="Help in ${u}, taken off your bodyweight"></span>`
     : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight">`;
-  const cardio = CL.logsDistance(e), du = CL.distUnit(u), cardioLine = cardio ? CL.exerciseSummary(e, u) : "";
-  const prevText = prev => !prev ? "—" : cardio ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle ? ` @${prev.angle}°` : ""}`;
+  const cardio = CL.logsDistance(e), du = CL.distUnit(u);
+  const cardioLine = (cardio || (timed && (e.kind === "cardio" || e.kind === "intervals"))) ? CL.exerciseSummary(e, u) : "";
+  const metric = cardio || (timed && e.kind === "intervals") ? CL.metricOf(e) : null;
+  const metricHead = metric === "distance" ? du.toUpperCase() : metric === "steps" ? "STEPS" : metric === "calories" ? "KCAL" : metric === "hr" ? "BPM" : "";
+  const metricInput = (s, si) => metric === "distance"
+    ? `<input inputmode="decimal" value="${CL.distanceValue(s.distanceM, u)}" placeholder="0" data-change="setDistance" data-ei="${ei}" data-si="${si}" aria-label="Distance in ${du === "km" ? "kilometres" : "miles"} (optional)">`
+    : metric === "steps" ? `<input inputmode="numeric" value="${s.steps || ""}" placeholder="0" data-change="setSteps" data-ei="${ei}" data-si="${si}" aria-label="Steps (optional)">`
+    : metric === "calories" ? `<input inputmode="numeric" value="${s.calories || ""}" placeholder="0" data-change="setCalories" data-ei="${ei}" data-si="${si}" aria-label="Calories in kcal (optional)">`
+    : `<input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">`;
+  const prevText = prev => !prev ? "—" : metric ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle ? ` @${prev.angle}°` : ""}`;
   return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
       <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
-      <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
-      <div class="sets ${timed ? "timed" : "rated"}${cardio ? " cardio" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${cardio ? `<span>TIME</span><span>${du.toUpperCase()}</span><span>BPM</span>` : timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>${e.tracking === "bodyweight" ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
+      <div class="sets ${timed ? "timed" : "rated"}${metric ? " cardio" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>${e.tracking === "bodyweight" ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
-        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${cardio ? `<input inputmode="decimal" value="${CL.distanceValue(s.distanceM, u)}" placeholder="0" data-change="setDistance" data-ei="${ei}" data-si="${si}" aria-label="Distance in ${du === "km" ? "kilometres" : "miles"} (optional)"><input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">` : ""}`
+        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${metric ? metricInput(s, si) : ""}`
         : `${weightCell(s, si)}<span class="rep-spin-wrap"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><span class="rep-spin" role="group" aria-label="Adjust reps"><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="1" aria-label="One more rep">▲</button><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="-1" aria-label="One fewer rep">▼</button></span></span>${e.tracking === "bodyweight" ? `<input inputmode="decimal" value="${s.angle ?? ""}" placeholder="°" data-change="setAngle" data-ei="${ei}" data-si="${si}" aria-label="Angle in degrees (optional)">` : ""}`}
-        ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
-      ${cardio ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Add distance for pace, and your average heart rate if you track it. Both are optional.`)}</p>` : ""}
+        ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch)}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
+      ${metric ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Log time plus ${CL.metricLabel(metric).toLowerCase()} — that one variable is what future programming reads.`)}</p>` : ""}
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
 }
@@ -684,6 +696,7 @@ Object.assign(actions, {
   toggleSet(el) {
     const [a, e, s] = exSet(el);
     s.completed = !s.completed;
+    if (!s.completed) defuseAutoFinish(); // taking a set back reopens the workout: the save countdown stops
     if (s.completed) {
       s.completedAt = Date.now();
       const target = e.sets.find(x => !x.completed)?.reps || e.targetRepMin || s.reps;
@@ -699,9 +712,12 @@ Object.assign(actions, {
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
     persist(); render();
-    if (s.completed) { autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei)); }
+    if (s.completed) {
+      autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei));
+      if ((e.kind === "cardio" || e.kind === "intervals") && e.sets.length > 0 && e.sets.every(x => x.completed) && !AF.workoutResolved(a)) note(`${e.name} done — tap any value to fix it.`);
+    }
   },
-  usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}); persist(); render(); },
+  usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}, p.steps > 0 ? { steps: p.steps } : {}, p.calories > 0 ? { calories: p.calories } : {}, p.avgHr > 0 ? { avgHr: p.avgHr } : {}); persist(); render(); },
   deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); autoFinishCheck(); },
   addSet(el) { const e = T().active.exercises[Number(el.dataset.ei)]; const last = e.sets.at(-1); e.sets.push(last ? { reps: last.reps, weight: last.weight, durationSecs: last.durationSecs, rir: last.rir, ...(last.assistLb > 0 ? { assistLb: last.assistLb } : {}), completed: false } : { reps: 0, weight: 0, completed: false }); persist(); render(); },
   amrapRound(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.rounds = Math.max(0, e.amrap.rounds + Number(el.dataset.d)); persist(); render(); },
@@ -866,7 +882,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     if (v) { e.boxIn = v; e.boxFrom = "set"; rememberSetup(e); persist(); }
     render();
   },
-  setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); persist(); },
+  setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); defuseAutoFinish(); persist(); },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
   /** The ▲▼ arrows on the reps box: tap to step, or type any number straight into the box. Never finishes the set. */
   repStep(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, (Number(s.reps) || 0) + Number(el.dataset.d))); persist(); render(); },
@@ -891,10 +907,10 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;
     if (el.value === "") delete e.restOverride; else e.restOverride = Math.max(0, Number(el.value) || 0);
     if (ui.rest?.endsAt) stopRest();
-    persist(); render(); note(el.value === "" ? "Rest timer: automatic" : e.restOverride ? `Rest timer: ${e.restOverride >= 120 && e.restOverride % 60 === 0 ? e.restOverride / 60 + " min" : e.restOverride + " s"}` : "Rest timer: off");
+    persist(); render(); defuseAutoFinish(); note(el.value === "" ? "Rest timer: automatic" : e.restOverride ? `Rest timer: ${e.restOverride >= 120 && e.restOverride % 60 === 0 ? e.restOverride / 60 + " min" : e.restOverride + " s"}` : "Rest timer: off");
   },
   exEffort(el) {
-    const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); persist();
+    const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); defuseAutoFinish(); persist();
     // Rating a cardio or interval block (RPE) means it is done too: tick its next unfinished set that has a time.
     if (el.value !== "" && e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals")) {
       const si = e.sets.findIndex(x => !x.completed && x.durationSecs > 0);
@@ -906,10 +922,13 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     if (!MC.setMinutes(T(), el.dataset.id, Number(el.dataset.ei), el.value)) { note("Type the minutes, for example 45."); return; }
     MC.settle(T(), creditCtx()); persist(); saveAnswersToAccount({ edited: false, reason: "workouts" }); render();
   },
-  setTime(el) { const [, e, s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); persist(); paceRefresh(el, e); },
+  setTime(el) { const [, e, s] = exSet(el); const [m, sec] = el.value.includes(":") ? el.value.split(":").map(Number) : [0, Number(el.value)]; s.durationSecs = Math.max(0, (m || 0) * 60 + (sec || 0)); defuseAutoFinish(); persist(); paceRefresh(el, e); },
   // Cardio distance and average heart rate (7.61.0, cardio-log.mjs). Blank clears; a typo leaves the old value.
-  setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); persist(); paceRefresh(el, e); },
-  setHr(el) { const [, e, s] = exSet(el); const hr = CL.cleanHr(el.value); if (el.value.trim() && hr === null) { el.value = s.avgHr || ""; note("Heart rate is beats per minute, between 30 and 240."); return; } if (hr === null) delete s.avgHr; else s.avgHr = hr; persist(); paceRefresh(el, e); },
+  setDistance(el) { const [, e, s] = exSet(el); const m = CL.toMeters(el.value, unit()); if (m === undefined) { el.value = CL.distanceValue(s.distanceM, unit()); note("Type a distance like 3.1 or 5k."); return; } if (m === null) delete s.distanceM; else s.distanceM = m; el.value = CL.distanceValue(s.distanceM, unit()); defuseAutoFinish(); persist(); paceRefresh(el, e); },
+  setSteps(el) { const [, e, s] = exSet(el); const v = CL.cleanCount(el.value, 1_000_000); if (v === undefined) { el.value = s.steps || ""; note("Type a step count like 8000."); return; } if (v === null) delete s.steps; else s.steps = v; el.value = s.steps || ""; defuseAutoFinish(); persist(); paceRefresh(el, e); },
+  setCalories(el) { const [, e, s] = exSet(el); const v = CL.cleanCount(el.value, 100_000); if (v === undefined) { el.value = s.calories || ""; note("Type calories like 320."); return; } if (v === null) delete s.calories; else s.calories = v; el.value = s.calories || ""; defuseAutoFinish(); persist(); paceRefresh(el, e); },
+  setMetric(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e || !el.value) return; e.metric = el.value; rememberSetup(e); defuseAutoFinish(); persist(); render(); note(`Tracking ${CL.metricLabel(e.metric).toLowerCase()} — that one variable is what future programming reads.`); },
+  setHr(el) { const [, e, s] = exSet(el); const hr = CL.cleanHr(el.value); if (el.value.trim() && hr === null) { el.value = s.avgHr || ""; note("Heart rate is beats per minute, between 30 and 240."); return; } if (hr === null) delete s.avgHr; else s.avgHr = hr; defuseAutoFinish(); persist(); paceRefresh(el, e); },
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   pickerQ(el) { ui.sheet.q = el.value; const list = document.getElementById("pickList"); if (list) list.innerHTML = iconizeHtml(pickerList()); },
@@ -1148,7 +1167,7 @@ function sessionEditor(d) {
   <label class="field">Date<input type="datetime-local" name="edDate" value="${local}" max="${max}"></label>
   <label class="field">Notes<textarea name="edNotes" rows="2" maxlength="1000">${esc(d.notes || "")}</textarea></label>
   ${d.exercises.map((e, ei) => `<section class="card soft"><div class="row-between"><b>${esc(e.name)}</b><button class="btn sm danger" data-act="edRemoveEx" data-ei="${ei}">Remove</button></div>
-    ${e.sets.map((x, si) => `<div class="row-wrap edset"><span>${si + 1}</span>${e.tracking === "timed" ? `<label>Seconds<input name="ed-s-${ei}-${si}" inputmode="numeric" value="${x.durationSecs || 0}"></label>${CL.logsDistance(e) ? `<label>${CL.distUnit(u)}<input name="ed-d-${ei}-${si}" inputmode="decimal" value="${CL.distanceValue(x.distanceM, u)}" placeholder="0"></label><label>Avg bpm<input name="ed-h-${ei}-${si}" inputmode="numeric" value="${x.avgHr || ""}" placeholder="–"></label>` : ""}` : `<label>${u}<input name="ed-w-${ei}-${si}" inputmode="decimal" value="${disp(x.weight || 0)}"></label><label>Reps<input name="ed-r-${ei}-${si}" inputmode="numeric" value="${x.reps || 0}"></label>`}<label class="check"><input type="checkbox" name="ed-c-${ei}-${si}" ${x.completed ? "checked" : ""}> Done</label><button class="btn sm" data-act="edRemoveSet" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button></div>`).join("")}
+    ${e.sets.map((x, si) => `<div class="row-wrap edset"><span>${si + 1}</span>${e.tracking === "timed" ? `<label>Seconds<input name="ed-s-${ei}-${si}" inputmode="numeric" value="${x.durationSecs || 0}"></label>${CL.logsDistance(e) ? `<label>${CL.distUnit(u)}<input name="ed-d-${ei}-${si}" inputmode="decimal" value="${CL.distanceValue(x.distanceM, u)}" placeholder="0"></label><label>Steps<input name="ed-st-${ei}-${si}" inputmode="numeric" value="${x.steps || ""}" placeholder="0"></label><label>kcal<input name="ed-k-${ei}-${si}" inputmode="numeric" value="${x.calories || ""}" placeholder="0"></label><label>Avg bpm<input name="ed-h-${ei}-${si}" inputmode="numeric" value="${x.avgHr || ""}" placeholder="–"></label>` : ""}` : `<label>${u}<input name="ed-w-${ei}-${si}" inputmode="decimal" value="${disp(x.weight || 0)}"></label><label>Reps<input name="ed-r-${ei}-${si}" inputmode="numeric" value="${x.reps || 0}"></label>`}<label class="check"><input type="checkbox" name="ed-c-${ei}-${si}" ${x.completed ? "checked" : ""}> Done</label><button class="btn sm" data-act="edRemoveSet" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button></div>`).join("")}
     <button class="btn sm" data-act="edAddSet" data-ei="${ei}">+ Add set</button></section>`).join("")}
   <div class="row2"><input name="edNewEx" placeholder="Add exercise by name" list="edLib"><button class="btn" data-act="edAddEx">Add Exercise</button></div><datalist id="edLib">${ui.library.slice(0, 900).map(e => `<option value="${esc(e.name)}">`).join("")}</datalist>
   <p class="caption">Only ticked sets are saved. XP already earned for this workout isn't recalculated.</p>
@@ -1166,6 +1185,8 @@ function syncDraft() {
     if (q(`ed-r-${ei}-${si}`)) x.reps = Math.max(0, Math.round(Number(q(`ed-r-${ei}-${si}`).value) || 0));
     if (q(`ed-s-${ei}-${si}`)) x.durationSecs = Math.max(0, Math.round(Number(q(`ed-s-${ei}-${si}`).value) || 0));
     if (q(`ed-d-${ei}-${si}`)) { const m = CL.toMeters(q(`ed-d-${ei}-${si}`).value, unit()); if (m === null) delete x.distanceM; else if (m !== undefined) x.distanceM = m; }
+    if (q(`ed-st-${ei}-${si}`)) { const v = CL.cleanCount(q(`ed-st-${ei}-${si}`).value, 1_000_000); if (v === null) delete x.steps; else if (v !== undefined) x.steps = v; }
+    if (q(`ed-k-${ei}-${si}`)) { const v = CL.cleanCount(q(`ed-k-${ei}-${si}`).value, 100_000); if (v === null) delete x.calories; else if (v !== undefined) x.calories = v; }
     if (q(`ed-h-${ei}-${si}`)) { const hr = CL.cleanHr(q(`ed-h-${ei}-${si}`).value); if (hr === null) delete x.avgHr; else x.avgHr = hr; }
     if (q(`ed-c-${ei}-${si}`)) x.completed = q(`ed-c-${ei}-${si}`).checked;
   }));

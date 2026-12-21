@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.13] - 2026-12-21: Stretch timers, rehab-first days, cardio metric
+
+Daniel: World's Greatest Stretch needs a timer per side and no RPE; rehab should outrank goals and open the day; cardio needs an editable done state and one logged variable.
+
+### Added
+- World's Greatest Stretch is now two 30-second timed holds (one per side) with a Done button instead of an RPE menu. All stretches and holds (mobility, stability, balance) finish with Done — never a rating — while pain logging stays available.
+- Coming back from an injury, gentle rehab drills open every lifting day ahead of the programming: they are picked for the injured area, never trimmed for goal fit, and never load the injury.
+- Every cardio block logs one variable — distance, steps, calories, or average heart rate — picked with the Track menu. The pick carries to next time and is stored on the session as the signal future programming reads.
+
+### Fixed
+- Finishing a cardio block says so ("done — tap any value to fix it"), and editing any value stops the save countdown so a late BPM or mileage never gets locked out.
+
 ## [7.93.12] - 2026-12-21: Per-exercise notes, general pain, superset rest + scroll
 
 Daniel: every exercise needs a notes box that carries over; headaches, abdomen pain and chest pain need their own programming; finishing a superset exercise should scroll onward; a folded card with sets left still needs its rest timer.
