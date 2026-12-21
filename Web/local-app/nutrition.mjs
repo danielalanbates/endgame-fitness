@@ -197,7 +197,27 @@ const FITS = { protein: f => f.protein >= 8 && f.protein * 4 >= f.kcal * 0.25, c
 const PLAN_MAX = { "rice-cooked": 500, oats: 120, bread: 150, lentils: 300, banana: 250, "peanut-butter": 40, "olive-oil": 30, "cheese-cheddar": 80 };
 
 /** One day built to the targets: each meal gets a protein, a carb and, where fat is still short, fat sources, sized to
- *  that meal's share. One row per food: [{ meal, mealName, foodId, name, grams, kcal, protein, fat, carbs, fiber }]. */
+ *  that meal's share. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
+
+/** Swap one planned row for something else that fits the same slot: same role, closest calories, never a food
+ *  already in the plan and never a blocked food. Sizes to the row's calories. Null when nothing fits. Pure. */
+export function swapPlanRow(plan, i, settings, foods = FOODS) {
+  const row = plan?.[Number(i)];
+  if (!row || !(row.kcal > 0)) return null;
+  const usual = mealName(row.meal), kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
+  const role = FITS[row.role] ? row.role : "protein";
+  const inPlan = new Set(plan.map(r => r.foodId));
+  const ok = f => f.id !== row.foodId && !inPlan.has(f.id) && checkFood(f, settings).ok;
+  const listed = PLAN_PICKS[role][kind].map(id => foods.find(f => f.id === id)).filter(f => f && ok(f));
+  const pool = listed.length ? listed : foods.filter(f => ok(f) && FITS[role](f));
+  const cands = pool.length ? pool : foods.filter(f => ok(f));
+  if (!cands.length) return null;
+  const density = row.grams > 0 ? (row.kcal / row.grams) * 100 : null;
+  cands.sort((a, b) => Math.abs(a.kcal - (density ?? a.kcal)) - Math.abs(b.kcal - (density ?? b.kcal)));
+  const sel = cands[0];
+  const g = Math.max(5, Math.min(PLAN_MAX[sel.id] ?? 400, Math.round(((row.kcal / sel.kcal) * 100) / 5) * 5));
+  return { ...row, foodId: sel.id, name: sel.name, grams: g, role, serving: exactServing(sel, g), ...scaleFood(sel, g) };
+}
 export function planDay(targets, settings, foods = FOODS) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
@@ -216,12 +236,12 @@ export function planDay(targets, settings, foods = FOODS) {
     const carbs = share.carbs >= 15 ? listFor("carbs", kind) : [], carb = carbs[0] || null;
     const proteins = listFor("protein", kind).filter(f => f.id !== carb?.id), protein = proteins[turn % proteins.length] || null;
     const fats = listFor("fat", kind).filter(f => f.id !== carb?.id && f.id !== protein?.id);
-    const grams = new Map(), of = key => [...grams].reduce((n, [f, g]) => n + (f[key] * g) / 100, 0);
-    if (carb) grams.set(carb, round((share.carbs / carb.carbs) * 100, 10, max(carb, 400)));
-    if (protein) grams.set(protein, round((Math.max(0, share.protein - of("protein")) / protein.protein) * 100, 10, 350));
+    const grams = new Map(), roles = new Map(), of = key => [...grams].reduce((n, [f, g]) => n + (f[key] * g) / 100, 0);
+    if (carb) { grams.set(carb, round((share.carbs / carb.carbs) * 100, 10, max(carb, 400))); roles.set(carb, "carbs"); }
+    if (protein) { grams.set(protein, round((Math.max(0, share.protein - of("protein")) / protein.protein) * 100, 10, 350)); roles.set(protein, "protein"); }
     for (const fat of fats) {
       const need = share.fat - of("fat");
-      if (need > 4) grams.set(fat, round((need / fat.fat) * 100, 5, max(fat, 60)));
+      if (need > 4) { grams.set(fat, round((need / fat.fat) * 100, 5, max(fat, 60))); roles.set(fat, "fat"); }
     }
     // Land on the calories: carbs take up the difference, or fat on a low-carb or keto day.
     if (carb && !lowCarb) grams.set(carb, round(grams.get(carb) - ((of("kcal") - share.kcal) / carb.kcal) * 100, 10, max(carb, 400)));
@@ -230,7 +250,7 @@ export function planDay(targets, settings, foods = FOODS) {
       if (short > share.kcal * 0.08) grams.set(fat, round((grams.get(fat) || 0) + (short / fat.kcal) * 100, 5, max(fat, 60)));
     }
     for (const [food, g] of [...grams].sort((a, b) => [protein, carb].indexOf(b[0]) - [protein, carb].indexOf(a[0]))) {
-      if (g > 0) plans.push({ meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, serving: exactServing(food, g), ...scaleFood(food, g) });
+      if (g > 0) plans.push({ meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, role: roles.get(food) || "protein", serving: exactServing(food, g), ...scaleFood(food, g) });
     }
   }
   return plans;

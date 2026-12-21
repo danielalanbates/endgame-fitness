@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.0] - 2026-12-21: Swap a planned food
+
+Daniel: when the plan recommends a food you don't have, each planned row gets a Swap button beside its Log button.
+
+### Added
+- Every meal-plan row has Swap to its right: one tap replaces it with something else that fits the same slot (same protein/carb/fat role, closest calories, sized to the row), never a food already in the plan and never a blocked food. Says what it swapped; auto-plan rows promote to a manual plan so the swap sticks.
+
 ## [7.96.0] - 2026-12-21: Self-saving settings, grams or servings, ounces, subscription fill
 
 Daniel: nutrition settings should save themselves with buttons instead of dropdowns; amounts should list in grams when picked and servings otherwise; water in ounces; every macro its own color; and the meal plan should fill the log itself each day.

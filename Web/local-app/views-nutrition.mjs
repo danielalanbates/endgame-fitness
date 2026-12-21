@@ -195,7 +195,7 @@ export function planTable(plan, settings = null) {
   const body = [...new Set(plan.map(m => m.meal))].map(n => {
     const rows = plan.filter(m => m.meal === n);
     return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
-      foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`)).join("")}</tbody>`;
+      foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="btn link sm" data-act="nutSwapPlan" data-i="${plan.indexOf(m)}" aria-label="Swap ${esc(m.name)} for something else you have" title="Swap for something else">Swap</button><button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`)).join("")}</tbody>`;
   }).join("");
   return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot></table>`;
 }
@@ -649,6 +649,16 @@ Object.assign(actions, {
     }
     render();
     if (ui.nutritionPlan.length) thinking("Building your meal plan", { steps: ["Reading your targets", "Choosing allowed foods", "Sizing each meal"] });
+  },
+  nutSwapPlan(el) {
+    const d = state();
+    if (!ui.nutritionPlan?.length && ui.nutritionAuto?.plan?.length) ui.nutritionPlan = ui.nutritionAuto.plan.map(r => ({ ...r }));
+    const plan = ui.nutritionPlan || [], i = Number(el.dataset.i), old = plan[i];
+    const next = N.swapPlanRow(plan, i, d.settings, allFoods(d));
+    if (!old || !next) return note("Nothing else fits your rules for this slot. Loosen a rule and try again.");
+    plan[i] = next;
+    note(`Swapped ${old.name} for ${next.name}.`);
+    render();
   },
   nutLogDay() {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [];
