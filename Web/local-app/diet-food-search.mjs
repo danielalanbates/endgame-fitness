@@ -272,13 +272,20 @@ export function stapleName(query) {
   return STAPLE_NAMES[tokenize(query).join(' ')] || null;
 }
 
+/** The user's own spelling outranks the spell-checker: exact-token hits come first, corrected-query hits fill
+ *  after them (Daniel, 2026-12-21: "husk" was rewritten to "hush" and buried the real food). When nothing was
+ *  corrected, or the typed words hit nothing, this reads exactly as before. */
+export function preferTyped(typed, corrected, limit = 25) {
+  const seen = new Set(typed.map((f) => f.id));
+  return [...typed, ...corrected.filter((f) => !seen.has(f.id))].slice(0, limit);
+}
 export function searchGeneric(query, limit = 25) {
   if (!table) return [];
   const q = queryTokens(query);
   if (!q.length) return [];
   const staple = stapleName(query);
   const fixed = correctedQuery(query);
-  const found = genericCore(fixed ? queryTokens(fixed) : q, limit);
+  const found = fixed ? preferTyped(genericCore(q, limit), genericCore(queryTokens(fixed), limit), limit) : genericCore(q, limit);
   if (!staple) return found;
   const first = genericCore(queryTokens(staple), 3, true);
   const seen = new Set(first.map((f) => f.id));

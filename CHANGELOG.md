@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.7] - 2026-12-21: Psyllium husk seed; your spelling outranks the spell-checker
+
+Daniel: searching "psyllium husk" showed hush puppies and nothing else.
+
+### Fixed
+- Added the missing Psyllium husk seed (1 tbsp, 9 g), so the exact food ranks first instead of only the fuzzier table hits.
+- The full-table search now leads with the typed words and lets the spelling correction fill in after them, instead of searching the corrected words ("hush") alone. No typed hits reads exactly as before.
+
 ## [7.93.6] - 2026-12-21: Olympic lifts get first-session load estimates
 
 Daniel, mid-workout: "Power Snatch started at 45 pounds and it wants me to continue using 45 pounds for the whole five sets."
