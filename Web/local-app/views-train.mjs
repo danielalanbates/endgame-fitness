@@ -350,7 +350,7 @@ function setupRow(e, ei) {
 function effortCell(s, ei, si, next, mini = false, rir = false) {
   const at = `data-ei="${ei}" data-si="${si}"`, shown = EF.displayRating(s);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished, ${shown.aria}. Tap to take it back" title="Tap to take this set back">${shown.text}</button>`;
-  if (rir) return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick reps left (RIR)</span>` : ""}<select data-change="setRir" ${at} aria-label="Finish set ${si + 1}: pick reps left, RIR 5 easy to 0 all-out"><option value="" selected>RIR — reps left?</option>${EF.RIR_OPTIONS.map(o => `<option value="${o.rir}">${o.label}</option>`).join("")}</select></div>`;
+  if (rir) { const v = s.rir ?? 2; return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Rate RIR</span>` : ""}<button type="button" class="btn sm" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left">−</button><b aria-live="polite">${v} RIR</b><button type="button" class="btn sm" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left">+</button></div>`; }
   return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>RPE — how hard was that set?</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
 /** One exercise on the workout screen. */
@@ -846,13 +846,10 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
   setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); persist(); },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
-  /** The RIR drop-down on rep-based lifts and power work: picking reps left finishes the set, stored as-is (0..5). The placeholder clears the rating without unticking. */
-  setRir(el) {
+  /** The one RIR control on rep-based lifts and power work: tapping −/+ rates the set and finishes it (first tap starts at 2). The finished pill still takes it back. */
+  setRirStep(el) {
     const [, , s] = exSet(el);
-    if (el.value === "") { if (s.rir != null) { delete s.rir; persist(); render(); } return; }
-    const r = Number(el.value);
-    if (!Number.isFinite(r)) return;
-    s.rir = Math.max(0, Math.min(5, Math.round(r)));
+    s.rir = EF.stepRir(s.rir, Number(el.dataset.d));
     delete s.rpe; // a rep-based rating supersedes any earlier RPE on this set
     if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
   },

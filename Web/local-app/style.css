@@ -630,6 +630,12 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .sets.plain .sethead, .sets.plain .setrow { grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) 44px 28px; }
 .sets.rated .setrow .del { grid-column: 6; }
 .setrow .rpe-pick { grid-column: 1 / -1; order: 9; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 6px; }
+.rpe-pick.rir-step { gap: 8px; }
+.rpe-pick.rir-step b { min-width: 3.5em; text-align: center; }
+@media (hover: hover) and (pointer: fine) {
+  .setrow .rpe-pick select { flex: 0 1 300px; }
+  .rpe-pick.next select { min-height: 38px; }
+}
 .rpe-lead { flex: none; width: 58px; font-size: .66rem; font-weight: 800; line-height: 1.1; color: var(--purple); }
 .rpe-pick select { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); color: var(--text); font-weight: 700; font-size: .9rem; }
 .rpe-pick.next select { min-height: 44px; font-size: 1rem; border-color: var(--purple); box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / .22); }
