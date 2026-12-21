@@ -482,8 +482,19 @@ export function prescribeSets(ex, program, pos, opts = {}) {
   const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
     unit: opts.unit || "lb", equipment: imp || "barbell" });
   if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
+  if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);
   return rx;
 }
+/** Pause or no pause, programmed per lift: dead-stop work always pauses, Olympic and ballistic work never
+ *  does, everything else pauses only when the goal is building muscle. */
+export function pauseFor(base, goal) {
+  const name = String(base || "");
+  if (NO_PAUSE_LIFTS.some(r => r.test(name))) return false;
+  if (PAUSE_ALWAYS_LIFTS.some(r => r.test(name))) return true;
+  return goal === "Build Muscle";
+}
+const NO_PAUSE_LIFTS = [/snatch/i, /clean/i, /jerk/i, /push press/i, /high pull/i, /swing/i, /slam/i, /throw/i, /jump/i, /sprint/i];
+const PAUSE_ALWAYS_LIFTS = [/box squat/i, /paus(e|ed)/i, /^deadlifts?$/i, /trap bar deadlifts?/i];
 /** Total load of a set weight: dumbbell prescriptions are per hand, everything else is the loaded total. */
 export function totalLoadOf(ex, weight) {
   return (ex?.implement === "dumbbell" ? 2 : 1) * (weight || 0);
