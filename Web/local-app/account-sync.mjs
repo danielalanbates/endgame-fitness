@@ -104,6 +104,7 @@ export function toServerSession(s, unit = "lb") {
         weight: Math.min(2000, Math.max(0, Math.round((Number(x.weight) || 0) * factor * 10) / 10)),
         reps: Math.min(500, Math.max(0, Math.round(Number(x.reps) || 0))),
         rir: Number.isInteger(x.rir) ? Math.min(10, Math.max(0, x.rir)) : 2,
+        angle: x.angle == null || !Number.isFinite(Number(x.angle)) ? null : Math.max(0, Math.min(90, Math.round(Number(x.angle)))),
         done: true,
       })),
     });

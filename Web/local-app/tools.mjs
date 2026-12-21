@@ -76,8 +76,8 @@ export function plannedSets(ex, sessions, excludingId) {
   return Array.from({ length: count }, (_, i) => {
     const prev = last[i] || last[last.length - 1];
     if (ex.tracking === "timed") return { reps: 0, weight: 0, durationSecs: prev?.durationSecs ?? ex.targetSeconds ?? 60, completed: false };
-    if (prev) return { reps: prev.reps, weight: prev.weight, completed: false };
-    return { reps: ex.targetRepMin ?? 0, weight: ex.targetLoadLb ?? 0, completed: false };
+    if (prev) return { reps: prev.reps, weight: prev.weight, angle: prev.angle ?? null, completed: false };
+    return { reps: ex.targetRepMin ?? 0, weight: ex.targetLoadLb ?? 0, angle: null, completed: false };
   });
 }
 
