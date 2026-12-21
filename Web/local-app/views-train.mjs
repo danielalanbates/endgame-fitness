@@ -348,8 +348,8 @@ function setupRow(e, ei) {
 /** The one control that finishes a set: a single box with a drop-down menu — RIR numbers on rep-based lifts and
  *  power work, RPE 5–10 everywhere else (Daniel, 2026-12-18); once finished, a pill. */
 function effortCell(s, ei, si, next, mini = false, rir = false) {
-  const at = `data-ei="${ei}" data-si="${si}"`, lab = EF.rirText(s.rir);
-  if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished${lab ? `, ${lab} reps in reserve` : ""}. Tap to take it back" title="Tap to take this set back">${lab ? `<b>${lab}</b> RIR` : "Done"}</button>`;
+  const at = `data-ei="${ei}" data-si="${si}"`, shown = EF.displayRating(s);
+  if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished, ${shown.aria}. Tap to take it back" title="Tap to take this set back">${shown.text}</button>`;
   if (rir) return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick reps left (RIR)</span>` : ""}<select data-change="setRir" ${at} aria-label="Finish set ${si + 1}: pick reps left, RIR 5 easy to 0 all-out"><option value="" selected>RIR — reps left?</option>${EF.RIR_OPTIONS.map(o => `<option value="${o.rir}">${o.label}</option>`).join("")}</select></div>`;
   return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>RPE — how hard was that set?</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
@@ -853,13 +853,17 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const r = Number(el.value);
     if (!Number.isFinite(r)) return;
     s.rir = Math.max(0, Math.min(5, Math.round(r)));
+    delete s.rpe; // a rep-based rating supersedes any earlier RPE on this set
     if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
   },
-  /** The RPE drop-down: picking how hard the set was finishes it, stored as reps in reserve (10 minus RPE). The placeholder picks nothing. */
+  /** The RPE drop-down: picking how hard the set was finishes it. Stored both ways: the RPE as picked (what the
+   *  finished set shows — RIR means nothing on cardio, distance or calorie work) and reps in reserve for the
+   *  readiness and coaching math that still speaks RIR. The placeholder picks nothing. */
   setRpe(el) {
     const [, , s] = exSet(el), r = Number(el.value);
     if (el.value === "" || !Number.isFinite(r)) return;
-    s.rir = EF.rirFromRpe(r);
+    s.rpe = Math.max(5, Math.min(10, Math.round(r)));
+    s.rir = EF.rirFromRpe(s.rpe);
     if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
   },
   exRest(el) {

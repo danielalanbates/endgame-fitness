@@ -20,6 +20,18 @@ export const RIR_OPTIONS = [5, 4, 3, 2, 1, 0].map(r => ({ rir: r, label: `RIR ${
 /** Rep-based strength work (lifts and power work with countable reps) finishes on RIR numbers; time-based and
  *  cardio-flavoured work — running, jumping jacks, holds, drills, blocks — finishes on the RPE menu. */
 export const isRirExercise = e => !!e && (e.kind === "lift" || e.kind === "power") && e.tracking !== "timed";
+/** RPE as the user picked it (5..10), or "" when none was picked. Cardio, distance and calorie work is rated
+ *  this way: reps in reserve means nothing when there are no reps to count. */
+export const rpeText = rpe => (rpe == null || rpe === "" || !Number.isFinite(Number(rpe)) ? "" : `RPE ${Math.max(5, Math.min(10, Math.round(Number(rpe))))}`);
+/** How a finished set reads: the RPE it was rated with when it has one (cardio, distance, calories), else its
+ *  reps in reserve, else plain Done. Returns { text, aria } for the pill and its label. */
+export const displayRating = s => {
+  const rpe = rpeText(s?.rpe);
+  if (rpe) return { text: `<b>${rpe}</b>`, aria: rpe };
+  const lab = rirText(s?.rir);
+  if (lab) return { text: `<b>${lab}</b> RIR`, aria: `${lab} reps in reserve` };
+  return { text: "Done", aria: "done" };
+};
 /** The words on a finished set: reps left in the tank (RIR). 5 or more left reads "5+". */
 export const rirText = rir => (rir == null || rir === "" || !Number.isFinite(Number(rir)) ? "" : Number(rir) >= 5 ? "5+" : String(Math.max(0, Math.round(Number(rir)))));
 /**

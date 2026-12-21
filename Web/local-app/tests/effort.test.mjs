@@ -1,4 +1,4 @@
-// effort.test.mjs — the effort menu (one RPE drop-down per set, stored as reps in reserve) and what the post-workout answers change next time.
+// effort.test.mjs — the effort menu (one RPE drop-down per set, stored as the picked RPE plus reps in reserve) and what the post-workout answers change next time.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -71,4 +71,14 @@ test("two cautious trims take the more cautious of each; one alone is untouched"
   assert.deepEqual(CK.combineTrims([{ factor: 0.9, rirAdd: 1 }, { factor: 0.95, rirAdd: 1 }]), { factor: 0.9, rirAdd: 1 });
   assert.deepEqual(CK.combineTrims([null, { factor: 1.025, rirAdd: -1 }]), { factor: 1.025, rirAdd: -1 });
   assert.equal(CK.combineTrims([null, null]), null);
+});
+
+test("a set rated RPE reads RPE, never RIR (cardio, distance, calories)", () => {
+  assert.deepEqual(EF.displayRating({ rpe: 8, rir: 2 }), { text: "<b>RPE 8</b>", aria: "RPE 8" });
+  assert.deepEqual(EF.displayRating({ rpe: 10, rir: 0 }), { text: "<b>RPE 10</b>", aria: "RPE 10" });
+  assert.deepEqual(EF.displayRating({ rir: 2 }), { text: "<b>2</b> RIR", aria: "2 reps in reserve" });
+  assert.deepEqual(EF.displayRating({ rir: 5 }), { text: "<b>5+</b> RIR", aria: "5+ reps in reserve" });
+  assert.deepEqual(EF.displayRating({}), { text: "Done", aria: "done" });
+  assert.equal(EF.rpeText(7.4), "RPE 7");
+  assert.equal(EF.rpeText(null), "");
 });
