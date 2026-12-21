@@ -562,6 +562,11 @@ const LOAD_RULES = [
   [/leg curl|hamstring curl/, "squat", 0.3, "machine"], [/leg extension/, "squat", 0.35, "machine"], [/calf/, "squat", 0.55, "machine"],
   [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
   [/romanian|rdl|stiff|good morning/, "deadlift", 0.55, "barbell"], [/shrug/, "deadlift", 0.35, "dumbbell"], [/farmer|carry/, "deadlift", 0.3, "dumbbell"],
+  // Olympic lifts (Daniel, 2026-12-21: a first Power Snatch programmed 45 lb across — no rule matched, so there
+  // was no estimate). Fractions of the deadlift e1RM; power versions lift less than the classic lifts because the
+  // catch is higher. Ahead of the generic rules: a squat snatch is a snatch, and a clean and press is limited by
+  // its clean.
+  [/snatch/, "deadlift", 0.55, "barbell"], [/clean/, "deadlift", 0.7, "barbell"], [/\bjerk\b/, "deadlift", 0.75, "barbell"],
   [/deadlift/, "deadlift", 0.9, "barbell"], [/squat/, "squat", 0.85, "barbell"],
   [/lateral raise|rear delt|reverse fly|face pull/, "bench", 0.09, "dumbbell"],
   // Front and deltoid raises are the same job as a lateral raise (Daniel, 2026-12-18: a programmed
@@ -573,7 +578,12 @@ const LOAD_RULES = [
   [/pushdown|push-down/, "bench", 0.3, "cable"], [/skull|tricep|extension|kickback/, "bench", 0.14, "dumbbell"],
   [/pulldown|pull-down/, "bench", 0.65, "cable"], [/cable row|seated row|machine row/, "bench", 0.6, "cable"],
   [/dumbbell.*row|one-arm row/, "bench", 0.3, "dumbbell"], [/row/, "bench", 0.65, "barbell"],
-  [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"], [/incline/, "bench", 0.82, "barbell"],
+  [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"],
+  // Olympic lifts (Daniel, 2026-12-21: a first Power Snatch programmed 45 lb across — no rule matched, so there
+  // was no estimate). Fractions of the deadlift e1RM; power versions lift less than the classic lifts because the
+  // catch is higher. Before the generic press/row rules: a push press is leg drive, not a strict press, and a
+  // clean and press is limited by its clean.
+  [/push press/, "bench", 0.75, "barbell"], [/incline/, "bench", 0.82, "barbell"],
   [/press/, "bench", 0.9, "barbell"],
 ];
 /** Gear that holds a weight you can name in pounds. Suspension straps, a pull-up bar, bands and the floor do not. */
