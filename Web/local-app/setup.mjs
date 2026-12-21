@@ -92,6 +92,7 @@ export function applySetup(e, memory, ctx = {}) {
     for (const s of e.sets || []) if (!s.completed && !(s.assistLb > 0)) { s.assistLb = start; s.weight = 0; }
   }
   if (mem.note && !e.note) e.note = mem.note;
+  if (!e.metric && typeof mem.metric === "string") e.metric = mem.metric;
   return e;
 }
 /** Remembers what was used on this exercise (call after the player edits a field and when a workout is finished). */
@@ -102,6 +103,7 @@ export function remember(memory, e) {
   if (e.boxIn > 0) mem.boxIn = e.boxIn;
   if (isAssisted(e)) { const s = [...(e.sets || [])].reverse().find(x => x.assistLb > 0); if (s) mem.assistLb = s.assistLb; }
   if (typeof e.note === "string") { if (e.note.trim()) mem.note = e.note.trim().slice(0, 120); else delete mem.note; }
+  if (typeof e.metric === "string" && e.metric) mem.metric = e.metric;
   if (!Object.keys(mem).length) delete memory[key];
   return memory;
 }

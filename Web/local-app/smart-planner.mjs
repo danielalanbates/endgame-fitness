@@ -143,7 +143,7 @@ const ORDER = new Map(CATALOG.map((m, i) => [m.name, i]));
 
 const D = (name, scheme, flags = [], gear = null, areas = null) => ({ name, scheme, flags, gear, areas });
 export const ROM_AREAS = ["shoulder", "hip", "ankle", "tspine"];
-export const MOBILITY_POOL = [D("Cat-Cow", "2x10", [], null, ["tspine"]), D("World's Greatest Stretch", "2x5", [], null, ["hip", "tspine"]), D("Hip Flexor Stretch", "2x45s", [], null, ["hip"]), D("Thoracic Rotations", "2x10", [], null, ["tspine"]),
+export const MOBILITY_POOL = [D("Cat-Cow", "2x10", [], null, ["tspine"]), D("World's Greatest Stretch", "2x30s", [], null, ["hip", "tspine"]), D("Hip Flexor Stretch", "2x45s", [], null, ["hip"]), D("Thoracic Rotations", "2x10", [], null, ["tspine"]),
   D("90/90 Hip Switches", "2x8", [], null, ["hip"]), D("Deep Squat Hold", "2x30s", ["Knee"], null, ["ankle", "hip"]), D("Hamstring Floss", "2x10", [], null, ["hip"]), D("Shoulder CARs", "2x5", [], null, ["shoulder"]),
   D("Ankle Rocks", "2x10", [], null, ["ankle"]), D("Couch Stretch", "2x45s", ["Knee"], null, ["hip"]), D("Child's Pose", "2x45s", [], null, ["tspine", "shoulder"]), D("Thread the Needle", "2x8", [], null, ["tspine", "shoulder"])];
 export const BALANCE_POOL = [D("Single-Leg Balance", "3x30s"), D("Tandem Stance", "3x30s"), D("Heel-to-Toe Walk", "3x10"),

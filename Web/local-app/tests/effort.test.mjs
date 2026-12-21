@@ -51,7 +51,7 @@ test("the RIR stepper starts at 2, steps 0..5, and finishes the set in one tap",
 });
 
 test("the card wires lifts to one RIR stepper and everything else to the RPE menu", () => {
-  assert.match(trainSrc, /effortCell\(s, ei, si, .*EF\.isRirExercise\(e\)\)/, "the per-set control follows the exercise");
+  assert.match(trainSrc, /effortCell\(s, ei, si, .*EF\.isRirExercise\(e\)/, "the per-set control follows the exercise");
   assert.match(trainSrc, /data-act="setRirStep"/, "the single RIR control steps and finishes");
   assert.ok(!trainSrc.includes('data-change="setRir"'), "no separate RIR drop-down remains");
   assert.match(trainSrc, /Finished\? Rate RIR/, "the RIR lead-in says reps");
