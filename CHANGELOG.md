@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.2] - 2026-12-21: Minimum and light training intensities; all-out vs maximum spelled out
+
+Daniel: "we need to make a few different minimum and balanced options. and what's the difference between all out and maximum?"
+
+### Added
+- Two low rungs on the intensity ladder: Minimum (smallest dose that still progresses — MEV-floor volume, a set off per move, a rep easier) and Light (three-fifths of the way to balanced volume, balanced effort and caps) for easy and busy weeks. Balanced, max time and all-out read exactly as before, so saved programs do not rebuild (fingerprint unchanged, no model bump).
+- Labels now say the difference plainly: All-out is the hardest single sessions within your schedule; Maximum runs all-out sessions as often as recovery allows (up to 4 a day, no time cap) — the fastest progress. 4 new tests; the modes form a full ladder: minimum <= light <= balanced <= max time <= all-out <= maximum.
+
 ## [7.93.1] - 2026-12-20: Food search ranks by relevance; diary file imports add without wiping settings
 
 Daniel: "it doesn't seem to rank results by relevance, like it did in portion daily" — "kirkland protein bar" matched nothing, because search needed one contiguous substring ("Protein Bar, Kirkland Signature" never contains it).
