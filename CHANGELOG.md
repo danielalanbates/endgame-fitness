@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.3] - 2026-12-21: Launch logo without the ember underline
+
+Daniel: "when the logo loads upon first launch on mobile, it has a orange underline that i don't want".
+
+### Fixed
+- `scripts/make-app-icons.py` no longer draws the ember rule bar under the dragon; all home-screen icons and iPhone launch screens regenerated without it (glow stays). Verified by scanning the new PNGs for ember-colored runs.
+
 ## [7.93.2] - 2026-12-21: Minimum and light training intensities; all-out vs maximum spelled out
 
 Daniel: "we need to make a few different minimum and balanced options. and what's the difference between all out and maximum?"
