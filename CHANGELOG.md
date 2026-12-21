@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.96.0] - 2026-12-21: Self-saving settings, grams or servings, ounces, subscription fill
+
+Daniel: nutrition settings should save themselves with buttons instead of dropdowns; amounts should list in grams when picked and servings otherwise; water in ounces; every macro its own color; and the meal plan should fill the log itself each day.
+
+### Added
+- Nutrition settings save as each control changes: no save button anywhere. Every dropdown is a segmented button group now, and an opened settings group stays open across renders and tab visits.
+- Amounts shown as: Servings (default, with standard measures) or Grams (with the serving beside it). Serving labels attach at log time; the plan labels exact serving matches.
+- Water defaults to fluid ounces with 8 fl oz steps; protein, fat, carbs and fiber each have their own bar color.
+- Meal-plan subscription (opt in, Meals group): each untouched day fills itself from the current targets at sign-in. Started days are never overwritten, and a second sign-in never duplicates.
+
 ## [7.95.0] - 2026-12-21: Intensity-led builder, 10-year achievements, photo check-in, home water
 
 Daniel: training intensity belongs at the top of Build Your Program and should lock what it takes over; achievements should take ~10 years to max out with goal-specific branches; the photo body-fat estimate needs to exist on Mac and never store photos; water belongs on Home with a goal-based prescription; the planner must say why it comes back empty.

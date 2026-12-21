@@ -77,11 +77,11 @@ export const defaultNutritionSettings = () => ({
   dietStyle: "app", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
-  mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false,
+  mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false, planSubscribe: false,
   presetIds: [], allergyTerms: "", bannedTerms: "", exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
-  tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily",
-  energyUnit: "kcal", volumeUnit: "ml", sleepTargetHours: 8,
+  tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
+  energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8,
 });
 
 const list = text => String(text || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -146,6 +146,19 @@ export const servingOf = food => {
 };
 /** Serving-first default amount: the serving when the food has one, else the typed gram fallback. */
 export const defaultAmount = (food, fallbackGrams = 150) => servingOf(food)?.grams ?? Math.max(1, Number(fallbackGrams) || 150);
+/** The serving label when grams land exactly on a labeled serving; null otherwise. Never approximates. */
+export const exactServing = (food, grams) => {
+  const p = (food?.portions || []).find(p => Math.abs(Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN)) - grams) < 0.005);
+  const label = p?.label ?? (Array.isArray(p) ? p[0] : null);
+  return label ? String(label) : null;
+};
+/** Quantity text: serving labels by default, grams when the user picks grams (with the serving beside it). */
+export function qtyText(row, settings) {
+  const g = Math.round((Number(row?.grams) || 0) * 10) / 10;
+  const s = typeof row?.serving === "string" ? row.serving : row?.serving?.label;
+  if (settings?.measures === "grams") return s ? `${g} g · ${s}` : `${g} g`;
+  return s ? `${s} (${g} g)` : `${g} g`;
+}
 
 /** Scale a per-100 g food to a gram amount. */
 export const scaleFood = (food, grams) => {
@@ -217,7 +230,7 @@ export function planDay(targets, settings, foods = FOODS) {
       if (short > share.kcal * 0.08) grams.set(fat, round((grams.get(fat) || 0) + (short / fat.kcal) * 100, 5, max(fat, 60)));
     }
     for (const [food, g] of [...grams].sort((a, b) => [protein, carb].indexOf(b[0]) - [protein, carb].indexOf(a[0]))) {
-      if (g > 0) plans.push({ meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, ...scaleFood(food, g) });
+      if (g > 0) plans.push({ meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, serving: exactServing(food, g), ...scaleFood(food, g) });
     }
   }
   return plans;
