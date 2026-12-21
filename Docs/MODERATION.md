@@ -7,7 +7,7 @@ Support: help@batesai.org
 
 | Control | Where | Limit / rule |
 |---|---|---|
-| Block a player | feed, friends, guilds, duels, boards (`social/block`) | Both directions hidden: feed, kudos, duels, boards. Unblock in Community. |
+| Block a player | feed, friends, groups, duels, boards (`social/block`) | Both directions hidden: feed, kudos, duels, boards. Unblock in Community. |
 | Report a player or post | `social/report` (`ef_reports`, migration 0007) | 6 reasons; 20 reports per account per day; detail ≤ 500 chars. |
 | Quarantine | `flaggedIds()` in `social-api.mjs` | 3 distinct reporters within 30 days, each reporter's account ≥ 7 days old. |
 | What quarantine does | feed, leaderboards, kudos, duels | Hidden from other players' feeds and boards. Kudos on its workouts refused. No new duels to or from it; a pending duel can't be accepted. |

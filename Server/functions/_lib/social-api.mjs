@@ -23,6 +23,11 @@ export async function friendIds(db, user) {
   const { results } = await q(db, "SELECT CASE WHEN requester=? THEN recipient ELSE requester END AS id FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)", user, user, user).all();
   return results.map((r) => r.id);
 }
+/** Every account with synced training state: the pool for the public board. */
+async function publicIds(db) {
+  const { results } = await q(db, "SELECT user_id AS id FROM ef_state").all();
+  return results.map((r) => r.id);
+}
 /** Accounts this user blocked. */
 export async function blockedIds(db, user) {
   const { results } = await q(db, "SELECT blocked AS id FROM ef_blocks WHERE blocker=?", user).all();
@@ -68,8 +73,8 @@ export async function reportUser(db, user, body, epoch) {
   await q(db, "INSERT INTO ef_reports(id,reporter,target_id,event_id,reason,detail,created_at) VALUES(?,?,?,?,?,?,?)", id, user, target, eventId, reason, detail, epoch).run();
   return { ok: true, id };
 }
-export async function guildIds(db, user) {
-  const { results } = await q(db, "SELECT m.user_id AS id FROM ef_guild_members m WHERE m.guild_id=(SELECT guild_id FROM ef_guild_members WHERE user_id=?)", user).all();
+export async function groupIds(db, user) {
+  const { results } = await q(db, "SELECT m.user_id AS id FROM ef_group_members m WHERE m.group_id=(SELECT group_id FROM ef_group_members WHERE user_id=?)", user).all();
   return results.map((r) => r.id);
 }
 /** id -> {id,name,player,profile}; missing state yields player null. */
@@ -107,7 +112,7 @@ export async function setProfile(db, user, body, epoch) {
 
 // ------------------------------------------------------------ feed + kudos
 export async function feed(db, user, epoch) {
-  const ids = [user, ...(await friendIds(db, user)), ...(await guildIds(db, user))];
+  const ids = [user, ...(await friendIds(db, user)), ...(await groupIds(db, user))];
   const people = await loadPeople(db, ids);
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const since = (epoch - FEED_DAYS * 86400) * 1000;
@@ -139,9 +144,9 @@ export async function kudos(db, user, body, epoch) {
   const flagged = await flaggedIds(db, epoch);
   if (flagged.has(user)) fail("reaction: social actions are paused on your account while reports are reviewed.");
   if (flagged.has(owner)) fail("event: this workout is no longer available.");
-  const allowed = new Set([...(await friendIds(db, user)), ...(await guildIds(db, user))]);
-  if (!allowed.has(owner)) fail("event: only friends and guildmates can react.");
-  if (await blockedPair(db, user, owner)) fail("event: only friends and guildmates can react.");
+  const allowed = new Set([...(await friendIds(db, user)), ...(await groupIds(db, user))]);
+  if (!allowed.has(owner)) fail("event: only friends and groupmates can react.");
+  if (await blockedPair(db, user, owner)) fail("event: only friends and groupmates can react.");
   const person = (await loadPeople(db, [owner])).get(owner);
   if (!person?.player?.sessions?.some((s) => s.id === sessionId)) fail("event: workout not found.");
   const existing = await q(db, "SELECT emoji FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).first();
@@ -159,17 +164,25 @@ export async function kudos(db, user, body, epoch) {
 }
 
 // ------------------------------------------------------------ leaderboards
+/** The public board shows the week's top 50 accounts, plus the viewer wherever they rank. */
+export const PUBLIC_BOARD_SIZE = 50;
 export async function leaderboard(db, user, scope, metric, epoch) {
-  if (!["friends", "guild"].includes(scope)) fail("leaderboard scope.");
+  if (!["friends", "group", "public"].includes(scope)) fail("leaderboard scope.");
   if (!BOARD_METRICS.includes(metric)) fail("leaderboard metric.");
-  const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : await guildIds(db, user);
-  if (scope === "guild" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGuild: false };
+  const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : scope === "group" ? await groupIds(db, user) : await publicIds(db);
+  if (scope === "group" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGroup: false };
   const people = await loadPeople(db, ids);
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const entries = [...people.values()]
     .filter((p) => p.id === user || (!blocked.has(p.id) && !blockers.has(p.id) && !flagged.has(p.id)))
     .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
-  return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: rankBoard(entries, metric), quarantined: flagged.has(user) };
+  let board = rankBoard(entries, metric);
+  if (scope === "public") {
+    const me = board.find((e) => e.me);
+    board = board.slice(0, PUBLIC_BOARD_SIZE);
+    if (me && !board.some((e) => e.me)) board.push(me);
+  }
+  return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: board, quarantined: flagged.has(user) };
 }
 
 // ------------------------------------------------------------ past rival challenges
@@ -221,16 +234,16 @@ export async function achievements(db, user, epoch) {
     (SELECT count(*) FROM ef_kudos WHERE owner=?) AS kudosReceived,
     (SELECT count(*) FROM ef_challenges WHERE winner=?) AS challengesWon,
     (SELECT count(*) FROM ef_raid_rewards WHERE user_id=? AND won=1) AS raidKills,
-    EXISTS(SELECT 1 FROM ef_guild_members WHERE user_id=?) AS inGuild,
+    EXISTS(SELECT 1 FROM ef_group_members WHERE user_id=?) AS inGroup,
     (SELECT count(*) FROM ef_kudos WHERE user_id=? AND created_at>=?) AS weekKudos`,
     user, user, user, user, user, user, week).first();
-  const facts = { ...base, friends: (await friendIds(db, user)).length, inGuild: c.inGuild ? 1 : 0,
+  const facts = { ...base, friends: (await friendIds(db, user)).length, inGroup: c.inGroup ? 1 : 0,
     kudosGiven: c.kudosGiven, kudosReceived: c.kudosReceived, challengesWon: c.challengesWon, raidKills: c.raidKills };
   const list = achievementProgress(facts);
   const newly = list.filter((a) => a.unlocked).map((a) => a.id);
   if (newly.length) await db.batch(newly.map((id) => q(db, "INSERT OR IGNORE INTO ef_achievements(user_id,achievement,unlocked_at) VALUES(?,?,?)", user, id, epoch)));
   const { results } = await q(db, "SELECT achievement,unlocked_at FROM ef_achievements WHERE user_id=?", user).all();
-  const at = new Map(results.map((r) => [r.achievement, r.unlocked_at]));
+  const at = new Map(results.map((r) => [(r.achievement === "guilded" ? "grouped" : r.achievement), r.unlocked_at]));
   // Once unlocked, always unlocked (even if a friend is later removed).
   for (const a of list) if (at.has(a.id)) { a.unlocked = true; a.progress = a.goal; a.unlockedAt = at.get(a.id); }
   // Duel and raid achievements were retired in 7.60.0: they stay (and keep their XP) for players who earned them.
@@ -248,7 +261,7 @@ export async function socialXp(db, user, epoch) {
   const challengeXp = duels.reduce((n, c) => n + CHALLENGE_REWARD_XP[c.winner === "tie" ? "tie" : c.winner === user ? "win" : "loss"], 0);
   const xpById = new Map(ACHIEVEMENTS.map((a) => [a.id, a.xp]));
   const { results: unlocked } = await q(db, "SELECT achievement FROM ef_achievements WHERE user_id=?", user).all();
-  const achievementXp = unlocked.reduce((n, r) => n + (xpById.get(r.achievement) || 0), 0);
+  const achievementXp = unlocked.reduce((n, r) => n + (xpById.get(r.achievement === "guilded" ? "grouped" : r.achievement) || 0), 0);
   return { xp: challengeXp + achievementXp, challengeXp, achievementXp };
 }
 

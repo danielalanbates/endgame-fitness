@@ -18,7 +18,7 @@ Endgame has **unmatched gamification** (raids, talents, duels) but **critical sc
 ## What's Actually Built
 ✅ XP/leveling system (game layer)
 ✅ Talent tree (~60 talents, respec)
-✅ Guild raids (multi-week boss HP pool)
+✅ Group raids (multi-week boss HP pool)
 ✅ 1v1 duels (weekly XP challenges)
 ✅ Daily quests
 ✅ Social feed + reactions + leaderboards
@@ -88,7 +88,7 @@ Endgame has **unmatched gamification** (raids, talents, duels) but **critical sc
 - [ ] RIR field optional in logger
 - [ ] Avatar wired up and evolving visibly
 - [ ] Roadmap claims audit (remove or implement)
-- [ ] Guild raid event scheduled for launch week
+- [ ] Group raid event scheduled for launch week
 - [ ] Pricing model finalized (battle pass? cosmetics? subscription?)
 - [ ] Post-launch: community management for leaderboards + raid events
 
@@ -96,7 +96,7 @@ Endgame has **unmatched gamification** (raids, talents, duels) but **critical sc
 
 1. **Ask Daniel:** Science app or social RPG app? (This decision gates all roadmap prioritization.)
 2. **If science:** Fold MEV/MRV research into docs; add volume tracking quest
-3. **If social:** Prioritize raid events + guild systems; tone down science claims in UI
+3. **If social:** Prioritize raid events + group systems; tone down science claims in UI
 4. **Technical debt:** Audit all roadmap docs (some are false); mark dead code (deload toggle, avatar engine calls, HealthKit body-mass read)
 5. **Shipping:** TestFlight builds are valid; need to accept invite and ship to public AppStore + Mac AppStore
 

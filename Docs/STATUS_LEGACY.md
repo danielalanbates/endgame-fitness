@@ -18,7 +18,7 @@
   `~/Library/Application Support/EndgameFitness/Game/` (`players.json`,
   `household.json`, `Players/<id>/game.json`). `GameProfileService` keeps the
   old API, so every view works offline.
-- Household = friends (auto), one household guild, weekly raid boss (guild or
+- Household = friends (auto), one household group, weekly raid boss (group or
   solo), duels between local players, shared feed with reactions/comments.
 - Existing history: the first player created adopts the device's existing
   training log and replays it once (XP/totals/streak/PR baselines; no quests,
@@ -41,9 +41,9 @@ via the old website membership; TestFlight on macOS + iOS.
 |---|---|
 | App Store Connect record | **EXISTS** — "Endgame Fitness RPG", app id `6806675925`, bundle `org.batesai.endgamefitness`, SKU `org.batesai.endgamefitness`. Created through Xcode Organizer → Distribute App (REST `POST /v1/apps` is 403). "Endgame Fitness" as a store name is taken by another developer; rename in ASC if a better free name is found. |
 | Signed builds | `scripts/ship.sh both 1.0.0 <build>` archives, exports and uploads locally (Xcode 26.6 + iOS 26.5 platform). Build 3 (both platforms) was REJECTED in processing — see "Build 3 post-mortem". **Build 1.0.0 (6) is VALID on both platforms** (see `Docs/SHIP_LOG.md`); TestFlight internal group created, Daniel invited. |
-| Backend | Live on the old website (Cloudflare Pages `website` + D1 `batesai-db`). Guild raids + Step Count quest deployed and migrated 2026-08-29; smoke: `/api/fitness/{profile,quests,raid,achievements,talents,challenges}` all 200, a synced 12,000 lb session dealt 12,250 raid damage. |
+| Backend | Live on the old website (Cloudflare Pages `website` + D1 `batesai-db`). Group raids + Step Count quest deployed and migrated 2026-08-29; smoke: `/api/fitness/{profile,quests,raid,achievements,talents,challenges}` all 200, a synced 12,000 lb session dealt 12,250 raid damage. |
 | iOS UI | Ran in the Simulator for the FIRST time today. Sign-in, onboarding, Home, Workouts, Community feed verified on iPhone 17 Pro / iOS 26.5 after the layout pass (`Docs/screenshots/2026-08-29-ios/`). Known nit: Community segment labels truncate ("Leader…", "Challe…") on 390pt — use icons or a scrollable segmented control. Drive with `-ef.autologin`, `-ef.skipOnboarding`, `-ef.tab <n>` (DEBUG). |
-| macOS UI | Build 6 verified live: sign-in → dashboard (Level 6) → Community feed → Guild raid card (`Docs/screenshots/2026-08-29-macos/`). `/Applications/Endgame Fitness.app` = build 6 archive re-signed ad-hoc (works locally; App Store profile builds cannot launch outside the store). Previous copies archived to iCloud `EndgameFitness/_archive/apps/2026-08-29-*`. |
+| macOS UI | Build 6 verified live: sign-in → dashboard (Level 6) → Community feed → Group raid card (`Docs/screenshots/2026-08-29-macos/`). `/Applications/Endgame Fitness.app` = build 6 archive re-signed ad-hoc (works locally; App Store profile builds cannot launch outside the store). Previous copies archived to iCloud `EndgameFitness/_archive/apps/2026-08-29-*`. |
 
 ## What changed today
 
@@ -59,11 +59,11 @@ via the old website membership; TestFlight on macOS + iOS.
    `steps_today` + `active_kcal_today` in the sync payload, daily quest
    "Step Count" (8,000). App ID has the HEALTHKIT capability; profiles
    regenerated ("… AppStore 2026-08-29").
-4. **Guild Raids** (`Docs/GUILD_RAIDS.md`): weekly boss from an 8-boss catalog
+4. **Group Raids** (`Docs/GROUP_RAIDS.md`): weekly boss from an 8-boss catalog
    (`_lib/raids.js`), hp scales with member count, damage = session volume in
    lb + 250 per verified PR, defeat → XP to every contributor, `raid_slayer`
    achievement, `raid_defeated` feed items. `GET /api/fitness/raid`, raid
-   section in the sync response, `RaidViews.swift` card in the guild pane.
+   section in the sync response, `RaidViews.swift` card in the group pane.
 5. **Session game layer** (`Docs/SESSION_GAME_LAYER.md`): rest timer with local
    notification + haptics, per-set "+XP" pop-ups (estimate mirrors the server
    formula; server stays authoritative), combo/PR callouts, session summary +
@@ -114,7 +114,7 @@ via the old website membership; TestFlight on macOS + iOS.
    layout helpers missed (set rows, charts, sheets).
 3. Apply raid reward title/cosmetic to the profile/avatar; show raid results in
    the feed UI.
-4. Delete the smoke accounts + "Smoke Raiders" guild once real users exist.
+4. Delete the smoke accounts + "Smoke Raiders" group once real users exist.
 5. Store listing: privacy policy https://the old website/privacy-policy, support
    https://the old website/contact, screenshots from `Docs/screenshots/`.
 

@@ -9,12 +9,12 @@ import { weekStart } from "../functions/_lib/social.mjs";
 function db() {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys=ON");
-  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql", "0006_gym_party.sql", "0007_social_moderation.sql", "0008_pain.sql", "0009_nutrition.sql"])
+  for (const f of ["0001_endgame.sql", "0002_batesai_membership.sql", "0003_guilds.sql", "0004_weekly_raids.sql", "0005_social.sql", "0006_gym_party.sql", "0007_social_moderation.sql", "0008_pain.sql", "0009_nutrition.sql", "0010_groups.sql"])
     raw.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
   raw.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,name TEXT); CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);");
-  const bound = (sql, a) => { const s = raw.prepare(sql); return {
-    first: async () => s.get(...a) || null, all: async () => ({ results: s.all(...a) }),
-    run: async () => ({ meta: { changes: Number(s.run(...a).changes) } }) }; };
+  const bound = (sql, a) => ({
+    first: async () => raw.prepare(sql).get(...a) || null, all: async () => ({ results: raw.prepare(sql).all(...a) }),
+    run: async () => ({ meta: { changes: Number(raw.prepare(sql).run(...a).changes) } }) });
   const prepare = (sql) => ({ ...bound(sql, []), bind: (...a) => bound(sql, a) });
   return { raw, prepare, async batch(st) { raw.exec("BEGIN"); try { const o = []; for (const s of st) o.push(await s.run()); raw.exec("COMMIT"); return o; } catch (e) { raw.exec("ROLLBACK"); throw e; } } };
 }
@@ -84,15 +84,25 @@ test("leaderboards are bodyweight-normalized and exclude cheats", async () => {
   assert.deepEqual(board.entries.map((e) => e.name), ["Ada", "Bea", "Cy"]);
   assert.equal(board.entries[2].value, 0);
   assert.equal(board.entries[2].scores.flagged, 1);
-  assert.equal((await call(DB, a, "social/leaderboard?scope=guild&metric=dots")).body.inGuild, false);
+  assert.equal((await call(DB, a, "social/leaderboard?scope=group&metric=dots")).body.inGroup, false);
   assert.equal((await call(DB, a, "social/leaderboard?scope=world")).status, 400);
 });
-test("guild leaderboard (raid contributors route removed in 7.60.0)", async () => {
+test("public leaderboard ranks everyone, top 50 plus the viewer", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
-  await call(DB, a, "guild/create", "POST", { name: "Dragons", open: true });
-  const g = (await call(DB, b, "guild/status")).body.open[0];
-  await call(DB, b, "guild/join", "POST", { id: g.id });
-  assert.equal((await call(DB, b, "social/leaderboard?scope=guild&metric=days")).body.entries.length, 2);
+  saveState(DB, a, [S("a1", [[80, 10]])]);
+  saveState(DB, b, [S("b1", [[100, 10]])]);
+  const board = (await call(DB, a, "social/leaderboard?scope=public&metric=days")).body;
+  assert.equal(board.scope, "public");
+  assert.ok(board.entries.some((e) => e.me), "the viewer is on their own public board");
+  assert.ok(board.entries.some((e) => e.name === "Bea"), "strangers appear on the public board");
+  assert.ok(board.entries.length <= 51, "the public board stays small");
+});
+test("group leaderboard (raid contributors route removed in 7.60.0)", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
+  await call(DB, a, "group/create", "POST", { name: "Dragons", open: true });
+  const g = (await call(DB, b, "group/status")).body.open[0];
+  await call(DB, b, "group/join", "POST", { id: g.id });
+  assert.equal((await call(DB, b, "social/leaderboard?scope=group&metric=days")).body.entries.length, 2);
   assert.equal((await call(DB, b, "raid/contributors")).status, 404);
 });
 test("duels removed (7.60.0): no new duels, but one already running settles after its week and still pays XP", async () => {

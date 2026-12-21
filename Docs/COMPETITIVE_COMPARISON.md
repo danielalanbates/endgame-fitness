@@ -171,13 +171,13 @@ Three distinct positioning strategies in the workout tracking/programming space:
     - Respec available at cost (in-game currency)
     - Effects are cosmetic or stat-buff (e.g., "+5% XP gain", "+10s rest time default")
   - **Daily quests:** "Complete 3 sets of squats", "Walk 10k steps", "Hit chest volume target"
-  - **Guild raids:** Multi-week server events where players hit fitness targets to defeat boss (HP pool damage is summed raid-wide)
+  - **Group raids:** Multi-week server events where players hit fitness targets to defeat boss (HP pool damage is summed raid-wide)
   - **1v1 XP duels:** Challenge another player to out-XP them over a week
   - **Share cards:** Screenshot progress (reps, weight, PR) as shareable image
   - **Combo counter:** Consecutive sets without rep failure; resets on failure; feeds XP bonus
   - **Achievements:** Unlock badges (e.g., "First PR", "100 XP in session")
   - **Feed + reactions:** Post workouts to social feed; others can react (👍, ❤️, 💪, 🔥)
-  - **Friends list:** Add by friend code or email; see their feed, join their guild
+  - **Friends list:** Add by friend code or email; see their feed, join their group
 
 **Verdict:** Endgame is the *only* app in this trio (or Fitbod, Hevy, Strong) with a true RPG layer. RP/Boostcamp are purely functional.
 
@@ -311,7 +311,7 @@ Three distinct positioning strategies in the workout tracking/programming space:
 | AI features | ✅ (LLM mesocycle builder; hardcoded coach) | ❌ | ❌ |
 | Gamification | ✅✅ (raids, talents, duels, quests, combo) | ❌ | ⚠️ (streaks, badges) |
 | Social/feed | ✅ (feed, reactions, leaderboards) | ❌ | ⚠️ (program communities, LBs) |
-| Guilds/group challenges | ✅ (guild raids) | ❌ | ❌ |
+| Groups/group challenges | ✅ (group raids) | ❌ | ❌ |
 | Avatar | ⚠️ (written, not invoked) | ❌ | ❌ |
 | HealthKit | ⚠️ (reads narrow; writes workouts) | ✅ | ✅ |
 | Watch app | ❌ | ✅ | ✅ |
@@ -329,7 +329,7 @@ Three distinct positioning strategies in the workout tracking/programming space:
 2. **Native macOS:** Only desktop-native app in the space
 3. **Real LLM mesocycle builder:** Claude-generated 4–12 week blocks; backend is working
 4. **All-in-one tools:** Plate calc, 1RM, TDEE, macros, rep-max charts
-5. **Social gamification:** Feed + reactions + guilds + leaderboards
+5. **Social gamification:** Feed + reactions + groups + leaderboards
 
 ### Critical Gaps (Training Science)
 1. **No RIR/RPE logging** ← RP's entire moat
@@ -342,7 +342,7 @@ Three distinct positioning strategies in the workout tracking/programming space:
 
 **If Endgame positions as a science-first hypertrophy coach:** It loses immediately to RP (RP has 8+ years of validated research operationalized; Endgame has string-based progression).
 
-**If Endgame positions as a gamified social tracker for lifters who want PvP + community:** It wins decisively (raid bosses, duels, guilds = unique). RP/Boostcamp aren't in that market.
+**If Endgame positions as a gamified social tracker for lifters who want PvP + community:** It wins decisively (raid bosses, duels, groups = unique). RP/Boostcamp aren't in that market.
 
 **The fatal trap:** Trying to be both. Endgame has *neither* the autoregulation depth of RP *nor* the program library of Boostcamp. It's positioned as all three, but ships none fully.
 

@@ -1,7 +1,7 @@
 // account-sync.mjs — returning users never redo onboarding, and workouts + progress sync across devices.
 // Maps the previous web app's saves (endgamefitness.local.v1 + /api/endgame/state) into the port store,
 // serializes web WorkoutSessions into validated /api/endgame/state payloads (so online leaderboards,
-// social feed, challenges, achievements and guild raids reflect web training), and merges sessions
+// social feed, challenges, achievements and group raids reflect web training), and merges sessions
 // bidirectionally by id, clientRev, updatedAt and deletion tombstones.
 // Pure: no DOM, no fetch. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as L from "./local-game.mjs";

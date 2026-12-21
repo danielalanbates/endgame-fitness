@@ -206,7 +206,7 @@ const FEATURES = [
 ];
 const FAQ = [
   ["Is it really free?", "Yes. Endgame is in open beta, and people who join during the beta keep it free for life."],
-  ["Do I need an account?", "No. You can train on one device without one. Signing in with Google (through a BatesAI account) saves your training to every device and opens up friends, leaderboards and guilds."],
+  ["Do I need an account?", "No. You can train on one device without one. Signing in with Google (through a BatesAI account) saves your training to every device and opens up friends, leaderboards and groups."],
   ["Does it work on my phone?", "It runs in the browser on iPhone, Android, Mac and Windows, can be added to your home screen, and works offline once opened."],
   ["I am a beginner. Is this for me?", "Yes. Every goal starts at level 1, setup asks how long you have trained, and the first weeks build the base."],
   ["What if I only have a little equipment, or none?", "Choose your gear. The program only uses moves you can do with it, including bodyweight only."],
@@ -242,7 +242,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
       <div class="lp-card"><h4>${I("medal")} Achievements</h4><div class="lp-medals">${medal("bolt", "First Blood")}${medal("flame", "One Week Strong")}${medal("dumbbell", "Volume King")}${medal("crown", "Legend", false)}</div></div>
       <div class="lp-card"><h4>${I("trophy")} Leaderboard <small>sample</small></h4><ol class="lp-board">${[["Sam", "14 days", ""], ["You", "12 days", "you"], ["Riley", "11 days", ""], ["Jordan", "9 days", ""]].map(([n, v, c], i) => `<li class="${c}"><span>${i + 1}</span><b>${n}</b><em>${v} trained</em></li>`).join("")}</ol></div>
     </div>
-    <ul class="lp-checks">${["XP and levels earned by work you actually did", "A talent tree for your hero", "Daily and weekly quests", "Achievements that unlock titles and badges", "Friends, a training feed and kudos", "Leaderboards scaled to body weight, plus guilds and seasons"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>`;
+    <ul class="lp-checks">${["XP and levels earned by work you actually did", "A talent tree for your hero", "Daily and weekly quests", "Achievements that unlock titles and badges", "Friends, a training feed and kudos", "Leaderboards scaled to body weight, plus groups and seasons"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>`;
 
   const fuel = `<div class="lp-fuel">
       <div class="lp-card lp-kcal">${ring(.62, 150, 9, "910", "KCAL LEFT")}<div class="lp-macros">${[["Protein", 96, 150], ["Fat", 48, 70], ["Carbs", 180, 260]].map(([n, a, b]) => `<div><b>${n}</b><div class="lp-bar"><i style="width:${Math.round(a / b * 100)}%"></i></div><small>${a} / ${b} g</small></div>`).join("")}</div></div>
@@ -285,7 +285,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
   ${section("fuel", "Food and recovery", "The other 23 hours", "Training is one hour. Food and sleep are in the same app, pointed at the same goal.", fuel)}
   ${section("features", "Everything included", "Nothing held back", "", `<ul class="lp-features">${FEATURES.map(([i, t, d]) => `<li><span>${I(i)}</span><div><b>${t}</b><p>${d}</p></div></li>`).join("")}</ul>`, "alt")}
   ${section("price", "Price", "Free while we build it with you", "", `<div class="lp-price"><div class="lp-amount"><b>$0</b><small>Free for life for beta members</small></div>
-      <ul>${["Your custom program and training blocks", "All goals, levels and benchmarks", "Nutrition, sleep and weight tracking", "Quests, achievements, friends and guilds", "No ads, no card, no trial clock"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>
+      <ul>${["Your custom program and training blocks", "All goals, levels and benchmarks", "Nutrition, sleep and weight tracking", "Quests, achievements, friends and groups", "No ads, no card, no trial clock"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>
       <div class="lp-price-cta">${go("pick", "Pick my goal", "lp-btn primary lg")}${signin}</div></div>
     <p class="lp-privacy">${I("lock")} Start without an account and your training stays on your device. Source code is public on <a href="${SOURCE_URL}" rel="noopener">GitHub</a>.</p>`)}
   ${section("faq", "Questions", "Fair things to ask", "", `<div class="lp-faq">${FAQ.map(([q, a]) => `<details><summary>${q}${I("chevdown")}</summary><p>${a}</p></details>`).join("")}</div>`, "alt")}

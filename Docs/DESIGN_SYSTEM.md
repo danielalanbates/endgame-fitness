@@ -73,9 +73,9 @@ In source, import as `import { icon as I } from "./icons.mjs"` and write `${I("t
 
 ### Older data that still holds emoji
 
-Saved players (`avatarEmoji`), guild emblems, feed reaction keys (stored on the server as emoji), programs saved before 7.56.0 and several data modules (`goal-catalog.mjs`, `program-generator.mjs`, `game-rules.mjs`, `safety-gear.mjs`, `skip-reasons.mjs`, `lifetime-quests.mjs`, `checkins.mjs`, `social.mjs`, `program-model.mjs`, `waiver.mjs`) still carry emoji as data. `icon()` accepts those and draws the matching icon through `LEGACY`, and `iconizeHtml` catches any that reach the screen. A test fails if a data module gains an emoji that `LEGACY` can't map. `program-generator.mjs` was left as is on purpose: changing its output needs a `MODEL_VERSION` bump and rebuilds everyone's program.
+Saved players (`avatarEmoji`), group emblems, feed reaction keys (stored on the server as emoji), programs saved before 7.56.0 and several data modules (`goal-catalog.mjs`, `program-generator.mjs`, `game-rules.mjs`, `safety-gear.mjs`, `skip-reasons.mjs`, `lifetime-quests.mjs`, `checkins.mjs`, `social.mjs`, `program-model.mjs`, `waiver.mjs`) still carry emoji as data. `icon()` accepts those and draws the matching icon through `LEGACY`, and `iconizeHtml` catches any that reach the screen. A test fails if a data module gains an emoji that `LEGACY` can't map. `program-generator.mjs` was left as is on purpose: changing its output needs a `MODEL_VERSION` bump and rebuilds everyone's program.
 
-New code stores icon names: avatar symbols (`local-game.mjs SYMBOLS`), achievement badges (`views-game.mjs ACH_BADGE`), guild emblems (`GUILD_EMBLEMS`, a select, at most 16 characters to fit the server field). The free-typed "Any emoji" profile picture box was removed; a player picks an icon, an achievement badge or a photo.
+New code stores icon names: avatar symbols (`local-game.mjs SYMBOLS`), achievement badges (`views-game.mjs ACH_BADGE`), group emblems (`GROUP_EMBLEMS`, a select, at most 16 characters to fit the server field). The free-typed "Any emoji" profile picture box was removed; a player picks an icon, an achievement badge or a photo.
 
 ### Adding an icon
 

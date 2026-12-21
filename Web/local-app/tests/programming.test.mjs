@@ -399,3 +399,24 @@ test("fat-loss-first programs earn chippers; conditioning-first keeps EMOM", () 
   assert.ok(cond.days.flatMap(d => d.items).some(i => i.protocol === "emom"), "conditioning-first keeps EMOM");
   assert.ok(!cond.days.flatMap(d => d.items).some(i => i.protocol === "chipper"), "conditioning-first does not chip");
 });
+
+test("the whole ranking shapes the program, not just the top three", () => {
+  // Conditioning ranked 4th still earns a finisher on lifting days.
+  const p = G.generateProgram({ ...base, priorities: ["muscle", "strength", "longevity", "conditioning", "mobility", "fatloss", "sport"] });
+  const strengthDays = p.days.filter(d => d.items.some(i => i.kind === "lift"));
+  assert.ok(strengthDays.length > 0, "muscle-first weeks lift");
+  assert.ok(strengthDays.some(d => d.items.some(i => ["cardio", "intervals", "metcon"].includes(i.kind))), "rank-4 conditioning puts a finisher on a lifting day");
+  // Joint care stays a top-3 safety lever: longevity ranked 3rd switches it on, ranked 4th does not
+  // (tighter repeat limits cost audit points on tight weeks). Rank 4+ longevity still shapes volume, mix and audit flags.
+  const third = G.generateProgram({ ...base, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
+  assert.equal(third.config.jointCare, true);
+  const fourth = G.generateProgram({ ...base, priorities: ["muscle", "strength", "mobility", "longevity", "fatloss", "conditioning", "sport"] });
+  assert.equal(fourth.config.jointCare, false);
+});
+
+test("intensity apportionment stays top-weighted to protect rep-scheme stability", () => {
+  const order = ["muscle", "strength", "longevity", "conditioning", "mobility", "fatloss", "sport"];
+  const mix = G.intensityMix(G.priorityWeights(order), 5, order);
+  assert.equal(mix.length, 5);
+  assert.ok(!mix.includes("endurance"), "rank-4 goals do not take over the undulation; they shape it through volume, mix, blocks and audit");
+});

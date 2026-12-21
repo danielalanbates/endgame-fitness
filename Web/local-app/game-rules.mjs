@@ -153,7 +153,7 @@ export const ACHIEVEMENTS = [
   ["level_25", "Ironbound", "Reach level 25", "rare", 300, s => s.level >= 25],
   ["level_50", "Legend", "Reach level 50", "legendary", 1000, s => s.level >= 50],
   ["first_friend", "Party of Two", "Share this device with another player", "common", 50, s => s.friendCount >= 1],
-  ["guild_join", "Banner Raised", "Join or found a household guild", "common", 75, s => s.inGuild],
+  ["group_join", "Banner Raised", "Join or found a household group", "common", 75, s => s.inGroup],
   ["raid_slayer", "Raid Slayer", "Help defeat a weekly raid boss", "rare", 150, s => s.raidsWon >= 1, true],
 ].map(([id, title, desc, rarity, xp, rule, retired = false]) => ({ id, title, desc, rarity, xp, rule, retired }));
 /** Raid bosses were removed in 7.60.0. Raid Slayer stays for players who earned it, and is hidden from everyone else. */

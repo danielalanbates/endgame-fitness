@@ -172,7 +172,7 @@ export function feedEvents(userId, name, player, { sinceMs, patternOf, bodyweigh
 // ---------------------------------------------------------------- achievements & quests
 // Retired achievements (duels and raid bosses, removed in 7.60.0) stay in the list so players who earned them keep the
 // badge and its XP; the app shows them only once unlocked.
-// facts: {sessions, volumeKg, bestDots, friends, inGuild, kudosGiven, kudosReceived,
+// facts: {sessions, volumeKg, bestDots, friends, inGroup, kudosGiven, kudosReceived,
 //         challengesWon, raidKills, weeksTrained, prs}
 const A = (id, name, desc, xp, key, goal, retired = false) => ({ id, name, desc, xp, key, goal, retired });
 export const ACHIEVEMENTS = Object.freeze([
@@ -186,7 +186,7 @@ export const ACHIEVEMENTS = Object.freeze([
   A("dots-350", "Elite", "Reach a weekly DOTS score of 350.", 500, "bestDots", 350),
   A("party", "Party Up", "Add your first friend.", 50, "friends", 1),
   A("crew", "Crew", "Have 5 friends.", 100, "friends", 5),
-  A("guilded", "Guilded", "Join a guild.", 75, "inGuild", 1),
+  A("grouped", "Grouped", "Join a group.", 75, "inGroup", 1),
   A("hype", "Hype Machine", "Give 25 kudos.", 75, "kudosGiven", 25),
   A("crowd-favorite", "Crowd Favorite", "Receive 25 kudos.", 100, "kudosReceived", 25),
   A("duelist", "Duelist", "Win a rival challenge.", 100, "challengesWon", 1, true),

@@ -17,8 +17,20 @@ test("the bundled schema matches Server/migrations (run: node scripts/gen-schema
   for (const m of MIGRATIONS) assert.equal(m.sql, readFileSync(new URL("../migrations/" + m.name, import.meta.url), "utf8"), m.name);
 });
 
-test("every migration is an additive change to ef_ objects", () => {
+test("every migration is a guarded ef_ change (additive, rename or drop-if-exists)", () => {
   for (const m of MIGRATIONS) for (const s of splitStatements(m.sql)) assert.doesNotThrow(() => classify(s), m.name);
+});
+
+test("renames and drops apply once and skip cleanly on re-run", async () => {
+  const db = memoryD1();
+  const list = [
+    { name: "0001_a.sql", sql: "CREATE TABLE ef_a(id TEXT, tag TEXT); CREATE TABLE ef_b(id TEXT);" },
+    { name: "0002_b.sql", sql: "ALTER TABLE ef_a RENAME TO ef_c; ALTER TABLE ef_c RENAME COLUMN tag TO label; DROP INDEX IF EXISTS ef_missing; CREATE INDEX ef_c_label ON ef_c(label);" },
+  ];
+  assert.deepEqual(await migrate(db, list), { ok: true, latest: "0002_b.sql", failed: null });
+  assert.deepEqual(objects(db).filter((o) => o.startsWith("table:")), ["table:ef_b", "table:ef_c", "table:ef_schema_migrations"]);
+  assert.deepEqual(await migrate(db, list), { ok: true, latest: "0002_b.sql", failed: null });
+  assert.deepEqual(recorded(db), ["0001_a.sql", "0002_b.sql"]);
 });
 
 test("a new database gets the same objects as running the files by hand", async () => {
@@ -74,7 +86,9 @@ test("destructive or shared-table statements are refused", () => {
     "INSERT INTO ef_a SELECT email FROM users",
     "ALTER TABLE users ADD COLUMN ef_x TEXT",
     "ALTER TABLE ef_state DROP COLUMN data",
-    "ALTER TABLE ef_state RENAME TO ef_old",
+    "ALTER TABLE ef_state RENAME TO backup",
+    "ALTER TABLE sessions RENAME TO ef_sessions2",
+    "DROP INDEX ef_blocks_blocked",
     "CREATE TABLE ef_copy AS SELECT * FROM users",
     "CREATE TABLE sessions2(id TEXT)",
     "CREATE INDEX ef_i ON users(email)",
@@ -146,5 +160,5 @@ test("first run on the already-migrated production database stays well under 50 
   db.prepare = (sql) => counted(real(sql));
   db.batch = (list) => (queries += list.length, batch(list.map((st) => ({ run: st._run }))));
   assert.equal((await migrate(db)).ok, true);
-  assert.ok(queries >= 8 && queries <= 20, "queries: " + queries);
+  assert.ok(queries >= 8 && queries <= 30, "queries: " + queries);
 });

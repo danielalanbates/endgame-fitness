@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.94.0] - 2026-12-21: App-pick nutrition defaults, full-ranking programming, groups, public board
+
+Daniel: nutrition settings show a grey footer glitch and should use the app's recommended defaults with a goal-specific eating pattern; the whole custom goal ordering should shape programming, not just the top 3; take the word guild out everywhere; the leaderboard needs a public tab and no this-device tab.
+
+### Added
+- Eating pattern defaults to "App's pick for my goal": higher protein while building muscle or dieting, a balanced split otherwise. Fresh installs start on the app's recommended settings throughout.
+- Every ranked goal now shapes the program: all seven priorities propose week templates, rank 4 earns a finisher or power block, metcon flavor considers the whole conditioning trio, and coverage flags call out any goal with a real share of the ranking that the week covers lightly.
+- The leaderboard has a Public tab: the week's top 50 trainers plus your own rank wherever it lands. The on-device board is gone; signed-out visitors get a sign-in prompt.
+- Groups replace guilds everywhere: section, tabs, feed, achievements, talents, invites, API routes (`group/*`), and the database tables (migration 0010 renames them in place, keeping members, codes and roles). Old saves map guild ids to group ids on load.
+
+### Fixed
+- The nutrition settings footer no longer renders a large grey block: a global rule keeps `hidden` inputs out of layout.
+- The migration runner now supports table/column renames and drop-if-exists (guarded to `ef_` objects like every other statement) with same-file rename awareness, and the server test shims prepare queries lazily like D1 does.
+
 ## [7.93.13] - 2026-12-21: Stretch timers, rehab-first days, cardio metric
 
 Daniel: World's Greatest Stretch needs a timer per side and no RPE; rehab should outrank goals and open the day; cardio needs an editable done state and one logged variable.
@@ -472,13 +486,13 @@ Daniel picked "real cardio logging: distance, pace and heart rate, not just minu
 Daniel: "the whole card thing and share qr code isn't built out and it's a little too much. i think friends are great. i think the party and boss idea need to go. challenges need to go".
 
 ### Changed
-- Community opens on Friends: who trained this week (days and sets), friend requests, your friend code with Copy, and a ⋯ menu on each friend for Remove, Report and Block. Feed, Leaderboard, Guild, Season and Quests stay.
+- Community opens on Friends: who trained this week (days and sets), friend requests, your friend code with Copy, and a ⋯ menu on each friend for Remove, Report and Block. Feed, Leaderboard, Group, Season and Quests stay.
 - Weekly quests no longer ask for raid damage or duel wins (5 quests in the rotation, 3 a week).
 
 ### Removed
 - Player card and QR share (Community > Share, My Card, Add Rival, the Share Card button on the workout summary, #card= links).
 - Gym Party (one-device and online parties, ?party= links, the boss bar during a workout).
-- Weekly raid bosses (guild boss card, boss damage from workouts, raid/status and raid/contributors).
+- Weekly raid bosses (group boss card, boss damage from workouts, raid/status and raid/contributors).
 - Rival challenges and duels (Challenges section, Live duel card on Home, social/challenges routes).
 
 ### Kept
@@ -527,7 +541,7 @@ Daniel: "right now it just looks like a generic website with emojis. Emojis aren
 - New look on every screen: dark graphite panels, ember orange accent, condensed uppercase headings (Barlow Condensed) and Inter for text, both served from the app.
 - Every emoji is replaced by the app's own icons (icons.mjs, drawn for Endgame Fitness: square 2 px line icons with one ember area). No icon packs.
 - Primary buttons use the ember gradient; the sidebar shows the active page with an ember bar; the share card is redrawn in Forge colours with the same icons.
-- Avatar symbols, achievement badges and guild emblems are the app's icons. The free-typed "Any emoji" picture box is gone (pick an icon, a badge or a photo). Older saves with emoji still show the matching icon.
+- Avatar symbols, achievement badges and group emblems are the app's icons. The free-typed "Any emoji" picture box is gone (pick an icon, a badge or a photo). Older saves with emoji still show the matching icon.
 
 ### Added
 - Settings > Appearance: Dark (default), Light, or Match my device.
@@ -1346,7 +1360,7 @@ Daniel, 2026-12-12: "it needs to replace the questionnaire because goals should 
 ### Added
 - **Bidirectional Cloud Workout & Progress Sync (`account-sync.mjs`, `core.mjs`, `engine.mjs`, `Server/functions/_lib/endgame-engine.mjs`)**: Web workouts upload automatically to `/api/endgame/state` with `web:<pattern>:<name>` validated exercise IDs, `clientRev`/`updatedAt` merge conflict handling, deletion tombstones (`deletedSessions`), and automatic `social/profile` bodyweight/sex sync for fair DOTS & relative volume scoring.
 - **Full Online Social-Game Web UI (`views-community.mjs`, `app.mjs`, `views-train.mjs`)**:
-  - Live **Friends & Guild Feed** with 5-emoji interactive **Kudos** (`💪`, `🔥`, `👏`, `🐉`, `🏆`) and PR badges (`social/feed`, `social/kudos`).
+  - Live **Friends & Group Feed** with 5-emoji interactive **Kudos** (`💪`, `🔥`, `👏`, `🐉`, `🏆`) and PR badges (`social/feed`, `social/kudos`).
   - **Weekly Friend Duels** (`social/challenges`, `social/challenges/respond`) with 1-tap `⚔️ Duel` from Friends, live head-to-head bars on Community and Dashboard, and +150 XP winner payouts.
   - **Online Weekly Quests & Social Achievements** (`social/achievements`) surfaced in Community > Quests & Achievements.
   - **In-Workout Live Boss HUD** showing real-time Gym Party co-op boss HP while logging sets.
@@ -1431,7 +1445,7 @@ Daniel, 2026-12-12: "it needs to replace the questionnaire because goals should 
 - Onboarding priority ranking and training profile steps; Settings Programming Profile editor.
 - Gym Party QR through BatesAI sign-in with `?party=CODE` auto-join; vendored QR library (CSP `script-src 'self'`).
 - Mac screens: Your Training, warm-up and duel cards, workout menu, past-workout editing, avatar creator, feed report/block.
-- Server-backed leaderboard, guild, raid and friends when signed in.
+- Server-backed leaderboard, group, raid and friends when signed in.
 - Tests: 60 web unit, 34 server, 11 Playwright e2e.
 
 ### Fixed

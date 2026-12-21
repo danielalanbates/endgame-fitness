@@ -70,10 +70,10 @@ test("the screens and the app shell write no emoji of their own", () => {
   assert.deepEqual(found, [], "use icon(name) from icons.mjs instead");
 });
 
-test("the guild emblem is chosen from the app's own icons, and fits the server's 16-character field", () => {
+test("the group emblem is chosen from the app's own icons, and fits the server's 16-character field", () => {
   const v = src("views-community.mjs");
   assert.match(v, /<select name="gemblem">/);
-  const list = v.match(/GUILD_EMBLEMS = \[([^\]]+(?:\][^\]]+)*?)\];/)?.[1] || "";
+  const list = v.match(/GROUP_EMBLEMS = \[([^\]]+(?:\][^\]]+)*?)\];/)?.[1] || "";
   for (const [, name] of list.matchAll(/\["([a-z0-9-]+)"/g)) { assert.ok(ICONS[name], name); assert.ok(name.length <= 16); }
 });
 

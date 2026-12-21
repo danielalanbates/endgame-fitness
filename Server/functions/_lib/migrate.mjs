@@ -53,6 +53,11 @@ const RULES = [
   ["trigger", /^CREATE TRIGGER (?:IF NOT EXISTS )?(ef_\w+) (?:(?:BEFORE|AFTER) )?(?:INSERT|DELETE|UPDATE(?: OF \w+(?: ?, ?\w+)*)?) ON ef_\w+ (?:FOR EACH ROW )?(?:WHEN [^;]+? )?BEGIN /i],
 ];
 const ADD_COLUMN = /^ALTER TABLE (ef_\w+) ADD (?:COLUMN )?(?!CONSTRAINT\b)([A-Za-z_]\w*)/i;
+// Renames move an ef_ object to another ef_ name (the 2026-12-21 guild→group rename). Drops always carry
+// IF EXISTS so a re-run is a no-op. Both are guarded like every other statement: ef_ objects only.
+const RENAME_TABLE = /^ALTER TABLE (ef_\w+) RENAME TO (ef_\w+)$/i;
+const RENAME_COLUMN = /^ALTER TABLE (ef_\w+) RENAME COLUMN ([A-Za-z_]\w*) TO ([A-Za-z_]\w*)$/i;
+const DROP_OBJECT = /^DROP (INDEX|TRIGGER) IF EXISTS (ef_\w+)$/i;
 
 // True when the FROM clause starting here lists tables with a comma (an unchecked second table).
 function commaJoin(code) {
@@ -93,6 +98,12 @@ export function classify(statement) {
   if (code.includes(";")) refuse();
   const column = ADD_COLUMN.exec(code);
   if (column) return { kind: "column", table: column[1], name: column[2] };
+  const renameTable = RENAME_TABLE.exec(code);
+  if (renameTable) return { kind: "renameTable", from: renameTable[1], to: renameTable[2] };
+  const renameColumn = RENAME_COLUMN.exec(code);
+  if (renameColumn) return { kind: "renameColumn", table: renameColumn[1], from: renameColumn[2], to: renameColumn[3] };
+  const drop = DROP_OBJECT.exec(code);
+  if (drop) return { kind: "drop", what: drop[1].toLowerCase(), name: drop[2] };
   for (const [kind, rule] of RULES.slice(0, 2)) {
     const match = rule.exec(code);
     if (match) return { kind, name: match[1] };
@@ -112,10 +123,28 @@ async function objectNames(db) {
   return new Set(results.map((row) => row.type + ":" + row.name.toLowerCase()));
 }
 
-async function exists(db, target, known) {
-  if (target.kind !== "column") return known.has(target.kind + ":" + target.name.toLowerCase());
-  const { results } = await db.prepare(`PRAGMA table_info(${target.table})`).all();
-  return results.some((row) => row.name.toLowerCase() === target.name.toLowerCase());
+async function exists(db, target, known, pending = new Map()) {
+  // A statement later in the same file names the post-rename table; map it back to the name on disk right now.
+  const currentName = (table) => {
+    let t = String(table).toLowerCase();
+    for (let guard = 0; guard < 10; guard++) {
+      const hit = [...pending.entries()].find(([, to]) => to === t);
+      if (!hit) return t;
+      t = hit[0];
+    }
+    return t;
+  };
+  if (target.kind === "renameTable") {
+    const from = target.from.toLowerCase(), to = target.to.toLowerCase();
+    const fromWillExist = known.has("table:" + from) || [...pending.values()].includes(from);
+    return !fromWillExist || known.has("table:" + to);
+  }
+  if (target.kind === "drop") return !known.has(target.what + ":" + target.name.toLowerCase());
+  if (target.kind !== "column" && target.kind !== "renameColumn") return known.has(target.kind + ":" + target.name.toLowerCase());
+  const { results } = await db.prepare(`PRAGMA table_info(${currentName(target.table)})`).all();
+  const names = results.map((row) => row.name.toLowerCase());
+  if (target.kind === "renameColumn") return !names.includes(target.from.toLowerCase()) || names.includes(target.to.toLowerCase());
+  return names.includes(target.name.toLowerCase());
 }
 
 async function appliedMigrations(db) {
@@ -131,16 +160,18 @@ async function appliedMigrations(db) {
 // Statements whose object already exists are skipped, so a database migrated by hand (production was) is only
 // recorded, and a half-migrated one is completed. The batch is one transaction.
 async function applyOne(db, name, statements, hash, known) {
-  const todo = [], created = [];
+  const todo = [], created = [], pending = new Map();
   for (const statement of statements) {
     const target = classify(statement);
-    if (await exists(db, target, known)) continue;
+    if (await exists(db, target, known, pending)) continue;
     todo.push(db.prepare(statement));
-    if (target.kind !== "column") created.push(target.kind + ":" + target.name.toLowerCase());
+    if (target.kind === "renameTable") { pending.set(target.from.toLowerCase(), target.to.toLowerCase()); created.push(["table:" + target.to.toLowerCase(), "table:" + target.from.toLowerCase()]); }
+    else if (target.kind === "drop") created.push([null, target.what + ":" + target.name.toLowerCase()]);
+    else if (target.kind !== "column" && target.kind !== "renameColumn") created.push([target.kind + ":" + target.name.toLowerCase(), null]);
   }
   todo.push(db.prepare("INSERT OR IGNORE INTO ef_schema_migrations(name,applied_at,hash) VALUES(?,?,?)").bind(name, Math.floor(Date.now() / 1000), hash));
   await db.batch(todo);
-  for (const object of created) known.add(object);
+  for (const [add, del] of created) { if (add) known.add(add); if (del) known.delete(del); }
 }
 
 /**

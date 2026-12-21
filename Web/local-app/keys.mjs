@@ -9,7 +9,7 @@ import { firstPickIndex } from "./core.mjs";
 export const ENTER_ACTIONS = {
   nutGrams: "nutSearch", cfName: "nutCustom", cfNums: "nutCustom", weightKg: "nutWeigh", sleepHours: "sleepLog",
   wlb: "logWeighin", pinEntry: "unlock", pin: "savePlayer", pname: "savePlayer", heroName: "saveProfile", bio: "saveProfile",
-  friendCode: "addFriend", guildCode: "joinGuild", oguildCode: "oJoinGuild", ckNote: "ckPostSave", painNote: "savePain",
+  friendCode: "addFriend", groupCode: "joinGroup", ogroupCode: "oJoinGroup", ckNote: "ckPostSave", painNote: "savePain",
   edNewEx: "edAddEx", coachMsg: "coachSend",
 };
 export function enterAction(el) {
