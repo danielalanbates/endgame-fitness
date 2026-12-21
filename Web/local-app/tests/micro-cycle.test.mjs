@@ -1,6 +1,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-// Week-to-week regulation: a clean week earns a set or a load step; a missed set, reps under the range, or pain holds
-// the load and trims a set. Deload weeks and special protocols are left alone.
+// Week-to-week regulation: a clean week earns a set or a load step (two steps for a big overshoot); missed sets
+// trim a set and reps under the range drop the load a step so the range is hittable; pain holds the load and trims
+// a set. Deload weeks and special protocols are left alone.
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as MC from "../micro-cycle.mjs";
@@ -38,11 +39,32 @@ test("a missed set trims one set and holds the load at last time's heaviest", ()
   assert.match(out.note, /Last time 2 of 3 sets: one set fewer and load held\./);
 });
 
-test("reps under the range hold the load and keep the set count", () => {
+test("reps under the range drop the load a step so the range is hittable, keeping the set count", () => {
   const out = MC.regulate(rx(), ex, { last: last([at(6), at(6), at(6)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 3);
-  assert.ok(out.sets.every(s => s.weight === 100));
-  assert.match(out.note, /fell under 8 reps: load held/);
+  assert.ok(out.sets.every(s => s.weight === 95), "100 drops one 5 lb step");
+  assert.match(out.note, /fell under 8 reps: load down so you can hit the range/);
+});
+
+test("missed sets plus short reps trim a set and drop the load", () => {
+  const out = MC.regulate(rx(), ex, { last: last([at(6), at(6)]), unit: "lb", equipment: "barbell" });
+  assert.equal(out.sets.length, 2);
+  assert.ok(out.sets.every(s => s.weight === 95));
+  assert.match(out.note, /Last time 2 of 3 sets: one set fewer and load down so you can hit the range/);
+});
+
+test("blowing past the top of the range on every set loads two steps up", () => {
+  const out = MC.regulate(rx(), ex, { last: last([at(14), at(14), at(14)]), unit: "lb", equipment: "barbell" });
+  assert.equal(out.sets.length, 4);
+  assert.ok(out.sets.every(s => s.weight === 110), "100 jumps two 5 lb steps");
+  assert.match(out.note, /load up two steps/);
+});
+
+test("bodyweight misses hold (there is no lighter load to drop to)", () => {
+  const bw = { sets: [1, 2, 3].map(() => ({ reps: 6, weight: 0, completed: false })), note: "" };
+  const out = MC.regulate(bw, ex, { last: last([at(6, 0), at(6, 0), at(6, 0)]), unit: "lb", equipment: "bodyweight" });
+  assert.ok(out.sets.every(s => s.weight === 0));
+  assert.match(out.note, /load held/);
 });
 
 test("pain flagged on the lift: one set fewer and the load held, even after a clean week", () => {

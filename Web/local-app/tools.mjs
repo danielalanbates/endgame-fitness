@@ -42,15 +42,31 @@ export function repRange(ex, customRanges = {}) {
   if (customRanges[ex.key]) return customRanges[ex.key];
   return ex.mechanic === "compound" ? [6, 10] : ex.mechanic === "isolation" ? [10, 15] : [8, 12];
 }
+/** A renamed lift keeps reading the history logged under its old key (7.93.11 renamed the Romanian deadlift). */
+const KEY_ALIASES = { "barbell stiff legged deadlift": ["barbell romanian deadlift"], "dumbbell stiff legged deadlift": ["dumbbell romanian deadlift"] };
+export const keysFor = key => [key, ...(KEY_ALIASES[key] || [])];
 /** lastPerformance: completed sets from the most recent session containing ex.key. */
 export function lastPerformance(key, sessions, excludingId) {
+  const keys = keysFor(key);
   let best = null;
   for (const s of sessions) {
     if (s.id === excludingId) continue;
-    const sets = s.exercises.filter(x => x.key === key).flatMap(x => x.sets.filter(y => y.completed));
+    const sets = s.exercises.filter(x => keys.includes(x.key)).flatMap(x => x.sets.filter(y => y.completed));
     if (sets.length && (!best || s.date > best.date)) best = { date: s.date, sets };
   }
   return best;
+}
+/** The limiter logged on the most recent session containing ex.key ("what gave out first"), or null when the
+ *  newest session names none — a fresh log clears the old one, so the fix is suggested once, next programming. */
+export function lastLimiter(key, sessions) {
+  const keys = keysFor(key);
+  let best = null;
+  for (const s of sessions || []) {
+    if (!(s.exercises || []).some(x => keys.includes(x.key))) continue;
+    if (!best || s.date > best.date) best = s;
+  }
+  const found = best?.exercises.find(x => keys.includes(x.key));
+  return found?.limiter ? { muscle: found.limiter } : null;
 }
 /** ProgressionEngine.suggestion (double progression). */
 export function suggestion(ex, sessions, { unit = "lb", customRanges = {}, excludingId } = {}) {

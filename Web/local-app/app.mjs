@@ -632,6 +632,13 @@ Object.assign(actions, {
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   logPain(el) { const ei = Number(el.dataset.ei), e = T().active?.exercises?.[ei]; if (e) openSheet("logPain", { exercise: e.baseName || e.name, ei }); }, // from a workout: "during this exercise" is the default and the exercise (and later ones that load the joint) are skipped or swapped
+  limitEx(el) { const ei = Number(el.dataset.ei); if (T().active?.exercises?.[ei]) openSheet("limitForm", { ei }); },
+  saveLimiter() {
+    const ei = ui.sheet?.ei, e = Number.isInteger(ei) ? T().active?.exercises?.[ei] : null; if (!e) return;
+    const v = val("limiter") || "";
+    if (v) e.limiter = v; else delete e.limiter;
+    persist(); closeSheet(); note(v ? "Logged. The program will suggest a fix next time — nothing changes today." : "Cleared.");
+  },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
     const skip = Number.isInteger(ei) && !!T().active && !!document.querySelector('[name="painSkip"]')?.checked; // "skip or swap what loads the same joint" (pain-skip.mjs)
