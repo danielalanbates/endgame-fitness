@@ -4,7 +4,7 @@
 // rules (sections C, D, E, F) and carries the rule ids that produced it, so
 // the app can always answer "why this number?". Pure functions.
 
-import { ageOn } from './diet-dates.mjs';
+import { ageOn, weekdayOf } from './diet-dates.mjs';
 import { bmi as bmiOf, kgAtBmi, clamp, roundTo } from './diet-units.mjs';
 import { RATE, PROTEIN, MACROS, SAFETY, ENERGY } from './diet-constants.mjs';
 import { floorFor, lowTargetAdvisory } from './diet-safety.mjs';
@@ -413,13 +413,27 @@ export function fiberTarget(kcal) {
   return Math.max(MACROS.FIBER_MIN_G, Math.round((MACROS.FIBER_PER_1000_KCAL * kcal) / 1000));
 }
 
-/** Optional drink goal in ml. Not a requirement: thirst is an adequate guide. @science F12 */
-export function waterTarget(profile, chosenMl = null) {
+/** Optional drink goal in ml. Not a requirement: thirst is an adequate guide. @science F12
+ *  context: { trainingDay, activePhase } — training days run 500 ml higher for sweat loss, and an
+ *  active fat-loss or building phase runs 250 ml higher for the higher protein turnover. */
+export function waterTarget(profile, chosenMl = null, context = null) {
   const [lo, hi] = MACROS.WATER_RANGE_ML;
   if (Number.isFinite(chosenMl)) return clamp(roundTo(chosenMl, 50), lo, hi);
-  if (profile.sex === 'female') return MACROS.WATER_FEMALE_ML;
-  if (profile.sex === 'male') return MACROS.WATER_MALE_ML;
-  return MACROS.WATER_UNSPECIFIED_ML;
+  const base = profile.sex === 'female' ? MACROS.WATER_FEMALE_ML : profile.sex === 'male' ? MACROS.WATER_MALE_ML : MACROS.WATER_UNSPECIFIED_ML;
+  if (!context) return base;
+  return clamp(base + (context.trainingDay ? 500 : 0) + (context.activePhase ? 250 : 0), lo, hi);
+}
+/** Why today's drink goal is what it is, in words for the water card. */
+export function waterWhy(context = null) {
+  const bits = [];
+  if (context?.trainingDay) bits.push('a training day');
+  if (context?.activePhase) bits.push(`an active ${context.activePhase} phase`);
+  return bits.length ? `Higher today: ${bits.join(' + ')}.` : 'Your everyday baseline.';
+}
+/** The water prescription context for a day: training days and the goal phase driving it. */
+export function waterContextFor(weekdays, kind, todayKey) {
+  const phase = { lose: 'fat-loss', gain: 'muscle-building', recomp: 'recomposition' }[kind] || null;
+  return { trainingDay: (weekdays || []).includes(weekdayOf(todayKey)), activePhase: phase };
 }
 
 /**
@@ -464,13 +478,13 @@ export function proteinPerMeal(profile, basisKg, proteinG, phaseKind) {
  * }
  * @science C D E F
  */
-export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, rho = ENERGY.RHO_LOSS, plannedExerciseKcal = 0, kcalOverride = null }) {
+export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, rho = ENERGY.RHO_LOSS, plannedExerciseKcal = 0, kcalOverride = null, waterContext = null }) {
   const profile = state.profile;
   const plan = state.plan || {};
   const custom = plan.custom || {};
   const diet = (state.prefs && state.prefs.diet) || { style: 'balanced' };
   const allow = (safety && safety.allow) || {};
-  const empty = { kcal: null, kcalMin: null, proteinG: null, fatG: null, carbsG: null, fiberG: null, waterMl: allow.waterGoal === false ? null : waterTarget(profile, custom.waterMl), proteinIsFloor: true };
+  const empty = { kcal: null, kcalMin: null, proteinG: null, fatG: null, carbsG: null, fiberG: null, waterMl: allow.waterGoal === false ? null : waterTarget(profile, custom.waterMl, waterContext), proteinIsFloor: true };
   const none = (notes, missing = []) => ({
     mode: 'none', targets: empty, rate: null, energy: null, protein: null, split: null, limits: qualityLimits(null), perMeal: null,
     effectiveKind: 'maintenance', because: { kcal: [], proteinG: [], fatG: [], carbsG: [], fiberG: [], waterMl: ['F12'] }, notes, missing,
@@ -530,7 +544,7 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
       fatG: Number.isFinite(m.fatG) ? m.fatG : null,
       carbsG: Number.isFinite(m.carbsG) ? m.carbsG : null,
       fiberG: Number.isFinite(m.fiberG) ? m.fiberG : fiberTarget(kcal),
-      waterMl: allow.waterGoal === false ? null : waterTarget(profile, Number.isFinite(m.waterMl) ? m.waterMl : custom.waterMl),
+      waterMl: allow.waterGoal === false ? null : waterTarget(profile, Number.isFinite(m.waterMl) ? m.waterMl : custom.waterMl, waterContext),
       proteinIsFloor: m.proteinIsFloor !== false,
     };
     return {
@@ -562,7 +576,7 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
   const protein = proteinTarget({ profile, kg, today, phaseKind: energy.effectiveKind, inDeficit, safety, chosenPerKg: custom.proteinPerKg, dietStyle: diet.style });
   const split = macroSplit({ kcal: energy.kcal, proteinG: protein.g, basisKg: protein.basisKg, profile, inDeficit, diet, safety, chosenFatPct: custom.fatPct });
   const fiberG = fiberTarget(energy.kcal);
-  const waterMl = allow.waterGoal === false ? null : waterTarget(profile, custom.waterMl);
+  const waterMl = allow.waterGoal === false ? null : waterTarget(profile, custom.waterMl, waterContext);
 
   const notes = [
     ...(safety ? safety.reasons.map((r) => ({ rule: r.rule, text: r.message })) : []),

@@ -25,7 +25,18 @@ const label = id => PG.PRIORITIES.find(p => p.id === id);
 const SHORT = d => (d || "").slice(0, 3);
 
 // ---------- Build Your Program questions ----------
-const sel = (key, value, opts) => `<select name="${key}" data-change="pf">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const sel = (key, value, opts, attrs = "") => `<select name="${key}" data-change="pf"${attrs ? ` ${attrs}` : ""}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+/** Every intensity, in words. Maximum means the fastest progress recovery allows; all-out means the hardest sessions inside the days and time set below. */
+export const INTENSITY_LABEL = { minimum: "Minimum", light: "Light", balanced: "Balanced", maxTime: "Max time", allOut: "All-out", maxTraining: "Maximum" };
+const INTENSITY_OPTIONS = [["minimum", "Minimum — smallest dose that progresses"], ["light", "Light — easy and busy weeks"], ["balanced", "Balanced (recommended)"], ["maxTime", "Max time — fill every minute"], ["allOut", "All-out — hardest sessions"], ["maxTraining", "Maximum — fastest progress"]];
+/** Maximum takes over scheduling (up to 4 sessions a day, no daily cap), so those fields lock. The engine enforces the same values at build time. */
+export const intensityLocked = a => a?.intensity === "maxTraining";
+/** Training intensity, first in Build Your Program: it decides how hard the engine pushes, and Maximum also takes over the schedule below. */
+export function intensityStep(a) {
+  return `<h2>${I("flame")} Training intensity</h2>
+  <label class="field">Training intensity${sel("intensity", a.intensity ?? "balanced", INTENSITY_OPTIONS)}</label>
+  <p class="caption">Minimum programs the smallest dose that still moves you forward: fewer sets, more reps in reserve. Light is a step up for busy weeks. Balanced trains at your optimal dose. Max time fills the whole session with more sets and exercises. All-out makes each session as hard as you recover from — top volume, harder sets — while your days and time limits stay as set. Maximum is the fastest progress recovery allows: all-out sessions as often as your schedule allows (up to 4 sessions a day, no daily time cap), so it sets those two fields itself.</p>`;
+}
 /** Profile questions. Onboarding asks age, experience and equipment on their own steps; the rebuild sheet asks everything. */
 export function profileStep(a, { all = false } = {}) {
   const days = a.daysPerWeek, picked = a.weekdays || [];
@@ -45,11 +56,13 @@ export function profileStep(a, { all = false } = {}) {
   : `<label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, `${n} days`]))}</label>
   <p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
   <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>`}
-  <label class="field">Max sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label>
-  <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" inputmode="numeric" min="20" max="300" value="${a.dailyMinutes > 0 ? a.dailyMinutes : ""}" placeholder="No limit" data-change="pf" aria-label="Max daily workout time in minutes"></label>
+  ${intensityLocked(a)
+    ? `<p class="card soft caption"><b>Maximum intensity sets these two fields itself:</b> up to 4 sessions a day, no daily time cap. Pick another intensity to change them.</p>
+  <label class="field">Max sessions per day${sel("sessionsPerDay", 4, [[4, "4 (set by Maximum)"]], "disabled")}</label>
+  <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" value="" placeholder="No limit (set by Maximum)" disabled aria-label="Max daily workout time in minutes, set by Maximum intensity"></label>`
+    : `<label class="field">Max sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label>
+  <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" inputmode="numeric" min="20" max="300" value="${a.dailyMinutes > 0 ? a.dailyMinutes : ""}" placeholder="No limit" data-change="pf" aria-label="Max daily workout time in minutes"></label>`}
   <p class="caption">Everything that day fits inside it: the main session, warm-up and any extra sessions. Leave it empty and each session is sized to its work. Lift days split work into a second midday session; at most one cardio session a day. Steps walks and breathing drills belong to rest days.</p>
-  <label class="field">Training intensity${sel("intensity", a.intensity ?? "balanced", [["minimum", "Minimum — smallest dose that progresses"], ["light", "Light — easy and busy weeks"], ["balanced", "Balanced (recommended)"], ["maxTime", "Max time — fill every minute"], ["allOut", "All-out — hardest sessions"], ["maxTraining", "Maximum — fastest progress"]])}</label>
-  <p class="caption">Minimum programs the smallest dose that still moves you forward: fewer sets, more reps in reserve. Light is a step up for busy weeks. Balanced trains at your optimal dose. Max time fills the whole session with more sets and exercises. All-out makes each session as hard as you recover from — top volume, harder sets — while your days and time limits stay as set. Maximum runs all-out sessions as often as your schedule allows (up to 4 sessions a day, no daily time cap): the fastest progress recovery allows.</p>
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
   <p><b>Any injuries or sore spots?</b></p><div class="chips">${PG.INJURY_AREAS.map(x => `<button class="chip ${a.injuries.includes(x) ? "on" : ""}" data-act="pfInjury" data-v="${x}" aria-pressed="${a.injuries.includes(x)}">${x === "Head" ? "Head / migraines" : x}</button>`).join("")}</div>
   <p><b>Focus areas? (optional, up to 3)</b></p><div class="chips">${PG.FOCUS_AREAS.map(([id, l]) => `<button class="chip ${a.focusAreas.includes(id) ? "on" : ""}" data-act="pfFocus" data-v="${id}" aria-pressed="${a.focusAreas.includes(id)}">${esc(l)}</button>`).join("")}</div>
@@ -182,8 +195,8 @@ export function programView(title) {
   const nowSec = Math.floor(Date.now() / 1000), hold = PH.holdInputs(t, nowSec * 1000); // hold length by goal level (pain-hold.mjs)
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
-  return `<div class="page">${title("Program")}
-  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · ${{ minimum: "minimum", light: "light", maxTime: "max time", allOut: "all-out", maxTraining: "maximum" }[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
+  return `<div class="page">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · ${INTENSITY_LABEL[a.intensity] || a.intensity} intensity` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
   <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities: </span>` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button><p class="caption">Change any answer and rebuild. Workout history, XP, records and streaks are always kept.</p></section>
   ${goalBanners(a, program)}
@@ -219,7 +232,7 @@ function builderSheet(s) {
   const norm = PG.normalizeAnswers(s.a);
   const preview = `${PM.scheduleText(norm)} · up to ${norm.sessionsPerDay} ${norm.sessionsPerDay === 1 ? "session" : "sessions"}/day · ${norm.dailyMinutes > 0 ? `max ${norm.dailyMinutes} min/day` : "auto-sized duration"}`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Build Your Program</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  ${prioritySection(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
+  ${intensityStep(s.a)}${prioritySection(s.a)}${profileStep(s.a, { all: true })}${strengthFields(s.a)}
   <label class="field">Peak for a date (optional)<input name="peakDate" type="date" value="${esc(s.a.peakDate || "")}" data-change="pf" aria-label="Peak date"></label>
   <p class="caption">A test week lands on the week holding this date: half the sets at 1 rep in reserve. Leave empty for the regular loading + deload cycle.</p>
   <label class="field">Sport template (optional)<select name="sport" data-change="pf">${[["", "General athleticism"], ...PG.SPORTS].map(([v, l]) => `<option value="${v}" ${String(s.a.sport || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -319,6 +332,7 @@ Object.assign(actions, {
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
     const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR", "sport", "intensity"].includes(el.name) ? el.value : Number(el.value);
+    if (el.name === "intensity" && el.value === "maxTraining") { a.sessionsPerDay = 4; a.dailyMinutes = 0; }
     if (el.name === "dailyMinutes") { a.dailyMinutes = Number(el.value) > 0 ? Math.round(Number(el.value)) : 0; a.sessionLengthAuto = true; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();

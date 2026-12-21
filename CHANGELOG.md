@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.95.0] - 2026-12-21: Intensity-led builder, 10-year achievements, photo check-in, home water
+
+Daniel: training intensity belongs at the top of Build Your Program and should lock what it takes over; achievements should take ~10 years to max out with goal-specific branches; the photo body-fat estimate needs to exist on Mac and never store photos; water belongs on Home with a goal-based prescription; the planner must say why it comes back empty.
+
+### Added
+- Training intensity opens Build Your Program (and onboarding's schedule step): Maximum locks its two schedule fields (4 sessions a day, no daily cap — the engine already enforced this), and the Program tab heading names the intensity. All-out (hardest sessions in your days and time) vs Maximum (fastest progress) is spelled out.
+- Achievements run to ten years: tiered families for sessions (to 2,500), volume (to 5M kg), records, friends, kudos and weeks trained (to 520), plus Contender/Challenger/Master branches for all twelve goal kinds. Legacy ids carry over; DOTS achievements are retired for earners and gone for everyone else.
+- Photo check-in on Nutrition: front + side photos, tap four marks on each, get a waist-to-height and a photo-range body-fat estimate. Photos show once for marking and are never stored, uploaded or synced — only the numbers are kept, and only when saved.
+- Water lives on Home only: a filling cup with +250 ml buttons and a prescription (training days run 500 ml higher, active fat-loss or building phases 250 ml higher). The Nutrition tab points to it.
+- Meal plans can pre-build themselves: opt in under Settings → Nutrition → Meals and each day plans from the current targets until a manual build replaces it, with a Log-the-whole-day button.
+- Copy yesterday per meal: each empty meal offers the same meal from the day before, logged exactly as it was.
+- Miss streak: days missing any named meal count as over target for fat and carbs, shown as a 7-day strip with a running count.
+- The Today card shows protein, fat and carbs beside the calorie ring; Progress has a Total section, the 12-month calendar under the recap, and cards with nothing to show sink to the bottom; fitness tools each have their own color; band loads read as LB/KG tension; the current set glows across its whole row.
+
+### Fixed
+- Building a plan with calories but no protein target says so instead of blaming food rules; an empty plan names the rules blocking the most foods.
+- The builder selection freeze does not reproduce: every control in Build Your Program answers, locked or open as the intensity dictates.
+
 ## [7.94.0] - 2026-12-21: App-pick nutrition defaults, full-ranking programming, groups, public board
 
 Daniel: nutrition settings show a grey footer glitch and should use the app's recommended defaults with a goal-specific eating pattern; the whole custom goal ordering should shape programming, not just the top 3; take the word guild out everywhere; the leaderboard needs a public tab and no this-device tab.

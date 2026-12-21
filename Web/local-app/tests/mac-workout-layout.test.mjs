@@ -29,3 +29,11 @@ test("the Mac workout keeps one readable column instead of stretching across the
   // The condensed table was already capped (640 / 720 px); keep it.
   assert.match(css, /\.workout\.condensed \.sets \{ max-width: 720px; \}/);
 });
+
+test("the current set glows across the whole row, and each set reads as its own block", () => {
+  const v = src("views-train.mjs");
+  assert.match(v, /\$\{isNext \? " next" : ""\}/, "the current set row carries next");
+  assert.match(css, /\.setrow\.next \{[^}]*background: rgb\(var\(--accent-rgb\) \/ \.12\)/, "the glow covers the row");
+  assert.match(css, /\.setrow \{[^}]*background: rgb\(127 127 127 \/ \.08\)/, "rows have their own block tint");
+  assert.match(css, /\.sethead \{ padding: 0 6px; \}/, "the header pads to match so columns stay aligned");
+});

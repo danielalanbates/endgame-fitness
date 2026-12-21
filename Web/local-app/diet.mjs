@@ -10,7 +10,7 @@
 // Blocks change only at their end, when you change what you are after, or for safety.
 import { addDays, diffDays, lastDays, weekdayOf, isDayKey } from "./diet-dates.mjs";
 import { evaluate } from "./diet-safety.mjs";
-import { computeTargets, recompEligible, deficitCap } from "./diet-targets.mjs";
+import { computeTargets, recompEligible, deficitCap, waterContextFor } from "./diet-targets.mjs";
 import { formulaTdee, observedTdee, blendTdee, energyDensity, fatMassKg } from "./diet-energy.mjs";
 import { trendSeries, latest, weeklyRate, weighInsInWindow } from "./diet-trend.mjs";
 import { waistToHeight, bodyFatRange } from "./diet-body.mjs";
@@ -266,7 +266,8 @@ export function runDiet(data, { body, training }, today) {
   };
   state.prefs = { diet: { style: s.dietStyle || "balanced", carbPct: num(s.carbPct), fatPct: num(s.fatPct) ?? (num(s.carbPct) ? Math.max(20, 80 - s.carbPct) : null) } };
   state.goal.type = block.kind === "baseline" ? rec.kind : block.kind;
-  const args = { state, today, kg, tdeeKcal: tdee.kcal, phaseKind, safety, rho };
+  const waterContext = waterContextFor(training.weekdays, kind, today);
+  const args = { state, today, kg, tdeeKcal: tdee.kcal, phaseKind, safety, rho, waterContext };
   let plan = computeTargets(args);
   if (rapid) plan.notes = [{ rule: "S6", text: "Your weight has been falling by more than 1.5% a week. Eat at maintenance until it steadies. If you did not mean to lose this fast, or feel unwell, see a clinician." }, ...plan.notes];
 

@@ -175,24 +175,23 @@ export function feedEvents(userId, name, player, { sinceMs, patternOf, bodyweigh
 // facts: {sessions, volumeKg, bestDots, friends, inGroup, kudosGiven, kudosReceived,
 //         challengesWon, raidKills, weeksTrained, prs}
 const A = (id, name, desc, xp, key, goal, retired = false) => ({ id, name, desc, xp, key, goal, retired });
+/** Tiered family: [id, goal, name, desc, xp]. Legacy ids are kept so earners carry over. */
+const T = (key, tiers, retired = false) => tiers.map(([id, goal, name, desc, xp]) => ({ id, name, desc, xp, key, goal, retired }));
+/** Ten-year tops: 2,500 sessions is five a week for a decade; 520 weeks trained is every week for ten years. */
 export const ACHIEVEMENTS = Object.freeze([
-  A("first-blood", "First Blood", "Finish your first workout.", 50, "sessions", 1),
-  A("regular", "Regular", "Finish 25 workouts.", 150, "sessions", 25),
-  A("centurion", "Centurion", "Finish 100 workouts.", 500, "sessions", 100),
-  A("ton", "The Ton", "Move 10,000 kg of clean volume.", 100, "volumeKg", 10000),
-  A("mountain", "Mountain Mover", "Move 250,000 kg of clean volume.", 400, "volumeKg", 250000),
-  A("record-breaker", "Record Breaker", "Set 10 personal records.", 150, "prs", 10),
-  A("dots-200", "Contender", "Reach a weekly DOTS score of 200.", 200, "bestDots", 200),
-  A("dots-350", "Elite", "Reach a weekly DOTS score of 350.", 500, "bestDots", 350),
-  A("party", "Party Up", "Add your first friend.", 50, "friends", 1),
-  A("crew", "Crew", "Have 5 friends.", 100, "friends", 5),
+  ...T("sessions", [["first-blood", 1, "First Blood", "Finish your first workout.", 50], ["regular", 25, "Regular", "Finish 25 workouts.", 150], ["centurion", 100, "Centurion", "Finish 100 workouts.", 500], ["sessions-250", 250, "Workhorse", "Finish 250 workouts.", 750], ["sessions-500", 500, "Iron Habit", "Finish 500 workouts.", 1000], ["sessions-1000", 1000, "Millennium", "Finish 1,000 workouts.", 1500], ["sessions-1500", 1500, "Lifer", "Finish 1,500 workouts.", 2000], ["sessions-2000", 2000, "Everlasting", "Finish 2,000 workouts.", 3000], ["sessions-2500", 2500, "Decade", "Finish 2,500 workouts: ten years of showing up.", 5000]]),
+  ...T("volumeKg", [["ton", 10000, "The Ton", "Move 10,000 kg of clean volume.", 100], ["mountain", 250000, "Mountain Mover", "Move 250,000 kg of clean volume.", 400], ["volumeKg-500000", 500000, "Half Million", "Move 500,000 kg of clean volume.", 800], ["volumeKg-1000000", 1000000, "Million-Kilo Club", "Move 1,000,000 kg of clean volume.", 1500], ["volumeKg-2000000", 2000000, "Two Million", "Move 2,000,000 kg of clean volume.", 2500], ["volumeKg-3500000", 3500000, "Titan", "Move 3,500,000 kg of clean volume.", 3500], ["volumeKg-5000000", 5000000, "Atlas", "Move 5,000,000 kg of clean volume.", 5000]]),
+  ...T("prs", [["record-breaker", 10, "Record Breaker", "Set 10 personal records.", 150], ["prs-50", 50, "Record Setter", "Set 50 personal records.", 400], ["prs-100", 100, "Record Maker", "Set 100 personal records.", 800], ["prs-250", 250, "Record Holder", "Set 250 personal records.", 1500], ["prs-500", 500, "Record Legend", "Set 500 personal records.", 3000]]),
+  A("dots-200", "Contender", "Reach a weekly DOTS score of 200.", 200, "bestDots", 200, true),
+  A("dots-350", "Elite", "Reach a weekly DOTS score of 350.", 500, "bestDots", 350, true),
+  ...T("friends", [["party", 1, "Party Up", "Add your first friend.", 50], ["crew", 5, "Crew", "Have 5 friends.", 100], ["friends-15", 15, "Posse", "Have 15 friends.", 200], ["friends-30", 30, "Alliance", "Have 30 friends.", 400], ["friends-50", 50, "Legion", "Have 50 friends.", 800]]),
   A("grouped", "Grouped", "Join a group.", 75, "inGroup", 1),
-  A("hype", "Hype Machine", "Give 25 kudos.", 75, "kudosGiven", 25),
-  A("crowd-favorite", "Crowd Favorite", "Receive 25 kudos.", 100, "kudosReceived", 25),
+  ...T("kudosGiven", [["hype", 25, "Hype Machine", "Give 25 kudos.", 75], ["kudosGiven-100", 100, "Hype Squad", "Give 100 kudos.", 200], ["kudosGiven-250", 250, "Hype Leader", "Give 250 kudos.", 400], ["kudosGiven-500", 500, "Hype Legend", "Give 500 kudos.", 800], ["kudosGiven-1000", 1000, "Hype Icon", "Give 1,000 kudos.", 1500], ["kudosGiven-2500", 2500, "Hype Immortal", "Give 2,500 kudos.", 3000]]),
+  ...T("kudosReceived", [["crowd-favorite", 25, "Crowd Favorite", "Receive 25 kudos.", 100], ["kudosReceived-100", 100, "Crowd Pleaser", "Receive 100 kudos.", 250], ["kudosReceived-250", 250, "Crowd Star", "Receive 250 kudos.", 500], ["kudosReceived-500", 500, "Crowd Icon", "Receive 500 kudos.", 1000], ["kudosReceived-1000", 1000, "Crowd Legend", "Receive 1,000 kudos.", 2000]]),
   A("duelist", "Duelist", "Win a rival challenge.", 100, "challengesWon", 1, true),
   A("nemesis", "Nemesis", "Win 10 rival challenges.", 300, "challengesWon", 10, true),
   A("slayer", "Boss Slayer", "Help defeat a raid boss.", 150, "raidKills", 1, true),
-  A("seasoned", "Seasoned", "Train in 8 different weeks.", 200, "weeksTrained", 8),
+  ...T("weeksTrained", [["seasoned", 8, "Seasoned", "Train in 8 different weeks.", 200], ["weeksTrained-26", 26, "Half-Year Hero", "Train in 26 different weeks.", 400], ["weeksTrained-52", 52, "Yearling", "Train in 52 different weeks.", 800], ["weeksTrained-104", 104, "Two-Year Strong", "Train in 104 different weeks.", 1200], ["weeksTrained-156", 156, "Three-Year Rock", "Train in 156 different weeks.", 1600], ["weeksTrained-260", 260, "Five-Year Pillar", "Train in 260 different weeks.", 2500], ["weeksTrained-365", 365, "Year of Weeks", "Train in 365 different weeks.", 3000], ["weeksTrained-520", 520, "Decade of Weeks", "Train in 520 different weeks: every week for ten years.", 5000]]),
 ]);
 export function achievementProgress(facts) {
   return ACHIEVEMENTS.map((a) => {
