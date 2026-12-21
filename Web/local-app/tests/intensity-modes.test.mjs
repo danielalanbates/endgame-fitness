@@ -78,3 +78,38 @@ test("maximum mode maxes the dials but keeps the player's constraints (7.80.0)",
   const caps = SP.makeCtx({ experience: "Intermediate", intensity: "maxTraining" });
   assert.deepEqual([caps.maxSets, caps.isoSets, caps.maxExercises], [7, 5, 8], "maximum gets all-out set caps");
 });
+
+test("minimum and light validate; the low rungs form a ladder with balanced", () => {
+  assert.equal(PG.normalizeAnswers({ intensity: "minimum" }).intensity, "minimum");
+  assert.equal(PG.normalizeAnswers({ intensity: "light" }).intensity, "light");
+  const hi = mode => PG.volumeTargets(PG.normalizeAnswers({ ...base, intensity: mode }));
+  const n = hi("minimum"), l = hi("light"), b = hi("balanced");
+  for (const g of Object.keys(b)) {
+    assert.ok(n[g].hi <= l[g].hi + 1e-9, `${g}: minimum at or under light`);
+    assert.ok(l[g].hi <= b[g].hi + 1e-9, `${g}: light at or under balanced`);
+    assert.ok(n[g].lo <= n[g].hi, `${g}: minimum floor stays ordered`);
+  }
+  assert.ok(Object.keys(b).some(k => n[k].hi < b[k].hi), "minimum trims volume somewhere");
+});
+
+test("minimum runs the mesocycle a rep easier; light keeps balanced effort", () => {
+  const rir = mode => PG.generateProgram({ ...base, intensity: mode }).meso.weeks.filter(w => !w.deload && !w.peak).map(w => w.rir);
+  const bal = rir("balanced"), min = rir("minimum"), light = rir("light");
+  assert.deepEqual(light, bal, "light changes volume, not effort");
+  assert.ok(min.length && min.every((r, i) => r >= bal[i]) && min[0] === bal[0] + 1, `minimum runs easier: ${min} vs ${bal}`);
+});
+
+test("the set caps step down for minimum and read light as balanced", () => {
+  const caps = mode => { const c = SP.makeCtx({ experience: "Intermediate", intensity: mode }); return [c.maxSets, c.isoSets, c.maxExercises]; };
+  assert.deepEqual(caps("minimum"), [4, 2, 7], "minimum: one set off per move, no extra move");
+  assert.deepEqual(caps("light"), [5, 3, 7], "light: balanced caps, less volume");
+});
+
+test("maximum is all-out work at maximum frequency; all-out keeps your schedule", () => {
+  const norm = PG.normalizeAnswers({ ...base, intensity: "maxTraining", sessionsPerDay: 1, dailyMinutes: 45 });
+  assert.equal(norm.sessionsPerDay, 4, "maximum takes the sessions dial to 4");
+  assert.equal(norm.dailyMinutes, 0, "maximum lifts the daily time cap");
+  const rest = PG.normalizeAnswers({ ...base, intensity: "allOut", sessionsPerDay: 1, dailyMinutes: 45 });
+  assert.equal(rest.sessionsPerDay, 1, "all-out leaves your schedule alone");
+  assert.equal(rest.dailyMinutes, 45, "all-out leaves your time cap alone");
+});

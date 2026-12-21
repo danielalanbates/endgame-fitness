@@ -155,8 +155,9 @@ export function normalizeAnswers(a = {}) {
   // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, "allOut" programs the maximum
   // recoverable workload. "maxTraining" (Maximum, fastest progress) is all-out work run as often as the schedule
   // allows: it maxes the sessions and time dials while days, equipment, injuries and age rules stay untouched.
-  // Anything else reads as the balanced default, so old saves build exactly as before.
-  o.intensity = ["balanced", "maxTime", "allOut", "maxTraining"].includes(a?.intensity) ? a.intensity : "balanced";
+  // "minimum" (Daniel, 2026-12-20) is the smallest dose that still progresses; "light" sits between minimum and
+  // balanced. Anything else reads as the balanced default, so old saves build exactly as before.
+  o.intensity = ["minimum", "light", "balanced", "maxTime", "allOut", "maxTraining"].includes(a?.intensity) ? a.intensity : "balanced";
   if (o.intensity === "maxTraining") { o.sessionsPerDay = 4; o.dailyMinutes = 0; }
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
@@ -292,6 +293,10 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f * (focus ? 1.5 : 1), mev + 2));
     // All-out (Daniel, 2026-12-19): weekly volume targets sit at the MRV caps — the maximum recoverable workload.
     if (a.intensity === "allOut" || a.intensity === "maxTraining") hi = cap;
+    // Minimum (Daniel, 2026-12-20): the smallest dose that keeps progress — the MEV floor. Light sits
+    // three-fifths of the way from that floor to the balanced target.
+    if (a.intensity === "minimum") hi = mev + 2;
+    else if (a.intensity === "light") hi = r1(mev + 2 + (hi - (mev + 2)) * 0.6);
     lo = Math.min(hi, Math.max(lo * tier.volume * f * (focus ? 1.25 : 1), mev));
     out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, priority: covered.includes(lm.group) || focus };
   }
@@ -1059,9 +1064,11 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   const growth = w.muscle + 0.5 * w.strength + 0.3 * w.sport;
   const rampEnd = 1 + (tier.id === "55+" ? 0.5 : 1) * 0.3 * growth;
   // All-out (Daniel, 2026-12-19): the whole wave runs a rep harder — maximum workload, still shaped to the goal.
+  // Minimum (Daniel, 2026-12-20): the whole wave runs a rep easier — smallest dose, still shaped to the goal.
   const maxed = a.intensity === "allOut" || a.intensity === "maxTraining";
-  const startRir = maxed ? 2 : 3;
-  const endRir = Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (maxed ? 1 : 0));
+  const eased = a.intensity === "minimum";
+  const startRir = maxed ? 2 : eased ? 4 : 3;
+  const endRir = Math.min(5, Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (maxed ? 1 : 0) + (eased ? 1 : 0)));
   const weeks = [];
   for (let i = 0; i < loading; i++) {
     const t = loading === 1 ? 1 : i / (loading - 1);

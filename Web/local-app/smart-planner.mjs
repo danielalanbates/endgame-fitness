@@ -176,10 +176,11 @@ export function makeCtx(config) {
   const goal = c.goal, exp = c.experience, beginner = exp === "Beginner";
   // Training intensity (Daniel, 2026-12-19): "maxTime" fills the whole session, so the set fitter may add a set
   // per move and one more move. "allOut" is the maximum recoverable workload: two more sets per move, one more
-  // move, MRV volume targets and a harder RIR wave (program-generator.mjs). Anything else is balanced.
-  const intensity = ["balanced", "maxTime", "allOut", "maxTraining"].includes(c.intensity) ? c.intensity : "balanced";
-  const setBoost = intensity === "allOut" || intensity === "maxTraining" ? 2 : intensity === "maxTime" ? 1 : 0;
-  const extraMove = intensity === "balanced" ? 0 : 1;
+  // move, MRV volume targets and a harder RIR wave (program-generator.mjs). "minimum" (Daniel, 2026-12-20) takes
+  // a set off per move for the smallest dose. Anything else is balanced.
+  const intensity = ["minimum", "light", "balanced", "maxTime", "allOut", "maxTraining"].includes(c.intensity) ? c.intensity : "balanced";
+  const setBoost = intensity === "allOut" || intensity === "maxTraining" ? 2 : intensity === "maxTime" ? 1 : intensity === "minimum" ? -1 : 0;
+  const extraMove = intensity === "maxTime" || intensity === "allOut" || intensity === "maxTraining" ? 1 : 0;
   return {
     intensity,
     config: c, goal, beginner, injuries: [...c.injuries],
