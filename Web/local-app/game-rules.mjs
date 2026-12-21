@@ -3,6 +3,31 @@
 export { applySessionDay, effectiveStreak, MAX_STREAK_FREEZES, localDayKey, daysBetween } from "./streaks.mjs";
 export { TALENT_TREE, validateSpend, applyTalentEffects, streakShieldDays, bonusTalentPoints, pointsSpent, pointsSpentInBranch, nodeById } from "./talents.mjs";
 export { seasonAt, seasonNumberAt, seasonDefinition, xpRequiredForTier, tierForXp, rewardFor, tiersFor, SEASON_ONE_START, TIER_COUNT } from "./seasons.mjs";
+import { GOAL_TREE, LEVEL_IDS } from "./goal-catalog.mjs";
+
+/** Top-level branch of a goal id (e.g. marathon-5k -> running). Null when the goal is unknown. */
+export function goalBranchOf(goalId) {
+  if (!goalId) return null;
+  const walk = (nodes, root) => {
+    for (const n of nodes || []) {
+      if (n.id === goalId) return root || n.id;
+      const hit = walk(n.children, root || n.id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return walk(GOAL_TREE, null);
+}
+/** Record level (a LEVEL_IDS entry) into bests: { branch: highest 1-based level }. Pure. */
+export function recordGoalBest(bests, goalId, level) {
+  const branch = goalBranchOf(goalId);
+  if (!branch) return bests || {};
+  const n = LEVEL_IDS.indexOf(level) + 1;
+  if (n <= 0) return bests || {};
+  const out = { ...(bests || {}) };
+  out[branch] = Math.max(out[branch] || 0, n);
+  return out;
+}
 
 const DAY = 86400;
 export const dayKey = t => new Date(t * 1000).toISOString().slice(0, 10);
@@ -106,7 +131,7 @@ export const DAILY_QUESTS = [
   { key: "volume_5k", title: "Move Iron", desc: "Move 5,000 lb of total volume", metric: "volume", target: 5000, xp: 60 },
   { key: "reps_100", title: "Century", desc: "Complete 100 reps", metric: "reps", target: 100, xp: 50 },
   { key: "minutes_30", title: "Half Hour Hero", desc: "Train for 30 minutes", metric: "minutes", target: 30, xp: 45 },
-  { key: "react_friend", title: "Hype Squad", desc: "React to a household member's activity", metric: "reactions", target: 1, xp: 20 },
+  { key: "react_friend", title: "Hype Squad", desc: "React to a friend's workout in the feed", metric: "reactions", target: 1, xp: 20 },
   { key: "volume_10k", title: "Heavy Day", desc: "Move 10,000 lb of total volume", metric: "volume", target: 10000, xp: 90 },
   { key: "clean_3", title: "Clean Fuel", desc: "Log 3 clean-fuel foods (protein or fiber all-stars)", metric: "cleanMeals", target: 3, xp: 40 },
 ];
@@ -141,21 +166,50 @@ export function board(userID, t) {
 }
 
 // ---- Achievements ----
+/** Achievement tiers: [id, title, desc, rarity, xp, stat, goal]. Top tiers sit near ten years of training
+ *  (2,500 sessions is five a week for a decade). Old ids are kept so earned achievements carry over. */
+const TIERS = [
+  ["first_workout", "First Blood", "Complete your first workout", "common", 50, "totalWorkouts", 1],
+  ["workouts_10", "Regular", "Complete 10 workouts", "common", 100, "totalWorkouts", 10],
+  ["workouts_50", "Dedicated", "Complete 50 workouts", "rare", 250, "totalWorkouts", 50],
+  ["workouts_100", "Century Club", "Complete 100 workouts", "epic", 500, "totalWorkouts", 100],
+  ["workouts_250", "Workhorse", "Complete 250 workouts", "epic", 750, "totalWorkouts", 250],
+  ["workouts_500", "Iron Habit", "Complete 500 workouts", "epic", 1000, "totalWorkouts", 500],
+  ["workouts_1000", "Millennium", "Complete 1,000 workouts", "legendary", 1500, "totalWorkouts", 1000],
+  ["workouts_1500", "Lifer", "Complete 1,500 workouts", "legendary", 2000, "totalWorkouts", 1500],
+  ["workouts_2000", "Everlasting", "Complete 2,000 workouts", "legendary", 3000, "totalWorkouts", 2000],
+  ["workouts_2500", "Decade", "Complete 2,500 workouts: ten years of showing up", "legendary", 5000, "totalWorkouts", 2500],
+  ["streak_7", "One Week Strong", "Train 7 days in a row", "rare", 200, "longestStreak", 7],
+  ["streak_30", "Iron Will", "Train 30 days in a row", "legendary", 750, "longestStreak", 30],
+  ["streak_100", "Centurion Streak", "Train 100 days in a row", "legendary", 1200, "longestStreak", 100],
+  ["streak_365", "Year Unbroken", "Train 365 days in a row", "legendary", 2500, "longestStreak", 365],
+  ["streak_730", "Two-Year Titan", "Train 730 days in a row", "legendary", 5000, "longestStreak", 730],
+  ["volume_100k", "Volume King", "Move 100,000 lb lifetime", "epic", 400, "totalVolume", 100000],
+  ["volume_500k", "Half-Million Club", "Move 500,000 lb lifetime", "epic", 800, "totalVolume", 500000],
+  ["volume_1m", "Million-Pound Club", "Move 1,000,000 lb lifetime", "legendary", 1500, "totalVolume", 1000000],
+  ["volume_2m", "Heavy Industry", "Move 2,500,000 lb lifetime", "legendary", 2500, "totalVolume", 2500000],
+  ["volume_5m", "Freight Train", "Move 5,000,000 lb lifetime", "legendary", 4000, "totalVolume", 5000000],
+  ["volume_10m", "Mountain Range", "Move 10,000,000 lb lifetime", "legendary", 6000, "totalVolume", 10000000],
+  ["level_10", "Iron Disciple", "Reach level 10", "common", 100, "level", 10],
+  ["level_25", "Ironbound", "Reach level 25", "rare", 300, "level", 25],
+  ["level_50", "Legend", "Reach level 50", "legendary", 1000, "level", 50],
+  ["level_75", "Paragon", "Reach level 75", "legendary", 2000, "level", 75],
+  ["level_100", "Mythic", "Reach level 100", "legendary", 4000, "level", 100],
+  ["first_friend", "Party of Two", "Share this device with another player", "common", 50, "friendCount", 1],
+  ["group_join", "Banner Raised", "Join or found a household group", "common", 75, "inGroup", 1],
+  ["raid_slayer", "Raid Slayer", "Help defeat a weekly raid boss", "rare", 150, "raidsWon", 1, true],
+];
+/** Top-level goal branches, one achievement family each: reach levels 2-4 in any goal of that kind.
+ *  (Branch ids mirror goal-catalog.mjs; the game stays decoupled from the goal tree.) */
+const GOAL_BRANCHES = [["running", "Running"], ["strength", "Strength"], ["physique", "Muscle & physique"], ["bodycomp", "Fat loss"], ["functional", "CrossFit & functional"], ["endurance", "Endurance"], ["combat", "Combat sports"], ["sports", "Team sports"], ["outdoors", "Outdoor & adventure"], ["mobility", "Mobility"], ["health", "Longevity"], ["tactical", "Tactical"]];
+const GOAL_TIERS = [["Contender", 2, "Reach Intermediate", "rare", 200], ["Challenger", 3, "Reach Advanced", "epic", 500], ["Master", 4, "Reach Competitor", "legendary", 1000]];
 export const ACHIEVEMENTS = [
-  ["first_workout", "First Blood", "Complete your first workout", "common", 50, s => s.totalWorkouts >= 1],
-  ["workouts_10", "Regular", "Complete 10 workouts", "common", 100, s => s.totalWorkouts >= 10],
-  ["workouts_50", "Dedicated", "Complete 50 workouts", "rare", 250, s => s.totalWorkouts >= 50],
-  ["workouts_100", "Century Club", "Complete 100 workouts", "epic", 500, s => s.totalWorkouts >= 100],
-  ["streak_7", "One Week Strong", "Train 7 days in a row", "rare", 200, s => s.longestStreak >= 7],
-  ["streak_30", "Iron Will", "Train 30 days in a row", "legendary", 750, s => s.longestStreak >= 30],
-  ["volume_100k", "Volume King", "Move 100,000 lb lifetime", "epic", 400, s => s.totalVolume >= 100000],
-  ["level_10", "Iron Disciple", "Reach level 10", "common", 100, s => s.level >= 10],
-  ["level_25", "Ironbound", "Reach level 25", "rare", 300, s => s.level >= 25],
-  ["level_50", "Legend", "Reach level 50", "legendary", 1000, s => s.level >= 50],
-  ["first_friend", "Party of Two", "Share this device with another player", "common", 50, s => s.friendCount >= 1],
-  ["group_join", "Banner Raised", "Join or found a household group", "common", 75, s => s.inGroup],
-  ["raid_slayer", "Raid Slayer", "Help defeat a weekly raid boss", "rare", 150, s => s.raidsWon >= 1, true],
-].map(([id, title, desc, rarity, xp, rule, retired = false]) => ({ id, title, desc, rarity, xp, rule, retired }));
+  ...TIERS.map(([id, title, desc, rarity, xp, stat, goal, retired = false]) => ({ id, title, desc, rarity, xp, rule: s => (s[stat] || 0) >= goal, retired })),
+  ...GOAL_BRANCHES.flatMap(([branch, name]) => GOAL_TIERS.map(([tier, level, verb, rarity, xp]) => ({
+    id: `goal_${branch}_${level}`, title: `${name} ${tier}`, desc: `${verb} in a ${name} goal`, rarity, xp,
+    rule: s => (s.goalBests?.[branch] || 0) >= level,
+  }))),
+];
 /** Raid bosses were removed in 7.60.0. Raid Slayer stays for players who earned it, and is hidden from everyone else. */
 export const visibleAchievements = earned => ACHIEVEMENTS.filter(a => !a.retired || earned?.[a.id]);
 

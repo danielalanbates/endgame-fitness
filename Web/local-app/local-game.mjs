@@ -180,8 +180,10 @@ function checkAchievements(store, id, t) {
   const g = game(store, id);
   const unlocked = [];
   for (let pass = 0; pass < 5; pass++) {
+    const pg = training(store, id).programming?.pursuitGoal || training(store, id).programming?.trackedGoal;
+    if (pg?.id) g.goalBests = G.recordGoalBest(g.goalBests, pg.id, pg.level);
     const stats = { totalWorkouts: g.totalWorkouts, longestStreak: g.streak.longest, totalVolume: g.totalVolume, level: g.level,
-      friendCount: store.players.length - 1, inGroup: !!store.household.group?.members?.[id], raidsWon: g.raidsWon };
+      friendCount: store.players.length - 1, inGroup: !!store.household.group?.members?.[id], raidsWon: g.raidsWon, goalBests: g.goalBests };
     const fresh = G.ACHIEVEMENTS.filter(a => !g.achievements[a.id] && a.rule(stats));
     if (!fresh.length) break;
     for (const a of fresh) { g.achievements[a.id] = t; if (!g.titles.includes(a.title)) g.titles.push(a.title); grantXP(store, id, a.xp, { t }); unlocked.push(a); post(store, id, "achievement", `unlocked ${a.title}`, t); }

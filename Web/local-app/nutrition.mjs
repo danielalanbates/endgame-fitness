@@ -77,7 +77,7 @@ export const defaultNutritionSettings = () => ({
   dietStyle: "app", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
-  mealsPerDay: 3, mealNames: [], dayStartHour: 0,
+  mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false,
   presetIds: [], allergyTerms: "", bannedTerms: "", exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily",
@@ -223,6 +223,38 @@ export function planDay(targets, settings, foods = FOODS) {
   return plans;
 }
 
+/** Days ending yesterday that were never fully logged, newest first. A day counts when every named
+ *  meal has at least one entry — a day missing a meal counts as missed, and missed days are treated
+ *  as over target for fat and carbs. Pure. */
+export function missRun(log, settings, todayKey) {
+  const names = mealNames(settings);
+  const covered = rows => names.every(n => (rows || []).some(e => e.meal === n));
+  const out = [];
+  const d = new Date(todayKey + "T12:00:00");
+  d.setDate(d.getDate() - 1);
+  for (let i = 0; i < 365; i++) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (covered((log || {})[key])) break;
+    out.push(key);
+    d.setDate(d.getDate() - 1);
+  }
+  return out;
+}
+/** Why a day comes out empty: which rules block the most foods. Pure. */
+export function planBlockers(settings, foods = FOODS) {
+  const tally = new Map();
+  let blocked = 0;
+  for (const f of foods) {
+    const c = checkFood(f, settings);
+    if (c.ok || !c.blockedBy) continue;
+    blocked++;
+    for (const part of String(c.blockedBy).split(";")) {
+      const k = part.trim();
+      if (k) tally.set(k, (tally.get(k) || 0) + 1);
+    }
+  }
+  return { blocked, total: foods.length, top: [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3) };
+}
 /** Weight trend: least-squares kg/week from [{date:"YYYY-MM-DD", kg}]. */
 export function weightTrend(points) {
   const pts = (points || []).filter(p => p.kg > 0).sort((a, b) => a.date.localeCompare(b.date));

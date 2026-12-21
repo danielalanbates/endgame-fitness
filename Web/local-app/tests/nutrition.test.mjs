@@ -206,3 +206,45 @@ test("7.93.7: psyllium husk ranks first and the spell-checker only fills after",
   assert.deepEqual(preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
   assert.deepEqual(preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");
 });
+
+test("miss streak counts days missing any named meal, ending yesterday", () => {
+  const log = {
+    "2026-12-20": [{ meal: "Breakfast", kcal: 1 }, { meal: "Lunch", kcal: 1 }, { meal: "Dinner", kcal: 1 }, { meal: "Snack", kcal: 1 }],
+    "2026-12-21": [{ meal: "Lunch", kcal: 1 }],
+    "2026-12-22": [],
+  };
+  assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"]);
+  assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-21"), [], "a full day breaks the run");
+  assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23").length, 365, "capped, never infinite");
+});
+
+test("planner diagnostics name the rules blocking the most foods", () => {
+  const s = { ...N.defaultNutritionSettings(), presetIds: ["vegan", "gluten", "peanut", "soy"] };
+  const b = N.planBlockers(s);
+  assert.ok(b.blocked > 0 && b.total === N.FOODS.length);
+  assert.ok(b.top.length > 0 && b.top[0][1] >= 1);
+  assert.equal(N.planBlockers(N.defaultNutritionSettings()).blocked, 0, "defaults block nothing");
+});
+
+test("water goal runs higher on training days and in active goal phases", async () => {
+  const { waterTarget, waterContextFor, waterWhy } = await import("../diet-targets.mjs");
+  const base = waterTarget({ sex: "male" });
+  assert.equal(waterTarget({ sex: "male" }, null, { trainingDay: false, activePhase: null }), base);
+  assert.ok(waterTarget({ sex: "male" }, null, { trainingDay: true, activePhase: null }) > base);
+  assert.ok(waterTarget({ sex: "female" }, null, { trainingDay: true, activePhase: "fat-loss" }) > waterTarget({ sex: "female" }));
+  assert.equal(waterTarget({ sex: "male" }, 2000, { trainingDay: true, activePhase: "fat-loss" }), 2000, "a chosen number always wins");
+  const ctx = waterContextFor([1, 3, 5], "lose", "2026-12-21");
+  assert.deepEqual(ctx, { trainingDay: true, activePhase: "fat-loss" });
+  assert.match(waterWhy(ctx), /training day/);
+  assert.equal(waterWhy({ trainingDay: false, activePhase: null }), "Your everyday baseline.");
+});
+
+test("photo marks give a waist-to-height and a photo-range body-fat estimate", async () => {
+  const DB = await import("../diet-body.mjs");
+  const calc = DB.waistFromMarks({ top: 0, bottom: 1, left: 0.4, right: 0.6 }, { top: 0, bottom: 1, left: 0.44, right: 0.56 });
+  assert.ok(!calc.error && calc.whtr > 0.3 && calc.whtr < 0.7);
+  const range = DB.bodyFatRange(calc.whtr, "male", "photo");
+  assert.ok(range && range.low < range.high && range.high - range.low === 12);
+  assert.ok(DB.waistFromMarks({ top: 0, bottom: 0, left: 0, right: 0 }, { top: 0, bottom: 1, left: 0.4, right: 0.6 }).error);
+  assert.equal(DB.bodyFatRange(calc.whtr, "unspecified", "photo"), null, "no range without a sex");
+});
