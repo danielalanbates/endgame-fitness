@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.8] - 2026-12-21: Log the angle on bodyweight sets
+
+Daniel: the coach note says to "make the angle harder" on bodyweight squats, but there was nowhere to enter it.
+
+### Added
+- Bodyweight sets have an ANGLE° box next to reps (0–90, optional). It saves with the set, shows on the previous-set chip (`45×10 @20°`), carries forward like weight does, survives program rebuilds, and syncs to the account. Later unticked sets follow one edit, same as weight.
+
 ## [7.93.7] - 2026-12-21: Psyllium husk seed; your spelling outranks the spell-checker
 
 Daniel: searching "psyllium husk" showed hush puppies and nothing else.
