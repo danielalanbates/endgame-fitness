@@ -58,6 +58,7 @@ export const FOODS = [
   { id: "coconut-milk-canned", name: "Coconut milk, canned (full-fat)", kcal: 197, protein: 2, fat: 21.3, carbs: 2.8, fiber: 0, portions: [{ label: "1/4 cup", grams: 60 }] },
   { id: "pb-cookie-homemade", name: "Peanut butter cookie, homemade", kcal: 486, protein: 14.3, fat: 28.6, carbs: 45.7, fiber: 2.9, sugar: 28.6, portions: [{ label: "1 cookie", grams: 35 }] },
   { id: "hazelnut-chocolate-treat", name: "Hazelnut chocolate treat", kcal: 584, protein: 8, fat: 40, carbs: 48, fiber: 0, sugar: 40, portions: [{ label: "1 piece", grams: 12.5 }] },
+  { id: "psyllium-husk", name: "Psyllium husk", kcal: 190, protein: 2, fat: 0.6, carbs: 85, fiber: 83, sugar: 0, portions: [{ label: "1 tbsp", grams: 9 }] },
 ];
 
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */

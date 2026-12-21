@@ -195,3 +195,14 @@ test("7.93.1: search ranks by relevance, any word order", () => {
   assert.ok(N.searchFoods("kirkland", {}).some(r => r.food.id === "kirkland-protein-bar"));
   assert.equal(N.searchFoods("xyznosuchfood", {}).length, 0);
 });
+
+test("7.93.7: psyllium husk ranks first and the spell-checker only fills after", async () => {
+  const { searchFoods, scaleFood, defaultAmount } = await import("../nutrition.mjs");
+  assert.equal(searchFoods("psyllium husk", {})[0].food.id, "psyllium-husk");
+  const seed = searchFoods("psyllium husk", {})[0].food;
+  assert.deepEqual(scaleFood(seed, 9), { kcal: 17, protein: 0, fat: 0, carbs: 8, fiber: 7 });
+  assert.equal(defaultAmount(seed, 150), 9);
+  const { preferTyped } = await import("../diet-food-search.mjs");
+  assert.deepEqual(preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
+  assert.deepEqual(preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");
+});
