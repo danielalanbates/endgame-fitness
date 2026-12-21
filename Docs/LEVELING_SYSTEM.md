@@ -356,11 +356,11 @@ if tree.isTalentRecommended(talent.id, for: profile.primaryGoals) {
 - Earn prestige tokens for exclusive perks
 - Prestige icon next to name
 
-### Guild System (v3.0)
+### Group System (v3.0)
 - Team up with friends
-- Guild-wide XP pools
+- Group-wide XP pools
 - Shared challenges
-- Guild vs Guild competitions
+- Group vs Group competitions
 
 ### Achievement System
 - "First Blood": Complete first workout (+50 XP)

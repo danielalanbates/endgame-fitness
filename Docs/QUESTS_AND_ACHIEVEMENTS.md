@@ -24,8 +24,8 @@ workouts and posting to `activity_feed`.
   `xp_transactions(reason='quest')`, updates level/talent points, and posts a
   `quest` feed item (and `level_up` if applicable).
 - **Achievements** are rules over a stats snapshot (`level, total_workouts,
-  total_volume, longest_streak, friend_count, in_guild`). `checkAchievements`
-  runs after `handleSync`'s profile update, on friend accept, on guild
+  total_volume, longest_streak, friend_count, in_group`). `checkAchievements`
+  runs after `handleSync`'s profile update, on friend accept, on group
   create/join. Unlock → `INSERT OR IGNORE achievements` (guarded by
   `meta.changes`), XP with `reason='achievement'`, `achievement` feed item. It
   re-runs once after paying so level-based rules that just became true unlock
@@ -59,7 +59,7 @@ reps, 180) · Party Up (add a friend, 100).
 Achievements: first_workout (50) · workouts_10 (100) · workouts_50 (250, rare) ·
 workouts_100 (500, epic) · streak_7 (200, rare) · streak_30 (750, legendary) ·
 volume_100k (400, epic) · level_10 (100) · level_25 (300, rare) · level_50
-(1000, legendary) · first_friend (50) · guild_join (75).
+(1000, legendary) · first_friend (50) · group_join (75).
 
 ## Client
 

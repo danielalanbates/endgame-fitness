@@ -74,7 +74,7 @@ export const defaultNutritionSettings = () => ({
   bodyFatPct: 0, waistCm: 0, activity: "light", cycle: false,
   // targets
   targetMode: "auto", manual: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0, fiberG: 0, waterMl: 0 }, manualClinician: false,
-  dietStyle: "balanced", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
+  dietStyle: "app", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
   mealsPerDay: 3, mealNames: [], dayStartHour: 0,

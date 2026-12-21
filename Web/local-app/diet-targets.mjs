@@ -10,7 +10,14 @@ import { RATE, PROTEIN, MACROS, SAFETY, ENERGY } from './diet-constants.mjs';
 import { floorFor, lowTargetAdvisory } from './diet-safety.mjs';
 
 /** Eating patterns the user can pick. All are equivalent for fat loss at equal calories and protein (rule F4). */
+export function resolveDietStyle(style, ctx = {}) {
+  if (style && style !== 'app') return style;
+  const { phaseKind, trained, inDeficit } = ctx;
+  if (trained || inDeficit || phaseKind === 'gain' || phaseKind === 'recomp' || phaseKind === 'miniCut' || phaseKind === 'loss') return 'highProtein';
+  return 'balanced';
+}
 export const DIET_STYLES = [
+  { id: 'app', label: "App's pick for my goal", hint: 'Higher protein while building muscle or dieting, balanced otherwise' },
   { id: 'balanced', label: 'Balanced', hint: 'About 30% of calories from fat; the rest from carbs' },
   { id: 'highProtein', label: 'Higher protein', hint: 'Protein toward the top of your range' },
   { id: 'mediterranean', label: 'Mediterranean', hint: 'More olive oil, nuts and fish; about 35% fat' },
@@ -127,6 +134,8 @@ export function proteinTarget({ profile, kg, today, phaseKind, inDeficit, safety
   const allow = (safety && safety.allow) || {};
   const ffm = fatFreeMassKg(profile, kg);
   const trained = !!profile.resistanceTraining;
+  const pickedApp = dietStyle === 'app';
+  dietStyle = resolveDietStyle(dietStyle, { phaseKind, trained, inDeficit });
   const because = ['E6'];
   const notes = [];
   let band;
@@ -161,7 +170,10 @@ export function proteinTarget({ profile, kg, today, phaseKind, inDeficit, safety
   let per = def;
   if (!fixed) {
     if (Number.isFinite(chosenPerKg)) per = clamp(chosenPerKg, min, max);
-    else if (dietStyle === 'highProtein' && allow.highProtein !== false) per = round1((def + max) / 2);
+    else if (dietStyle === 'highProtein' && allow.highProtein !== false) {
+      per = round1((def + max) / 2);
+      if (pickedApp) notes.push({ rule: 'E6', text: "Eating pattern is the app's pick for your goal, so protein runs at the higher end while you build muscle or diet." });
+    }
   }
   let g = per * perUnit;
 
@@ -343,6 +355,7 @@ export function macroSplit({ kcal, proteinG, basisKg, profile, inDeficit, diet, 
   const because = ['F1'];
   const notes = [];
   let pattern = (diet && diet.style) || 'balanced';
+  if (pattern === 'app') pattern = 'balanced';
   if ((pattern === 'lowCarb' || pattern === 'keto') && allow.lowCarb === false) {
     pattern = 'balanced';
     because.push('D7');

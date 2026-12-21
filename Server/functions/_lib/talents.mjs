@@ -51,11 +51,11 @@ export const TALENT_TREE = {
       name: 'Rally', icon: 'person.2.fill',
       description: '+1% XP per rank for each friend, up to 5 friends.',
       effect: { kind: 'xp_pct_friends', per_rank: 1, max_friends: 5 } },
-    { id: 'guild_banner', branch: 'community', tier: 2, max_rank: 3, requires: [{ id: 'rally', rank: 3 }],
-      name: 'Guild Banner', icon: 'flag.fill',
-      description: '+3% XP per rank while you belong to a guild.',
-      effect: { kind: 'xp_pct_guild', per_rank: 3 } },
-    { id: 'mentor', branch: 'community', tier: 3, max_rank: 1, requires: [{ id: 'guild_banner', rank: 2 }],
+    { id: 'group_banner', branch: 'community', tier: 2, max_rank: 3, requires: [{ id: 'rally', rank: 3 }],
+      name: 'Group Banner', icon: 'flag.fill',
+      description: '+3% XP per rank while you belong to a group.',
+      effect: { kind: 'xp_pct_group', per_rank: 3 } },
+    { id: 'mentor', branch: 'community', tier: 3, max_rank: 1, requires: [{ id: 'group_banner', rank: 2 }],
       name: 'Mentor', icon: 'graduationcap.fill',
       description: 'Every 5th level grants one extra talent point.',
       effect: { kind: 'bonus_point_every', levels: 5 } },
@@ -70,7 +70,7 @@ export const nodeById = (id) => byId.get(id) || null;
 /** rows: [{talent_id, rank}] -> { id: rank } */
 export function ranksFromRows(rows) {
   const ranks = {};
-  for (const r of rows || []) if (r && r.talent_id) ranks[r.talent_id] = Number(r.rank) || 0;
+  for (const r of rows || []) if (r && r.talent_id) ranks[r.talent_id === "guild_banner" ? "group_banner" : r.talent_id] = Number(r.rank) || 0;
   return ranks;
 }
 
@@ -111,7 +111,7 @@ export function validateSpend(ranks, unspent, talentId) {
 
 /** Effects summed across all ranks; the multiplier is additive (1 + sum of pct / 100). */
 export function xpMultiplier(ranks, ctx = {}) {
-  const { volume = 0, streak = 0, friends = 0, inGuild = false } = ctx;
+  const { volume = 0, streak = 0, friends = 0, inGroup = false } = ctx;
   let pct = 0;
   for (const node of TALENT_TREE.nodes) {
     const rank = Number(ranks[node.id]) || 0;
@@ -122,7 +122,7 @@ export function xpMultiplier(ranks, ctx = {}) {
       case 'xp_pct_heavy':   if (volume >= e.min_volume) pct += e.per_rank * rank; break;
       case 'xp_pct_streak':  if (streak >= e.min_streak) pct += e.per_rank * rank; break;
       case 'xp_pct_friends': pct += e.per_rank * rank * Math.min(Math.max(friends, 0), e.max_friends); break;
-      case 'xp_pct_guild':   if (inGuild) pct += e.per_rank * rank; break;
+      case 'xp_pct_group':   if (inGroup) pct += e.per_rank * rank; break;
       default: break;
     }
   }

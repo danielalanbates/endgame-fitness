@@ -11,7 +11,7 @@ import { loadNutrition } from "./views-nutrition.mjs";
 
 /** Every achievement pays XP, adds a title you can wear, and unlocks a badge you can use as your profile picture. */
 export const ACH_BADGE = { first_workout: "drop", workouts_10: "ticket", workouts_50: "medal", workouts_100: "burst", streak_7: "calendar", streak_30: "chain", volume_100k: "crown",
-  level_10: "star", level_25: "medal", level_50: "trophy", first_friend: "hand", guild_join: "flag", raid_slayer: "swords" };
+  level_10: "star", level_25: "medal", level_50: "trophy", first_friend: "hand", group_join: "flag", raid_slayer: "swords" };
 export const unlockedBadges = g => Object.keys(g.achievements || {}).map(id => ACH_BADGE[id]).filter(Boolean);
 const RARITY = { common: "#8E8E93", rare: "#54ABED", epic: "#9466ED", legendary: "#FF9966" };
 const short = n => n >= 1e6 ? `${+(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(n % 1e3 ? 1 : 0)}k` : fmt(n);

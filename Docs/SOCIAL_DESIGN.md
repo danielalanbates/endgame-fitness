@@ -116,13 +116,13 @@ logs**; clients never submit scores.
 | Method | Path | Notes |
 |---|---|---|
 | GET/PUT | `social/profile` | `{bodyweightKg (30–300 or null), sex: m/f}` — used for fair scoring |
-| GET | `social/feed` | Self + friends + guildmates, last 14 days, max 100 events, with kudos counts |
-| POST | `social/kudos` | `{eventId:"<userId>:<sessionId>", emoji}`; toggle/switch; friends/guildmates only, never self, 200/day |
-| GET | `social/leaderboard?scope=friends\|guild&metric=relVolume\|dots\|days` | Weekly (Mon 00:00 UTC) |
+| GET | `social/feed` | Self + friends + groupmates, last 14 days, max 100 events, with kudos counts |
+| POST | `social/kudos` | `{eventId:"<userId>:<sessionId>", emoji}`; toggle/switch; friends/groupmates only, never self, 200/day |
+| GET | `social/leaderboard?scope=friends\|group&metric=relVolume\|dots\|days` | Weekly (Mon 00:00 UTC) |
 | GET/POST | `social/challenges` | POST `{opponentId, metric}`; accepted friends only; one per pair per week |
 | POST | `social/challenges/respond` | `{id, accept}`; opponent only, current week only |
 | GET | `social/achievements` | Lifetime achievements (persisted once unlocked) + 3 weekly quests |
-| GET | `raid/contributors` | Per-member damage + share of this week's guild/solo boss |
+| GET | `raid/contributors` | Per-member damage + share of this week's group/solo boss |
 
 ## Fairness
 

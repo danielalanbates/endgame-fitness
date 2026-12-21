@@ -40,7 +40,7 @@ const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /*
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
   "Circuit Training", "Fat Loss Shred", "Athlete Performance", "Olympic Lifting", "Calisthenics Foundations", "Longevity & Mobility", "Time-Crunched 2x", "Home Dumbbell Only",
   "Pre-Built Programs", "Combine Programs", "Quick Program Builder", "Create Your Own Workout", "Choose Your Program"];
-const COMMUNITY = ["Friends", "Feed", "Leaderboard", "Guild", "Season", "Quests"];
+const COMMUNITY = ["Friends", "Feed", "Leaderboard", "Group", "Season", "Quests"];
 
 /** Collects console errors and page errors; 401 from /api/endgame/me while signed out is expected. */
 function watch(page) {
@@ -591,19 +591,19 @@ async function mockAPI(ctx, db, user) {
       if (req.method() === "GET") return json(sv);
       const b = JSON.parse(req.postData() || "{}"); if (b.revision !== sv.revision) return json({ error: "conflict" }, 409);
       Object.assign(sv, { state: b.state, revision: sv.revision + 1 }); return json({ revision: sv.revision, raidRewards: [] }); }
-    // Shapes match Server/functions/_lib/social-api.mjs and guilds.mjs.
+    // Shapes match Server/functions/_lib/social-api.mjs and groups.mjs.
     if (path === "social") return json({ friends: [{ id: "x", name: "Rowan", level: 4, weeklyDays: 3 }], incoming: [], outgoing: [] });
     if (path === "social/profile") return json({ ok: true, bodyweightKg: 81.6, sex: "m" });
     if (path === "social/feed") return json({ events: [{ id: "x:s1", user: "x", name: "Rowan", mine: false, title: "Upper Power", at: Date.now() - 3600000, sets: 12, volumeKg: 2400, prs: [{ exercise: "bsquat", e1rm: 140 }], kudos: { "🔥": 1 }, myKudos: null }] });
     if (path === "social/kudos") return json({ ok: true });
     if (path === "social/leaderboard") return json({ scope: url.searchParams.get("scope"), metric: url.searchParams.get("metric"), week: 0, entries: [{ id: user.id, name: user.display_name, me: true, rank: 1, value: 2.5, scores: { normalized: true, prs: 1 } }, { id: "x", name: "Rowan", me: false, rank: 2, value: 1.25, scores: { normalized: true } }] });
     if (path === "social/achievements") return json({ achievements: [{ id: "first-blood", name: "First Blood", desc: "Finish your first workout.", xp: 50, goal: 1, progress: 1, unlocked: true }], quests: [{ id: "q-spotter@1", name: "Spotter", desc: "Give 5 kudos this week.", xp: 50, goal: 5, progress: 2, done: false }] });
-    if (path === "guild/status") return json({ guild: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
+    if (path === "group/status") return json({ group: { id: "g1", name: "Iron Owls", motto: "Lift", emblem: "🦉", invite_code: "ABCDEF0123456789", role: "owner", members: [{ name: user.display_name, role: "owner" }] } });
     return json({ error: "Not mocked" }, 404);
   });
 }
 
-test("signed in: Friends first, then Feed, Leaderboard, Guild and Quests read the server (mocked shapes) with live workout sync", async () => {
+test("signed in: Friends first, then Feed, Leaderboard, Group and Quests read the server (mocked shapes) with live workout sync", async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await mockAPI(ctx, apiDB(), { id: "uA", display_name: "Avery" });
   const P = await newPage(ctx);
@@ -620,7 +620,7 @@ test("signed in: Friends first, then Feed, Leaderboard, Guild and Quests read th
   assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*Synced automatically/);
   await P.page.locator(".content").getByRole("button", { name: "Quests" }).first().click();
   await P.page.locator(".content").getByText("Spotter").waitFor();
-  await P.page.locator(".content").getByRole("button", { name: "Guild" }).first().click();
+  await P.page.locator(".content").getByRole("button", { name: "Group" }).first().click();
   await P.page.locator(".content").getByText("Iron Owls").waitFor();
   await noOverflow(P.page, "online community");
   assert.deepEqual(P.errors, []);
@@ -776,7 +776,7 @@ test("store migrated by the first port build (no history) is backfilled on next 
     localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Daniel", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id,
       games: { [id]: fresh }, training: { [id]: { profile: { name: "Daniel", age: 41, weight: 200, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" },
         sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
-      household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+      household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
   }, s);
   const P = await newPage(ctx);
   await P.page.goto(BASE);
@@ -926,7 +926,7 @@ test("existing player starts a goal at level 1 → the follow-up sheet opens pre
     const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, affinity: {} };
     localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
       training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
-      household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+      household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
   });
   const { page: pg, errors: errs } = await newPage(phone);
   await pg.goto(BASE); await pg.waitForSelector(".shell", { timeout: 15000 });
@@ -991,7 +991,7 @@ test("hit every level-1 benchmark → level-up celebration; the program steps up
     const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
     localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
       training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
-      household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+      household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
   });
   const { page: pg, errors: errs } = await newPage(phone);
   const K = "endgamefitness.mac-port.v1";
@@ -1040,7 +1040,7 @@ test("the ⋯ exercise menus stay fully on screen on a phone (first row, last ro
       const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
       localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
         training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true } } },
-        household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+        household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
     });
     const { page: pg, errors: errs } = await newPage(ctx);
     await pg.goto(BASE); await pg.waitForSelector(".shell");
@@ -1064,7 +1064,7 @@ const seedPlayer = (ctx, settings = {}) => ctx.addInitScript(s => {
   const id = "p1", fresh = { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0, totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"], cosmetics: [], raidsWon: 0, units: "lb", onboarded: true, isPublic: true, affinity: {} };
   localStorage.setItem("endgamefitness.mac-port.v1", JSON.stringify({ version: 1, players: [{ id, name: "Dana", symbol: 0, colorIndex: 0, pinHash: null, createdAt: 1 }], currentPlayerId: id, games: { [id]: fresh },
     training: { [id]: { profile: { name: "Dana", age: 34, weight: 180, height: 70, experienceLevel: "Intermediate", primaryGoals: ["Get Stronger"], availableEquipment: "Full Gym", healthConditions: [], unitPreference: "lb" }, sessions: [], schedule: [], settings: { restSeconds: 90, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true, ...s } } },
-    household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
+    household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] }, rivals: [], membershipLinks: {}, legacyMigrated: true, deviceOnly: true }));
 }, settings);
 
 test("check-ins: a tired start trims today's loads and asks for a rep in reserve; the after-workout answers show in the summary, the Progress card and the Program notes (390, touch)", async () => {

@@ -88,7 +88,7 @@ order; check the box when the criteria (including tests) pass on `main` and live
 ## Objective 10 — Social safety before broad promotion [DONE, 7.9.2]
 
 - Gap (2026-12-07): friend codes are self-reported; no block/report flows or rate limits.
-- Closed by: block and report controls on feed, friends, guilds, duels and boards (`views-community.mjs`);
+- Closed by: block and report controls on feed, friends, groups, duels and boards (`views-community.mjs`);
   server limits of 20 reports/day, 200 kudos/day and 10 duels/week (`social-api.mjs`); quarantine from feeds
   and boards after 3 distinct reporters within 30 days, each at least 7 days old (`flaggedIds`, 7.9.2).
   Tests: `Server/tests/social.test.mjs`.

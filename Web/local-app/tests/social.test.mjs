@@ -90,11 +90,11 @@ test("client degrades gracefully: signed out, offline cache, offline mutation", 
     return new Response(JSON.stringify({ url, method: init.method }), { status: 200 });
   };
   const c = S.createSocialClient({ fetch, storage });
-  const live = await c.leaderboard("guild", "dots");
+  const live = await c.leaderboard("group", "dots");
   assert.equal(live.ok, true);
-  assert.match(live.data.url, /scope=guild&metric=dots/);
+  assert.match(live.data.url, /scope=group&metric=dots/);
   mode = "down";
-  const off = await c.leaderboard("guild", "dots");
+  const off = await c.leaderboard("group", "dots");
   assert.deepEqual([off.ok, off.stale], [true, true]);
   assert.deepEqual(await c.feed(), { ok: false, offline: true, error: "You are offline." });
   assert.equal((await c.kudos("a:b")).offline, true);

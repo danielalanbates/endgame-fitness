@@ -1,5 +1,5 @@
 import {raidRewards} from "../../_lib/weekly-raids.mjs";
-import {guildAction} from "../../_lib/guilds.mjs";
+import {groupAction} from "../../_lib/groups.mjs";
 import * as Social from "../../_lib/social-api.mjs";
 import * as Pain from "../../_lib/pain-api.mjs";
 import { getNutrition, putNutrition } from "../../_lib/nutrition-api.mjs";
@@ -303,9 +303,9 @@ export async function onRequest({ request, env, params }) {
     if (path === "talents/community" && request.method === "GET") {
       const context = await env.DB.prepare(`SELECT
         (SELECT count(*) FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)) AS friends,
-        EXISTS(SELECT 1 FROM ef_guild_members WHERE user_id=?) AS inGuild`)
+        EXISTS(SELECT 1 FROM ef_group_members WHERE user_id=?) AS inGroup`)
         .bind(user.id,user.id,user.id).first();
-      return reply({friends:context.friends,inGuild:Boolean(context.inGuild)});
+      return reply({friends:context.friends,inGroup:Boolean(context.inGroup)});
     }
     if (path === "state" && request.method === "GET") {
       const row = await env.DB.prepare(
@@ -408,10 +408,10 @@ export async function onRequest({ request, env, params }) {
     if (path === "social/block" && request.method === "POST") return reply(await Social.setBlock(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
-    if (path === "guild/status" && request.method === "GET")
-      return reply(await guildAction(env.DB,user.id,"status",{}));
-    if (["guild/create","guild/join","guild/leave"].includes(path) && request.method === "POST")
-      return reply(await guildAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request)));
+    if (path === "group/status" && request.method === "GET")
+      return reply(await groupAction(env.DB,user.id,"status",{}));
+    if (["group/create","group/join","group/leave"].includes(path) && request.method === "POST")
+      return reply(await groupAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request)));
     if (path === "friends" && request.method === "POST") {
       const b = await boundedJSON(request),
         code = String(b.code || "")

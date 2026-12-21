@@ -531,7 +531,7 @@ export function metconFlavor(a, minutes = 0) {
  *  hard conditioning and the time fits. Seed varies the moves across the week; the pick is deterministic. */
 export function pickFinisher(a, w, minutes) {
   const base = w.conditioning >= w.fatloss ? "zone2" : "intervals";
-  if (!["conditioning", "fatloss", "sport"].some(id => a.priorities.indexOf(id) <= 2)) return base;
+  if (Math.max(w.conditioning, w.fatloss, w.sport) < 0.08) return base;
   if (minutes < 4) return base;
   const s = style => styleScore(style, w);
   if (s("metcon") <= Math.max(s("zone2"), s("intervals")) + 0.15) return base;
@@ -745,12 +745,12 @@ function buildProgram(a, w, calibration, zone2) {
   const { slots: all } = SP.slots(a.scheduleMode === "rolling" ? { scheduleMode: "rolling", daysOn: a.daysOn, daysOff: a.daysOff }
     : { scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
   const week = all.filter(s => s.cycle === 0);
-  // Candidates from the Swift goal templates of the top three priorities; the one that best fits the priority mix wins.
+  // Candidates from the Swift goal templates of every ranked priority; the one that best fits the priority mix wins, with a small penalty per rank so the top goal still leads.
   const plan = trainingPlan(a), target = mixFor(plan, mixTargets(w));
   let best = null, bestFit = Infinity;
   // Muscle or strength first on a 4-day week: all four days lift (an upper/lower split) unless the Swift beginner caps say fewer.
   const allLift = a.daysPerWeek === 4 && ["muscle", "strength"].includes(a.priorities[0]);
-  for (const id of a.priorities.slice(0, 3)) {
+  for (const id of a.priorities) {
     const goal = PRIORITIES.find(p => p.id === id).goal;
     const c = SP.makeCtx({ ...cfg, goal });
     for (const cand of SP.candidates(c, week, 7)) {
@@ -781,9 +781,9 @@ function buildProgram(a, w, calibration, zone2) {
   // joint-care repeat limits, ROM-steered drills and rest-day mobility. (Never force minutes the player
   // deprioritized: the weekly set floors are the harder guarantee.)
   const mobMin = w.mobility >= 0.12 ? mobilityMinutes(w) : 0;
-  // Conditioning or fat loss ranked in the top three (weight >= 0.14) earns a finisher on lifting days.
-  const condMin = w.conditioning + w.fatloss >= 0.14 ? Math.round(clamp((w.conditioning + w.fatloss) * 20, 6, 15)) : 0;
-  const power = w.sport >= 0.12;
+  // Conditioning or fat loss holding a real share of the ranking on its own (rank 4 or higher) earns a finisher on lifting days.
+  const condMin = Math.max(w.conditioning, w.fatloss) >= 0.08 ? Math.round(clamp(Math.max(w.conditioning, w.fatloss) * 20, 6, 15)) : 0;
+  const power = w.sport >= 0.08;
   // The goal's long session: its longest cardio benchmark, in one zone 2 day, never past the player's own daily limit (or 2 hours).
   const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, 120) : 0; // the goal overrides a daily limit on this one day (recorded in program.overrides)
   const longIdx = longMin > a.sessionLength ? specs.map(s => s.kind).lastIndexOf("zone2") : -1;
@@ -1242,10 +1242,12 @@ export function auditProgram(program) {
     conditioning: Math.min(1, aerobic / 60),
     sport: hasPower ? 1 : 0.5,
   })[id];
+  // The headline fit stays top-weighted so the 0-100 score keeps its calibrated meaning; coverage flags below
+  // cover every goal with a real share of the ranking, so ranks below the top three stay visible.
   const top = program.answers.priorities.slice(0, 3);
   const tw = top.reduce((s, id) => s + w[id], 0);
-  scores.priorityFit = top.reduce((s, id) => s + w[id] * has(id), 0) / tw;
-  top.forEach(id => { if (has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is ranked high but the week covers it lightly.`); });
+  scores.priorityFit = top.reduce((s, id) => s + w[id] * has(id), 0) / (tw || 1);
+  program.answers.priorities.forEach((id, i) => { if (w[id] >= 0.08 && has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is ranked #${i + 1} but the week covers it lightly.`); });
   const W8 = { volume: 0.3, frequency: 0.15, balance: 0.15, safety: 0.15, recovery: 0.1, priorityFit: 0.15 };
   const score = Math.round(100 * Object.entries(W8).reduce((s, [k, x]) => s + x * scores[k], 0));
   return { score, scores: Object.fromEntries(Object.entries(scores).map(([k, x]) => [k, Math.round(x * 100)])), deficiencies };

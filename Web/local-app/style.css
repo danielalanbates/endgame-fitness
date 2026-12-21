@@ -42,6 +42,8 @@ small, .caption { color: var(--muted); font-size: .82rem; display: block; }
 .grad, .page-title { background: var(--title); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .page-title { font-size: clamp(1.7rem, 4vw, 2.2rem); font-weight: 800; }
 input, select, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; max-width: 100%; }
+/* Author styles beat the browser's own [hidden] rule, which left the diary file picker rendering as a big grey control. */
+[hidden] { display: none !important; }
 textarea { min-height: 80px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); text-decoration: none; color: var(--text); font-weight: 600; margin: 4px 4px 4px 0; }

@@ -39,7 +39,7 @@ test("streak shield + freeze cover, past, break", () => {
 });
 test("talents gate and multiplier", () => {
   assert.ok(R.validateSpend({}, 3, "heavy_hands"));
-  assert.equal(R.applyTalentEffects(100, { momentum: 2, iron_foundation: 1 }, { volume: 6000, streak: 0, friends: 0, inGuild: false }), 112);
+  assert.equal(R.applyTalentEffects(100, { momentum: 2, iron_foundation: 1 }, { volume: 6000, streak: 0, friends: 0, inGroup: false }), 112);
 });
 test("PR baseline then beaten", () => {
   const rec = {};
@@ -76,9 +76,9 @@ test("tools and double progression", () => {
   const s = X.suggestion({ key: "squat", tracking: "weighted", mechanic: "compound", primaryMuscles: ["quadriceps"] }, ses);
   assert.equal(s.kind, "increaseLoad"); assert.equal(s.weightLb, 210); assert.equal(s.targetReps, 6);
 });
-test("guild invite codes: 6 characters with no look-alikes, typed codes tidied", () => {
-  assert.match(L.newGuildCode(), /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
-  assert.equal(L.normalizeGuildCode(" ab-c2 3d "), "ABC23D");
+test("group invite codes: 6 characters with no look-alikes, typed codes tidied", () => {
+  assert.match(L.newGroupCode(), /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+  assert.equal(L.normalizeGroupCode(" ab-c2 3d "), "ABC23D");
 });
 test("local game: workout applies XP, quests, achievements; export/import", () => {
   const store = L.freshStore();

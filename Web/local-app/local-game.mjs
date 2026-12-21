@@ -24,11 +24,29 @@ export function freshTraining() {
     settings: { restSeconds: 90, exerciseRestSeconds: 60, weeklyGoal: 5, autoRest: true, xpPopups: true, vibration: true, restSound: true, checkins: true } };
 }
 export function freshStore() {
-  return { version: 1, players: [], currentPlayerId: null, games: {}, training: {}, household: { guild: null, raids: {}, feed: [], challenges: [], blocked: [] },
+  return { version: 1, players: [], currentPlayerId: null, games: {}, training: {}, household: { group: null, raids: {}, feed: [], challenges: [], blocked: [] },
     rivals: [], membershipLinks: {}, splashSeen: false };
 }
+/** Group rename (Daniel, 2026-12-21): "guild" is gone everywhere. Saved talent ranks, achievements,
+ *  household groups and synced community flags still carry the old ids, so they are mapped on load. */
+function migrateGroupWords(s) {
+  for (const g of Object.values(s.games || {})) {
+    if (!g || typeof g !== "object") continue;
+    if (g.talentRanks && g.talentRanks.group_banner == null && g.talentRanks.guild_banner != null) g.talentRanks.group_banner = g.talentRanks.guild_banner;
+    if (g.talentRanks) delete g.talentRanks.guild_banner;
+    if (g.achievements && g.achievements.group_join == null && g.achievements.guild_join != null) g.achievements.group_join = g.achievements.guild_join;
+    if (g.achievements) delete g.achievements.guild_join;
+  }
+  for (const p of s.players || []) {
+    if (p?.community && p.community.inGroup == null && p.community.inGuild != null) p.community.inGroup = p.community.inGuild;
+    if (p?.community) delete p.community.inGuild;
+  }
+  if (s.household && s.household.group == null && s.household.guild != null) s.household.group = s.household.guild;
+  if (s.household) delete s.household.guild;
+  return s;
+}
 export function load(storage) {
-  try { const raw = storage?.getItem(STORE_KEY); if (raw) return { ...freshStore(), ...JSON.parse(raw) }; } catch {}
+  try { const raw = storage?.getItem(STORE_KEY); if (raw) return migrateGroupWords({ ...freshStore(), ...JSON.parse(raw) }); } catch {}
   return freshStore();
 }
 export function save(storage, store) { try { storage?.setItem(STORE_KEY, JSON.stringify(store)); return true; } catch { return false; } }
@@ -163,21 +181,21 @@ function checkAchievements(store, id, t) {
   const unlocked = [];
   for (let pass = 0; pass < 5; pass++) {
     const stats = { totalWorkouts: g.totalWorkouts, longestStreak: g.streak.longest, totalVolume: g.totalVolume, level: g.level,
-      friendCount: store.players.length - 1, inGuild: !!store.household.guild?.members?.[id], raidsWon: g.raidsWon };
+      friendCount: store.players.length - 1, inGroup: !!store.household.group?.members?.[id], raidsWon: g.raidsWon };
     const fresh = G.ACHIEVEMENTS.filter(a => !g.achievements[a.id] && a.rule(stats));
     if (!fresh.length) break;
     for (const a of fresh) { g.achievements[a.id] = t; if (!g.titles.includes(a.title)) g.titles.push(a.title); grantXP(store, id, a.xp, { t }); unlocked.push(a); post(store, id, "achievement", `unlocked ${a.title}`, t); }
   }
   return unlocked;
 }
-/** Guild invite codes: 6 characters with no look-alikes (0/O, 1/I). Moved here from gym-party.mjs (removed in 7.60.0). */
-export const GUILD_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export function newGuildCode(random = () => crypto.getRandomValues(new Uint8Array(1))[0]) {
+/** Group invite codes: 6 characters with no look-alikes (0/O, 1/I). Moved here from gym-party.mjs (removed in 7.60.0). */
+export const GROUP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function newGroupCode(random = () => crypto.getRandomValues(new Uint8Array(1))[0]) {
   let s = "";
-  for (let i = 0; i < 6; i++) s += GUILD_CODE_ALPHABET[random() % GUILD_CODE_ALPHABET.length];
+  for (let i = 0; i < 6; i++) s += GROUP_CODE_ALPHABET[random() % GROUP_CODE_ALPHABET.length];
   return s;
 }
-export const normalizeGuildCode = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+export const normalizeGroupCode = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
 /** WorkoutSession (training log shape) → evaluated sync session. */
 export function syncSession(session) {
@@ -197,9 +215,9 @@ export function applySession(store, id, session, { now = Math.floor(Date.now() /
   const day = G.localDayKey(clean.performedAt, tzOffsetMin);
   const st = G.applySessionDay(g.streak, day, G.streakShieldDays(g.talentRanks));
   g.streak = { lastDate: st.lastDate, current: st.current, longest: st.longest, freezes: st.freezes };
-  const inGuild = !!store.household.guild?.members?.[id];
+  const inGroup = !!store.household.group?.members?.[id];
   const base = G.xpForWorkout(clean.volume, clean.reps, clean.durationSecs);
-  const xp = G.applyTalentEffects(base, g.talentRanks, { volume: clean.volume, streak: g.streak.current, friends: store.players.length - 1, inGuild });
+  const xp = G.applyTalentEffects(base, g.talentRanks, { volume: clean.volume, streak: g.streak.current, friends: store.players.length - 1, inGroup });
   const prs = G.detectPRs(clean.exercises, g.records);
   rec.xp = xp; rec.prs = prs;
   const { levelUp } = grantXP(store, id, xp, { t: now });

@@ -1,8 +1,8 @@
 /**
- * Guild Raids — boss catalog, weekly rotation and damage maths.
+ * Group Raids — boss catalog, weekly rotation and damage maths.
  * Import-only (files under functions/_lib/ are not routed).
  *
- * Every guild fights the same boss in a given week. The boss is chosen
+ * Every group fights the same boss in a given week. The boss is chosen
  * deterministically from the week number so no cron job or shared state is
  * needed: two workers on two continents agree on the boss for free.
  */
@@ -26,8 +26,8 @@ export function weekIndex(epoch) {
 
 /**
  * Fixed catalog. `id` is the primary key in raid_bosses; `base_hp` is the hp
- * for a one-person guild and is multiplied by the member count when a raid is
- * opened (see hpForGuild). One hp point == one pound of volume.
+ * for a one-person group and is multiplied by the member count when a raid is
+ * opened (see hpForGroup). One hp point == one pound of volume.
  */
 export const BOSS_CATALOG = [
   {
@@ -120,16 +120,16 @@ export const BOSS_CATALOG = [
   },
 ];
 
-/** The boss every guild fights in the week containing `epoch`. */
+/** The boss every group fights in the week containing `epoch`. */
 export function bossForWeek(epoch) {
   return BOSS_CATALOG[weekIndex(epoch) % BOSS_CATALOG.length];
 }
 
-export const MAX_GUILD_MEMBERS = 50;
+export const MAX_GROUP_MEMBERS = 50;
 
-/** Boss hp scales with guild size so a 3-person crew and a 50-person crew both have a fight. */
-export function hpForGuild(boss, memberCount) {
-  const members = Math.min(MAX_GUILD_MEMBERS, Math.max(1, Math.floor(Number(memberCount) || 1)));
+/** Boss hp scales with group size so a 3-person crew and a 50-person crew both have a fight. */
+export function hpForGroup(boss, memberCount) {
+  const members = Math.min(MAX_GROUP_MEMBERS, Math.max(1, Math.floor(Number(memberCount) || 1)));
   return Math.round(boss.base_hp * members);
 }
 

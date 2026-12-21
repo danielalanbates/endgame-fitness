@@ -128,7 +128,7 @@ function signIn() {
 }
 function picker() {
   const tiles = store.players.map(p => { const g = L.game(store, p.id); return `<button class="ptile" data-act="pickPlayer" data-id="${p.id}">${badge(p)}${p.pinHash ? `<span class="lock">${I("lock")}</span>` : ""}<b>${esc(p.name)}</b><small>Level ${g.level} · ${R.rankBand(g.level)}</small></button>`; }).join("");
-  return `<main class="center-card wide"><section class="card"><h1 class="grad">Who's training?</h1><p class="muted">Everyone on this device gets their own hero, quests and streak. Train together as a household guild.</p>
+  return `<main class="center-card wide"><section class="card"><h1 class="grad">Who's training?</h1><p class="muted">Everyone on this device gets their own hero, quests and streak. Train together as a household group.</p>
   <div class="pgrid">${tiles}<button class="ptile add" data-act="editPlayer"><span class="badge-av dashed">+</span><b>Add player</b></button></div>
   <label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label>
   ${store.players.length ? `<p class="caption">Long-press or right-click a player to edit or delete. <button class="btn link" data-act="managePlayers">Edit players</button></p>` : ""}</section></main>`;

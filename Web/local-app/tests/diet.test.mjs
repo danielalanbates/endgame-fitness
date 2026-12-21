@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as D from "../diet.mjs";
 import * as N from "../nutrition.mjs";
+import * as T from "../diet-targets.mjs";
 import { PURSUIT_GOALS } from "../goals.mjs";
 
 const TODAY = "2026-12-19";
@@ -175,4 +176,36 @@ test("a Portion Daily diary brings every setting across, once, without overwriti
   assert.equal(merged.customFoods[0].name, "House bread");
   assert.equal(merged.daily["2026-12-18"].waterMl, 500);
   assert.equal(N.autoImportNutrition(merged, pd, TODAY), merged, "second run is a no-op");
+});
+
+test("eating pattern: the app's pick follows the goal", () => {
+  assert.equal(T.resolveDietStyle("keto", {}), "keto", "an explicit pattern is untouched");
+  assert.equal(T.resolveDietStyle("app", { trained: true }), "highProtein");
+  assert.equal(T.resolveDietStyle("app", { inDeficit: true }), "highProtein");
+  assert.equal(T.resolveDietStyle("app", { phaseKind: "gain" }), "highProtein");
+  assert.equal(T.resolveDietStyle("app", {}), "balanced", "an idle maintainer gets the balanced split");
+  assert.equal(T.resolveDietStyle(undefined, {}), "balanced");
+});
+
+test("the app's pick raises protein while building or dieting", () => {
+  const lifter = { sex: "male", birthYear: 1992, heightCm: 178, resistanceTraining: true, activity: "moderate", screen: { conditions: [] } };
+  const args = { profile: lifter, kg: 82, today: "2026-12-20", phaseKind: "loss", inDeficit: true, safety: { limits: {}, allow: {} } };
+  const app = T.proteinTarget({ ...args, dietStyle: "app" });
+  const high = T.proteinTarget({ ...args, dietStyle: "highProtein" });
+  const bal = T.proteinTarget({ ...args, dietStyle: "balanced" });
+  assert.equal(app.perKg, high.perKg);
+  assert.ok(app.perKg > bal.perKg, "a dieting lifter gets the higher end");
+  assert.ok(app.notes.some(n => /app's pick/i.test(n.text)), "the pick says why");
+  const couch = { ...lifter, resistanceTraining: false, activity: "light" };
+  const idleArgs = { profile: couch, kg: 82, today: "2026-12-20", phaseKind: "maintenance", inDeficit: false, safety: { limits: {}, allow: {} } };
+  assert.equal(T.proteinTarget({ ...idleArgs, dietStyle: "app" }).perKg, T.proteinTarget({ ...idleArgs, dietStyle: "balanced" }).perKg);
+});
+
+test("the app's pick splits fat like a balanced pattern", () => {
+  const split = T.macroSplit({ kcal: 2500, proteinG: 160, basisKg: 82, profile: { resistanceTraining: true }, inDeficit: true, diet: { style: "app" }, safety: { allow: {} } });
+  assert.equal(split.pattern, "balanced");
+});
+
+test("recommended defaults: the app's pick is the eating pattern", () => {
+  assert.equal(N.defaultNutritionSettings().dietStyle, "app");
 });
