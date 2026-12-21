@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.10] - 2026-12-21: Pause or no pause on every lift
+
+Daniel: speeds and pauses should be programmed for each exercise, kept simple — just pause or no pause.
+
+### Added
+- Every rep-based lift is now programmed pause or no pause (`pauseFor`): dead-stop work (deadlifts, trap bar, box and paused squats) always pauses, Olympic and ballistic work (snatch, clean, jerk, push press, swings, slams, jumps) never does, and everything else pauses only when the goal is building muscle. A "Pause each rep" chip shows in the exercise header; swaps re-program it with the new lift.
+
 ## [7.93.9] - 2026-12-21: Lighter swaps get higher reps
 
 Daniel: switching Romanian deadlifts from the 125 lb barbell to the 50s kept the same reps, so the lighter set did far less work.
