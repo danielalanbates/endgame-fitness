@@ -230,6 +230,11 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .sethead, .setrow { display: grid; grid-template-columns: 28px minmax(54px, 1fr) minmax(56px, 1fr) minmax(48px, .8fr) minmax(48px, .8fr) 44px 28px; gap: 4px; align-items: center; }
 .sethead { font-size: .7rem; color: var(--muted); font-weight: 700; }
 .setrow input, .setrow select { min-height: 44px; padding: 6px; text-align: center; }
+/* The ▲▼ arrows overlaid on the right edge of the reps box: tap to step, or type straight in. */
+.rep-spin-wrap { position: relative; display: block; min-width: 0; }
+.rep-spin-wrap input { width: 100%; padding-right: 22px; }
+.rep-spin { position: absolute; right: 3px; top: 4px; bottom: 4px; display: flex; flex-direction: column; width: 18px; }
+.rep-spin button { flex: 1; border: 0; background: none; color: var(--muted); font-size: .55rem; line-height: 1; padding: 0; min-height: 0; cursor: pointer; }
 .setrow .prev { border: 0; background: none; color: var(--muted); font-size: .8rem; min-height: 44px; padding: 0; overflow: hidden; text-overflow: ellipsis; }
 .setrow .check { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 800; }
 /* The ✓ box: a faint tick says "tap me", the next one to tap gets a purple ring, and the column is labelled DONE. */
@@ -410,7 +415,7 @@ dl.why { margin: 0; } dl.why dt { font-weight: 700; margin-top: 8px; } dl.why dd
 details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses summary { cursor: pointer; }
 
 /* Compact workout (2026-12-02) */
-.workout .card.ex { padding: 10px 12px; margin: 6px 0; }
+.workout .card.ex { padding: 10px 12px; margin: 6px 0; scroll-margin-top: 108px; } /* auto-scroll lands the card below the sticky timer bars */
 .workout .card.ex small { display: block; line-height: 1.25; }
 .ex .hint { margin: 3px 4px 3px 0; }
 .workout .sets { gap: 2px; margin: 4px 0; }

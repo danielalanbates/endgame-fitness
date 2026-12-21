@@ -60,14 +60,15 @@ export function supersetPartner(exercises, i) {
   const e = exercises[i];
   for (const j of group.slice(at + 1)) {
     const p = exercises[j];
-    if (p && !p.closed && p.sets.some(s => !s.completed) && doneSets(p) < doneSets(e)) return j;
+    if (p && !p.skipped && p.sets.some(s => !s.completed) && doneSets(p) < doneSets(e)) return j;
   }
   return null;
 }
 
-/** The next exercise with sets still to do, after `i` first, then any earlier one. Null when the workout is finished. */
+/** The next exercise with sets still to do, after `i` first, then any earlier one. Null when the workout is finished.
+ *  A folded-away card still counts: collapsing is not finishing (only a skip is). */
 export function nextOpen(exercises, i) {
-  const open = x => x && !x.closed && x.sets.some(s => !s.completed);
+  const open = x => x && !x.skipped && x.sets.some(s => !s.completed);
   for (let j = i + 1; j < exercises.length; j++) if (open(exercises[j])) return j;
   for (let j = 0; j < i; j++) if (open(exercises[j])) return j;
   return null;

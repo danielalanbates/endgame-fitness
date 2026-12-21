@@ -27,7 +27,7 @@ export const PRIORITIES = [
   { id: "sport", label: "Sport performance", goal: "General Fitness", icon: "⚡" },
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
-export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head"];
+export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head", "Abdomen", "Chest"];
 /** Focus areas (Daniel, 2026-12-19): body parts follow the engine's own muscle groups, plus the two
  *  anaerobic energy systems. Up to three; they boost volume and bend the week's mix toward them. */
 export const FOCUS_SYSTEMS = [["phosphagen", "Explosive power (ATP-PC)"], ["glycolytic", "Lactate power (glycolytic)"]];
@@ -105,12 +105,31 @@ export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 
 /** Lifts the Swift catalog does not tag for these areas (Swift tags only Shoulder, Knee and Low back). */
 export const EXTRA_FLAGS = (() => {
+  // Abdomen pain keeps out anything that braces the midsection under load; supported machines and light arms stay.
+  const ABD_LIFTS = ["Back Squats", "Barbell Box Squats", "Front Squats", "Goblet Squats", "Safety Bar Squats", "Pistol Squats", "Bodyweight Squats", "Box Squats", "Belt Squats",
+    "Leg Press", "Deadlifts", "Trap Bar Deadlifts", "High-Handle Trap Bar Deadlifts", "Dumbbell Romanian Deadlifts", "Romanian Deadlifts", "Kettlebell Swings",
+    "Back Extensions", "Single-Leg Hip Hinges", "Bulgarian Split Squats", "Split Squats", "Walking Lunges", "Reverse Lunges", "Step-ups",
+    "Overhead Press", "Handstand Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Landmine Press", "Half-Kneeling Landmine Press", "Dumbbell Shoulder Press",
+    "Barbell Rows", "Suspension Rows", "One-Arm Dumbbell Rows", "Inverted Rows", "Weighted Pull-ups", "Pull-ups", "Chin-ups", "Strict Muscle-ups", "Assisted Pull-ups",
+    "Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Ring Dips", "Weighted Dips",
+    "Plank", "Side Plank", "Pallof Press", "Stability Ball Rollouts", "Ab Wheel Rollouts", "L-Sit Hold", "Toes-to-Bar", "Hanging Knee Raises",
+    "Medicine Ball Slams", "Farmer's Carry", "Suitcase Carry", "Barbell Hip Thrusts", "Hip Thrusts", "Wall Sits", "Sliding Leg Curls", "Nordic Curls",
+    "Standing Calf Raises", "Overhead Dumbbell Extensions", "Skull Crushers"];
+  // Chest pain keeps out everything above a light effort: only supported isolation, gentle core and easy walks stay.
+  // Anything not named here that is not easy walking, mobility or breathing is caught by the Chest keyword flags.
+  const CHEST_STAYS = new Set(["Barbell Curls", "Dumbbell Curls", "Hammer Curls", "Cable Curls", "Band Curls",
+    "Cable Pushdowns", "Band Pushdowns", "Lateral Raises", "Cable Lateral Raises", "Band Lateral Raises",
+    "Face Pulls", "Band Face Pulls", "Rear Delt Flyes", "Reverse Snow Angels", "Prone Y-T-W Raises",
+    "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Leg Curls", "Leg Extensions",
+    "Glute Bridges", "Single-Leg Glute Bridges", "Dead Bug", "Bird Dog", "Grip Trainer Squeezes"]);
   const t = {
     Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank",
       "Scapular Push-ups (10)", "Inchworm Walkouts (5)"],
     Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups", "Weighted Pull-ups"],
     Neck: ["Back Squats", "Barbell Box Squats", "Overhead Press", "Pike Push-ups", "Incline Pike Push-ups"],
     Hip: ["Pistol Squats", "Bulgarian Split Squats", "Deadlifts", "Kettlebell Swings", "Front Squats", "Walking Lunges"],
+    Abdomen: ABD_LIFTS,
+    Chest: SP.CATALOG.filter(m => !CHEST_STAYS.has(m.name)).map(m => m.name),
   };
   const out = {};
   for (const [area, names] of Object.entries(t)) for (const n of names) (out[n] ||= []).push(area);
@@ -624,7 +643,7 @@ function sportFinisher(a, gear, room) {
   return null;
 }
 /** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
-const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head"]; // Head: explosive max-effort lifting (migraines)
+const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head", "Abdomen", "Chest"]; // Head: explosive max-effort lifting (migraines); abdomen and chest: no violent bracing or straining
 export const olympicBlocked = (gear, injuries) => (gear.includes("barbell") ? OLYMPIC_FLAGS.filter(f => injuries.includes(f)) : null);
 function olympicBlock(plan, gear, injuries, k, room) {
   if (!plan?.olympic.length || olympicBlocked(gear, injuries)?.length !== 0 || room < 12) return null;
@@ -640,9 +659,14 @@ function eventBlock(plan, gear, injuries, k, room, used) {
   return SP.item({ kind: "power", name: e.name, sets: e.sets, reps: e.reps, minutes: e.minutes, muscles: {}, event: e.event, ...(e.substitute ? { substitute: true } : {}) });
 }
 function powerBlock(ctx) {
-  if (ctx.injuries.includes("Knee") || ctx.injuries.includes("Hip") || ctx.injuries.includes("Head")) return SP.item({ kind: "power", name: "Medicine Ball Chest Pass", sets: 3, reps: "5", minutes: 4, muscles: {} });
-  if (ctx.gear.includes("kettlebell") && !ctx.injuries.includes("Low back")) return SP.item({ kind: "power", name: "Kettlebell Swings (explosive)", sets: 3, reps: "8", minutes: 4, muscles: {} });
-  return SP.item({ kind: "power", name: ctx.beginner ? "Low Box Jumps" : "Box Jumps", sets: 3, reps: "3", minutes: 4, muscles: {} });
+  const inj = ctx.injuries || [];
+  if (inj.includes("Chest")) return null; // chest pain: no power work at all, easy days only
+  const pick = names => names.find(n => !injuryFlags(n).some(f => inj.includes(f)));
+  const make = name => SP.item({ kind: "power", name, sets: 3, reps: name === "Medicine Ball Chest Pass" ? "5" : name === "Kettlebell Swings (explosive)" ? "8" : "3", minutes: 4, muscles: {} });
+  const name = (inj.includes("Knee") || inj.includes("Hip") || inj.includes("Head"))
+    ? pick(["Medicine Ball Chest Pass"])
+    : pick(ctx.gear.includes("kettlebell") && !inj.includes("Low back") ? ["Kettlebell Swings (explosive)", "Medicine Ball Chest Pass"] : [ctx.beginner ? "Low Box Jumps" : "Box Jumps", "Medicine Ball Chest Pass"]);
+  return name ? make(name) : null;
 }
 const finite = v => typeof v === "number" && Number.isFinite(v);
 /** Monday 00:00 (local) of the week holding `ms` (mirrors program-model weekStart; no import: it imports us). */
@@ -776,7 +800,7 @@ function buildProgram(a, w, calibration, zone2) {
     let items = s.items;
     if (lifting) {
       const used = new Set(items.map(it => it.name));
-      if (pow) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, powerBlock(c)); }
+      if (pow) { const pb = powerBlock(c); if (pb) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, pb); } }
       if (sport) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, sport); }
       if (skill) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, SP.item({ kind: "power", name: skill.name, sets: skill.sets, reps: skill.reps, minutes: 4, muscles: {}, skill: skill.skill })); }
       if (evt) { const at = items.findIndex(it => it.kind === "lift"); items.splice(at < 0 ? items.length : at, 0, evt); }
@@ -1314,6 +1338,8 @@ const KEYWORD_FLAGS = [
   [/deadlift|good morning|barbell row|bent.over|clean/i, ["Low back"]], [/back squat|^squats?$|front squat/i, ["Knee", "Low back"]],
   [/lunge|jump|pistol|leg extension|split squat/i, ["Knee"]], [/skull|close.grip|tricep extension/i, ["Elbow"]],
   [/^(?!neutral-wrist).*(push.?up|handstand|burpee|plank)/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
+  [/^(?!.*\bleg swings?\b).*\b(squat|deadlift|lunges?|split squats?|bulgarian|step.?ups?|overhead press|handstand|hanging|pull.?ups?|chin.?ups?|muscle.?ups?|toes.?to.?bar|planks?|side planks?|dead bugs?|bird dogs?|roll ?outs?|ab wheels?|pallof|crunches?|sit.?ups?|leg raises?|superman|flutter kicks?|good mornings?|hip hinges?|swings?|snatch|cleans?(?!ing)|jerks?|thrusters?|carries|farmers?|suitcases?|slams?|burpees?|climbers?|mountain climbers?|wall sits?|back extensions?|push.?ups?|dips?|barbell rows?|bent.?over rows?|single.?arm (dumbbell )?rows?|dumbbell rows?|suspension rows?|inverted rows?|ring rows?|intervals?)\b/i, ["Abdomen"]],
+  [/^(?!.*\b(leg swings?|pull-aparts?)\b).*\b(press(?!.*curl)|pull.?(ups?|downs?|through)|push(?![- ]?downs?)(.?ups?)?|rows?|squat|deadlift|lunge|swing|snatch|jerk|carry|slam|burpee|climb\w*|jump|sprint|thruster|battle|kettlebell|roll ?outs?|pallof|planks?|crunches?|sit.?ups?|flutter kicks?|kicks?|dips?|chin.?ups?|muscle.?ups?|superman|tobata|amrap|emom|chipper|intervals?|hiit|metcon|conditioning|running|jogging|rowing|skiing|swimming|wall balls?|box jumps?|step.?ups?)\b/i, ["Chest"]],
 ];
 
 // ---------- Schedule for the app ----------

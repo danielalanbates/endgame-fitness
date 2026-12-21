@@ -654,6 +654,15 @@ export function build(spec, ctx, avoid = new Set()) {
       const n = short ? Math.min(5, Math.max(3, Math.floor((len - warm - cool) / 5))) : Math.min(6, Math.max(4, Math.floor((len - warm - cool - bal) / 7)));
       const block = n * (hard + easy), nDrills = short ? 2 : 3, raise = warm - nDrills;
       const vm = modalityFor(ctx, "intervals");
+      const trial = `VO2max Intervals: ${hard} min hard / ${easy} min easy (${vm.name})`;
+      if ((ctx.flagsFor ? ctx.flagsFor(trial) : []).some(f => (ctx.injuries || []).includes(f))) {
+        // Hard intervals would load an injury (chest, abdomen): steady Zone 2 at the same length instead.
+        const zw = 5, zc = 5;
+        items = [item({ kind: "warmup", name: "Warm-up: Easy Walk, building to brisk", minutes: zw, aerobic: zw }), zone2(len - zw - zc, ctx),
+          item({ kind: "cardio", name: "Easy Cool-down", minutes: zc, aerobic: zc })];
+        label = "Zone 2 Cardio";
+        break;
+      }
       items = [item({ kind: "warmup", name: `Warm-up: Easy Cardio (${CM.nameOf(vm.id, CM.available(ctx.gear), "pulse")})`, minutes: raise, aerobic: raise })];
       items = items.concat(warmDrillItems([4], nDrills - 1, ctx, new Set([BUILD_UPS])));
       items.push(item({ kind: "warmup", name: `Warm-up: ${BUILD_UPS}`, minutes: 1, warmDrill: true }));

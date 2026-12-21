@@ -337,15 +337,15 @@ ui.autoFinishCheck = autoFinishCheck;
 /** The ⋯ menu entries every exercise card shares: Skip, Note, Move, Remove. */
 function menuTail(e, ei) {
   const limitable = e.tracking === "weighted" || e.tracking === "bodyweight";
-  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${SU.isAssisted(e) || SU.boxKind(e) || typeof e.note === "string" ? "" : `<button data-act="noteEx" data-ei="${ei}">Add Note…</button>`}${limitable ? `<button data-act="limitEx" data-ei="${ei}">What gave out…</button>` : ""}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
+  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${limitable ? `<button data-act="limitEx" data-ei="${ei}">What gave out…</button>` : ""}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
 }
-/** Setup fields under an exercise's title: the box height (box work) and a short note (assisted lifts, box work, or any exercise that has one). */
+/** Setup fields under an exercise's title: the box height (box work) and a short note, on every exercise. The note
+ *  carries over from last time on its own (setup.mjs remembers it at save and restores it on a fresh card). */
 function setupRow(e, ei) {
-  const u = unit(), box = SU.boxKind(e) ? e.boxIn > 0 : false, hasNote = SU.isAssisted(e) || SU.boxKind(e) || typeof e.note === "string";
-  if (!box && !hasNote) return "";
+  const u = unit(), box = SU.boxKind(e) ? e.boxIn > 0 : false;
   const cm = u === "kg", unitWord = cm ? "cm" : "in";
   const boxHtml = box ? `<div class="setup-box" role="group" aria-label="Box height">${I("box")} <span class="setup-lab">Box height</span><button type="button" class="step" data-act="boxStep" data-ei="${ei}" data-d="-1" aria-label="Lower the box">−</button><input inputmode="decimal" value="${SU.boxDisplay(e.boxIn, u)}" data-change="setBox" data-ei="${ei}" aria-label="Box height in ${unitWord}"><b>${unitWord}</b><button type="button" class="step" data-act="boxStep" data-ei="${ei}" data-d="1" aria-label="Raise the box">+</button><small>${e.boxFrom === "last" ? "your last box" : e.boxFrom === "set" ? "your height (remembered)" : "suggested start"}</small></div>` : "";
-  const noteHtml = hasNote ? `<label class="setup-note">${I("note")} <input type="text" maxlength="120" value="${esc(e.note || "")}" placeholder="${SU.isAssisted(e) ? "Note: which band, how it is set up (e.g. 200% length)" : "Note (setup, band, anything to remember)"}" data-change="setExNote" data-ei="${ei}" aria-label="Note for ${esc(e.name)}"></label>` : "";
+  const noteHtml = `<label class="setup-note">${I("note")} <input type="text" maxlength="120" value="${esc(e.note || "")}" placeholder="${SU.isAssisted(e) ? "Note: which band, how it is set up (e.g. 200% length)" : "Note (setup, band, anything to remember)"}" data-change="setExNote" data-ei="${ei}" aria-label="Note for ${esc(e.name)}"></label>`;
   return `<div class="setup-row">${boxHtml}${noteHtml}</div>`;
 }
 /** The one control that finishes a set: a single box with a drop-down menu — RIR numbers on rep-based lifts and
@@ -385,14 +385,14 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight">`;
   const cardio = CL.logsDistance(e), du = CL.distUnit(u), cardioLine = cardio ? CL.exerciseSummary(e, u) : "";
   const prevText = prev => !prev ? "—" : cardio ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle ? ` @${prev.angle}°` : ""}`;
-  return `<section class="card ex ${e.ramp ? "ramp" : ""}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
+  return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
       <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
       <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed ? "timed" : "rated"}${cardio ? " cardio" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${cardio ? `<span>TIME</span><span>${du.toUpperCase()}</span><span>BPM</span>` : timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>${e.tracking === "bodyweight" ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${cardio ? `<input inputmode="decimal" value="${CL.distanceValue(s.distanceM, u)}" placeholder="0" data-change="setDistance" data-ei="${ei}" data-si="${si}" aria-label="Distance in ${du === "km" ? "kilometres" : "miles"} (optional)"><input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">` : ""}`
-        : `${weightCell(s, si)}<input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps">${e.tracking === "bodyweight" ? `<input inputmode="decimal" value="${s.angle ?? ""}" placeholder="°" data-change="setAngle" data-ei="${ei}" data-si="${si}" aria-label="Angle in degrees (optional)">` : ""}`}
+        : `${weightCell(s, si)}<span class="rep-spin-wrap"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><span class="rep-spin" role="group" aria-label="Adjust reps"><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="1" aria-label="One more rep">▲</button><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="-1" aria-label="One fewer rep">▼</button></span></span>${e.tracking === "bodyweight" ? `<input inputmode="decimal" value="${s.angle ?? ""}" placeholder="°" data-change="setAngle" data-ei="${ei}" data-si="${si}" aria-label="Angle in degrees (optional)">` : ""}`}
         ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
       ${cardio ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Add distance for pace, and your average heart rate if you track it. Both are optional.`)}</p>` : ""}
       ${!condensed ? plates : ""}
@@ -468,10 +468,18 @@ function afterSetRest(a, ei, quiet = false) {
 }
 // A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
 ui.afterTabata = (a, ei) => { afterSetRest(a, ei, true); autoFinishCheck(); };
-/** The next box to tap: the first set not yet ticked in the first exercise that is still open. */
+/** After a set is ticked, bring the next box on screen when it sits in another exercise (superset rounds especially). */
+function scrollToNextBox(a, ei) {
+  const next = nextTick(a); if (!next) return;
+  const ni = Number(next.split(":")[0]); if (!Number.isInteger(ni) || ni === ei) return;
+  const card = document.getElementById(`excard-${a.exercises[ni]?.id}`);
+  if (!card) return;
+  try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
+}
+/** The next box to tap: the first set not yet ticked in the first unfinished exercise (folded cards still count). */
 function nextTick(a) {
   for (let i = 0; i < a.exercises.length; i++) {
-    const x = a.exercises[i]; if (x.closed || x.kind === "metcon") continue;
+    const x = a.exercises[i]; if (x.skipped || x.kind === "metcon") continue;
     const si = x.sets.findIndex(s => !s.completed); if (si >= 0) return `${i}:${si}`;
   }
   return "";
@@ -667,7 +675,7 @@ Object.assign(actions, {
   },
   autoFinishNow() { cancelAutoFinish(); actions.finishWorkout(); },
   autoFinishStop() { const a = T().active; cancelAutoFinish(); if (a) { a.noAutoFinish = true; persist(); } render(); note("OK. Tap Finish when you are ready."); },
-  noteEx(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e) return; if (typeof e.note !== "string") e.note = ""; persist(); render(); },
+
   boxStep(el) {
     const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e) return;
     const cm = unit() === "kg", cur = cm ? Math.round(e.boxIn * 2.54) : e.boxIn, next = cur + Number(el.dataset.d) * SU.boxStep(unit());
@@ -691,7 +699,7 @@ Object.assign(actions, {
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
     persist(); render();
-    if (s.completed) autoFinishCheck(); // that may have been the last exercise: the workout finishes itself after a short pause
+    if (s.completed) { autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei)); }
   },
   usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}); persist(); render(); },
   deleteSet(el) { const [, e] = exSet(el); e.sets.splice(Number(el.dataset.si), 1); persist(); render(); autoFinishCheck(); },
@@ -860,6 +868,8 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
   setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); persist(); },
   setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
+  /** The ▲▼ arrows on the reps box: tap to step, or type any number straight into the box. Never finishes the set. */
+  repStep(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, (Number(s.reps) || 0) + Number(el.dataset.d))); persist(); render(); },
   /** The one RIR control on rep-based lifts and power work: tapping −/+ rates the set and finishes it (first tap starts at 2). The finished pill still takes it back. */
   setRirStep(el) {
     const [, , s] = exSet(el);

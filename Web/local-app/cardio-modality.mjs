@@ -23,8 +23,8 @@ export const MODES = Object.freeze(["run", "walk", "bike", "airbike", "row", "sk
 
 /** Injury areas (program-generator INJURY_AREAS) that rule an activity out. */
 export const BLOCKED_BY = Object.freeze({
-  run: ["Knee", "Hip"], stairs: ["Knee", "Hip"], row: ["Low back", "Shoulder"], ski: ["Low back", "Shoulder"],
-  swim: ["Shoulder"], airbike: ["Shoulder", "Elbow", "Wrist"], bike: [], walk: [], elliptical: [],
+  run: ["Knee", "Hip", "Chest"], stairs: ["Knee", "Hip", "Chest"], row: ["Low back", "Shoulder", "Chest"], ski: ["Low back", "Shoulder", "Chest"],
+  swim: ["Shoulder", "Chest"], airbike: ["Shoulder", "Elbow", "Wrist", "Chest"], bike: ["Chest"], walk: [], elliptical: ["Chest"],
 });
 
 // The goals (goals.mjs ids) grouped by what their aerobic base should look like. `list` is the preference order; `rotate`

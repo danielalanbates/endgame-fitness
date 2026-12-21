@@ -19,6 +19,8 @@ export const AREA_TIPS = Object.freeze({
   Neck: { avoid: "Skip heavy shrugs, overhead work and anything that makes you crane your neck.", train: "Lower body and supported upper-body work, keeping your head neutral.", care: "Slow chin tucks and gentle shoulder rolls. Never hold a stretch into pain." },
   Elbow: { avoid: "Skip heavy curls, skull-crushers, dips and hard gripping.", train: "Lighter, higher-rep work with a comfortable grip. Legs and core as usual.", care: "Gentle wrist and forearm movement. Never stretch into pain." },
   Head: { avoid: "Skip heavy lifting that makes you hold your breath, upside-down positions (handstands, pike push-ups) and jarring jumps while a headache is active or building.", train: "Easy walking, light cycling and steady cardio you could talk through; lighter weights with smooth breathing (breathe out on the effort); mobility and stretching.", care: "Drink water, eat regularly, keep the room cool and the lights low if they bother you, and stop if the pain climbs. Never push through an aura or a headache that is building." },
+  Abdomen: { avoid: "Skip squats, deadlifts, overhead pressing, bent-over rows, pull-ups, lunges, carries and direct core work — anything that braces your midsection under load.", train: "Supported machines (chest-supported rows, machine presses, leg curls), light arms and shoulders, and easy walking are usually fine when they do not hurt.", care: "Gentle walking and rest. Get care promptly for severe or sudden pain, or pain with fever, vomiting, or blood in stool or urine." },
+  Chest: { avoid: "Stop exercising. Skip everything that raises your heart rate or makes you strain or hold your breath: lifting, running, intervals, metcon.", train: "Easy walking and gentle mobility only, and only once the pain has fully settled.", care: "Rest now. Chest pain during or after exercise needs prompt medical attention: do not push through it." },
   Other: { avoid: "Skip any movement that brings the pain on.", train: "Train what does not hurt, in a range where it does not hurt.", care: "Short walks and easy movement help most things settle." },
 });
 
@@ -39,6 +41,9 @@ export const AREA_RED_FLAGS = Object.freeze({
     "A headache with fever and a stiff neck, confusion, trouble speaking, loss of vision, or weakness or numbness on one side of the body.",
     "Headaches that start during exercise for the first time, or a change in your usual migraine pattern: tell your doctor before you train hard again.",
   ],
+  Chest: [
+    "Chest pain, pressure, tightness or heaviness during or after exercise: stop and get checked promptly. Call emergency services for severe pain, pain spreading to the arm, neck or jaw, trouble breathing, cold sweats or nausea.",
+  ],
 });
 /** Coming back, for the areas where the general steps do not fit. */
 export const AREA_RETURN = Object.freeze({
@@ -47,6 +52,17 @@ export const AREA_RETURN = Object.freeze({
     "Start with light weights and smooth breathing, never holding your breath.",
     "Add weight and intensity slowly, a little each session. If a headache starts, stop and log it here.",
     "Your program leaves heavy straining lifts, upside-down moves and jolting jumps out until your log has been quiet for your full hold (4 weeks for a beginner, less at higher goal levels).",
+  ],
+  Abdomen: [
+    "Train only when your abdomen is quiet at rest and in daily life.",
+    "Come back through supported machines first — chest-supported rows, machine presses, leg curls — before free-standing compounds.",
+    "Brace lightly on the first sessions back: slower reps, weight you could lift for several more.",
+    "If pain climbs above 3 out of 10, or it is sore the next day, drop back one step and log it here.",
+  ],
+  Chest: [
+    "Do not train through chest pain. Come back only once cleared and pain-free at rest.",
+    "First sessions back: easy walking only, then light isolation if walking stays pain-free.",
+    "If chest pain returns at any point, stop and get checked again.",
   ],
 });
 /** How to come back after the program has been routing around it. */

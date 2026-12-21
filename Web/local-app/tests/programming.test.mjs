@@ -302,7 +302,7 @@ test("metcon respects injuries: flagged moves are filtered, with fallback when n
   for (const m of it.movements) assert.deepEqual(G.injuryFlags(m.name).filter(f => ["Wrist", "Knee"].includes(f)), [], `${m.name} is safe`);
   assert.ok(!it.movements.some(m => m.name === "Pushups" || m.name === "Bodyweight Walking Lunge"), "flagged moves are out");
   const empty = G.metconItem("amrap", { minutes: 12, injuries: ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"] });
-  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).length === 0));
+  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).filter(f => ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"].includes(f)).length === 0));
 });
 
 test("desire-weighted programming: metcon mains for conditioning-first, myo/rest-pause/giants by top priority", () => {
@@ -359,7 +359,7 @@ test("chipper flavor follows fat-loss desire with room, and respects injuries", 
   assert.ok(it.movements.every(m => G.injuryFlags(m.name).every(f => f !== "Knee")), "no knee-loading moves");
   assert.ok(it.movements.length >= 2);
   const empty = G.metconItem("chipper", { minutes: 20, injuries: ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"] });
-  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).length === 0));
+  assert.ok(empty === null || empty.movements.every(m => G.injuryFlags(m.name).filter(f => ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow"].includes(f)).length === 0));
 });
 
 test("fat-loss-first programs earn chippers; muscle-first programs stay classic", () => {
