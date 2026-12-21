@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.6] - 2026-12-21: Olympic lifts get first-session load estimates
+
+Daniel, mid-workout: "Power Snatch started at 45 pounds and it wants me to continue using 45 pounds for the whole five sets."
+
+### Fixed
+- No load rule matched snatches, cleans, jerks or push presses, so there was never an estimate behind them. They now estimate from the deadlift e1RM (snatch 0.55, clean 0.7, jerk 0.75; push press 0.75 of bench), placed ahead of the generic squat/press rules so "Squat Snatch" reads as a snatch. Classic lifts read exactly as before.
+
 ## [7.93.5] - 2026-12-21: Practice set programs its reps; one RIR control; Mac-sized menus
 
 Daniel: "Warm-up: Practice Set of Bodyweight Squats (1 easy set at half your reps) this doesn't actually program a number of reps for me" + "exercises that have reps don't need a timer" + "it doesn't need a separate RPE and RIR input" + "on the mac the RPE button is massive".
