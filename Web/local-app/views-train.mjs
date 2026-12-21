@@ -584,7 +584,7 @@ function swapInto(a, i, name) {
   const old = a.exercises[i], base = name, p = T().customProgram, isLift = p && PM.implementsFor(base, p).length, imp = isLift ? PM.implementOf(base, p) : null;
   const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
   Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name, planned: old.planned }, isLift ? { baseName: base, implement: imp } : {});
-  const rx = PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+  const rx = PM.prescribeSwap(ex, old, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
   ex.sets = rx.sets; ex.coachNote = rx.note; ex.sets0 = old.sets0 ?? ex.sets.length;
   SU.applySetup(ex, T().setupMemory, setupCtx(ex));
   a.exercises[i] = ex; return ex;
@@ -744,7 +744,7 @@ Object.assign(actions, {
     const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
     const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets });
-    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+    const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.coachNote = rx.note; a.exercises[ui.sheet.ei] = ex;
     persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.`);
   },
@@ -754,7 +754,7 @@ Object.assign(actions, {
     const ex = makeExercise({ name: PM.displayName(old.baseName, g), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
     Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
     const done = old.sets.filter(s => s.completed);
-    const rx = PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+    const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = [...done, ...rx.sets.slice(done.length)]; ex.coachNote = rx.note;
     a.exercises[Number(el.dataset.ei)] = ex; persist(); render();
   },
