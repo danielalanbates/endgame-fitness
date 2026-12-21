@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.9] - 2026-12-21: Lighter swaps get higher reps
+
+Daniel: switching Romanian deadlifts from the 125 lb barbell to the 50s kept the same reps, so the lighter set did far less work.
+
+### Fixed
+- Substitute, program-swap, and implement-switch paths now prescribe through `prescribeSwap`: when the new total load (dumbbells count per hand) lands 5%+ lighter, the rep range scales up to hold the work constant (8–12 becomes 10–15 for 125 → 2×50), capped at 30 reps and 2× scaling, with the change spelled out in the coach note. High-rep schemes are left alone.
+
 ## [7.93.8] - 2026-12-21: Log the angle on bodyweight sets
 
 Daniel: the coach note says to "make the angle harder" on bodyweight squats, but there was nowhere to enter it.

@@ -484,6 +484,34 @@ export function prescribeSets(ex, program, pos, opts = {}) {
   if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
   return rx;
 }
+/** Total load of a set weight: dumbbell prescriptions are per hand, everything else is the loaded total. */
+export function totalLoadOf(ex, weight) {
+  return (ex?.implement === "dumbbell" ? 2 : 1) * (weight || 0);
+}
+/** When a swap moves to a lighter total load, raise the rep range to hold the work roughly constant
+ *  (125 lb barbell RDL → 2×50 lb dumbbells turns 8–12 into 10–15). Returns the new range or null. */
+export function compensateReps(oldEx, newEx) {
+  const ow = oldEx?.sets?.find(s => s.weight > 0)?.weight, nw = newEx?.sets?.find(s => s.weight > 0)?.weight;
+  const omin = oldEx?.targetRepMin, omax = oldEx?.targetRepMax;
+  if (!ow || !nw || omin == null || omax == null || omax >= 30) return null;
+  const ratio = totalLoadOf(newEx, nw) / totalLoadOf(oldEx, ow);
+  if (!(ratio < 0.95)) return null;
+  const f = Math.min(1 / ratio, 2);
+  const repMin = Math.max(omin, Math.round(omin * f)), repMax = Math.min(30, Math.round(omax * f));
+  return repMax > repMin ? { repMin, repMax } : null;
+}
+/** prescribeSets for a swapped/substituted exercise: when the new implement loads lighter, the rep range
+ *  is raised first so the re-prescription targets the same work. */
+export function prescribeSwap(ex, oldEx, program, pos, opts = {}) {
+  const rx = prescribeSets(ex, program, pos, opts);
+  ex.sets = rx.sets;
+  const bump = compensateReps(oldEx, ex);
+  if (!bump) return rx;
+  Object.assign(ex, { targetRepMin: bump.repMin, targetRepMax: bump.repMax });
+  const rx2 = prescribeSets(ex, program, pos, opts);
+  rx2.note = `${rx2.note || ""} Reps up ${oldEx.targetRepMin}–${oldEx.targetRepMax} → ${bump.repMin}–${bump.repMax}: lighter load, same work.`.trim();
+  return rx2;
+}
 /** Metcon + intensifier rows. Metcon rounds stay fixed (no autoregulation: the protocol IS the progression);
  *  myo/rest-pause lift the SmartCoach/seeded weight of the underlying lift with an intensified rep scheme. */
 function metconSets(ex) {
