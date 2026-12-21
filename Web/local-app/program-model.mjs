@@ -16,6 +16,7 @@ import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
+import { lastLimiter } from "./tools.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -354,8 +355,12 @@ export const IMPLEMENT_LABEL = { barbell: "Barbell", dumbbell: "Dumbbell", kettl
   suspension: "Suspension", medicineBall: "Medicine Ball", slamBall: "Slam Ball", stabilityBall: "Stability Ball", machine: "", pullupBar: "", abWheel: "", gripTrainer: "" };
 export const IMPLEMENT_CHIP = { ...IMPLEMENT_LABEL, machine: "Machine", pullupBar: "Bar", abWheel: "Ab Wheel", gripTrainer: "Grip Trainer" };
 const IMPL_WORDS = /\b(Barbell|Dumbbell|Kettlebell|Cable|Band|Bodyweight|Suspension|Medicine Ball|Slam Ball|Stability Ball)\b\s*/g;
+/** Base names retired in favor of clearer ones: shown everywhere under the new name, programmed under the old. */
+export const RENAMED_LIFTS = { "Romanian Deadlifts": "Stiff-Legged Deadlifts", "Dumbbell Romanian Deadlifts": "Dumbbell Stiff-Legged Deadlifts" };
+export const renameLift = base => RENAMED_LIFTS[base] || base;
 /** Every programmed exercise is written "<Implement> <Exercise>": implement words inside the catalog name are moved to the front. */
 export function displayName(base, implement) {
+  base = renameLift(base);
   const label = IMPLEMENT_LABEL[implement] ?? "";
   if (!label) return base;
   if (new RegExp(`^${label}[-–]`, "i").test(base)) return base; // "Band-Assisted Pull-ups" already starts with its implement (it used to come out as "Band -Assisted Pull-ups")
@@ -483,8 +488,13 @@ export function prescribeSets(ex, program, pos, opts = {}) {
     unit: opts.unit || "lb", equipment: imp || "barbell" });
   if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
   if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);
+  const lim = lastLimiter(ex.key, opts.sessions || []);
+  if (lim && !(ex.primaryMuscles || []).includes(lim.muscle) && LIMITER_TIPS[lim.muscle])
+    rx.note = `${rx.note || ""} Last time your ${lim.muscle} gave out first — ${LIMITER_TIPS[lim.muscle]} today.`.trim();
   return rx;
 }
+/** What to suggest when a non-target muscle gives out first: named once, the next time the lift is programmed. */
+const LIMITER_TIPS = { forearms: "bring lifting straps", "lower back": "wear a belt and brace hard", breathing: "take longer rests between sets" };
 /** Pause or no pause, programmed per lift: dead-stop work always pauses, Olympic and ballistic work never
  *  does, everything else pauses only when the goal is building muscle. */
 export function pauseFor(base, goal) {

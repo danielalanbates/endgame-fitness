@@ -53,7 +53,8 @@ test("a logged box squat counts as a back squat at weight / BOX_FACTOR for the n
   // The note's back-squat figure is what the box load is computed from: box = roundToLoadable(X × 0.9). A 200 lb box is a 222 lb back-squat equivalent, so X should be in that neighbourhood.
   const x = Number(/as hard as (\d+(?:\.\d)?) lb back squat/.exec(rx.note)?.[1]);
   assert.ok(x >= 180 && x <= 240, `back-squat figure ${x} should be near the 222 lb equivalent`);
-  assert.equal(top, roundToLoadable(x * PM.BOX_FACTOR, "lb", "barbell"));
+  // The logged 5s fall under the planned range, so regulation drops a step below the 200 lb equivalent.
+  assert.equal(top, roundToLoadable(x * PM.BOX_FACTOR, "lb", "barbell") - 5);
   assert.ok(rx.note.includes(`Box squats: ${rx.sets[0].reps} reps `));
 });
 

@@ -336,7 +336,8 @@ function runAutoFinish() {
 ui.autoFinishCheck = autoFinishCheck;
 /** The ⋯ menu entries every exercise card shares: Skip, Note, Move, Remove. */
 function menuTail(e, ei) {
-  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${SU.isAssisted(e) || SU.boxKind(e) || typeof e.note === "string" ? "" : `<button data-act="noteEx" data-ei="${ei}">Add Note…</button>`}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
+  const limitable = e.tracking === "weighted" || e.tracking === "bodyweight";
+  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${SU.isAssisted(e) || SU.boxKind(e) || typeof e.note === "string" ? "" : `<button data-act="noteEx" data-ei="${ei}">Add Note…</button>`}${limitable ? `<button data-act="limitEx" data-ei="${ei}">What gave out…</button>` : ""}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
 }
 /** Setup fields under an exercise's title: the box height (box work) and a short note (assisted lifts, box work, or any exercise that has one). */
 function setupRow(e, ei) {
@@ -374,6 +375,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   }
   const targetChip = e.targetRir != null ? `<span class="chip hint">Target: ${e.targetRir} RIR${e.restSec ? ` · rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : ""}</span>` : "";
   const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint">Pause each rep</span>` : "";
+  const limitChip = e.limiter && !timed && !isWarm ? `<span class="chip hint">Gave out: ${esc(e.limiter.charAt(0).toUpperCase() + e.limiter.slice(1))}</span>` : "";
   const sugChip = sug && !e.coachNote && !assisted ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
   const assistChip = assisted ? `<span class="chip hint">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u}` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} (edit it)`}</span>` : "";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
@@ -383,9 +385,9 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="Weight">`;
   const cardio = CL.logsDistance(e), du = CL.distUnit(u), cardioLine = cardio ? CL.exerciseSummary(e, u) : "";
   const prevText = prev => !prev ? "—" : cardio ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle ? ` @${prev.angle}°` : ""}`;
-  return `<section class="card ex ${e.ramp ? "ramp" : ""}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
+  return `<section class="card ex ${e.ramp ? "ramp" : ""}"><div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${isWarm ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
       <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button>${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
-      <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      <div class="ex-meta-row">${implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}</div>${setupRow(e, ei)}${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed ? "timed" : "rated"}${cardio ? " cardio" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${cardio ? `<span>TIME</span><span>${du.toUpperCase()}</span><span>BPM</span>` : timed ? "<span>TIME</span>" : `<span>${unitHead}</span><span>REPS</span>${e.tracking === "bodyweight" ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${rated ? "RIR" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => `<div class="setrow ${s.completed ? "done" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
@@ -394,7 +396,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
         ${effortCell(s, ei, si, nextBox === `${ei}:${si}`, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e))}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`).join("")}</div>
       ${cardio ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Add distance for pace, and your average heart rate if you track it. Both are optional.`)}</p>` : ""}
       ${!condensed ? plates : ""}
-      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button>${condensed ? plates : ""}</div></section>`;
+      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
 }
 /** Fill empty weights with a best estimate from the profile (no history yet). Reps default to 8 with 2 in reserve. */
 function withEstimates(ex, sets) {
@@ -682,10 +684,9 @@ Object.assign(actions, {
       if (!e.ramp) { a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; }
       a.xp += gain;
       NV.haptic("tap", T().settings, { fromTap: true }); // a small tick on phones (iPhone too, see native.mjs)
-      // The last set ticked completes the exercise: its card folds into one line (open it again from there). An AMRAP keeps
-      // adding rounds, so it never folds on its own.
+      // The card stays open when the last set is ticked: the player folds it with the Done button below.
+      // An AMRAP keeps adding rounds, so it never counts itself done.
       const exerciseDone = e.protocol !== "amrap" && e.sets.length > 0 && e.sets.every(x => x.completed);
-      if (exerciseDone) e.closed = true;
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
@@ -1073,6 +1074,17 @@ export function trainSheets(s) {
       <label class="field">Note<input name="painNote" maxlength="280" placeholder="Optional"></label>
       <button class="btn primary" data-act="savePain">Save pain entry</button>
       ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.area ? " · " + esc(m.area) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
+    </div></div>`;
+  }
+  if (s.name === "limitForm") {
+    const e = T().active?.exercises?.[s.ei]; if (!e) return "";
+    const seen = new Set();
+    const opts = [...(e.primaryMuscles || []), "forearms", "lower back", "breathing"].filter(m => { const k = m.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    const cap = m => m.charAt(0).toUpperCase() + m.slice(1);
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>What gave out first?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+      <p class="caption">${esc(e.name)}: nothing changes today. Next time this lift is programmed, the coach note will suggest a fix.</p>
+      <label class="field">Muscle<select name="limiter"><option value="">Nothing — clear it</option>${opts.map(m => `<option value="${esc(m)}" ${e.limiter === m ? "selected" : ""}>${esc(cap(m))}</option>`).join("")}</select></label>
+      <button class="btn primary" data-act="saveLimiter">Save</button>
     </div></div>`;
   }
   if (s.name === "howTo") {

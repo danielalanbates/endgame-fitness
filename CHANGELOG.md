@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.11] - 2026-12-21: Done button, responsive loads, limiter log, stiff-legged naming
+
+Daniel: exercises should not auto-close (a Done button instead); missing reps should reprogram the lift lighter and overshooting should push it heavier; log what muscle gave out first for a next-time equipment fix; the Romanian deadlift should read as the stiff-legged deadlift.
+
+### Added
+- Each exercise now ends with a Done button (enabled once every set is logged) instead of folding itself away when the last set is ticked.
+- Missed reps reprogram the lift: a set under the range drops the load a step so the range is hittable (bodyweight holds, nothing lighter to go to), missed sets also trim a set, and blowing past the top of the range on every set loads two steps up. The coach note spells out each change.
+- "What gave out…" in the exercise menu logs the limiting muscle. Nothing changes that day; the next time the lift is programmed the coach note suggests the fix (forearms → straps, lower back → belt, breathing → longer rests). A fresh log without a limiter clears the old one.
+
+### Fixed
+- Romanian deadlifts display as stiff-legged deadlifts (barbell and dumbbell) everywhere — workout, program, swaps — while programming, history, and How-To guides keep working under the old keys via aliases.
+
 ## [7.93.10] - 2026-12-21: Pause or no pause on every lift
 
 Daniel: speeds and pauses should be programmed for each exercise, kept simple — just pause or no pause.

@@ -6,7 +6,7 @@
 // Deload weeks, metcon and timed or intensifier protocols are left alone, and so is a lift with no session in 14 days.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { roundToLoadable, increment } from "./smart-coach.mjs";
-import { fromDisplay } from "./tools.mjs";
+import { fromDisplay, keysFor } from "./tools.mjs";
 
 export const LOOKBACK_DAYS = 14, MIN_SETS = 2;
 const DAY_MS = 86400000;
@@ -20,7 +20,7 @@ export function lastExposure(sessions, ex, now = Date.now()) {
     .filter(x => Number.isFinite(x.at) && now - x.at <= LOOKBACK_DAYS * DAY_MS && x.at <= now + DAY_MS)
     .sort((a, b) => b.at - a.at);
   for (const { s } of recent) {
-    const e = (s.exercises || []).find(x => keyOf(x) === key);
+    const e = (s.exercises || []).find(x => keysFor(key).includes(keyOf(x)));
     if (!e) continue;
     const sets = (e.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0)
       .map(x => ({ reps: Number(x.reps), weight: Number(x.weight) || 0 }));
@@ -45,24 +45,27 @@ export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = 
   const missed = done < planned;
   const shortReps = last.sets.some(s => s.reps < lo);
   const raise = !watch && !missed && last.sets.every(s => s.reps >= hi);
+  const bigRaise = raise && last.sets.every(s => s.reps >= hi + 2);
   const hold = watch || missed || shortReps;
 
   const cap = Math.max(ex.targetSets ?? 0, ex.baseSets ?? 0, rx.sets.length) + 1;
   const fewer = watch || missed, count = Math.min(cap, Math.max(MIN_SETS, rx.sets.length + (fewer ? -1 : raise ? 1 : 0)));
   const stepLb = fromDisplay(increment(equipment, unit), unit);
-  const raisedTo = raise ? roundToLoadable(heaviest, unit, equipment) + stepLb : null;
+  const raisedTo = raise ? roundToLoadable(heaviest, unit, equipment) + stepLb * (bigRaise ? 2 : 1) : null;
+  const droppedTo = shortReps && !watch ? roundToLoadable(heaviest, unit, equipment) - stepLb : null;
   const rows = Array.from({ length: count }, (_, i) => {
     const r = rx.sets[Math.min(i, rx.sets.length - 1)];
     let weight = r.weight || 0;
     if (weight > 0 && raisedTo) weight = Math.max(weight, raisedTo);
     if (weight > 0 && hold) weight = Math.min(weight, heaviest);
+    if (weight > 0 && droppedTo != null && droppedTo > 0) weight = Math.min(weight, droppedTo);
     return { ...r, weight, completed: false };
   });
 
   const parts = [];
   if (watch) parts.push("Recent pain on this lift: one set fewer and load held.");
-  else if (missed) parts.push(`Last time ${done} of ${planned} sets: one set fewer and load held.`);
-  else if (shortReps) parts.push(`Last time a set fell under ${lo} reps: load held.`);
-  if (raise) parts.push(`Last time every set reached ${hi} reps: ${count > rx.sets.length ? "one more set and " : ""}load up.`);
+  else if (missed) parts.push(`Last time ${done} of ${planned} sets: one set fewer${shortReps && droppedTo > 0 ? " and load down so you can hit the range" : " and load held"}.`);
+  else if (shortReps) parts.push(droppedTo > 0 ? `Last time a set fell under ${lo} reps: load down so you can hit the range.` : `Last time a set fell under ${lo} reps: load held.`);
+  if (raise) parts.push(`Last time every set reached ${hi} reps: ${count > rx.sets.length ? "one more set and " : ""}load up${bigRaise ? " two steps" : ""}.`);
   return { ...rx, sets: rows, note: [parts.join(" "), rx.note].filter(Boolean).join(" ") || rx.note };
 }
