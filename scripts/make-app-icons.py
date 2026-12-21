@@ -27,14 +27,7 @@ def glow(size, cx, cy, r, alpha):
     return layer.filter(ImageFilter.GaussianBlur(r * 0.45))
 
 
-def floor_line(img, cy, half, thick):
-    """The thin ember bar the dragon stands on (the Forge rule line)."""
-    d = ImageDraw.Draw(img)
-    cx = img.width / 2
-    d.rounded_rectangle([cx - half, cy, cx + half, cy + thick], radius=thick / 2, fill=EMBER + (255,))
-
-
-def scene(w, h, logo_h, cy=None, line=True):
+def scene(w, h, logo_h, cy=None):
     img = Image.new("RGBA", (w, h), BG + (255,))
     cy = h / 2 if cy is None else cy
     img.alpha_composite(glow((w, h), w / 2, cy - logo_h * 0.08, logo_h * 0.42, 120))
@@ -42,8 +35,6 @@ def scene(w, h, logo_h, cy=None, line=True):
     logo = LOGO.resize((lw, round(logo_h)), Image.LANCZOS)
     top = round(cy - logo_h / 2)
     img.alpha_composite(logo, (round((w - lw) / 2), top))
-    if line:
-        floor_line(img, top + logo_h + logo_h * 0.035, lw * 0.36, max(2, logo_h * 0.018))
     return img.convert("RGB")
 
 
