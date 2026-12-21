@@ -1052,7 +1052,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 /* Nutrition (7.76.0, merged from Portion Daily) */
 .nut-bar { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 8px; padding: 4px 0; }
 .nut-track { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
-.nut-track i { display: block; height: 100%; background: var(--accent); }
+.nut-track i { display: block; height: 100%; background: var(--c, var(--accent)); }
 .caption.blocked { color: var(--accent-text); }
 
 .feat { list-style: none; padding: 0; margin: 14px 0 4px; display: grid; gap: 8px; text-align: left; }

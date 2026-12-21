@@ -248,3 +248,52 @@ test("photo marks give a waist-to-height and a photo-range body-fat estimate", a
   assert.ok(DB.waistFromMarks({ top: 0, bottom: 0, left: 0, right: 0 }, { top: 0, bottom: 1, left: 0.4, right: 0.6 }).error);
   assert.equal(DB.bodyFatRange(calc.whtr, "unspecified", "photo"), null, "no range without a sex");
 });
+
+test("amounts list as servings by default, grams when picked", () => {
+  const row = { grams: 60, serving: "1 bar" };
+  assert.equal(N.qtyText(row, N.defaultNutritionSettings()), "1 bar (60 g)");
+  assert.equal(N.qtyText(row, { ...N.defaultNutritionSettings(), measures: "grams" }), "60 g · 1 bar");
+  assert.equal(N.qtyText({ grams: 150 }, N.defaultNutritionSettings()), "150 g", "no serving, no label");
+  assert.equal(N.qtyText({ grams: 150 }, { measures: "grams" }), "150 g");
+  assert.equal(N.qtyText({ grams: 0 }, {}), "0 g", "missing settings read as servings");
+  assert.equal(N.defaultNutritionSettings().measures, "servings");
+});
+
+test("exact serving labels fire only on exact serving multiples", () => {
+  const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
+  assert.equal(N.exactServing(kirkland, 60), "1 bar");
+  assert.equal(N.exactServing(kirkland, 120), null, "multiples are not labeled, only single servings");
+  assert.equal(N.exactServing(kirkland, 61), null);
+  assert.equal(N.exactServing({ name: "x" }, 60), null, "no portions, no label");
+  assert.equal(N.qtyText({ grams: 60, serving: N.exactServing(kirkland, 60) }, {}), "1 bar (60 g)");
+});
+
+test("settings save themselves: no dropdowns, no save button", () => {
+  const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /<select data-nut-setting/, "every setting is buttons now");
+  assert.doesNotMatch(src, /nutSaveSettings|nutSaveHealth|nutSaveBody/, "no save actions left");
+  assert.doesNotMatch(src, />Save nutrition settings|>Save health answers|>Use it</, "no save buttons left");
+  assert.match(src, /data-change="nutSetting"/, "controls write through one auto-save handler");
+  assert.match(src, /seg\("Amounts shown as", "measures"/, "grams/servings preference is a button pair");
+});
+
+test("water defaults to ounces; each macro has its own color", async () => {
+  assert.equal(N.defaultNutritionSettings().volumeUnit, "floz");
+  const views = await import("../views-nutrition.mjs");
+  assert.deepEqual(Object.keys(views.MACRO_COLORS).sort(), ["carbs", "fat", "fiber", "protein"]);
+  assert.equal(new Set(Object.values(views.MACRO_COLORS)).size, 4, "four macros, four colors");
+  const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
+  for (const [label, color] of [["Protein (floor)", "protein"], ["Fat", "fat"], ["Carbs", "carbs"], ["Fiber", "fiber"]]) {
+    assert.match(src, new RegExp(`bar\\("${label.replace(/([()])/g, "\\$1")}", totals\\.[a-z]+, t\\.[a-zA-Z]+, "g", MACRO_COLORS\\.${color}\\)`), `${label} uses its macro color`);
+  }
+});
+
+test("meal-plan subscription fills untouched days at sign-in", () => {
+  assert.equal(N.defaultNutritionSettings().planSubscribe, false, "opt in, never default");
+  const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
+  assert.match(src, /data-nut-setting="planSubscribe"/, "subscribe toggle auto-saves");
+  assert.match(src, /export function maybeSubscriptionFill/, "fill runs from the login path");
+  assert.match(src, /\(d\.log\[tk\] \|\| \[\]\)\.length\) return false/, "a started day is never overwritten");
+  const app = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
+  assert.match(app, /maybeSubscriptionFill\(\); \/\/ subscribed meal plan fills each untouched day at sign-in/, "route() fills on sign-in");
+});
