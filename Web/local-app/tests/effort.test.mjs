@@ -40,14 +40,21 @@ test("lifts ask RIR numbers, everything else asks RPE (Daniel, 2026-12-18)", () 
     { kind: "stability", name: "Dead Bug" }, { kind: "mobility", name: "Thoracic Rotations" }, { kind: "warmup", name: "Warm-up: Leg Swings (10 each leg)" },
     { kind: "cardio", tracking: "timed", name: "Zone 2 Cardio (Bike)" }, { kind: "metcon", protocol: "emom", name: "EMOM 20" }, null, {}])
     assert.equal(EF.isRirExercise(e), false, e?.name || "empty");
-  assert.deepEqual(EF.RIR_OPTIONS.map(o => o.rir), [5, 4, 3, 2, 1, 0]);
-  assert.deepEqual(EF.RIR_OPTIONS.map(o => o.label), ["RIR 5 — 5 or more left: easy", "RIR 4 — about 4 left", "RIR 3 — about 3 left", "RIR 2 — about 2 left", "RIR 1 — 1 left", "RIR 0 — nothing left: all-out"]);
 });
 
-test("the card wires lifts to the RIR menu and everything else to the RPE menu", () => {
-  assert.match(trainSrc, /effortCell\(s, ei, si, .*EF\.isRirExercise\(e\)\)/, "the per-set menu follows the exercise");
-  assert.match(trainSrc, /data-change="setRir"/, "the RIR menu has its own handler");
-  assert.match(trainSrc, /Finished\? Pick reps left \(RIR\)/, "the RIR lead-in says reps");
+test("the RIR stepper starts at 2, steps 0..5, and finishes the set in one tap", () => {
+  assert.equal(EF.stepRir(null, 1), 2);
+  assert.equal(EF.stepRir(null, -1), 2);
+  assert.equal(EF.stepRir(2, 1), 3);
+  assert.equal(EF.stepRir(0, -1), 0);
+  assert.equal(EF.stepRir(5, 1), 5);
+});
+
+test("the card wires lifts to one RIR stepper and everything else to the RPE menu", () => {
+  assert.match(trainSrc, /effortCell\(s, ei, si, .*EF\.isRirExercise\(e\)\)/, "the per-set control follows the exercise");
+  assert.match(trainSrc, /data-act="setRirStep"/, "the single RIR control steps and finishes");
+  assert.ok(!trainSrc.includes('data-change="setRir"'), "no separate RIR drop-down remains");
+  assert.match(trainSrc, /Finished\? Rate RIR/, "the RIR lead-in says reps");
 });
 
 const sess = (id, daysAgo, post, now) => ({ id, date: new Date(now - daysAgo * 864e5).toISOString(), checkin: { post } });

@@ -379,6 +379,14 @@ export function setImplement(program, dayIndex, itemIndex, implement) {
 export function dayPlan(program, dayIndex, week) {
   const d = PG.dayForWeek(program, dayIndex, week), base = program.days[dayIndex];
   return d.items.map((it, i) => {
+    const pm = it.kind === "warmup" && /^Warm-up: Practice Set of (.+?) \(/.exec(it.name || "");
+    if (pm) {
+      const lift = d.items.find(x => x.kind === "lift");
+      const lp = lift ? planFor(PG.itemLine(lift), "3x8-12") : null;
+      const avg = lp && lp.repMax ? ((lp.repMin ?? lp.repMax) + lp.repMax) / 2 : 10;
+      const half = Math.max(3, Math.round(avg / 2));
+      return { name: `Warm-up: Practice Set of ${pm[1]} (1 easy set of ${half} reps)`, kind: "warmup", sets: 1, repMin: half, repMax: half, minutes: 1 };
+    }
     const plan = planFor(PG.itemLine(it), "3x8-12");
     if (it.kind === "lift") { const imp = itemImplement(it, program); Object.assign(plan, { name: displayName(it.name, imp), baseName: it.name, implement: imp }); }
     if (it.kind === "lift") {

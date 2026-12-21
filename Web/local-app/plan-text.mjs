@@ -98,6 +98,10 @@ const TIMED_PHRASES = ["plank", "hold", "wall sit", "side bridge", "dead hang", 
 const STRAP_PHRASES = ["suspension", "trx", "inverted row", "ring row", "ring dip", "ring push up", "australian pull up", "body row"];
 /** ExerciseLibrary.inferTracking (name-only path plus library entry when known). */
 export function inferTracking(name, entry) {
+  // A warm-up that names its reps ("1 easy set of 5 reps") is rep-based: the timer is for timed blocks, not counted reps.
+  const raw = String(name || ""), stripped = raw.replace(/^warm-?up:\s*/i, "");
+  const counted = /\b\d+\s*reps?\b/i.test(stripped) && !/\b\d+\s*(min|mins|minutes|sec|secs|seconds)\b/i.test(stripped);
+  if (counted) name = stripped;
   if (entry && (entry.category === "cardio" || entry.category === "stretching")) return "timed";
   // normalizeName keeps a 3-letter "ups" (only longer words lose a trailing s), so "Push-ups" would never match "push up".
   // Compare on the singular here only; normalizeName itself keys saved history and must not change.

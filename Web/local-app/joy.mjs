@@ -47,7 +47,7 @@ const colorOf = name => (name.startsWith("--") ? `var(${name})` : name);
 /** Where a tapped ✓ box is on the screen (its centre), or the lower middle of the screen when it cannot be found. */
 function originOf(el, ei, si) {
   let box = el?.getBoundingClientRect?.();
-  if (!box && ei != null) box = doc().querySelector(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"], [data-change="setRpe"][data-ei="${ei}"][data-si="${si}"], [data-change="setRir"][data-ei="${ei}"][data-si="${si}"]`)?.getBoundingClientRect();
+  if (!box && ei != null) box = doc().querySelector(`[data-act="toggleSet"][data-ei="${ei}"][data-si="${si}"], [data-change="setRpe"][data-ei="${ei}"][data-si="${si}"], [data-act="setRirStep"][data-ei="${ei}"][data-si="${si}"]`)?.getBoundingClientRect();
   if (box && box.width) return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
   return { x: globalThis.innerWidth / 2, y: globalThis.innerHeight * 0.62 };
 }

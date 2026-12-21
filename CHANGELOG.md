@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.5] - 2026-12-21: Practice set programs its reps; one RIR control; Mac-sized menus
+
+Daniel: "Warm-up: Practice Set of Bodyweight Squats (1 easy set at half your reps) this doesn't actually program a number of reps for me" + "exercises that have reps don't need a timer" + "it doesn't need a separate RPE and RIR input" + "on the mac the RPE button is massive".
+
+### Fixed
+- The practice set now programs "1 easy set of N reps" — half the first lift's working reps, minimum 3 — as one rep-based set, so it shows reps and no timer. (It used to inherit the warm-up's timed tracking, which is also why a timer button appeared on a rep exercise.)
+- Rep-based lifts and power work rate with a single RIR stepper (− / + finishes the set, first tap starts at 2) instead of a separate drop-down; the RPE menu stays only where reps don't exist (cardio, distance, calories). The finished pill still takes a rating back.
+- The effort menus no longer sprawl full-width on desktop: capped at 300 px on fine-pointer screens.
+
 ## [7.93.4] - 2026-12-21: Finished sets show the RPE they were rated with
 
 Daniel: "using RIR in RPE ratings doesn't make sense for cardio or distance or cals."
