@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.12] - 2026-12-21: Per-exercise notes, general pain, superset rest + scroll
+
+Daniel: every exercise needs a notes box that carries over; headaches, abdomen pain and chest pain need their own programming; finishing a superset exercise should scroll onward; a folded card with sets left still needs its rest timer.
+
+### Added
+- Every exercise card has a notes box. Typing a note remembers it; the next session starts with last time's note already filled in.
+- General pain: Abdomen and Chest join Head as loggable areas with different programming. Abdomen keeps out bracing lifts (squats, deadlifts, pressing, rows, pull-ups, carries, direct core) and keeps supported machines. Chest keeps out everything above a light effort (light arms, calves, gentle core, easy walks stay) and the pain plan says to stop and get checked. Both surface in check-ins, the pain log, and the injuries question.
+- The next box scrolls into view when it sits in another exercise, so finishing a superset movement brings the partner up.
+
+### Fixed
+- Rest timers no longer skip a folded-away exercise: collapsing a card is not finishing it, so added sets and unfinished sets still get their breaks. Only skipped exercises are left out.
+
 ## [7.93.11] - 2026-12-21: Done button, responsive loads, limiter log, stiff-legged naming
 
 Daniel: exercises should not auto-close (a Done button instead); missing reps should reprogram the lift lighter and overshooting should push it heavier; log what muscle gave out first for a next-time equipment fix; the Romanian deadlift should read as the stiff-legged deadlift.

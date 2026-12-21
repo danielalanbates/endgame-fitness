@@ -12,7 +12,7 @@ import * as PG from "../program-generator.mjs";
 import * as PM from "../program-model.mjs";
 import * as GL from "../goals.mjs";
 
-const EXPECTED = { version: 18, fingerprint: "d5aad8327ba8277c" };
+const EXPECTED = { version: 19, fingerprint: "9810ef30752bae26" };
 const strip = (k, v) => (k === "id" ? undefined : v); // ids are random
 function fingerprint() {
   const out = [];

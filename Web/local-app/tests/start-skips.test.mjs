@@ -49,7 +49,7 @@ test("drillRow sees drills through the Skill: prefix and parenthetical qualifier
 });
 
 test("injury flags cover skill drills by their LADDER blocked areas", () => {
-  assert.deepEqual(PG.injuryFlags("Skill: Tuck L-Sit Hold"), ["Wrist"]);
-  assert.deepEqual(PG.injuryFlags("Skill: Box Pistol Squats (each leg)"), ["Knee"]);
+  assert.deepEqual(PG.injuryFlags("Skill: Tuck L-Sit Hold"), ["Wrist", "Abdomen", "Chest"]);
+  assert.deepEqual(PG.injuryFlags("Skill: Box Pistol Squats (each leg)"), ["Knee", "Abdomen", "Chest"]);
   assert.deepEqual(PG.injuryFlags("Lateral Raises"), [], "ordinary lifts are unchanged");
 });

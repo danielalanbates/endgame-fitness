@@ -88,10 +88,13 @@ test("after a set: nothing for warm-ups, a set rest mid-exercise, a break after 
   tick(list[4]); tick(list[4]); assert.equal(RT.afterSet(list, 4, S).kind, "none", "the last exercise: the workout is over");
   // the last working lift of a day with nothing after it
   const solo = [ex("Squat", "lift", 1, { restSec: 120 })]; tick(solo[0]); assert.equal(RT.afterSet(solo, 0, S).kind, "none");
-  // closed or finished exercises are not "next"; an earlier unfinished one is
-  const out = [ex("A", "lift", 1), ex("B", "lift", 1, { closed: true }), ex("C", "lift", 1)];
-  assert.equal(RT.nextOpen(out, 0), 2, "skips the closed one");
+  // skipped or finished exercises are not "next"; an earlier unfinished one is
+  const out = [ex("A", "lift", 1), ex("B", "lift", 1, { skipped: true }), ex("C", "lift", 1)];
+  assert.equal(RT.nextOpen(out, 0), 2, "skips the skipped one");
   tick(out[2]); assert.equal(RT.afterSet(out, 2, S).next, "A");
+  // a folded-away (closed) card with sets left still counts: collapsing is not finishing
+  const folded = [ex("A", "lift", 1, { closed: true }), ex("B", "lift", 1)];
+  tick(folded[1]); assert.equal(RT.afterSet(folded, 1, S).next, "A");
 });
 
 test("the two rests end differently: one short beep and buzz, versus three rising beeps and a longer buzz", () => {
