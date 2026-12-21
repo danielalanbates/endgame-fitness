@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.93.4] - 2026-12-21: Finished sets show the RPE they were rated with
+
+Daniel: "using RIR in RPE ratings doesn't make sense for cardio or distance or cals."
+
+### Fixed
+- A set rated on the RPE menu (cardio, distance, calorie work) now reads "RPE 8" on its finished pill instead of "2 RIR". The rating is stored both ways — the picked RPE for display, reps in reserve for the readiness and coaching math — so older saves and every downstream calculation read exactly as before. Rep-based lifts still rate and read RIR.
+
 ## [7.93.3] - 2026-12-21: Launch logo without the ember underline
 
 Daniel: "when the logo loads upon first launch on mobile, it has a orange underline that i don't want".
