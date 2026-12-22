@@ -186,6 +186,34 @@ export function nextFoodHint(entries, targets, settings, foods = FOODS) {
   return { done: false, proteinLeft, kcalLeft, food: best || null, text: best ? `${proteinLeft} g protein to go — ${best.name} gives ${best.protein} g per 100 g.` : `${proteinLeft} g protein to go.` };
 }
 
+/** A food about to be logged, held against today's plan: which macros it pushes over, what amount
+ *  would fit the calories left, and which other meal has room for the full amount. Pure.
+ *  `entries` is the day BEFORE this food; `meal` is where it is going. Null when it fits. */
+export function fitAdvice(food, grams, entries, targets, settings, meal) {
+  if (!(targets?.kcal > 0) || !(food?.kcal > 0) || !(grams > 0)) return null;
+  const names = mealNames(settings), scaled = scaleFood(food, grams);
+  const before = dayTotals(entries);
+  const over = [];
+  for (const [key, label, unit] of [["kcal", "calories", ""], ["fat", "fat", " g"], ["carbs", "carbs", " g"]]) {
+    const goal = key === "kcal" ? targets.kcal : targets[key + "G"];
+    if (!(goal > 0) || !(scaled[key] > 0)) continue;
+    const overBy = before[key] + scaled[key] - goal;
+    if (overBy > 0) over.push({ key, label, overBy: Math.round(overBy), unit });
+  }
+  if (!over.length) return null;
+  const roomKcal = targets.kcal - before.kcal;
+  const fitGrams = roomKcal > 0 ? Math.floor((roomKcal / food.kcal) * 100 / 5) * 5 : 0;
+  const groups = groupByMeal(entries, names), share = targets.kcal / Math.max(1, names.length);
+  let fitMeal = null, fitRoom = 0;
+  for (const g of groups) {
+    if (g.name === meal || !names.includes(g.name)) continue;
+    const room = share - g.totals.kcal;
+    if (room > fitRoom) { fitRoom = room; fitMeal = g.name; }
+  }
+  if (!fitMeal || fitRoom < scaled.kcal) fitMeal = null;
+  return { over, fitGrams: fitGrams >= 20 && fitGrams < grams ? fitGrams : 0, fitMeal, fitMealKcal: fitMeal ? Math.round(fitRoom) : 0 };
+}
+
 // What a meal is usually built from. Anything allowed that fits the role is the fallback (custom foods included).
 const PLAN_PICKS = {
   protein: { breakfast: ["greek-yogurt", "eggs", "whey", "tofu"], main: ["chicken-breast", "salmon", "ground-beef-90", "tofu", "lentils"], snack: ["greek-yogurt", "whey", "tofu"] },
@@ -218,12 +246,22 @@ export function swapPlanRow(plan, i, settings, foods = FOODS) {
   const g = Math.max(5, Math.min(PLAN_MAX[sel.id] ?? 400, Math.round(((row.kcal / sel.kcal) * 100) / 5) * 5));
   return { ...row, foodId: sel.id, name: sel.name, grams: g, role, serving: exactServing(sel, g), ...scaleFood(sel, g) };
 }
-export function planDay(targets, settings, foods = FOODS) {
+export function planDay(targets, settings, foods = FOODS, logged = []) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
   const allowed = foods.filter(f => checkFood(f, settings).ok);
   const meals = Math.max(1, s.mealsPerDay), lowCarb = s.dietStyle === "keto" || s.dietStyle === "lowCarb", plans = [], used = {};
-  const share = { kcal: targets.kcal / meals, protein: targets.proteinG / meals, fat: targets.fatG / meals, carbs: targets.carbsG / meals };
+  // Meals already eaten stay as logged: the rest of the day is planned from what is left.
+  const eaten = new Set((logged || []).map(e => e.meal));
+  const loopNames = Array.from({ length: meals }, (_, m) => String(s.mealNames?.[m] || "").trim() || mealName(m + 1));
+  const openCount = loopNames.filter(n => !eaten.has(n)).length;
+  if (!openCount) return [];
+  const left = dayTotals(logged), rem = {
+    kcal: Math.max(0, targets.kcal - left.kcal), protein: Math.max(0, targets.proteinG - left.protein),
+    fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
+  };
+  if (!(rem.kcal > 0 && rem.protein > 0)) return [];
+  const share = { kcal: rem.kcal / openCount, protein: rem.protein / openCount, fat: rem.fat / openCount, carbs: rem.carbs / openCount };
   const listFor = (role, kind) => {
     const listed = PLAN_PICKS[role][kind].map(id => allowed.find(f => f.id === id)).filter(Boolean);
     return listed.length ? listed : allowed.filter(FITS[role]);
@@ -231,7 +269,9 @@ export function planDay(targets, settings, foods = FOODS) {
   const round = (g, step, max) => Math.min(max, Math.max(0, Math.round(g / step) * step));
   const max = (f, fallback) => PLAN_MAX[f.id] ?? fallback;
   for (let m = 0; m < meals; m++) {
-    const usual = mealName(m + 1), name = String(s.mealNames?.[m] || "").trim() || usual, kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
+    const usual = mealName(m + 1), name = String(s.mealNames?.[m] || "").trim() || usual;
+    if (eaten.has(name)) continue; // already logged: the plan works around it
+    const kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
     const turn = used[kind] = (used[kind] ?? -1) + 1; // lunch and dinner take different proteins
     const carbs = share.carbs >= 15 ? listFor("carbs", kind) : [], carb = carbs[0] || null;
     const proteins = listFor("protein", kind).filter(f => f.id !== carb?.id), protein = proteins[turn % proteins.length] || null;

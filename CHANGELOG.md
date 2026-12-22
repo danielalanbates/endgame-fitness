@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.100.0] - 2026-12-22: Your nutrition goal, off-plan flags, plans that work around eating
+
+### Added
+- Your nutrition goal is its own goal on the Nutrition page, separate from your training goal: train for strength while cutting, or any mix. The pick explains itself and shows what comes next; changing it rebuilds the block and targets.
+- Logging a food that pushes calories, fat or carbs over the plan says so on the spot, with an amount that fits or another meal that has room.
+- The meal plan works around what is already eaten: logged meals stay, and the rest of the day re-plans from what is left, automatically after an off-plan log too.
+
 ## [7.99.0] - 2026-12-22: Home check-in and sleep, app-chosen food goal, dressed-up Consistency
 
 ### Added
