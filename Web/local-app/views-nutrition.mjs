@@ -133,13 +133,18 @@ function allWeights(d) {
 export function dietToday() {
   const d = state();
   d.plan ||= {};
-  const out = D.runDiet({ ...d, weights: allWeights(d), plan: d.plan }, { body: nutritionProfile(), training: trainingContext() }, today());
+  const docArg = { ...d, weights: allWeights(d), plan: d.plan };
+  const out = D.runDiet(docArg, { body: nutritionProfile(), training: trainingContext() }, today());
+  if (docArg.health !== d.health) d.health = docArg.health; // a safety pause recorded on a fresh health screen
   if (out.changed) commit();
   return out;
 }
 /** Targets to plan and hint against, or null when there are none to show. */
 const goalsOf = v => (v && !v.missing.length && v.targets.kcal > 0 ? v.targets : null);
 const numbersOff = (d, v) => d.settings.tracking === "hidden" || v?.safety?.allow?.dailyNumber === false || v?.kind === "habits";
+/** Weigh-ins follow the safety verdict (off under 18 and in ED-safe mode), whatever the display settings say. */
+export function weighInAllowed() { return !cur() || dietToday().safety?.allow?.weighIn !== false; }
+const bodyCheckinsAllowed = v => v?.safety?.allow?.bodyCheckins !== false;
 
 /** Portion Daily, same origin: the localStorage mirror first, then its IndexedDB durable copy. */
 function readPortionDaily() {
@@ -218,11 +223,14 @@ const LIMITS = { sugar: ["Added sugar", "sugar", kcal => kcal * 0.1 / 4, "g"], s
 
 function todayCard(d, v, totals) {
   const s = d.settings, t = goalsOf(v), tr = s.trackers || {};
-  if (numbersOff(d, v)) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">Numbers are hidden. Log what you eat; the block and your habits still run. Change this in Settings → Nutrition.</p></section>`;
+  if (numbersOff(d, v)) {
+    const safetyOff = v?.safety?.allow?.dailyNumber === false && d.settings.tracking !== "hidden" && v?.kind !== "habits";
+    return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${safetyOff ? "Numbers are off for your health answers. Log what you eat; the block and your habits still run." : "Numbers are hidden. Log what you eat; the block and your habits still run. Change this in Settings → Nutrition."}</p></section>`;
+  }
   if (!t) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${v?.missing?.length ? `Add your ${v.missing.join(", ")} in setup or Settings so targets can be built for you.` : esc(v?.plan?.notes?.[0]?.text || "No calorie target is set for you right now. The diary still works.")}</p></section>`;
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
-  ${tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("")}${tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">Water lives on Home now: ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
+  ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">Water lives on Home now: ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
 }
 
 /** The block: what to pursue now, why, the markers behind it, and what comes next. */
@@ -234,15 +242,15 @@ function blockCard(d, v) {
     : v.kind === "break" ? "Your deload week and a week at maintenance, together. The cut resumes next week."
     : b.kind === "maintain" && rec.kind !== "maintain" ? "A recovery block holds your new weight before the next push." : "";
   const rate = !off && v.rate?.pct && (v.kind === "lose" || v.kind === "gain") ? ` · ${v.kind === "lose" ? "lose" : "gain"} about ${v.rate.pct}% a week` : "";
-  const notes = [...(v.safety.reasons || []).map(r => r.message), ...(off ? [] : (v.plan.notes || []).map(n => n.text))];
+  const notes = [...(v.safety.reasons || []).map(r => r.message), ...(off ? [] : [...(v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message), ...(v.plan.notes || []).map(n => n.text)])];
   return `<section class="card nut-block"><h3>${I("target")} Your nutrition block</h3>
   <p class="nut-headline">${esc(title)}</p>
   <p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}</p>
   ${sub ? `<p>${esc(sub)}</p>` : ""}
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
   <ul class="nut-why">${rec.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
-  ${v.markers.list.length ? `<dl class="nut-markers">${v.markers.list.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
-  ${v.markers.source === "bmi" || v.markers.source === "none" ? `<div class="nut-measure"><p class="caption">${esc(rec.needs[0] || "Add a waist measurement or body fat figure for a better call.")}</p><span class="inline"><input name="nutWaist" type="number" data-change="nutSetting" step="0.5" min="40" max="250" aria-label="Waist in ${unit() === "kg" ? "centimeters" : "inches"}" placeholder="Waist (${unit() === "kg" ? "cm" : "in"})"><input name="nutBf" type="number" data-change="nutSetting" step="0.5" min="3" max="70" aria-label="Body fat percent" placeholder="or body fat %"></span></div>` : ""}
+  ${!off && v.markers.list.length ? `<dl class="nut-markers">${v.markers.list.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
+  ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">${esc(rec.needs[0] || "Add a waist measurement or body fat figure for a better call.")}</p><span class="inline"><input name="nutWaist" type="number" data-change="nutSetting" step="0.5" min="40" max="250" aria-label="Waist in ${unit() === "kg" ? "centimeters" : "inches"}" placeholder="Waist (${unit() === "kg" ? "cm" : "in"})"><input name="nutBf" type="number" data-change="nutSetting" step="0.5" min="3" max="70" aria-label="Body fat percent" placeholder="or body fat %"></span></div>` : ""}
   <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk${r.mesos ? ` · ${r.mesos} mesocycle${r.mesos > 1 ? "s" : ""}` : ""}` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
   ${b.kind === "baseline" ? `<button class="btn sm" data-act="nutSkipBaseline">Skip the baseline and start now</button>` : ""}
   ${rec.others.length ? `<details><summary>Pursue something else</summary>${rec.others.map(o => `<p class="nut-other"><button class="btn sm" data-act="nutPursue" data-v="${o.kind}">${esc(D.BLOCK_NAMES[o.kind])}</button><span>${esc(o.why)}</span></p>`).join("")}</details>` : ""}
@@ -263,8 +271,8 @@ function checkinCard(d) {
 }
 
 const allFoods = d => [...d.customFoods, ...N.FOODS];
-function searchResults(d) {
-  const s = d.settings, found = ui.nutritionSearch || [], grams = ui.nutritionGrams || 150;
+function searchResults(d, s = d.settings) {
+  const found = ui.nutritionSearch || [], grams = ui.nutritionGrams || 150;
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
@@ -287,6 +295,7 @@ export function nutritionView() {
     }).catch(() => {});
   }
   const d = state(), s = d.settings, v = dietToday(), targets = numbersOff(d, v) ? null : goalsOf(v);
+  const sEff = numbersOff(d, v) ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = targets ? N.nextFoodHint(entries, targets, s, allFoods(d)) : null;
   const meals = N.mealNames(s), current = N.defaultMeal();
   // Yesterday, for per-meal copy: each meal copies exactly as it was logged.
@@ -310,21 +319,22 @@ export function nutritionView() {
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
   <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || 150}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
-  <div id="foodResults">${searchResults(d)}</div>
+  <div id="foodResults">${searchResults(d, sEff)}</div>
   <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details></section>
-  ${photoCard(d)}
-  <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s)}${mealsTable(entries, targets, s, copyFrom)}
+  <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom)}
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "A meal plan needs calorie targets."}</p>${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, s)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3><p class="caption">${targets ? "A day built to your targets from foods your rules allow. Blocked foods are never planned." : "A meal plan needs calorie targets."}</p>${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
+  ${photoCard(d, v)}
   <p class="caption nut-sync">${esc(syncLine())}</p>
   <p class="caption">Food rules are word filters: they lower the chance of logging a food you avoid, but they cannot see cross-contamination or a wrong ingredient list. Always read the label for allergies. Food values: USDA FoodData Central. Nutrition data stays on this device.</p></div>`;
 }
 
 /** Miss streak: days ending yesterday without every meal logged, with a 7-day strip.
  *  Missed days count as over target for fat and carbs — the strip is the accountability. */
-function missLine(d, s) {
+function missLine(d, s, v) {
+  if (v?.safety?.allow?.streaks === false) return "";
   const tk = today(), names = N.mealNames(s);
   const full = rows => names.every(n => (rows || []).some(e => e.meal === n));
   const keyOf = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
@@ -352,13 +362,24 @@ function photoEstimate() {
 function photoSide(p, side, label) {
   const cur = p[side] || {};
   if (!cur.url) return `<label class="btn">${label} photo…<input type="file" accept="image/*" hidden data-change="nutPhoto" data-side="${side}"></label>`;
+  const done = cur.marks?.length || 0;
+  return `<div class="nut-mark-wrap"><img src="${cur.url}" alt="${label} photo preview: shown once, never stored">${(cur.marks || []).map((m, i) => `<i class="nut-mark" style="left:${(m.x * 100).toFixed(1)}%;top:${(m.y * 100).toFixed(1)}%"><b>${i + 1}</b></i>`).join("")}
+  <p class="caption">${done === 4 ? "All four marks set." : `${done} of 4 marks set.`} <button class="btn link sm" data-act="nutPhotoFull" data-side="${side}">Mark points full screen</button> <button class="btn link sm" data-act="nutPhotoReset" data-side="${side}">Start over</button></p></div>`;
+}
+/** Full-screen marking: the photo fills the screen so a tap lands where the finger is, not near it. */
+function photoFull(p, side, label) {
+  const cur = p[side] || {};
+  if (ui.nutPhotoFull !== side || !cur.url) return "";
   const done = cur.marks?.length || 0, next = PHOTO_MARKS[done];
-  return `<div class="nut-mark-wrap"><img src="${cur.url}" alt="${label} photo preview: shown once, never stored" data-act="nutMark" data-side="${side}">${(cur.marks || []).map((m, i) => `<i class="nut-mark" style="left:${(m.x * 100).toFixed(1)}%;top:${(m.y * 100).toFixed(1)}%"><b>${i + 1}</b></i>`).join("")}
-  <p class="caption">${next ? `Tap ${next[1]} (${done + 1} of 4).` : "All four marks set."} <button class="btn link sm" data-act="nutPhotoReset" data-side="${side}">Start over</button></p></div>`;
+  return `<div class="nut-photo-full" role="dialog" aria-modal="true" aria-label="Mark points on your ${label.toLowerCase()} photo">
+  <p class="nut-photo-full-top"><b>${label} photo.</b> ${next ? `Tap ${next[1]} (${done + 1} of 4).` : "All four marks set. Tap Done."}</p>
+  <div class="nut-mark-wrap full"><img src="${cur.url}" alt="Your ${label.toLowerCase()} photo, full screen for marking" data-act="nutMark" data-side="${side}">${(cur.marks || []).map((m, i) => `<i class="nut-mark" style="left:${(m.x * 100).toFixed(1)}%;top:${(m.y * 100).toFixed(1)}%"><b>${i + 1}</b></i>`).join("")}</div>
+  <div class="nut-photo-full-btns"><button class="btn sm" data-act="nutPhotoUndo" data-side="${side}">Undo tap</button><button class="btn sm" data-act="nutPhotoReset" data-side="${side}">Start over</button><button class="btn sm primary" data-act="nutPhotoFullClose">Done</button></div></div>`;
 }
 /** Photo check-in: front + side photos, marked on this device, never stored or uploaded.
  *  Only the marks' numbers are kept, and only when the estimate is saved. */
-function photoCard(d) {
+function photoCard(d, v) {
+  if (v?.safety?.allow?.bodyPhoto === false) return "";
   const p = ui.nutPhoto || {}, est = photoEstimate(), sex = nutritionProfile().sex;
   const rows = DB.bodyRows(d);
   const last = [...rows].reverse().find(r => Number.isFinite(r.photoWhtr));
@@ -366,9 +387,13 @@ function photoCard(d) {
   const errText = { height: "Those marks collapsed — re-tap the four points.", front: "The front marks look off: the waist span cannot be a person. Re-tap them.", side: "The side marks look off: the depth span cannot be a person. Re-tap them.", ratio: "Those marks give a waist-to-height outside any human range. Check the taps." };
   const range = est && !est.error && (sex === "male" || sex === "female") ? DB.bodyFatRange(est.whtr, sex, "photo") : null;
   return `<section class="card form nut-photo"><h3>${I("camera")} Photo check-in</h3>
-  <p class="caption"><b>Photos are never stored, uploaded or synced.</b> Each photo shows once for marking, then it is gone: only the waist numbers are kept, and only if you save the estimate. Stand relaxed, same light and distance each time, arms slightly out.</p>
+  <p class="caption"><b>Photos are never stored, uploaded or synced.</b> Each photo shows once for marking, then it is gone: only the waist numbers are kept, and only if you save the estimate.</p>
+  <p class="caption"><b>Front photo:</b> facing the camera, bare midriff or a fitted top pulled up to your navel. Camera at chest height, about 6 feet (2 m) away, your whole body from the top of your head to the floor under your heels in frame. Arms relaxed and slightly away from your sides, feet together.</p>
+  <p class="caption"><b>Side photo:</b> turned 90° so the camera sees your profile, same distance, clothing and light as the front photo. Arms relaxed at your sides, stomach relaxed — do not hold it in.</p>
+  <p class="caption">Use the same spot, camera height and distance each time (every 3 weeks). Marking opens full screen so your taps land where you mean them.</p>
   ${last ? `<p class="caption">Last photo check-in ${last.date}: waist-to-height ${last.photoWhtr}.${next ? ` The next one opens ${next} (three weeks apart).` : " A new one can be taken today."}</p>` : ""}
   <div class="nut-photos">${photoSide(p, "front", "Front")}${photoSide(p, "side", "Side")}</div>
+  ${photoFull(p, "front", "Front")}${photoFull(p, "side", "Side")}
   ${est && !est.error ? `<p class="nut-est">Waist-to-height ${est.whtr}.${range ? ` Visual estimate: <b>${range.low}–${range.high}% body fat</b> (rough, ±6 points).` : " Add your sex in Build Your Program and the body-fat range appears."} <button class="btn sm primary" data-act="nutSavePhoto">Save estimate</button></p>`
     : est ? `<p class="nut-miss">${I("warning")} ${errText[est.error] || "Those marks did not work. Re-tap them."}</p>` : ""}
   ${p.saved ? `<p class="caption">Saved ${p.saved.date}: ${p.saved.low != null ? `${p.saved.low}–${p.saved.high}% body fat` : `waist-to-height ${p.saved.whtr}`}.</p>` : ""}</section>`;
@@ -405,9 +430,30 @@ export function waterCard() {
 export function weightCard() {
   const d = state(), s = d.settings;
   if (s.weighDisplay === "hidden" || s.weighEvery === "off") return "";
+  if (!weighInAllowed()) return "";
   const trend = N.weightTrend(allWeights(d));
   return `<section class="card form"><h3>${I("chart")} Weight</h3><p class="caption">${trend.n ? `${s.weighDisplay === "trendOnly" ? "" : `Latest ${dispWeight(trend.latestKg)}`}${trend.kgPerWeek != null ? `${s.weighDisplay === "trendOnly" ? "" : " · "}${trend.kgPerWeek > 0 ? "+" : ""}${unit() === "kg" ? `${trend.kgPerWeek} kg` : `${Math.round(trend.kgPerWeek * 22.0462) / 10} lb`}/week over ${trend.n} weigh-ins` : ""}` : "No weigh-ins yet. Log one to start your trend."}${s.weighEvery === "weekly" ? " Once a week is enough." : ""}</p>
   <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="${unit()}"> <button class="btn" data-act="nutWeigh">Log weight in ${unit()}</button></span></section>`;
+}
+
+/** The Sunday check-in prompt: due from Sunday midnight until a waist measurement or a photo check-in lands that week. */
+export function photoPromptState(d, day = today()) {
+  const start = new Date(day + "T12:00:00");
+  start.setDate(start.getDate() - start.getDay());
+  const weekStart = dayKey(start);
+  const rows = DB.bodyRows(d);
+  const done = rows.some(r => r.date >= weekStart && r.date <= day && (Number.isFinite(r.waistCm) || Number.isFinite(r.photoWhtr)));
+  return { due: !done, photoDue: !DB.nextPhotoDay(rows, day), weekStart, done };
+}
+
+/** Dashboard prompt for this week's waist measurement or photo check-in. Either one clears it. */
+export function photoPromptCard() {
+  if (!cur()) return "";
+  const d = state(), v = dietToday();
+  if (v.safety?.allow?.bodyPhoto === false) return "";
+  const st = photoPromptState(d);
+  if (!st.due) return "";
+  return `<section class="card nut-photo-prompt"><h3>${I("camera")} Weekly check-in</h3><p class="caption">This week's measurement: add a waist measurement${st.photoDue ? ", or take a photo check-in (photos are every 3 weeks)" : ""}. Either one clears this card.</p><span class="inline"><button class="btn sm" data-act="nutWaistOpen">Add waist measurement</button>${st.photoDue ? `<button class="btn sm primary" data-act="nutPhotoOpen">Photo check-in</button>` : ""}</span></section>`;
 }
 
 /** Settings → Wearables: connect once here; live heart rate then shows only inside an active workout. */
@@ -465,9 +511,10 @@ export function nutritionSettingsCard() {
   ${group("meals", "Meals", `
     ${numField("Meals per day", "mealsPerDay", s.mealsPerDay, `min="1" max="8"`)}
     ${Array.from({ length: s.mealsPerDay }, (_, i) => `<label class="field">Name of meal ${i + 1}<input name="nut_meal${i}" data-change="nutSetting" data-nut-meal="${i}" value="${esc(s.mealNames[i] || "")}" placeholder="${esc(N.mealName(i + 1))}"></label>`).join("")}
-    ${toggle("Pre-plan my meals each day (opt in)", `data-nut-setting="preplan"`, s.preplan)}
-    ${toggle("Subscribe to the meal plan (opt in)", `data-nut-setting="planSubscribe"`, s.planSubscribe)}
-    <p class="caption">Subscribed: each day fills itself when you sign in, from your current targets. Only untouched days — anything you already logged is never overwritten.</p>
+    ${toggle("Preview a planned day (opt in)", `data-nut-setting="preplan"`, s.preplan)}
+    <p class="caption">Preview only: the Nutrition page shows a suggested day built from your targets. Nothing is logged until you tap Log.</p>
+    ${toggle("Log the planned day automatically (opt in)", `data-nut-setting="planSubscribe"`, s.planSubscribe)}
+    <p class="caption">At sign-in, each empty day is filled in from your current targets. Anything you already logged is never overwritten.</p>
     ${seg("A new day starts at", "dayStartHour", [0, 1, 2, 3, 4, 5].map(n => [n, n ? `${n}:00 am` : "Midnight"]), s.dayStartHour)}`)}
   ${group("rules", "Food rules", `
     <p class="caption">A match blocks the food in search, logging and meal plans.</p>
@@ -486,7 +533,7 @@ export function nutritionSettingsCard() {
     ${h.answeredAt ? `<p class="caption">Answered ${esc(String(h.answeredAt).slice(0, 10))}.</p>` : ""}`)}
   ${group("track", "Tracking and units", `
     ${seg("Show me", "tracking", [["full", "Calories and all macros"], ["simple", "Calories and protein"], ["hidden", "No numbers"]], s.tracking)}
-    <fieldset class="field rules"><legend>Extra things to track</legend>${N.TRACKERS.map(([id, l]) => toggle(l, `data-nut-tracker="${id}"`, s.trackers[id])).join("")}</fieldset>
+    ${s.tracking === "full" ? `<fieldset class="field rules"><legend>Extra things to track</legend>${N.TRACKERS.map(([id, l]) => toggle(l, `data-nut-tracker="${id}"`, s.trackers[id])).join("")}</fieldset>` : `<p class="caption">Extra tracking (fiber, sugar, steps and the rest) shows here when "Show me" is set to calories and all macros.</p>`}
     ${seg("Weight display", "weighDisplay", [["full", "Readings and trend"], ["trendOnly", "Trend only"], ["hidden", "Hidden"]], s.weighDisplay)}
     ${seg("How often you weigh in", "weighEvery", [["daily", "Most days"], ["weekly", "Weekly"], ["off", "Not at all"]], s.weighEvery)}
     ${seg("Energy unit", "energyUnit", [["kcal", "kcal"], ["kj", "kJ"]], s.energyUnit)}
@@ -691,9 +738,27 @@ Object.assign(actions, {
   nutPhotoReset(el) {
     const p = ui.nutPhoto || {}, side = el.dataset.side;
     if (p[side]?.url) { try { URL.revokeObjectURL(p[side].url); } catch {} }
-    p[side] = null; delete p.saved; render();
+    p[side] = null; delete p.saved;
+    if (ui.nutPhotoFull === side) ui.nutPhotoFull = null;
+    render();
+  },
+  nutPhotoFull(el) { ui.nutPhotoFull = el.dataset.side; render(); },
+  nutPhotoFullClose() { ui.nutPhotoFull = null; render(); },
+  nutPhotoUndo(el) {
+    const p = ui.nutPhoto || {}, side = el.dataset.side;
+    if (p[side]) p[side].marks = (p[side].marks || []).slice(0, -1);
+    render();
+  },
+  nutWaistOpen() {
+    ui.tab = "nutrition"; render();
+    setTimeout(() => (globalThis.document?.querySelector(".nut-measure") || globalThis.document?.querySelector(".nut-block"))?.scrollIntoView(), 0);
+  },
+  nutPhotoOpen() {
+    ui.tab = "nutrition"; render();
+    setTimeout(() => globalThis.document?.querySelector(".nut-photo")?.scrollIntoView(), 0);
   },
   nutSavePhoto() {
+    if (dietToday().safety?.allow?.bodyPhoto === false) return note("Photo check-in is not available right now.");
     const est = photoEstimate();
     if (!est || est.error) return note("Mark both photos first: four taps on each.");
     const d = state(), sex = nutritionProfile().sex;
@@ -711,6 +776,7 @@ Object.assign(actions, {
   nutWater(el) { const d = state(), day = dayOf(d); day.waterMl = Math.max(0, (day.waterMl || 0) + Number(el.dataset.ml)); commit(); render(); },
   nutScale(el) { dayOf(state())[el.dataset.k] = Number(el.dataset.n); commit(); render(); },
   nutWeigh() {
+    if (!weighInAllowed()) return note("Weigh-ins are off right now.");
     const d = state(), typed = Number(val("weightKg")), kg = unit() === "kg" ? typed : typed / 2.20462;
     if (!(kg > 20 && kg < 500)) return note(`Enter your weight in ${unit()}.`);
     d.weights = [...d.weights.filter(w => w.date !== today()), { date: today(), kg }];
@@ -763,6 +829,17 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   /** Every nutrition control saves itself on change: no save button. Keeps the open settings group open. */
   nutSetting(input) {
     const d = state(), s = d.settings, ds = input.dataset;
+    // The tapped control never moves under the finger: if the redraw shifts it (a taller card above,
+    // the phone's own scroll on tap), it is put back where it was.
+    const anchor = anchorOf(input), anchorTop = input.getBoundingClientRect?.().top ?? null;
+    const holdPlace = () => {
+      if (anchorTop == null || !anchor) return;
+      const el = globalThis.document?.querySelector?.(anchor);
+      const now = el?.getBoundingClientRect?.().top;
+      if (now == null) return;
+      if (Math.abs(now - anchorTop) > 2) globalThis.window?.scrollTo?.(0, (globalThis.window.scrollY || 0) + (now - anchorTop));
+    };
+    if ((ds.nutSetting === "bodyFatPct" || ["nut_waist", "nutWaist", "nutBf"].includes(input.name)) && !bodyCheckinsAllowed(dietToday())) { note("Body measurements are off right now."); render(); holdPlace(); return; }
     const write = (k, value) => { if (k.startsWith("manual.")) s.manual[k.slice(7)] = value; else s[k] = value; };
     if (ds.nutSetting) {
       const k = ds.nutSetting;
@@ -779,14 +856,14 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     else if (["nut_goalW", "nut_waist", "nutWaist", "nutBf"].includes(input.name)) {
       const metric = unit() === "kg", v = Number(input.value) || 0;
       if (input.name === "nut_goalW") s.goalWeightKg = v ? (metric ? v : v / 2.20462) : 0;
-      else if (input.name === "nut_waist") s.waistCm = v ? (metric ? v : v * 2.54) : 0;
-      else if (input.name === "nutWaist" && v > 0) s.waistCm = metric ? v : v * 2.54;
+      else if (input.name === "nut_waist") { s.waistCm = v ? (metric ? v : v * 2.54) : 0; if (v > 0) DB.putCheckin(d, today(), { waistCm: Math.round(s.waistCm * 10) / 10 }); }
+      else if (input.name === "nutWaist" && v > 0) { s.waistCm = metric ? v : v * 2.54; DB.putCheckin(d, today(), { waistCm: Math.round(s.waistCm * 10) / 10 }); }
       else if (input.name === "nutBf" && v > 0) s.bodyFatPct = v;
       else return;
     } else return;
     if (!NUT_DISPLAY_KEYS.has(ds.nutSetting)) { ui.nutritionPlan = []; ui.nutritionAuto = null; }
     ui.nutOpen = input.closest?.("details[data-group]")?.dataset.group || ui.nutOpen;
-    commit(); render();
+    commit(); render(); holdPlace();
   },
   nutPhoto(input) {
     const file = input.files?.[0]; if (!file) return;
@@ -794,6 +871,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const side = input.dataset.side === "side" ? "side" : "front", p = (ui.nutPhoto ||= {});
     if (p[side]?.url) { try { URL.revokeObjectURL(p[side].url); } catch {} }
     try { p[side] = { url: URL.createObjectURL(file), marks: [] }; } catch { return note("That photo could not be read."); }
+    ui.nutPhotoFull = side; // marking straight away, full screen
     delete p.saved; input.value = "";
     note(`${side === "side" ? "Side" : "Front"} photo loaded for marking. It stays on this device and is never stored.`);
     render();
@@ -822,8 +900,28 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   },
 });
 
-/** Remember a natively opened settings group so it survives renders and tab visits. No render: just state. */
+/** A selector that finds the same settings control after a redraw (radios also match by value). */
+function anchorOf(input) {
+  const ds = input?.dataset || {}, q = v => `"${String(v ?? "").replace(/["\\]/g, "\\$&")}"`;
+  if (!input?.tagName) return null;
+  if (ds.nutSetting && input.type === "radio") return `input[data-nut-setting=${q(ds.nutSetting)}][value=${q(input.value)}]`;
+  if (ds.nutSetting) return `input[data-nut-setting=${q(ds.nutSetting)}]`;
+  if (ds.nutList) return `input[data-nut-list=${q(ds.nutList)}][value=${q(input.value)}]`;
+  if (ds.nutTracker) return `input[data-nut-tracker=${q(ds.nutTracker)}]`;
+  if (ds.nutMeal != null) return `input[data-nut-meal=${q(ds.nutMeal)}]`;
+  if (ds.nutHealth) return `input[data-nut-health=${q(ds.nutHealth)}]`;
+  if (ds.nutCondition != null) return `input[data-nut-condition][value=${q(input.value)}]`;
+  if (ds.nutScoff != null) return `input[data-nut-scoff=${q(ds.nutScoff)}]`;
+  if (input.name) return `input[name=${q(input.name)}]`;
+  return null;
+}
+
+/** One settings group open at a time, applied the moment a group is tapped: otherwise two groups stay open until the next save, and that save collapses one and throws the page. */
 globalThis.document?.addEventListener?.("toggle", e => {
   const g = e.target?.closest?.("details.nut-set");
-  if (g) ui.nutOpen = g.open ? g.dataset.group : (ui.nutOpen === g.dataset.group ? null : ui.nutOpen);
+  if (!g) return;
+  const next = g.open ? g.dataset.group : (ui.nutOpen === g.dataset.group ? null : ui.nutOpen);
+  if (next === ui.nutOpen) return;
+  ui.nutOpen = next;
+  render();
 }, true);

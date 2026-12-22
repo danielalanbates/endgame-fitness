@@ -12,7 +12,7 @@ const day = n => new Date(Date.parse(TODAY) + n * 864e5).toISOString().slice(0, 
 const body = (over = {}) => ({ sex: "male", age: 34, heightCm: 178, weightKg: 82, ...over });
 const training = (over = {}) => ({ goalId: "build-muscle", priorities: ["muscle"], daysPerWeek: 4, hoursPerWeek: 4, trainingYears: 3, meso: { week: 1, total: 5, deload: false }, weekdays: [1, 2, 4, 5], ...over });
 const answered = { answeredAt: "2026-12-01T00:00:00Z", conditions: [], scoff: [false, false, false, false, false] };
-const doc = (settings = {}, over = {}) => ({ settings: { ...N.defaultNutritionSettings(), ...settings }, log: {}, weights: [], health: answered, plan: {}, ...over });
+const doc = (settings = {}, over = {}) => ({ settings: { ...N.defaultNutritionSettings(), ...settings }, log: {}, weights: [], health: { ...answered, conditions: [...answered.conditions], scoff: [...answered.scoff] }, plan: {}, ...over }); // cloned: a safety pause recorded on one case's screen must not leak into the next
 const run = (d, b, t, on = TODAY) => D.runDiet(d, { body: b, training: t }, on);
 
 test("every pursuit goal has something it asks of food", () => {

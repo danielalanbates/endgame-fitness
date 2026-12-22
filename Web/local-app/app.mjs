@@ -27,7 +27,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, photoPromptCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -295,7 +295,7 @@ function dashboardView() {
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const ans = t.customProgram?.answers, prio = id => PRIORITY_LABEL[id] || id;
   const focus = ans ? prio(ans.priorities[0]) : "General Fitness";
-  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : "A program built from your answers.";
+  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${(ans.priorityMode === "custom" ? ans.priorities : ans.priorities.slice(0, 3)).map(prio).join(" > ")}.` : "A program built from your answers.";
   const fives = [["bench", "benchPress5RM"], ["squat", "squat5RM"], ["deadlift", "deadlift5RM"]].filter(([, k]) => t.profile?.[k] > 0);
   if (fives.length) desc += ` Starting 5-rep maxes: ${fives.map(([n, k]) => `${n} ${fmtWeight(t.profile[k], unit())}`).join(", ")}.`;
   const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));
@@ -320,7 +320,7 @@ function dashboardView() {
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
-  <div class="dash-weight">${weightCard()}</div>
+  <div class="dash-weight">${photoPromptCard()}${weightCard()}</div>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   </div></div>
   </div>`;

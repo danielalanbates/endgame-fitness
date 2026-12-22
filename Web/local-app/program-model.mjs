@@ -691,8 +691,8 @@ export function explainProgram(program, profile = null) {
   if (a.pursuitGoal) out.push(["Pursuit goal", GL.goalDirectionText(a.pursuitGoal)]);
   const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
   const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
-  const top = a.priorities.slice(0, 3);
-  out.push([a.pursuitGoal ? "Focus (from your goal)" : "Priorities", `${a.pursuitGoal ? `Your goal, ${GL.goalById(a.pursuitGoal.id).name}, sets the focus: ` : "Your top three "}(${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
+  const top = a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3);
+  out.push([a.pursuitGoal ? "Focus (from your goal)" : "Priorities", `${a.pursuitGoal ? `Your goal, ${GL.goalById(a.pursuitGoal.id).name}, sets the focus: ` : a.priorityMode === "custom" ? "All seven of your priorities, most important first, " : "Your top three "}(${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
   const gp = goalPlan(a.pursuitGoal);
   if (gp) {
     // The goal decides what the training is for; the player's limits decide how much of it fits. Say both.

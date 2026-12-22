@@ -9,7 +9,7 @@
 //   3. what comes after it.
 // Blocks change only at their end, when you change what you are after, or for safety.
 import { addDays, diffDays, lastDays, weekdayOf, isDayKey } from "./diet-dates.mjs";
-import { evaluate } from "./diet-safety.mjs";
+import { evaluate, monitor, startPause, enterEdSafe, resumeCheck, calorieFloor } from "./diet-safety.mjs";
 import { computeTargets, recompEligible, deficitCap, waterContextFor } from "./diet-targets.mjs";
 import { formulaTdee, observedTdee, blendTdee, energyDensity, fatMassKg } from "./diet-energy.mjs";
 import { trendSeries, latest, weeklyRate, weighInsInWindow } from "./diet-trend.mjs";
@@ -248,6 +248,38 @@ export function runDiet(data, { body, training }, today) {
   const fortnight = weeklyRate(series, today, { windowDays: 14 });
   const rapid = (kind === "lose" || kind === "recomp") && diffDays(block.start, today) >= 14 && fortnight.ok && fortnight.pctPerWeek < -SAFETY.RAPID_LOSS_PCT;
   if (rapid) kind = "maintain";
+
+  // In-use safety monitors (D6 S6 S10): logging far below the calorie floor all week,
+  // losing too fast, or a crash in the first days of a cut pauses the deficit. A pause
+  // holds maintenance for at least 14 days and lifts itself once no trigger is active
+  // (S10 resume check; the health screen can be re-answered any time in Settings). The
+  // pause is stored on the health screen, in place, so the diary save persists it.
+  const intakeLast7 = lastDays(today, 7).map(date => ({ date, kcal: (data.log?.[date] || []).reduce((n, e) => n + (e.kcal || 0), 0), logged: !!logged(data.log?.[date]), alcoholKcal: 0 }));
+  const rateNow = weeklyRate(series, today, { windowDays: 14 });
+  const ratePrev = weeklyRate(series, addDays(today, -7), { windowDays: 14 });
+  const rawVals = series.slice(-3).map(p => p.kg);
+  const atStart = [...series].reverse().find(p => block.start && p.date <= block.start) || series[0];
+  const monitors = monitor({
+    state, today, bmi: safety.bmi,
+    weeklyRates: [ratePrev.pctPerWeek, rateNow.pctPerWeek],
+    dayInPhase: block.start ? diffDays(block.start, today) + 1 : null,
+    intakeLast7, floorKcal: safety.limits.floorKcal ?? calorieFloor(profile.sex),
+    last3MeanKg: rawVals.length === 3 ? rawVals.reduce((a, b) => a + b, 0) / 3 : null,
+    phaseStartKg: atStart?.kg ?? null,
+    flags: [],
+  });
+  let monitorChanged = false;
+  const saveScreen = () => { Object.assign(data.health ||= {}, { paused: profile.screen.paused || null, pauses: profile.screen.pauses || [], edSafe: profile.screen.edSafe || null }); monitorChanged = true; };
+  const pauseTrigger = monitors.some(m => m.action === "pause" || m.action === "edSafe");
+  if (profile.screen.paused?.since && !pauseTrigger && resumeCheck(profile.screen, today, null).ok) {
+    profile.screen.paused = null; saveScreen(); safety = evaluate(state, today, kg);
+  }
+  if (pauseTrigger && !profile.screen.paused?.since && !profile.screen.edSafe?.since) {
+    if (monitors.some(m => m.action === "edSafe")) enterEdSafe(profile.screen, today, "compensatory");
+    else startPause(profile.screen, today, monitors.filter(m => m.action === "pause").map(m => m.code));
+    saveScreen(); safety = evaluate(state, today, kg);
+  }
+  if (profile.screen.paused?.since) kind = "maintain";
   const phaseKind = PHASE_OF[kind];
 
   // Energy use: the formula first, then your own intake and weight trend as they become usable.
@@ -270,12 +302,15 @@ export function runDiet(data, { body, training }, today) {
   const args = { state, today, kg, tdeeKcal: tdee.kcal, phaseKind, safety, rho, waterContext };
   let plan = computeTargets(args);
   if (rapid) plan.notes = [{ rule: "S6", text: "Your weight has been falling by more than 1.5% a week. Eat at maintenance until it steadies. If you did not mean to lose this fast, or feel unwell, see a clinician." }, ...plan.notes];
+  // Low-intake and GLP-1 prescriber monitors advise without pausing (askLog / prescriber).
+  const monitorNotes = monitors.filter(m => m.action === "askLog" || m.action === "prescriber").map(m => ({ rule: m.rule, text: m.message }));
+  if (monitorNotes.length) plan.notes = [...monitorNotes, ...plan.notes];
 
   // Weekly review: calories hold still between reviews unless something you control changes.
   const signature = JSON.stringify([key, kind, block.start, s.ratePct, s.dietStyle, s.carbPct, s.fatPct, s.proteinPerKg, s.activity, s.bodyFatPct, s.targetMode, safety.level, profile.sex, profile.heightCm, body.age]);
   const held = data.plan.committed;
   const reviewDue = !held || held.signature !== signature || diffDays(held.date, today) >= 7 || (weekdayOf(today) === Number(s.reviewDay ?? 1) && held.date !== today);
-  let updated = changed, review = null;
+  let updated = changed || monitorChanged, review = null;
   if (plan.mode === "auto" && Number.isFinite(plan.targets.kcal)) {
     if (reviewDue) {
       if (held && held.signature === signature && held.kcal !== plan.targets.kcal) review = { from: held.kcal, to: plan.targets.kcal };
@@ -296,7 +331,7 @@ export function runDiet(data, { body, training }, today) {
     if (shape) targets = shapedTargets(targets, shape, weekdayOf(today));
   }
   return {
-    missing: [], changed: updated, rapid, rec, markers, want, safety, block, kind, plan, targets, weekTargets: plan.targets, shape, highDay: isHighDay(shape, weekdayOf(today)),
+    missing: [], changed: updated, rapid, monitors, rec, markers, want, safety, block, kind, plan, targets, weekTargets: plan.targets, shape, highDay: isHighDay(shape, weekdayOf(today)),
     weeksIn: Math.floor(diffDays(block.start, today) / 7) + 1, roadmap: roadmap(block, rec, markers, want, meso), meso,
     tdee: { kcal: tdee.kcal, source: tdee.source, formula: formula?.kcal ?? null, loggedDays: observed.loggedDays }, kg,
     trend: weeklyRate(series, today), rate: plan.rate, review: data.plan.committed?.change && diffDays(data.plan.committed.date, today) < 4 ? data.plan.committed.change : null,

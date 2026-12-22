@@ -215,7 +215,7 @@ test("miss streak counts days missing any named meal, ending yesterday", () => {
   };
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"]);
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-21"), [], "a full day breaks the run");
-  assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23").length, 365, "capped, never infinite");
+  assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23"), [], "no log yet: no streak (a new diary does not start with a year of misses)");
 });
 
 test("planner diagnostics name the rules blocking the most foods", () => {
