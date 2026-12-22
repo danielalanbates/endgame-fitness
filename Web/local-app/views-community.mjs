@@ -3,7 +3,7 @@
 import { icon, icon as I } from "./icons.mjs";
 // Group emblems (7.56.0): picked from the app's own icons, stored by name. Older groups that saved an emoji still draw the matching icon.
 const GROUP_EMBLEMS = [["castle", "Castle"], ["shield", "Shield"], ["crown", "Crown"], ["flame", "Flame"], ["swords", "Swords"], ["trophy", "Trophy"], ["bolt", "Bolt"], ["mountain", "Mountain"]];
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile, saveSoon } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { KUDOS } from "./social.mjs";
@@ -127,7 +127,7 @@ function seasonRewards() {
 }
 function questsPane() {
   const page = ui.questPage || "quests", g = G(), srvAch = ui.user ? srv("ach", "social/achievements") : null;
-  const onlineQuests = srvAch?.quests?.length ? `<h4>Online Weekly Quests</h4>${srvAch.quests.map(q => `<div class="quest"><div><b>${esc(q.name)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round((q.progress / Math.max(1, q.goal)) * 100)}%"></span></div></div><div class="right"><small>+${q.xp} XP</small>${q.done ? `<span class="done">Done</span>` : `<small>${fmt(q.progress)}/${fmt(q.goal)}</small>`}</div></div>`).join("")}` : "";
+  const onlineQuests = srvAch?.quests?.length ? `<h4>Online Weekly Quests</h4>${srvAch.quests.map(q => `<div class="quest"><div><b>${esc(q.name)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round((q.progress / Math.max(1, q.goal)) * 100)}%"></span></div></div><div class="right"><small>+${q.xp} XP</small>${q.done ? (g.weeklyPaid || []).includes(q.id) ? `<span class="done">Claimed</span>` : `<button class="btn sm primary" data-act="claimWeekly" data-id="${esc(q.id)}">Claim</button>` : `<small>${fmt(q.progress)}/${fmt(q.goal)}</small>`}</div></div>`).join("")}` : "";
   const onlineAch = srvAch?.achievements?.length ? `<h4>Online Social Achievements</h4>${srvAch.achievements.map(a => `<div class="row-between ${a.unlocked ? "" : "dim"}"><span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span><small>${a.unlocked ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("")}` : "";
   return `<section class="card"><div class="seg"><label><input type="radio" name="questPage" value="quests" ${page === "quests" ? "checked" : ""}><span>Quests</span></label><label><input type="radio" name="questPage" value="ach" ${page === "ach" ? "checked" : ""}><span>Achievements</span></label></div>
   ${page === "quests" ? L.activeQuests(store, cur().id, now()).map(questRow).join("") + onlineQuests + seasonRewards() + `<p class="caption">Daily and weekly quests pay XP on top of your workouts.</p>`
@@ -208,7 +208,8 @@ Object.assign(actions, {
   joinGroupLocal() { const g = store.household.group; if (!g.isOpen) return note("This group is invite-only. Ask for the code."); g.members[cur().id] = "member"; persist(); render(); },
   newInvite() { if (confirm("Make a new invite code?\n\nThe old code stops working. People already in the group stay.")) { store.household.group.inviteCode = groupCode(); persist(); render(); } },
   leaveGroup() { const g = store.household.group; if (!confirm(`Leave ${g.name}?`)) return; delete g.members[cur().id]; const left = Object.keys(g.members); if (!left.length) store.household.group = null; else if (g.ownerID === cur().id) { g.ownerID = left[0]; g.members[left[0]] = "owner"; } persist(); render(); },
-  claimTier(el) { try { const r = L.claimSeasonTier(store, cur().id, Number(el.dataset.t), now()); persist(); note(`Claimed: ${r.label}`); } catch (e) { note(e.message); } render(); },
+  claimWeekly(el) { const q = (ui.srv?.ach?.quests || []).find(x => x.id === el.dataset.id), r = L.claimWeekly(store, cur().id, q, now()); if (r.xp) { persist(); saveSoon(); note(`+${r.xp} XP`); } if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
+  claimTier(el) { try { const r = L.claimSeasonTier(store, cur().id, Number(el.dataset.t), now()); persist(); saveSoon(); note(`Claimed: ${r.label}`); } catch (e) { note(e.message); } render(); },
 });
 globalThis.document?.addEventListener?.("change", e => {
   if (e.target.name === "lbScope") { ui.lbScope = e.target.value; render(); }

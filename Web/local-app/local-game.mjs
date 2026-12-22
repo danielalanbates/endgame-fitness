@@ -55,6 +55,8 @@ export async function pinHash(id, pin) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id}:${pin}`));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+/** Is `pin` this player's PIN? */
+export const pinMatches = async (p, pin) => !p?.pinHash || (await pinHash(p.pinSalt || p.id, pin)) === p.pinHash;
 /** Google profile picture (Daniel, 2026-12-17: "integrate the google user's profile pic when they're logged in").
  *  /api/endgame/me returns the signed-in member's own picture address. It shows only on the player linked to that
  *  account, only while that player keeps "Use my Google picture" on (default on), and only for a Google-hosted https
@@ -98,7 +100,7 @@ export function post(store, playerId, kind, text, t) {
 /** Active quests for a player at time t (creates records for the current board). */
 export function activeQuests(store, id, t) {
   const g = game(store, id);
-  for (const q of Object.keys(g.quests)) if (g.quests[q].expiresAt <= t && g.quests[q].claimed) delete g.quests[q];
+  for (const q of Object.keys(g.quests)) if (g.quests[q].expiresAt <= t) delete g.quests[q]; // an old board never comes back on screen
   return G.board(id, t).map(b => (g.quests[b.id] ||= { id: b.id, questKey: b.def.key, kind: b.kind, title: b.def.title, desc: b.def.desc, metric: b.def.metric,
     target: b.def.target, progress: 0, xpReward: b.def.xp, expiresAt: b.expiresAt, completedAt: null, claimed: false }));
 }
@@ -120,6 +122,14 @@ export function claimQuest(store, id, questId, t) {
   checkLifetime(store, id, t);
   post(store, id, "quest", `completed the ${q.kind} quest "${q.title}"`, t);
   return { xp: q.xpReward, ...r };
+}
+/** Pays a finished online weekly quest once per week. `quest` comes from the server ({ id, name, xp, done }). */
+export function claimWeekly(store, id, quest, t = Math.floor(Date.now() / 1000)) {
+  const g = game(store, id), key = String(quest?.id || "");
+  if (!quest?.done || !key || (g.weeklyPaid ||= []).includes(key)) return { xp: 0 };
+  g.weeklyPaid = [...g.weeklyPaid, key].slice(-60);
+  const xp = Math.min(500, Math.max(0, Math.round(Number(quest.xp) || 0)));
+  return { xp, ...grantXP(store, id, xp, { t }) };
 }
 function grantXP(store, id, xp, { season = true, t = Math.floor(Date.now() / 1000) } = {}) {
   const g = game(store, id);
@@ -205,10 +215,19 @@ export function syncSession(session) {
     exercises: session.exercises.filter(e => !e.ramp).map(e => ({ key: e.key, name: e.name, category: e.category, sets: e.sets.filter(s => s.completed).map(s => ({ reps: s.reps || 0, weight: s.weight || 0 })) })) };
 }
 
+/** Workouts read from a pasted log (account-sync.mjs mapImportSessions): history to train from, never XP. */
+export const isImported = s => String(s?.id || "").startsWith("import-");
+
 /** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → achievements (raid bosses removed in 7.60.0). */
-export function applySession(store, id, session, { now = Math.floor(Date.now() / 1000), tzOffsetMin = -new Date().getTimezoneOffset() } = {}) {
+export function applySession(store, id, session, { now = Math.floor(Date.now() / 1000), tzOffsetMin = -new Date(session.date).getTimezoneOffset() } = {}) {
   const g = game(store, id);
   if (g.sessions[session.id]) return { xpGained: 0, duplicate: true };
+  if (isImported(session)) { // a pasted log sets the records to beat, and pays nothing
+    const old = G.evaluate(syncSession(session), now);
+    if (!old.flagged) G.detectPRs(old.exercises, g.records);
+    g.sessions[session.id] = { performedAt: old.performedAt, volume: 0, reps: 0, durationSecs: 0, xp: 0, counted: false, prs: 0, imported: true };
+    return { xpGained: 0, imported: true };
+  }
   const clean = G.evaluate(syncSession(session), now);
   const minutes = clean.durationSecs / 60;
   const rec = { performedAt: clean.performedAt, volume: clean.volume, reps: clean.reps, durationSecs: clean.durationSecs, xp: 0, counted: !clean.flagged, prs: 0 };
@@ -266,11 +285,11 @@ export function claimSeasonTier(store, id, tier, now) {
 }
 export function spendTalent(store, id, talentId) {
   const g = game(store, id);
-  const err = G.validateSpend(g.talentRanks, g.talentPoints, talentId);
-  if (err) throw Error(err);
-  g.talentRanks[talentId] = (g.talentRanks[talentId] || 0) + 1; g.talentPoints--;
+  const check = G.validateSpend(g.talentRanks, g.talentPoints, talentId);
+  if (!check.ok) throw Error(check.error + ".");
+  g.talentRanks[talentId] = (g.talentRanks[talentId] || 0) + 1; g.talentPoints--; g.talentsAt = Date.now();
 }
-export function respec(store, id) { const g = game(store, id); g.talentPoints += G.pointsSpent(g.talentRanks); g.talentRanks = {}; }
+export function respec(store, id) { const g = game(store, id); g.talentPoints += G.pointsSpent(g.talentRanks); g.talentRanks = {}; g.talentsAt = Date.now(); }
 
 /** Simple Mac sidebar streak: consecutive calendar days with a session ending today or yesterday. */
 export function calculateStreak(sessions, today = new Date()) {
@@ -297,6 +316,17 @@ export function workoutsThisWeek(sessions, now = new Date()) {
   return sessions.filter(s => !isRecovery(s) && new Date(s.date) >= start).length;
 }
 
+/** One workout from a file someone can edit: safe ids, real dates, sets that are lists. Null when it cannot be read. */
+const SAFE_ID = /^[\w:.-]{1,120}$/;
+export function cleanSession(s) {
+  if (!s || typeof s !== "object" || !SAFE_ID.test(String(s.id)) || !Number.isFinite(Date.parse(s.date)) || !Array.isArray(s.exercises)) return null;
+  const number = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const exercises = s.exercises.filter(e => e && typeof e === "object" && Array.isArray(e.sets) && String(e.name || "").trim()).slice(0, 60).map(e => ({ ...e, id: SAFE_ID.test(String(e.id)) ? String(e.id) : newId(), name: String(e.name).slice(0, 120), key: String(e.key || e.name).slice(0, 160),
+    sets: e.sets.filter(x => x && typeof x === "object").slice(0, 60).map(x => ({ ...x, id: SAFE_ID.test(String(x.id)) ? String(x.id) : newId(), reps: Math.max(0, number(x.reps) || 0), weight: Math.max(0, number(x.weight) || 0), rir: number(x.rir), completed: x.completed !== false })) }));
+  return { ...s, id: String(s.id), date: new Date(s.date).toISOString(), programName: String(s.programName || "Workout").slice(0, 120), duration: Math.max(0, number(s.duration) || 0), exercises };
+}
+export const SAFE_PICTURE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+
 /** Settings › Your Data. */
 export function exportWorkouts(sessions) { return JSON.stringify({ format: "endgame-fitness-workouts", version: 1, sessions }, null, 2); }
 export function importWorkouts(existing, text) {
@@ -305,7 +335,7 @@ export function importWorkouts(existing, text) {
   const list = Array.isArray(data) ? data : data?.sessions;
   if (!Array.isArray(list) || list.some(s => !s || !s.id || !s.date || !Array.isArray(s.exercises))) return { error: "That file is not an Endgame Fitness workout export." };
   const known = new Set(existing.map(s => s.id));
-  const fresh = list.filter(s => !known.has(s.id));
+  const fresh = list.map(cleanSession).filter(s => s && !known.has(s.id));
   if (!fresh.length) return { error: "No new workouts in that file." };
   return { sessions: [...existing, ...fresh].sort((a, b) => new Date(a.date) - new Date(b.date)), added: fresh.length };
 }
@@ -318,9 +348,16 @@ export function importPlayer(store, text) {
   if (d?.format !== "endgame-fitness-player" || !d.player?.name) throw Error("That file is not an Endgame Fitness player backup.");
   const oldId = d.player.id, id = newId();
   let name = d.player.name; while (validatePlayerName(store, name)) name += " 2";
-  const game = JSON.parse(JSON.stringify(d.game || freshGame()).split(oldId).join(id));
-  store.players.push({ ...d.player, id, name });
+  const game = JSON.parse(typeof oldId === "string" && oldId.length > 7 ? JSON.stringify(d.game || freshGame()).split(oldId).join(id) : JSON.stringify(d.game || freshGame()));
+  const p = d.player, whole = (n, max) => (Number.isInteger(n) && n >= 0 && n < max ? n : 0);
+  store.players.push({ id, name, symbol: whole(p.symbol, SYMBOLS.length), colorIndex: whole(p.colorIndex, COLORS.length), createdAt: Number.isFinite(p.createdAt) ? p.createdAt : Date.now(), avatarEmoji: /^[a-z0-9-]{1,40}$/.test(p.avatarEmoji || "") ? p.avatarEmoji : null,
+    avatarImg: SAFE_PICTURE.test(p.avatarImg || "") ? p.avatarImg : null, ...(typeof p.useGooglePic === "boolean" ? { useGooglePic: p.useGooglePic } : {}),
+    // The PIN was made with the player's old id, so that id stays with it.
+    pinHash: /^[a-f0-9]{64}$/.test(p.pinHash || "") ? p.pinHash : null, ...(p.pinHash ? { pinSalt: String(p.pinSalt || oldId || "") } : {}) });
   store.games[id] = { ...freshGame(), ...game };
-  store.training[id] = { ...freshTraining(), ...(d.training || {}) };
+  const training = { ...freshTraining(), ...(d.training && typeof d.training === "object" ? d.training : {}) };
+  training.sessions = (Array.isArray(training.sessions) ? training.sessions : []).map(cleanSession).filter(Boolean);
+  if (!Array.isArray(training.schedule)) training.schedule = [];
+  store.training[id] = training;
   return id;
 }

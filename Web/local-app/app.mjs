@@ -2,7 +2,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
 import { thinking } from "./thinking.mjs";
-import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog, retryPendingSync, syncPending, markSyncPending, isLinked, linkedName, linkAccountTo } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, saveSoon, syncSocialProfile, syncPainLog, retryPendingSync, syncPending, markSyncPending, isLinked, linkedName, linkAccountTo } from "./core.mjs";
 import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
@@ -77,7 +77,7 @@ export const AVATAR_MAX_KB = 50;
  *  player's own photo/emoji/symbol, which shows instead whenever there's no Google picture or it fails to load. */
 const badge = (p, size = 84) => {
   if (!p) return "";
-  const own = p.avatarImg && /^data:image\/(jpeg|png|webp);base64,/.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : I(p.avatarEmoji || L.SYMBOLS[p.symbol % 15], { fallback: L.SYMBOLS[p.symbol % 15] || "person" });
+  const own = p.avatarImg && L.SAFE_PICTURE.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : I(p.avatarEmoji || L.SYMBOLS[p.symbol % 15], { fallback: L.SYMBOLS[p.symbol % 15] || "person" });
   const g = L.googlePictureFor(store, p, ui.user);
   const pic = g && !ui.failedPictures?.has(g) ? `<img src="${esc(g)}" alt="" class="badge-img gpic" referrerpolicy="no-referrer" loading="lazy">` : "";
   return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
@@ -491,7 +491,7 @@ function talentsSheet() {
   const nodes = R.TALENT_TREE.nodes.filter(n => n.branch === branch).sort((a, b) => a.tier - b.tier);
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Talents</h2><button class="btn sm" data-act="respec">Reset</button><button class="btn primary sm" data-act="openAccount">Done</button></header>
   <p>${plural(g.talentPoints, "unspent point")}</p><div class="seg">${R.TALENT_TREE.branches.map(b => `<label><input type="radio" name="branch" data-act="talentBranch" value="${b.id}" ${b.id === branch ? "checked" : ""}><span>${esc(b.name)} ${R.pointsSpentInBranch(g.talentRanks, b.id)}</span></label>`).join("")}</div>
-  ${nodes.map(n => `<div class="talent"><div><small>Tier ${n.tier}</small><b>${esc(n.name)}</b><small>${esc(n.description || "")}</small></div><div class="right"><b>${g.talentRanks[n.id] || 0}/${n.max_rank}</b><button class="btn sm" data-act="spendTalent" data-id="${n.id}" ${R.validateSpend(g.talentRanks, g.talentPoints, n.id) ? "disabled" : ""}>+</button></div></div>`).join("")}</div></div>`;
+  ${nodes.map(n => `<div class="talent"><div><small>Tier ${n.tier}</small><b>${esc(n.name)}</b><small>${esc(n.description || "")}</small></div><div class="right"><b>${g.talentRanks[n.id] || 0}/${n.max_rank}</b><button class="btn sm" data-act="spendTalent" data-id="${n.id}" aria-label="Add a point to ${esc(n.name)}" ${R.validateSpend(g.talentRanks, g.talentPoints, n.id).ok ? "" : "disabled"}>+</button></div></div>`).join("")}</div></div>`;
 }
 function avatarSheet(s) {
   const d = s.draft, step = AV.STEPS[s.step];
@@ -518,6 +518,7 @@ function playerEditor(s) {
   <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
   <label class="field">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  ${p?.pinHash ? `<label class="field">Current PIN (to change or remove it)<input name="oldPin" inputmode="numeric" maxlength="4" autocomplete="off"></label>` : ""}
   <p class="caption">Optional. Keeps someone else from logging sets as you.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePlayer" data-id="${p?.id || ""}">${p ? "Save" : "Create"}</button></footer></div></div>`;
 }
@@ -608,7 +609,7 @@ Object.assign(actions, {
   shortcuts() { openSheet("shortcuts"); },
   communityTo(el) { ui.tab = "community"; ui.community = el.dataset.s; render(); },
   pickPlayer(el) { const p = store.players.find(x => x.id === el.dataset.id); if (p.pinHash) openSheet("pin", { id: p.id }); else selectPlayer(p.id); },
-  async unlock(el) { const id = el.dataset.id; const p = store.players.find(x => x.id === id); if ((await L.pinHash(id, val("pinEntry"))) === p.pinHash) selectPlayer(id); else openSheet("pin", { id, error: true }); },
+  async unlock(el) { const id = el.dataset.id; const p = store.players.find(x => x.id === id); if (await L.pinMatches(p, val("pinEntry"))) selectPlayer(id); else openSheet("pin", { id, error: true }); },
   viewPlayer(el) { openSheet("playerProfile", { id: el.dataset.id }); },
   pedBadge(el) { Object.assign(ui.sheet, { emoji: el.dataset.e, img: "", draftName: val("pname") }); render(); },
   pedClearPhoto() { Object.assign(ui.sheet, { img: "", draftName: val("pname") }); render(); },
@@ -621,12 +622,13 @@ Object.assign(actions, {
     const err = L.validatePlayerName(store, name, id) || (usePin && (pin || !id) && !/^\d{4}$/.test(pin) ? "A PIN is 4 digits." : null);
     if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
     const existing = store.players.find(x => x.id === id);
+    if (existing?.pinHash && (!usePin || pin) && !(await L.pinMatches(existing, val("oldPin")))) { Object.assign(s, { error: "Enter the current PIN to change or remove it.", draftName: name, usePin }); return render(); }
     const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? 0;
     const avatarEmoji = (s.emoji !== undefined ? s.emoji : existing?.avatarEmoji || "").trim() || null, avatarImg = (s.img !== undefined ? s.img : existing?.avatarImg) || null;
     if (existing) {
       Object.assign(existing, { name, symbol, colorIndex, avatarEmoji, avatarImg });
       if (document.querySelector('[name="useGooglePic"]')) existing.useGooglePic = checked("useGooglePic"); // only offered on the signed-in account's player
-      if (!usePin) existing.pinHash = null; else if (pin) existing.pinHash = await L.pinHash(existing.id, pin);
+      if (!usePin) existing.pinHash = null; else if (pin) { existing.pinHash = await L.pinHash(existing.id, pin); delete existing.pinSalt; }
     } else {
       const p = L.addPlayer(store, { name, symbol, colorIndex }); Object.assign(p, { avatarEmoji, avatarImg });
       if (usePin) p.pinHash = await L.pinHash(p.id, pin);
@@ -675,7 +677,7 @@ Object.assign(actions, {
   avatarSave() { G().avatar = AV.evolved(ui.sheet.draft, G().level, G().totalVolume); persist(); openSheet("account"); note("Avatar saved."); },
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
-  claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
+  claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); saveSoon(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   logPain(el) { const ei = Number(el.dataset.ei), e = T().active?.exercises?.[ei]; if (e) openSheet("logPain", { exercise: e.baseName || e.name, ei }); }, // from a workout: "during this exercise" is the default and the exercise (and later ones that load the joint) are skipped or swapped
   limitEx(el) { const ei = Number(el.dataset.ei); if (T().active?.exercises?.[ei]) openSheet("limitForm", { ei }); },
   saveLimiter() {
@@ -707,8 +709,8 @@ Object.assign(actions, {
   openAccount() { openSheet("account"); },
   openTalents() { openSheet("talents"); },
   talentBranch(el) { ui.sheet.branch = el.value; render(); },
-  spendTalent(el) { try { L.spendTalent(store, cur().id, el.dataset.id); persist(); } catch (e) { note(e.message); } render(); },
-  respec() { if (confirm("Refund every point\n\nEvery spent point comes back as unspent. This is free for now.")) { L.respec(store, cur().id); persist(); render(); } },
+  spendTalent(el) { try { L.spendTalent(store, cur().id, el.dataset.id); persist(); saveSoon(); } catch (e) { note(e.message); } render(); },
+  respec() { if (confirm("Refund every point\n\nEvery spent point comes back as unspent. This is free for now.")) { L.respec(store, cur().id); persist(); saveSoon(); render(); } },
   reviewProgramming() { T().programmingReview = null; persist(); actions.pfEdit(); },
   dismissReview() { T().programmingReview = null; persist(); render(); saveAnswersToAccount(); },
   saveProfile() {
@@ -860,7 +862,7 @@ async function doCheckAuth() {
     } else {
       const merged = cloudPlayer ? AS.mergeCloudSessions(store, id, cloudPlayer) : { added: 0, updated: 0, deleted: 0, needsPush: false };
       relinkHistory();
-      if (merged.added || merged.updated || merged.deleted) persist();
+      if (merged.added || merged.updated || merged.deleted || merged.progress) persist();
       // Both sides have answers: the most recently edited copy wins on every device (only when the save was read).
       const way = cloud ? AS.syncDecision(store, id, cloudPlayer) : "none";
       if (way === "pull" && AS.adoptAnswers(store, id, mapped)) {

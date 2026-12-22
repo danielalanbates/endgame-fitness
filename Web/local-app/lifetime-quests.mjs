@@ -17,7 +17,7 @@ export const RANK_XP = rank => 50 * rank; // rank 1 = 50 XP … rank 10 = 500 XP
 const weekOf = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toDateString(); };
 /** Lifetime totals from the game state (g) and the training log (sessions). */
 export function lifetimeStats(g, sessions = []) {
-  const real = sessions.filter(s => !s.isRecovery);
+  const real = sessions.filter(s => !s.isRecovery && !String(s.id || "").startsWith("import-")); // a pasted log pays nothing
   return {
     volume: g.totalVolume || 0, workouts: g.totalWorkouts || 0, reps: g.totalReps || 0,
     sets: real.reduce((n, s) => n + (s.exercises || []).reduce((m, e) => m + (e.sets || []).filter(x => x.completed).length, 0), 0),

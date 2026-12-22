@@ -155,6 +155,30 @@ test("blocks hide both directions across feed, kudos and boards", async () => {
   assert.deepEqual((await call(DB, a, "social/blocks")).body.blocked, []);
   assert.equal((await call(DB, a, "social/feed")).body.events.length, 2);
 });
+test("a blocked player cannot read your stats, ask again, or see you in a group", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
+  friends(DB, a, b); saveState(DB, a, [S("a1", [[50, 5]])]);
+  assert.equal((await call(DB, b, "social")).body.friends.length, 1);
+  await call(DB, a, "social/block", "POST", { targetId: b.id });
+  for (const who of [a, b]) assert.deepEqual((await call(DB, who, "social")).body.friends, [], "gone from both friend lists");
+  DB.raw.prepare("DELETE FROM ef_friendships").run();
+  const code = DB.raw.prepare("SELECT friend_code AS c FROM ef_accounts WHERE id=?").get(a.id).c;
+  assert.equal((await call(DB, b, "friends/request", "POST", { code })).status, 404, "a request reads like a wrong code");
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ef_friendships").get().n, 0);
+  await call(DB, a, "group/create", "POST", { name: "Ada's crew", open: true });
+  const id = (await call(DB, a, "group/status")).body.group.id;
+  await call(DB, b, "group/join", "POST", { id });
+  assert.deepEqual((await call(DB, a, "group/status")).body.group.members.map(m => m.name), ["Ada"]);
+  assert.deepEqual((await call(DB, b, "group/status")).body.group.members.map(m => m.name), ["Bea"]);
+});
+test("friends see the level the player sees; a report refuses an oversized post id", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea");
+  friends(DB, a, b); saveState(DB, a, [S("a1", [[50, 5]])]);
+  const row = DB.raw.prepare("SELECT data FROM ef_state WHERE user_id=?").get(a.id), d = JSON.parse(row.data);
+  d.players[0].port = { progress: { xp: 27157 } }; DB.raw.prepare("UPDATE ef_state SET data=? WHERE user_id=?").run(JSON.stringify(d), a.id);
+  const f = (await call(DB, b, "social")).body.friends[0]; assert.equal(f.level, 26); assert.equal(f.xp, 27157); assert.equal(f.sessions, 1);
+  assert.equal((await call(DB, b, "social/report", "POST", { eventId: a.id + ":" + "x".repeat(500), reason: "Spam" })).status, 400);
+});
 test("reports validate, rate-limit, and quarantine at three distinct reporters", async () => {
   const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"), c = await member(DB, "Cy"), d = await member(DB, "Dee");
   friends(DB, a, b); friends(DB, a, c); friends(DB, a, d);
@@ -204,4 +228,14 @@ test("quarantine pauses kudos both ways; only the account itself sees its flag",
   assert.equal((await call(DB, b, "social/kudos", "POST", { eventId: a.id + ":a1", emoji: "🔥" })).status, 400, "a quarantined account cannot react");
   assert.ok((await call(DB, b, "social/feed")).body.events.some(e => e.id === b.id + ":b1"), "the account still sees its own workouts");
   assert.ok(!(await call(DB, a, "social/feed")).body.events.some(e => e.id.startsWith(b.id + ":")), "others do not see them");
+});
+test("years of training still save: a big save is stored compressed under D1's 2 MB value limit and reads back whole", async () => {
+  const DB = db(), a = await member(DB, "Ada"), b = await member(DB, "Bea"); friends(DB, a, b);
+  const many = Array.from({ length: 1500 }, (_, i) => ({ ...S("w" + i, Array.from({ length: 6 }, () => [60, 8]), i * 86400000), exercises: Array.from({ length: 8 }, () => ({ id: "bsquat", sets: Array.from({ length: 4 }, () => ({ weight: 60, reps: 8, rir: 2, angle: null, done: true })) })) }));
+  const player = { id: a.id, name: "Ada", unit: "kg", goal: "strength", equipment: "gym", days: 3, minutes: 60, created: 1, sessions: many, active: null, plan: null, claimed: [], recovery: 3 };
+  const r = await call(DB, a, "state", "PUT", { state: { version: 1, players: [player], selected: a.id, rivals: [] }, revision: 0 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const stored = DB.raw.prepare("SELECT data FROM ef_state WHERE user_id=?").get(a.id).data; assert.ok(stored.startsWith("gz1:") && stored.length < 1900000, String(stored.length));
+  assert.equal((await call(DB, a, "state")).body.state.players[0].sessions.length, 1500);
+  assert.equal((await call(DB, b, "social")).body.friends[0].sessions, 1500); assert.ok((await call(DB, b, "social/feed")).body.events.length > 0);
 });

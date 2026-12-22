@@ -8,6 +8,7 @@ import { ui, T, G, cur, esc, api, actions, render, persist, note, store, unit, l
 import * as PM from "./program-model.mjs";
 import * as SC from "./smart-coach.mjs";
 import * as AS from "./account-sync.mjs";
+import { dayKey } from "./engine.mjs";
 import { coachSummary, factCheckFlags } from "./coach-summary.mjs";
 
 const KEY = "endgamefitness.coach.v1";
@@ -151,12 +152,12 @@ Object.assign(actions, {
     if (!text) { render(); return; }
     s.busy = true; render();
     try {
-      const data = await api("log-import", "POST", { text }, 60000);
+      const data = await api("log-import", "POST", { text, today: dayKey() }, 60000);
       s.rows = Array.isArray(data.sessions) ? data.sessions : [];
       if (!s.rows.length) s.error = "No countable strength sets found in that text.";
     } catch (e) {
       s.error = e.status === 503 ? "Reading a pasted log is switched off right now. You can still add the workout by hand."
-        : e.status === 429 ? "Slow down — log imports allow 10 an hour."
+        : e.status === 429 ? "That's 10 imports this hour. Try again later."
         : (e.message || "The import couldn't be read right now.");
     } finally { s.busy = false; render(); }
   },
@@ -166,7 +167,7 @@ Object.assign(actions, {
     const mapped = AS.mapImportSessions(s.rows, { unit: p.unit || unit(), resolve: n => libraryMatch(n) || null });
     const n = AS.importSessions(store, p.id, mapped);
     s.rows = []; s.text = ""; s.error = "";
-    s.done = n ? `${n} workout${n === 1 ? "" : "s"} added — future weights now build from your history.` : "Those workouts are already in your log.";
+    s.done = n ? `${n} workout${n === 1 ? "" : "s"} added. Your next weights build on them.` : "Those workouts are already in your log.";
     persist();
     saveAnswersToAccount({ edited: false, reason: "workouts" });
     render();

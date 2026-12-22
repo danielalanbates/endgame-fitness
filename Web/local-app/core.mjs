@@ -130,6 +130,13 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
   render();
   return false;
 }
+let soon = null;
+/** Quest claims, season rewards and talents reach the account a moment after the last tap, as one save. */
+export function saveSoon(ms = 2500) {
+  if (!ui.user) return;
+  markSyncPending(true); // closing the app before the save goes out is fine: the next launch sends it
+  clearTimeout(soon); soon = setTimeout(() => saveAnswersToAccount({ edited: false, reason: "answers" }), ms);
+}
 // ---------- Sync later (7.58.0) ----------
 // Everything is saved on the phone first (localStorage), so a workout logged with no signal is never lost. What can be
 // missing is the copy in the account: the flag below remembers that, across a closed app, until a save goes through.
@@ -222,7 +229,7 @@ export const ACTIVITIES = [
 export function relinkHistory() {
   if (!ui.library?.length) return;
   let n = 0;
-  for (const t of Object.values(store.training || {})) n += AS.relinkRestored(t.sessions, libraryMatch);
+  for (const [id, t] of Object.entries(store.training || {})) n += AS.relinkRestored(t.sessions, libraryMatch, store.games?.[id]?.records);
   if (n) persist();
 }
 export function setLibrary(library) {

@@ -3,6 +3,7 @@ import {groupAction} from "../../_lib/groups.mjs";
 import * as Social from "../../_lib/social-api.mjs";
 import * as Pain from "../../_lib/pain-api.mjs";
 import { getNutrition, putNutrition } from "../../_lib/nutrition-api.mjs";
+import { packState, unpackState } from "../../_lib/state-store.mjs";
 import {ensureSchema} from "../../_lib/migrate.mjs";
 import BUILD from "../../_lib/build-info.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
@@ -14,6 +15,7 @@ import {
   weeklySessions,
   completedSets,
   byId,
+  level as heroLevelForXp,
 } from "../../_lib/endgame-engine.mjs";
 import { coachSummary } from "../../_lib/coach-summary.mjs";
 import { publicName } from "../../_lib/names.mjs";
@@ -134,9 +136,9 @@ export function validMutation(request) {
 // Raid rewards are a side feature: a missing/broken raid table must never stop a returning player's save from loading
 // (2026-12-02: migrations 0003/0004 were never applied, every signed-in GET/PUT state 500'd and phones re-onboarded).
 const stateRewards = (db, id) => raidRewards(db, id).catch(e => { console.error("raidRewards failed", e?.message || e); return []; });
-async function boundedJSON(request) {
+async function boundedJSON(request, max = 3000000) {
   const text = await request.text();
-  if (text.length > 3000000) throw Error("Payload too large");
+  if (text.length > max) throw Error("Payload too large");
   return JSON.parse(text);
 }
 
@@ -178,6 +180,15 @@ function parseImportLog(text) {
   return { text: t };
 }
 /** The model's JSON, validated and bounded: bad rows are dropped, never repaired into something the log didn't say. */
+/** The player's own date when it is within a day of ours (they may be ahead of or behind UTC), else the UTC date. */
+export function localToday(sent, epoch) {
+  const utc = new Date(epoch * 1000).toISOString().slice(0, 10);
+  return realDate(sent) && Math.abs(Date.parse(sent) - Date.parse(utc)) <= 86400000 ? sent : utc;
+}
+/** "2026-02-31" and "2026-00-10" are not dates. */
+const realDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(Date.parse(d)).toISOString().slice(0, 10) === d;
+/** The level the player sees on their own screen, from the save (bounded: it is their own number). */
+const heroLevel = p => { const x = p?.port?.progress?.xp; return Number.isSafeInteger(x) && x >= 0 && x <= 1e8 ? { xp: x, level: heroLevelForXp(x) } : {}; };
 export function validateImportRows(out, today) {
   let parsed = null;
   try { parsed = JSON.parse(String(out || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "")); } catch { return []; }
@@ -185,7 +196,7 @@ export function validateImportRows(out, today) {
   const rows = [];
   for (const s of sessions) {
     if (!s || typeof s !== "object") continue;
-    const date = typeof s.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.date) && s.date >= "1990-01-01" && s.date <= today ? s.date : null;
+    const date = realDate(s.date) && s.date >= "1990-01-01" && s.date <= today ? s.date : null;
     if (!date) continue;
     const exercises = [];
     for (const e of (Array.isArray(s.exercises) ? s.exercises.slice(0, 50) : [])) {
@@ -316,7 +327,7 @@ export async function onRequest({ request, env, params }) {
       )
         .bind(user.id)
         .first();
-      const state = row ? JSON.parse(row.data) : null;
+      const state = row ? await unpackState(row.data) : null;
       if (state?.players?.[0]) state.players[0].raidRewards = await stateRewards(env.DB,user.id);
       return reply({
         state,
@@ -324,7 +335,7 @@ export async function onRequest({ request, env, params }) {
       });
     }
     if (path === "state" && request.method === "PUT") {
-      const b = await boundedJSON(request);
+      const b = await boundedJSON(request, 10000000);
       if (!Number.isSafeInteger(b.revision) || b.revision < 0)
         return reply({ error: "Invalid revision" }, 400);
       const v = validateState(b.state);
@@ -339,10 +350,10 @@ export async function onRequest({ request, env, params }) {
           400,
         );
       v.players[0].raidRewards = await stateRewards(env.DB,user.id);
-      const writeId = crypto.randomUUID(), epoch = now();
+      const writeId = crypto.randomUUID(), epoch = now(), data = await packState(v);
       const save = b.revision === 0
-        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id) VALUES(?,?,1,?,?) ON CONFLICT(user_id) DO NOTHING").bind(user.id,JSON.stringify(v),epoch,writeId)
-        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=? WHERE user_id=? AND revision=?").bind(JSON.stringify(v),epoch,writeId,user.id,b.revision);
+        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id) VALUES(?,?,1,?,?) ON CONFLICT(user_id) DO NOTHING").bind(user.id,data,epoch,writeId)
+        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=? WHERE user_id=? AND revision=?").bind(data,epoch,writeId,user.id,b.revision);
       const [result] = await env.DB.batch([save]);
       if (!result.meta.changes)
         return reply(
@@ -367,7 +378,7 @@ export async function onRequest({ request, env, params }) {
       // The summary is built server-side from this account's saved state; a client-supplied summary is never trusted.
       const row = await env.DB.prepare("SELECT data FROM ef_state WHERE user_id=?").bind(user.id).first();
       let player = null;
-      try { player = row ? JSON.parse(row.data)?.players?.[0] || null : null; } catch { player = null; }
+      try { player = row ? (await unpackState(row.data))?.players?.[0] || null : null; } catch { player = null; }
       const summary = coachSummary(enginePlayerToCoachInput(player));
       if (!env.AI?.run) return reply({ error: "AI coach is not configured", summary }, 503);
       const messages = [{ role: "system", content: COACH_SYSTEM + "\n\nTraining summary:\n" + summary }, ...history, { role: "user", content: message }];
@@ -385,7 +396,7 @@ export async function onRequest({ request, env, params }) {
       if (importRateLimited(user.id))
         return reply({ error: "Log imports allow 10 an hour. Try again later." }, 429);
       if (!env.AI?.run) return reply({ error: "AI log import is not configured" }, 503);
-      const today = new Date(now() * 1000).toISOString().slice(0, 10);
+      const today = localToday(raw.today, now());
       let out;
       try { out = await env.AI.run(COACH_MODEL, { messages: [{ role: "system", content: IMPORT_SYSTEM + "\n\nToday is " + today + "." }, { role: "user", content: parsed.text }] }); }
       catch (e) { console.error("log-import AI failed", e?.message || e); return reply({ error: "The import could not be read right now. Try again." }, 502); }
@@ -429,6 +440,7 @@ export async function onRequest({ request, env, params }) {
         .first();
       if (!target || target.id === user.id)
         return reply({ error: "Friend code not found" }, 404);
+      if (await Social.blockedPair(env.DB, user.id, target.id)) return reply({ error: "Friend code not found" }, 404);
       const reverse = await env.DB.prepare(
         "SELECT requester FROM ef_friendships WHERE requester=? AND recipient=?",
       )
@@ -474,7 +486,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === "social" && request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,s.data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE f.requester=? OR f.recipient=?",
+        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,s.data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
       )
         .bind(user.id, user.id, user.id)
         .all();
@@ -491,9 +503,9 @@ export async function onRequest({ request, env, params }) {
         }
         let p;
         try {
-          p = JSON.parse(row.data || "null")?.players?.[0];
+          p = (await unpackState(row.data))?.players?.[0];
         } catch {}
-        const s = p ? stats(p) : { xp: 0, level: 1, sessions: 0, sets: 0 };
+        const s = p ? { ...stats(p), ...heroLevel(p) } : { xp: 0, level: 1, sessions: 0, sets: 0 };
         const week = p ? weeklySessions(p) : [];
         friends.push({
           id: row.id,
