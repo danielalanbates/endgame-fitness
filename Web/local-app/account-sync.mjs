@@ -571,9 +571,10 @@ export function cleanWeighins(list) {
   for (const w of Array.isArray(list) ? list : []) {
     const d = String(w?.d || w?.date || ""), lb = Math.round(Number(w?.lb ?? w?.weight) * 10) / 10;
     const at = Number.isSafeInteger(w?.at) ? w.at : 0;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(lb >= 50 && lb <= 1500)) continue;
+    const gone = w?.x === 1; // removed by the player: kept as a marker so another device does not bring it back
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(gone || lb >= 50 && lb <= 1500)) continue;
     const cur = byDate.get(d);
-    if (!cur || at >= cur.at) byDate.set(d, { d, lb, at });
+    if (!cur || at >= cur.at) byDate.set(d, gone ? { d, lb: 0, at, x: 1 } : { d, lb, at });
   }
   return [...byDate.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-365);
 }

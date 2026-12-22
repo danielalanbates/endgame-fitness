@@ -1493,3 +1493,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .nut-goal details { margin-top: 10px; }
 @container nutmain (max-width: 600px) { .nut-table .food small { display: inline-block; margin-right: 8px; } .nut-table .food span { display: block; } .nut-swap { margin: 4px 0 2px; } }
 .nut-goal > .btn { margin: 4px 0; }
+
+/* Nutrition: your own food, five short fields side by side. */
+.nut-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+.nut-own .field { margin: 0; }
+.nut-search .inline input[name="nutGrams"] { width: 104px; }

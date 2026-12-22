@@ -1087,7 +1087,7 @@ const dispW = lb => unit() === "kg" ? Math.round(lb / 2.20462 * 10) / 10 : Math.
 const parseW = w => (unit() === "kg" ? w * 2.20462 : w);
 function scaleBody() {
   if (!weighInAllowed()) return `<p class="muted">Weigh-ins are off right now.</p>`;
-  const t = T(), u = unit(), wlog = AS.cleanWeighins(t.weighins);
+  const t = T(), u = unit(), wlog = AS.cleanWeighins(t.weighins).filter(w => w.lb > 0);
   const trend = SCI.weighinTrend(wlog);
   const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const lastW = wlog.length ? dispW(wlog.at(-1).lb) : (t.profile?.weight > 0 ? dispW(t.profile.weight) : "");

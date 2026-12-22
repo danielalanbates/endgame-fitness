@@ -4,7 +4,7 @@
 // Data is stored on the device (localStorage, per player) and, when signed in, kept in that account (nutrition-sync.mjs).
 // Signing in is optional.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now, api, openSheet, closeSheet } from "./core.mjs";
+import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, saveSoon, now, api, openSheet, closeSheet } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
@@ -15,6 +15,7 @@ import { CONDITIONS, SCOFF_ITEMS } from "./diet-safety.mjs";
 import { DIET_STYLES, waterWhy, waterContextFor } from "./diet-targets.mjs";
 import * as DB from "./diet-body.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
+import { dayKey as engineDay } from "./diet-dates.mjs";
 import { loadGeneric, searchGeneric } from "./diet-food-search.mjs";
 import { normalizeAnswers, trainingDays } from "./program-generator.mjs";
 import { mesoPosition } from "./program-model.mjs";
@@ -24,7 +25,7 @@ const key = () => "endgamefitness.nutrition.v1." + (cur()?.id || "guest");
 const pad2 = n => String(n).padStart(2, "0");
 const dayKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 // Local day, and the hour a new day starts (late-night food counts toward the day before).
-const today = () => dayKey(new Date(Date.now() - (ui.nutrition?.data.settings.dayStartHour || 0) * 36e5));
+const today = () => engineDay(new Date(), ui.nutrition?.data.settings.dayStartHour || 0);
 const blank = () => ({ v: N.NUTRITION_VERSION, settings: N.defaultNutritionSettings(), log: {}, weights: [], wearable: [], customFoods: [], savedMeals: [], sleep: [], daily: {}, health: null, plan: {}, body: [] });
 
 export function loadNutrition() {
@@ -128,14 +129,18 @@ export function trainingContext() {
 }
 /** Weigh-ins from the Nutrition tab and from the Weight Trend tool, one per day. */
 function allWeights(d) {
-  const by = new Map((T().weighins || []).filter(w => w.d && w.lb > 0).map(w => [w.d, { date: w.d, kg: w.lb / 2.20462 }]));
-  for (const w of d.weights) by.set(w.date, w);
-  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const by = new Map((T().weighins || []).filter(w => w.d).map(w => [w.d, { date: w.d, kg: w.lb > 0 ? w.lb / 2.20462 : 0, at: w.at || 0 }]));
+  for (const w of d.weights) if (!(by.get(w.date)?.at > (w.at || 0))) by.set(w.date, w); // the same day in both: the later entry counts
+  return [...by.values()].filter(w => w.kg > 0).sort((a, b) => a.date.localeCompare(b.date));
 }
 /** Today's diet: recommendation, block and targets. Stores the block when it moves. */
 export function dietToday() {
   const d = state();
   d.plan ||= {};
+  if (d.settings.bodyFatPct > 0 && !d.settings.bodyFatFrom) { // a figure saved from a photo check-in before its source was kept
+    const shot = (d.body || []).filter(b => b.photoWhtr > 0).at(-1), sex = nutritionProfile().sex, r = shot && (sex === "male" || sex === "female") ? DB.bodyFatRange(shot.photoWhtr, sex, "photo") : null;
+    d.settings.bodyFatFrom = r && Math.round((r.low + r.high) / 2) === d.settings.bodyFatPct ? "photo" : "typed";
+  }
   const docArg = { ...d, weights: allWeights(d), plan: d.plan };
   const out = D.runDiet(docArg, { body: nutritionProfile(), training: trainingContext() }, today());
   if (docArg.health !== d.health) d.health = docArg.health; // a safety pause recorded on a fresh health screen
@@ -225,7 +230,8 @@ const bar = (label, have, want, unitName, color = null) => {
 };
 /** Each macro gets its own color everywhere amounts are shown. */
 export const MACRO_COLORS = Object.freeze({ protein: "var(--blue)", fat: "var(--orange)", carbs: "var(--green)", fiber: "var(--cyan)" });
-const LIMITS = { sugar: ["Added sugar", "sugar", kcal => kcal * 0.1 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
+// Food tables list all sugar, fruit and milk included, so the line is the 90 g per 2,000 kcal used on food labels (EU 1169/2011), not the added-sugar limit.
+const LIMITS = { sugar: ["Sugar", "sugar", kcal => kcal * 0.18 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
 
 /** Your nutrition goal: its own goal, not your training goal. Train for strength while cutting, or any mix.
  *  One goal only: the block your food is set for. When the app's fresh pick disagrees, it is offered
@@ -235,10 +241,15 @@ function goalCard(d, v) {
   if (!v || v.missing?.length) return `<section class="card nut-goal">${head("")}<p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
   const b = v.block, rec = v.rec, off = numbersOff(d, v), auto = (s.pursue || "auto") === "auto", base = b.kind === "baseline";
   const title = v.rapid ? "Slow down: maintenance this week" : v.kind === "break" ? "Diet break this week" : v.kind === "holiday" ? "Time off: eat at maintenance" : base ? "Two weeks at maintenance first" : b.kind === rec.kind ? rec.headline : D.BLOCK_NAMES[b.kind];
+  // The pace the calories really give, not the one that was asked for.
+  const pace = !off && (v.kind === "lose" || v.kind === "gain") && v.pace != null ? Math.round(Math.abs(v.pace) * 10) / 10 : null, slow = v.kind === "lose" && pace !== null && v.pace > -0.15;
   const next = v.kind === "break" ? "A week at maintenance. Fat loss picks up again next week."
     : base ? `This measures what you burn. Then: ${D.BLOCK_NAMES[rec.kind].toLowerCase()}.`
-    : b.kind === "maintain" && rec.kind !== "maintain" ? "This holds your new weight before the next push." : "";
-  const rate = !off && v.rate?.pct && (v.kind === "lose" || v.kind === "gain") ? ` · ${v.kind} about ${v.rate.pct}% a week` : "";
+    : b.kind === "maintain" && b.reason === "rest" ? "You have spent enough of this year in a calorie cut. Hold here for a few weeks, then the next one can start."
+    : b.kind === "maintain" && rec.kind !== "maintain" ? "This holds your new weight before the next push."
+    : v.held ? "At your size, strength training builds muscle without extra calories, so your target stays at what you burn."
+    : slow && !off ? "The lowest safe target is close to what you burn, so your weight will move slowly. More daily steps help more than eating less." : "";
+  const rate = pace >= 0.1 && !slow ? ` · ${v.kind} about ${pace}% a week` : "";
   const urgent = off ? [] : [...new Set((v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message))];
   const screen = !!v.safety.needs?.screen, seen = new Set(urgent); // each fact once: the health check has its own line below
   const facts = [...rec.why, ...(off ? [] : [`You burn about ${energy(v.tdee.kcal, s)} ${eu(s)} a day, ${v.tdee.source === "formula" ? "estimated from your body figures. Two or three weeks of logging makes it more accurate" : `measured from your food and weight over ${v.tdee.loggedDays} logged days`}.`]),
@@ -317,6 +328,7 @@ export function checkinCard(d = state()) {
 }
 
 const allFoods = d => [...d.customFoods, ...N.FOODS];
+const planFoods = d => swapFoods(d.customFoods); // the planner also cooks with the staples a swap offers
 /** What the log-time warning says: which macros went over, what fits, and where else it fits. */
 const fitNote = a => {
   const bits = [`That is ${a.over.map(o => `${o.overBy}${o.unit} over on ${o.label}`).join(" and ")}.`];
@@ -326,12 +338,11 @@ const fitNote = a => {
   return bits.join(" ");
 };
 function searchResults(d, s = d.settings) {
-  const found = ui.nutritionSearch || [], grams = ui.nutritionGrams || 150;
+  const found = ui.nutritionSearch || [], typed = Number(ui.nutritionGrams) || 0;
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
-    const serving = N.servingOf(food);
-    const each = serving ? serving.grams : grams; // serving first: the grams box stays for custom amounts
+    const serving = typed ? null : N.servingOf(food), each = N.defaultAmount(food, typed); // serving first, unless an amount is typed
     const amount = serving ? `${serving.label} (${Math.round(serving.grams)} g)` : `${each} g`;
     const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(food.id)}" data-g="${each}"${serving ? ` data-serving="${esc(serving.label)}"` : ""} aria-label="Log ${serving ? esc(serving.label) + " of " : ""}${esc(food.name)}" title="Log ${serving ? esc(serving.label) : `${each} g`}">${I("plus")}</button>`;
     return foodRow(food.name + (check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`), amount, N.scaleFood(food, each), s, act, check.ok ? "" : "flag");
@@ -362,7 +373,7 @@ export function nutritionView() {
   if (s.preplan && !s.planSubscribe && !plan.length && targets && targets.proteinG > 0) {
     const loggedSig = JSON.stringify(N.dayTotals(d.log[today()] || []));
     const key = [today(), targets.kcal, targets.proteinG, targets.fatG, targets.carbsG, s.mealsPerDay, s.dietStyle, JSON.stringify(N.rulesOf(s)), loggedSig].join("|");
-    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, allFoods(d), d.log[today()] || []) };
+    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, planFoods(d), d.log[today()] || []) };
     plan = ui.nutritionAuto.plan;
   }
   return `<div class="page nutrition"><h1 class="page-title">Nutrition</h1>
@@ -372,15 +383,22 @@ export function nutritionView() {
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || 150}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || ""}" min="1" max="5000" placeholder="1 serving" data-change="nutGrams" aria-label="Amount in grams. Leave empty for one serving"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
   <div id="foodResults">${searchResults(d, sEff)}</div>
-  <details><summary>Add a custom food (per 100 g)</summary><label class="field">Name<input name="cfName"></label><label class="field">kcal / protein / fat / carbs<input name="cfNums" placeholder="165 / 31 / 4 / 0"></label><button class="btn" data-act="nutCustom">Add food</button></details>
+  <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom)}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">Set calorie targets to build a meal plan.</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">Set calorie targets to build a meal plan.</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
   <p class="caption">Always read the label for allergies. Food values: USDA FoodData Central.</p></div>`;
+}
+
+/** When the foods a player's rules leave cannot reach the target, the plan says so instead of looking complete. */
+function planGap(plan, entries, targets, s) {
+  const short = targets.kcal - N.dayTotals([...entries, ...plan]).kcal;
+  if (!columns(s).length || short < targets.kcal * 0.1) return "";
+  return `<p class="caption">This plan is ${energy(short, s)} ${eu(s)} under your target. Add a snack, or save more foods you can eat with Add your own food.</p>`;
 }
 
 /** Miss streak: days ending yesterday without every meal logged, with a 7-day strip.
@@ -500,9 +518,10 @@ export function weightCard() {
   const d = state(), s = d.settings;
   if (s.weighDisplay === "hidden" || s.weighEvery === "off") return "";
   if (!weighInAllowed()) return "";
-  const trend = N.weightTrend(allWeights(d));
-  return `<section class="card form"><h3>${I("chart")} Weight</h3><p class="caption">${trend.n ? `${s.weighDisplay === "trendOnly" ? "" : `Latest ${dispWeight(trend.latestKg)}`}${trend.kgPerWeek != null ? `${s.weighDisplay === "trendOnly" ? "" : " · "}${trend.kgPerWeek > 0 ? "+" : ""}${unit() === "kg" ? `${trend.kgPerWeek} kg` : `${Math.round(trend.kgPerWeek * 22.0462) / 10} lb`}/week over ${trend.n} weigh-ins` : ""}` : "No weigh-ins yet. Log one to start your trend."}</p>
-  <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="${unit()}"> <button class="btn" data-act="nutWeigh">Log weight in ${unit()}</button></span></section>`;
+  const all = allWeights(d), trend = N.weightTrend(all), show = s.weighDisplay !== "trendOnly";
+  return `<section class="card form"><h3>${I("chart")} Weight</h3><p class="caption">${trend.n ? `${s.weighDisplay === "trendOnly" ? "" : `Latest ${dispWeight(trend.latestKg)}`}${trend.kgPerWeek != null ? `${s.weighDisplay === "trendOnly" ? "" : " · "}${trend.kgPerWeek > 0 ? "+" : ""}${unit() === "kg" ? `${trend.kgPerWeek} kg` : `${Math.round(trend.kgPerWeek * 22.0462) / 10} lb`}/week over ${trend.n} weigh-ins` : `${show ? " · " : ""}your weekly pace shows after a week of weigh-ins`}` : "No weigh-ins yet. Log one to start your trend."}</p>
+  <span class="inline"><input name="weightKg" type="number" step="0.1" placeholder="${unit()}"> <button class="btn" data-act="nutWeigh">Log weight in ${unit()}</button></span>
+  ${all.length ? `<details><summary>Recent weigh-ins</summary>${all.slice(-7).reverse().map(w => `<p class="row-between"><span>${shortDate(w.date)}${show ? ` · ${dispWeight(w.kg)}` : ""}</span><button class="btn sm" data-act="nutWeighDrop" data-date="${w.date}" aria-label="Remove the weigh-in from ${shortDate(w.date)}">Remove</button></p>`).join("")}</details>` : ""}</section>`;
 }
 
 /** The Sunday check-in prompt: due from Sunday midnight until a waist measurement or a photo check-in lands that week. */
@@ -613,7 +632,7 @@ const SHEET_BODY = {
     ${[["pregnant", "I am pregnant"], ["breastfeeding", "I am breastfeeding"], ["postnatal8w", "I gave birth in the last eight weeks"], ["edHistory", "I have had an eating disorder"], ["unwell", "I am unwell right now"]].map(([k, l]) => toggle(l, `data-nut-health="${k}"`, h[k])).join("")}
     <fieldset class="field rules"><legend>Conditions</legend>${CONDITIONS.map(c => toggle(c.label, `data-nut-condition value="${c.id}"`, conds.has(c.id))).join("")}</fieldset>
     <fieldset class="field rules"><legend>You and food</legend>${SCOFF_ITEMS.map((q, i) => toggle(q, `data-nut-scoff="${i}"`, h.scoff?.[i])).join("")}</fieldset>
-    ${h.answeredAt ? `<p class="caption">Answered ${esc(String(h.answeredAt).slice(0, 10))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button>`}`;
+    ${h.answeredAt ? `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button>`}`;
   },
   more({ d, s, metric }) {
     const waist = s.waistCm ? Math.round((metric ? s.waistCm : s.waistCm / 2.54) * 10) / 10 : "";
@@ -681,7 +700,7 @@ export function maybeSubscriptionFill() {
   if (!s.planSubscribe || (d.log[tk] || []).length) return false;
   const t = goalsOf(dietToday());
   if (!(t?.kcal > 0 && t.proteinG > 0)) return false;
-  const plan = N.planDay(t, s, allFoods(d));
+  const plan = N.planDay(t, s, planFoods(d));
   if (!plan.length) return false;
   for (const m of plan) {
     (d.log[tk] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, planSub: true });
@@ -737,7 +756,7 @@ Object.assign(actions, {
   async nutSearch() {
     ui.nutritionQuery = val("nutQuery").trim();
     ui.nutritionMeal = val("nutMeal");
-    ui.nutritionGrams = Math.max(1, Number(val("nutGrams")) || 100);
+    ui.nutritionGrams = Math.max(0, Math.min(5000, Number(val("nutGrams")) || 0));
     const run = () => {
       const d = state(), s = d.settings;
       const own = N.searchFoods(ui.nutritionQuery, s, allFoods(d));
@@ -756,14 +775,14 @@ Object.assign(actions, {
     const meal = val("nutMeal") || N.defaultMeal();
     const check = N.checkFood(food.name, d.settings, meal, today());
     if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
-    const grams = Number(el.dataset.g) || ui.nutritionGrams || 150;
+    const grams = Number(el.dataset.g) || N.defaultAmount(food, ui.nutritionGrams);
     const targets = goalsOf(dietToday());
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
     (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: el.dataset.serving || null, ...N.scaleFood(food, grams) });
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
-      ui.nutritionPlan = N.planDay(targets, d.settings, allFoods(d), d.log[today()] || []);
+      ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
     commit(); note(`${food.name} logged.` + (advice ? ` ${fitNote(advice)}` : "") + extra); render();
@@ -798,18 +817,23 @@ Object.assign(actions, {
   nutDropSaved(el) { state().savedMeals.splice(Number(el.dataset.i), 1); commit(); render(); },
   nutDropFood(el) { ui.nutOpen = "data"; state().customFoods.splice(Number(el.dataset.i), 1); commit(); render(); },
   nutCustom() {
-    const d = state(), name = val("cfName").trim(), [kcal, protein, fat, carbs] = val("cfNums").split("/").map(x => Number(x));
-    if (!name || ![kcal, protein, fat, carbs].every(Number.isFinite)) return note("Enter a name and kcal / protein / fat / carbs per 100 g.");
+    const d = state(), name = val("cfName").trim(), num = k => { const t = String(val(k)).trim(); return t === "" ? NaN : Number(t); };
+    const plain = d.settings.tracking === "hidden" || numbersOff(d, dietToday()); // numbers hidden: a name is enough
+    const [kcal, protein, fat, carbs] = plain ? [0, 0, 0, 0] : ["cfKcal", "cfProtein", "cfFat", "cfCarbs"].map(num), serving = plain ? NaN : num("cfServing");
+    if (!name) return note("Give the food a name.");
+    const wrong = N.customFoodError({ kcal, protein, fat, carbs });
+    if (wrong) return note(wrong);
+    if (!Number.isNaN(serving) && !(serving > 0 && serving <= 2000)) return note("A serving is between 1 and 2,000 g.");
     const check = N.checkFood(name, d.settings);
     if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. Rename it or change your rules in Settings.`);
-    d.customFoods.push({ id: "custom-" + Date.now(), name, kcal, protein, fat, carbs, fiber: 0 });
+    d.customFoods.push({ id: "custom-" + Date.now(), name, kcal, protein, fat, carbs, fiber: 0, ...(serving > 0 ? { portions: [{ label: "1 serving", grams: serving }] } : {}) });
     commit(); note(`${name} added.`); render();
   },
   nutPlan() {
     const d = state(), targets = goalsOf(dietToday());
     if (!targets) { note("Add your age, weight and height so targets can be built."); render(); return; }
     if (!(targets.proteinG > 0)) { note("Your plan needs a protein target as well as calories. Settings → Nutrition → Targets: set protein, or switch back to automatic targets."); render(); return; }
-    ui.nutritionPlan = N.planDay(targets, d.settings, [...N.FOODS, ...d.customFoods], d.log[today()] || []);
+    ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
     if (!ui.nutritionPlan.length) {
       const b = N.planBlockers(d.settings, [...N.FOODS, ...d.customFoods]);
       note(b.blocked ? `No allowed foods to plan from: ${b.blocked} of ${b.total} foods blocked${b.top.length ? ` — biggest blockers: ${b.top.map(([t, c]) => `${t} (${c})`).join(", ")}` : ""}. Loosen a rule in Settings → Nutrition.` : "The planner came back empty. Loosen a rule in Settings → Nutrition and try again.");
@@ -896,7 +920,7 @@ Object.assign(actions, {
     const d = state(), sex = nutritionProfile().sex;
     const range = (sex === "male" || sex === "female") ? DB.bodyFatRange(est.whtr, sex, "photo") : null;
     DB.putCheckin(d, today(), { photoWhtr: est.whtr });
-    if (range) d.settings.bodyFatPct = Math.round((range.low + range.high) / 2);
+    if (range && !(d.settings.bodyFatPct > 0 && d.settings.bodyFatFrom === "typed")) Object.assign(d.settings, { bodyFatPct: Math.round((range.low + range.high) / 2), bodyFatFrom: "photo" }); // a real measurement stays
     const p = ui.nutPhoto || {};
     for (const side of ["front", "side"]) { try { p[side]?.url && URL.revokeObjectURL(p[side].url); } catch {} delete p[side]; }
     p.saved = range ? { date: today(), low: range.low, high: range.high, whtr: est.whtr } : { date: today(), low: null, high: null, whtr: est.whtr };
@@ -910,9 +934,19 @@ Object.assign(actions, {
   nutWeigh() {
     if (!weighInAllowed()) return note("Weigh-ins are off right now.");
     const d = state(), typed = Number(val("weightKg")), kg = unit() === "kg" ? typed : typed / 2.20462;
-    if (!(kg > 20 && kg < 500)) return note(`Enter your weight in ${unit()}.`);
-    d.weights = [...d.weights.filter(w => w.date !== today()), { date: today(), kg }];
+    if (!(kg >= 25 && kg <= 350)) return note(`Enter your weight in ${unit()}.`);
+    const last = allWeights(d).filter(w => w.date !== today() && (Date.parse(today()) - Date.parse(w.date)) / 864e5 <= 30).at(-1);
+    if (last && Math.abs(kg - last.kg) / last.kg > 0.08 && ui.weighAgain !== kg) { ui.weighAgain = kg; return note(`${dispWeight(kg)} is ${dispWeight(Math.abs(kg - last.kg))} from your last weigh-in. Tap Log weight again if it is right.`); }
+    ui.weighAgain = null;
+    d.weights = [...d.weights.filter(w => w.date !== today()), { date: today(), kg, at: Date.now() }];
     commit(); note("Weight logged."); render();
+  },
+  /** Removes one day's weigh-in, wherever it was logged. */
+  nutWeighDrop(el) {
+    const d = state(), date = el.dataset.date, t = T();
+    d.weights = d.weights.filter(w => w.date !== date);
+    if ((t.weighins || []).some(w => w.d === date && w.lb > 0)) { t.weighins = t.weighins.map(w => (w.d === date ? { d: date, lb: 0, at: Date.now(), x: 1 } : w)); persist(); saveSoon(); }
+    commit(); note(`Weigh-in from ${shortDate(date)} removed.`); render();
   },
   async nutImportPd() {
     const pd = await readPortionDaily().catch(() => null);
@@ -957,6 +991,8 @@ Object.assign(actions, {
 /** Display-only settings: changing these never rebuilds targets or the plan. */
 const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
+  /** The amount box: every result shows what one tap logs. */
+  nutGrams(input) { ui.nutritionGrams = Math.max(0, Math.min(5000, Number(input.value) || 0)); ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal; render(); },
   nutSteps(input) { dayOf(state()).steps = Math.max(0, Number(input.value) || 0); commit(); },
   /** Every nutrition control saves itself on change: no save button. Keeps the open settings group open. */
   nutSetting(input) {
@@ -976,6 +1012,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     if (ds.nutSetting) {
       const k = ds.nutSetting;
       write(k, input.type === "checkbox" ? input.checked : input.hasAttribute("data-num") || k === "dayStartHour" || k === "reviewDay" ? Math.max(0, Number(input.value) || 0) : input.value);
+      if (k === "bodyFatPct") s.bodyFatFrom = "typed";
       if (k === "mealsPerDay") s.mealsPerDay = Math.min(8, Math.max(1, Math.round(s.mealsPerDay) || 3));
     }
     else if (ds.nutList === "presetIds") { const on = new Set(s.presetIds); input.checked ? on.add(input.value) : on.delete(input.value); s.presetIds = [...on]; }
@@ -990,7 +1027,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
       if (input.name === "nut_goalW") s.goalWeightKg = v ? (metric ? v : v / 2.20462) : 0;
       else if (input.name === "nut_waist") { s.waistCm = v ? (metric ? v : v * 2.54) : 0; if (v > 0) DB.putCheckin(d, today(), { waistCm: Math.round(s.waistCm * 10) / 10 }); }
       else if (input.name === "nutWaist" && v > 0) { s.waistCm = metric ? v : v * 2.54; DB.putCheckin(d, today(), { waistCm: Math.round(s.waistCm * 10) / 10 }); }
-      else if (input.name === "nutBf" && v > 0) s.bodyFatPct = v;
+      else if (input.name === "nutBf" && v > 0) Object.assign(s, { bodyFatPct: v, bodyFatFrom: "typed" });
       else return;
     } else return;
     if (!NUT_DISPLAY_KEYS.has(ds.nutSetting)) { ui.nutritionPlan = []; ui.nutritionAuto = null; }

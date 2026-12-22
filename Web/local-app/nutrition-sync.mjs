@@ -54,9 +54,27 @@ export function stamp(prev, next, now) {
   for (const k of new Set([...a.keys(), ...b.keys()])) {
     const before = a.get(k), after = b.get(k);
     if (same(before, after) || (before === undefined && isBlank(k, after))) continue;
+    if (sync.stamps[k] !== undefined && sync.pushed[k] === sync.stamps[k] || sync.stamps[k] === undefined && sync.since) (sync.base ||= {})[k] = before ?? null; // what the account has, until this edit is uploaded
     sync.stamps[k] = now + (sync.skew || 0);
   }
   return next;
+}
+
+/** Both devices changed the same item since they last agreed (`base`): each keeps its own changes, and where both
+ *  touched the same thing the newer edit wins. Returns undefined when it cannot be split. */
+function join3(k, base, mine, theirs, mineNewer) {
+  if (mine == null || theirs == null) return undefined;
+  base ??= Array.isArray(mine) ? [] : {};
+  if (Array.isArray(mine) && Array.isArray(theirs) && Array.isArray(base)) {
+    const key = x => JSON.stringify(x), left = list => { const m = new Map(); for (const x of list) m.set(key(x), (m.get(key(x)) || 0) + 1); return m; };
+    const minus = (a, b) => { const m = left(b); return a.filter(x => { const n = m.get(key(x)) || 0; if (n) m.set(key(x), n - 1); return !n; }); };
+    return [...minus(theirs, minus(base, mine)), ...minus(minus(mine, base), minus(theirs, base))];
+  }
+  if (k === "plan" || typeof mine !== "object" || typeof theirs !== "object" || Array.isArray(mine) || Array.isArray(theirs)) return undefined;
+  const out = { ...theirs };
+  for (const f of new Set([...Object.keys(mine), ...Object.keys(base)])) if (!same(mine[f], base[f]) && (mineNewer || same(theirs[f], base[f]))) { if (mine[f] === undefined) delete out[f]; else out[f] = mine[f]; }
+  if (k === "health" && String(theirs.answeredAt || "") > String(out.answeredAt || "")) out.answeredAt = theirs.answeredAt;
+  return out;
 }
 
 /** First sync: what both sides hold for one item, without losing either. */
@@ -75,16 +93,18 @@ export function mergeRemote(doc, rows, first) {
   for (const { k, v: raw, t } of rows) {
     const v = k === "settings" && raw ? migrateSettings(raw) : raw;
     const mine = local.get(k), at = sync.stamps[k] || 0;
-    if (same(mine, v)) { sync.stamps[k] = sync.pushed[k] = t; continue; }
+    if (same(mine, v)) { sync.stamps[k] = sync.pushed[k] = t; if (sync.base) delete sync.base[k]; continue; }
+    const both3 = !first && sync.pushed[k] !== sync.stamps[k] && sync.base && k in sync.base ? join3(k, sync.base[k], mine, v, at > t) : undefined;
     let keep;                                                              // undefined: take the account's
-    if (k === "health" && mine && v) { if (String(mine.answeredAt || "") > String(v.answeredAt || "")) keep = { value: mine }; }
+    if (both3 !== undefined) { if (!same(both3, v)) keep = { value: both3 }; }
+    else if (k === "health" && mine && v) { if (String(mine.answeredAt || "") > String(v.answeredAt || "")) keep = { value: mine }; }
     else if (first) { if (!isBlank(k, mine)) { const both = join(k, mine, v); if (!same(both, v)) keep = { value: both }; } }
     else if (k === "plan" && mine?.block && v?.block && mine.block.start !== v.block.start) { if (mine.block.start > v.block.start) keep = { value: mine }; }
     else if (at > t) keep = { value: mine };
     const value = keep ? keep.value : v;
     if (!same(mine, value)) { setItem(doc, k, value); local.set(k, value); changed = true; }
-    if (keep) { sync.stamps[k] = Math.max(at, t + 1); delete sync.pushed[k]; }
-    else sync.stamps[k] = sync.pushed[k] = t;
+    if (keep) { sync.stamps[k] = Math.max(at, t + 1); delete sync.pushed[k]; if (sync.base && k in sync.base) sync.base[k] = v ?? null; }
+    else { sync.stamps[k] = sync.pushed[k] = t; if (sync.base) delete sync.base[k]; }
   }
   return changed;
 }
@@ -127,7 +147,7 @@ export async function syncNutrition({ doc, write, send, account, alive = () => t
     await send("nutrition", "PUT", { items: batch });
     if (!alive()) return { state: "stale", changed };
     const cur = doc(), s = syncOf(cur);
-    for (const it of batch) if (s.stamps[it.k] === it.t) s.pushed[it.k] = it.t;
+    for (const it of batch) if (s.stamps[it.k] === it.t) { s.pushed[it.k] = it.t; if (s.base) delete s.base[it.k]; } else if (it.v != null) (s.base ||= {})[it.k] = it.v; // edited again while it was going up
     write(cur);
   }
   return { state: "synced", changed };

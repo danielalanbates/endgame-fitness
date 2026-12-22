@@ -30,6 +30,13 @@ for (const name of FILES)
     new URL("Web/local-app/" + name, root),
     new URL("build/web/" + name, root),
   );
+// Security headers for the static files (Cloudflare Pages reads _headers). Only this site's own scripts run, so text that slips into
+// a page from a name, a note or an imported file can never run as code.
+await writeFile(new URL("build/web/_headers", root), `/*
+  Content-Security-Policy: script-src 'self' https://static.cloudflareinsights.com; object-src 'none'; base-uri 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+`);
 // One page per goal, the goal index and the sitemap, rendered from the app's own catalog and generator.
 await mkdir(new URL("build/web/goals/", root), { recursive: true });
 const pages = await (await import("./goal-pages.mjs")).goalPages();

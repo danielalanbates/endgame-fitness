@@ -194,12 +194,12 @@ test("calories-and-protein shows no fiber, limit or alcohol extras on the Today 
   player({ diary: { settings, log: { [today]: [entry("Breakfast", "Oats", 420)] } } });
   const simple = text(V.nutritionView());
   assert.doesNotMatch(simple, /Fiber/);
-  assert.doesNotMatch(simple, /Added sugar/);
+  assert.doesNotMatch(simple, /Sugar/);
   assert.doesNotMatch(simple, /Alcohol today/);
   player({ diary: { settings: { ...settings, tracking: "full" } , log: { [today]: [entry("Breakfast", "Oats", 420)] } } });
   const full = text(V.nutritionView());
   assert.match(full, /Fiber/);
-  assert.match(full, /Added sugar/);
+  assert.match(full, /Sugar/);
   assert.match(full, /Alcohol today/);
 });
 

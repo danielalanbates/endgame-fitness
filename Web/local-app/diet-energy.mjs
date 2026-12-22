@@ -143,7 +143,10 @@ export function observedTdee({ intake, series, endDay, rho = ENERGY.RHO_LOSS, wi
   const needWeighIns = Math.ceil((ENERGY.OBS_MIN_WEIGHINS_PER_WEEK * days) / 7);
   if (weighIns < needWeighIns) reasons.push('weighins');
 
-  const trendStart = trendOn(series, startDay);
+  // The first weigh-in may come a day or three into the window (a new diary): measure from there.
+  const first = (series || []).find((p) => p.date > startDay && diffDays(startDay, p.date) <= 3);
+  const trendStart = trendOn(series, startDay) ?? (first ? first.trend : null);
+  const from = trendOn(series, startDay) === null && first ? first.date : startDay;
   const trendEnd = trendOn(series, endDay);
   if (trendStart === null || trendEnd === null) reasons.push('trend');
 
@@ -152,7 +155,7 @@ export function observedTdee({ intake, series, endDay, rho = ENERGY.RHO_LOSS, wi
   let deltaKg = null;
   if (meanIntake !== null && trendStart !== null && trendEnd !== null) {
     deltaKg = trendEnd - trendStart;
-    kcal = meanIntake - (rho * deltaKg) / (days - 1 || 1);
+    kcal = meanIntake - (rho * deltaKg) / Math.max(1, diffDays(from, endDay));
   }
   return {
     ok: reasons.length === 0 && kcal !== null,

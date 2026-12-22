@@ -9,13 +9,13 @@
 //   3. what comes after it.
 // Blocks change only at their end, when you change what you are after, or for safety.
 import { addDays, diffDays, lastDays, weekdayOf, isDayKey } from "./diet-dates.mjs";
-import { evaluate, monitor, startPause, enterEdSafe, resumeCheck, calorieFloor } from "./diet-safety.mjs";
+import { evaluate, monitor, startPause, enterEdSafe, resumeCheck, calorieFloor, floorFor } from "./diet-safety.mjs";
 import { computeTargets, recompEligible, deficitCap, waterContextFor } from "./diet-targets.mjs";
 import { formulaTdee, observedTdee, blendTdee, energyDensity, fatMassKg } from "./diet-energy.mjs";
 import { trendSeries, latest, weeklyRate, weighInsInWindow } from "./diet-trend.mjs";
 import { waistToHeight, bodyFatRange } from "./diet-body.mjs";
 import { weekShape, shapedTargets, isHighDay } from "./diet-week.mjs";
-import { ENERGY, LOGGING, RATE, SAFETY } from "./diet-constants.mjs";
+import { ENERGY, LOGGING, PHASE, RATE, REVIEW, SAFETY } from "./diet-constants.mjs";
 import { goalById, pathTo } from "./goals.mjs";
 
 export const PURSUE = [["auto", "Chosen by the app (recommended)"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
@@ -42,22 +42,24 @@ const round1 = n => Math.round(n * 10) / 10;
  * Body markers. Body fat is the measured figure when given; otherwise an estimate from waist and height;
  * otherwise BMI alone, which is marked as rough. band: "under" | "lean" | "middle" | "elevated" | "high" | "unknown".
  */
-export function bodyMarkers({ sex, heightCm, weightKg, bodyFatPct, waistCm } = {}) {
+export function bodyMarkers({ sex, heightCm, weightKg, bodyFatPct, waistCm, bodyFatFrom } = {}) {
   const bmi = heightCm > 0 && weightKg > 0 ? round1(weightKg / (heightCm / 100) ** 2) : null;
   const whtr = waistCm > 0 && heightCm > 0 ? waistToHeight(waistCm, heightCm) : null;
   const range = whtr ? bodyFatRange(whtr, sex) : null;
-  const measured = bodyFatPct >= 3 && bodyFatPct <= 70 ? Number(bodyFatPct) : null;
-  const bf = measured ?? (range ? (range.low + range.high) / 2 : null);
+  const given = bodyFatPct >= 3 && bodyFatPct <= 70 ? Number(bodyFatPct) : null, photo = given !== null && bodyFatFrom === "photo";
+  const measured = photo ? null : given; // a figure read off photos is an estimate, not a measurement
+  const bf = measured ?? (range ? (range.low + range.high) / 2 : photo ? given : null);
   const female = sex === "female";
   let band = "unknown";
   if (bmi !== null && bmi < 18.5) band = "under";
   else if (bf !== null) band = bf >= (female ? RATE.RECOMP_BF_FEMALE : RATE.RECOMP_BF_MALE) || bmi >= 30 && measured === null ? "high"
     : bf >= (female ? 30 : 20) ? "elevated" : bf <= (female ? RATE.LEAN_BF_FEMALE : RATE.LEAN_BF_MALE) ? "lean" : "middle";
   else if (bmi !== null) band = bmi >= 30 ? "high" : bmi >= RATE.RECOMP_BMI ? "elevated" : bmi < 20 ? "lean" : "middle";
-  const source = measured !== null ? "measured" : range ? "waist" : bmi !== null ? "bmi" : "none";
+  const source = measured !== null ? "measured" : range ? "waist" : photo ? "photo" : bmi !== null ? "bmi" : "none";
   const list = [];
   if (measured !== null) list.push({ label: "Body fat", value: `${round1(measured)}%`, note: "measured" });
   else if (range) list.push({ label: "Body fat", value: `${range.low}–${range.high}%`, note: "estimated from your waist" });
+  else if (photo) list.push({ label: "Body fat", value: `about ${Math.round(given)}%`, note: "estimated from your photos" });
   if (bmi !== null) list.push({ label: "BMI", value: String(bmi), note: "weight for height; reads high for muscular people" });
   if (whtr) list.push({ label: "Waist ÷ height", value: whtr.toFixed(2), note: "public-health guide: under 0.50" });
   return { bmi, whtr, bodyFat: bf, measured, band, source, rough: source === "bmi" || source === "none", list };
@@ -159,6 +161,17 @@ export function roadmap(block, rec, markers, want, meso) {
   return rows.map(r => ({ ...r, name: BLOCK_NAMES[r.kind], end: r.weeks ? addDays(r.start, r.weeks * 7 - 1) : null, mesos: meso >= 3 && r.weeks && r.weeks % meso === 0 ? r.weeks / meso : null }));
 }
 
+/** Weeks in a deficit block during the 52 weeks before `today`, and in the current run of cuts (cuts less than 4 weeks apart count as one). */
+export function deficitWeeks(plan, today) {
+  const year = addDays(today, -364), cuts = [...(plan?.history || []), ...(plan?.block ? [{ ...plan.block, end: today }] : [])].filter(b => (b.kind === "lose" || b.kind === "recomp") && b.end > b.start).sort((a, b) => (a.start < b.start ? -1 : 1));
+  const days = cuts.reduce((n, b) => n + Math.max(0, diffDays(b.start > year ? b.start : year, b.end)), 0);
+  let run = 0, next = today;
+  for (const b of [...cuts].reverse()) { if (diffDays(b.end, next) >= PHASE.MAINTENANCE_MIN_WEEKS * 7) break; run += diffDays(b.start, b.end); next = b.start; }
+  return { year: days / 7, run: run / 7 };
+}
+/** How many weeks a cut may run from today: 32 in any 52, and 24 without four weeks at maintenance (rules S7, G1, G7). */
+const roomToCut = (plan, today) => { const w = deficitWeeks(plan, today); return Math.floor(Math.min(SAFETY.DEFICIT_WEEKS_PER_52 - w.year, PHASE.LOSS_HARD_STOP_WEEKS - w.run) + 0.01); };
+
 /**
  * Move the stored plan to today. Mutates data.plan and returns true when it changed.
  * plan: { block: { kind, start, weeks, key }, history: [], committed }
@@ -167,15 +180,20 @@ export function tickPlan(data, { rec, markers, want, meso, into, today, safety, 
   const plan = (data.plan ||= {});
   plan.history ||= [];
   const start = (kind, extra = {}) => {
+    let room = Infinity;
+    if (kind === "lose" || kind === "recomp") { room = roomToCut(plan, today); if (room < 4) return plan.block?.kind === "maintain" && plan.block.reason === "rest" ? rest() : start("maintain", { reason: "rest", weeks: PHASE.MAINTENANCE_MIN_WEEKS }); }
     if (plan.block) plan.history = [...plan.history, { ...plan.block, end: today }].slice(-40);
     const afterLoss = kind === "maintain" && plan.block && (plan.block.kind === "lose" || plan.block.kind === "recomp") ? Math.max(1, Math.round(diffDays(plan.block.start, today) / 7)) : 0;
-    plan.block = { kind, start: today, weeks: kind === "habits" ? null : blockWeeks(kind, meso, into, afterLoss), key, ...extra };
+    plan.block = { kind, start: today, weeks: kind === "habits" ? null : Math.min(room, blockWeeks(kind, meso, into, afterLoss)), key, ...extra };
     return true;
   };
+  // Still too soon for another cut: the maintenance block simply runs on.
+  const rest = () => { const more = plan.block.key !== key || diffDays(plan.block.start, today) >= plan.block.weeks * 7; plan.block.key = key; if (diffDays(plan.block.start, today) >= plan.block.weeks * 7) plan.block.weeks += PHASE.MAINTENANCE_MIN_WEEKS; return more; };
   const logged = Object.values(data.log || {}).filter(x => x?.length).length;
   if (!plan.block) return start(rec.kind === "habits" ? "habits" : skipBaseline || logged >= 14 || rec.kind === "maintain" ? rec.kind : "baseline");
   const block = plan.block;
   const deficit = block.kind === "lose" || block.kind === "recomp";
+  if (deficit && diffDays(block.start, today) >= 7 && roomToCut(plan, today) < 0) return start("maintain", { reason: "rest" });
   if (deficit && safety?.allow?.deficit === false) return start("maintain", { reason: "safety" });
   if (block.kind === "gain" && safety?.allow?.surplus === false) return start("maintain", { reason: "safety" });
   if (block.kind === "baseline" && (skipBaseline || diffDays(block.start, today) >= 14)) return start(rec.kind);
@@ -195,7 +213,7 @@ export function engineProfile(body, settings, health, training, today) {
   return {
     sex: body.sex === "male" || body.sex === "female" ? body.sex : null,
     birthDate: body.age > 0 ? `${year - Math.round(body.age)}-01-01` : null,
-    heightCm: num(body.heightCm), bodyFatPct: num(settings.bodyFatPct), activity: settings.activity || "light",
+    heightCm: num(body.heightCm), bodyFatPct: settings.bodyFatFrom === "photo" ? null : num(settings.bodyFatPct), activity: settings.activity || "light",
     trainingDaysPerWeek: training.daysPerWeek || 0, trainingHoursPerWeek: training.hoursPerWeek || 0, trainingYears: training.trainingYears || 0,
     resistanceTraining: (training.daysPerWeek || 0) >= 2, cycle: !!settings.cycle, screen: { ...(health || {}) },
   };
@@ -209,12 +227,13 @@ const logged = entries => entries?.length && (new Set(entries.map(e => e.meal)).
  */
 export function runDiet(data, { body, training }, today) {
   const s = data.settings, series = trendSeries(data.weights || []);
-  const kg = latest(series)?.trend ?? num(body.weightKg);
+  // A weigh-in from last season does not outrank the weight in your profile.
+  const last = latest(series), kg = last && (diffDays(last.date, today) <= 90 || !num(body.weightKg)) ? last.trend : num(body.weightKg);
   const missing = [!num(body.age) && "age", !num(body.heightCm) && "height", !kg && "weight"].filter(Boolean);
   const profile = engineProfile(body, s, data.health, training, today);
   const want = goalKind(training.goalId, training.priorities);
   const meso = training.meso?.total || 0, into = training.meso ? training.meso.week - 1 : 0;
-  const markers = bodyMarkers({ sex: profile.sex, heightCm: profile.heightCm, weightKg: kg, bodyFatPct: s.bodyFatPct, waistCm: s.waistCm });
+  const markers = bodyMarkers({ sex: profile.sex, heightCm: profile.heightCm, weightKg: kg, bodyFatPct: s.bodyFatPct, waistCm: s.waistCm, bodyFatFrom: s.bodyFatFrom });
   if (missing.length) return { missing, markers, want, changed: false };
 
   const choice = s.pursue || "auto";
@@ -229,10 +248,14 @@ export function runDiet(data, { body, training }, today) {
     rec = recommend({ kind: want, goalName: goalById(training.goalId)?.name, markers, profile, kg, safety, choice, priorities: training.priorities });
     state.goal.type = rec.kind;
   }
-  const goalReached = rec.kind === "lose" && num(s.goalWeightKg) && kg <= s.goalWeightKg;
+  // Once the trend touches the goal it stays reached until it is 2% above again: day-to-day water must not restart the cut.
+  const goalKg = num(s.goalWeightKg), wasReached = goalKg && data.plan?.reached === goalKg;
+  const goalReached = rec.kind === "lose" && !!goalKg && kg <= goalKg * (wasReached ? 1.02 : 1);
+  if (data.plan && (goalReached ? goalKg : null) !== (data.plan.reached ?? null)) data.plan.reached = goalReached ? goalKg : null;
   if (goalReached) rec = { ...rec, kind: "maintain", headline: "Goal weight reached: hold it", why: [`Your trend weight is at your goal. Holding it now is the next job.`], others: [] };
 
   const key = `${training.goalId || want}|${choice}${goalReached ? "|reached" : ""}`;
+  if (goalReached) (data.plan ||= {}).reached = goalKg;
   const changed = tickPlan(data, { rec, markers, want, meso, into, today, safety, skipBaseline: !!s.skipBaseline, key });
   const block = data.plan.block;
 
@@ -288,36 +311,50 @@ export function runDiet(data, { body, training }, today) {
   const formula = formulaTdee(profile, kg, today);
   const yesterday = addDays(today, -1);
   const intake = lastDays(yesterday, ENERGY.BLEND_LOOKBACK_DAYS).map(date => ({ date, kcal: (data.log?.[date] || []).reduce((n, e) => n + (e.kcal || 0), 0), logged: !!logged(data.log?.[date]) }));
-  const observed = observedTdee({ intake, series, endDay: yesterday, rho, settleUntil: block.kind === "baseline" ? null : addDays(block.start, ENERGY.SETTLE_DAYS), weighIns: weighInsInWindow(data.weights || [], yesterday, ENERGY.OBS_WINDOW_DAYS) });
-  const tdee = blendTdee({ formulaKcal: formula?.kcal ?? null, observedKcal: observed.ok ? observed.kcal : null, validDays: observed.ok ? intake.filter(d => d.logged).length : 0 });
+  // The first two weeks of a block are water, so they are left out. The baseline has no such change, and on a block's first day the window is the block before.
+  const measuredIn = yesterday < block.start ? (data.plan.history || []).at(-1) || block : block;
+  const settleUntil = measuredIn.kind === "baseline" ? null : addDays(measuredIn.start, ENERGY.SETTLE_DAYS);
+  const observe = windowDays => observedTdee({ intake, series, endDay: yesterday, rho, windowDays, settleUntil, weighIns: weighInsInWindow(data.weights || [], yesterday, windowDays) });
+  const wide = observe(ENERGY.OBS_WINDOW_DAYS), observed = wide.ok ? wide : observe(ENERGY.OBS_WINDOW_MIN);
+  let tdee = blendTdee({ formulaKcal: formula?.kcal ?? null, observedKcal: observed.ok ? observed.kcal : null, validDays: observed.ok ? intake.filter(d => d.logged).length : 0 });
+  // Your own figure, once measured, is kept while the next window fills or a week goes unlogged. It does not jump back to the formula.
+  if (tdee.source !== "formula") data.plan.energy = { kcal: tdee.kcal, date: today };
+  else if (data.plan.energy?.kcal > 0 && diffDays(data.plan.energy.date, today) <= 56) tdee = { ...tdee, kcal: data.plan.energy.kcal, source: "blend" };
 
   state.plan = {
     mode: s.targetMode === "manual" && num(s.manual?.kcal) ? "manual" : "auto",
     manualTargets: s.manual ? Object.fromEntries(Object.entries(s.manual).map(([k, v]) => [k, num(v)])) : null,
     manualClinician: !!s.manualClinician,
-    custom: { proteinPerKg: num(s.proteinPerKg), fatPct: num(s.fatPct), waterMl: num(s.waterMl) },
+    custom: { proteinPerKg: num(s.proteinPerKg), fatPct: s.dietStyle === "custom" ? num(s.fatPct) : null, waterMl: num(s.waterMl) },
   };
-  state.prefs = { diet: { style: s.dietStyle || "balanced", carbPct: num(s.carbPct), fatPct: num(s.fatPct) ?? (num(s.carbPct) ? Math.max(20, 80 - s.carbPct) : null) } };
+  state.prefs = { diet: { style: s.dietStyle || "balanced", ...(s.dietStyle === "custom" ? { carbPct: num(s.carbPct), fatPct: num(s.fatPct) } : {}) } };
   state.goal.type = block.kind === "baseline" ? rec.kind : block.kind;
   const waterContext = waterContextFor(training.weekdays, kind, today);
+  const held = data.plan.committed;
   const args = { state, today, kg, tdeeKcal: tdee.kcal, phaseKind, safety, rho, waterContext };
-  let plan = computeTargets(args);
-  if (rapid) plan.notes = [{ rule: "S6", text: "Your weight has been falling by more than 1.5% a week. Eat at maintenance until it steadies. If you did not mean to lose this fast, or feel unwell, see a clinician." }, ...plan.notes];
+  const extra = [];
+  if (rapid) extra.push({ rule: "S6", text: "Your weight has been falling by more than 1.5% a week. Eat at maintenance until it steadies. If you did not mean to lose this fast, or feel unwell, see a clinician." });
   // Low-intake and GLP-1 prescriber monitors advise without pausing (askLog / prescriber).
   const monitorNotes = monitors.filter(m => m.action === "askLog" || m.action === "prescriber").map(m => ({ rule: m.rule, text: m.message }));
-  if (monitorNotes.length) plan.notes = [...monitorNotes, ...plan.notes];
+  extra.unshift(...monitorNotes);
+  const withNotes = p => { p.notes = [...extra, ...p.notes]; return p; }; // whichever way the numbers are worked out, the warnings stay
+  let plan = withNotes(computeTargets(args));
 
   // Weekly review: calories hold still between reviews unless something you control changes.
   const signature = JSON.stringify([key, kind, block.start, s.ratePct, s.dietStyle, s.carbPct, s.fatPct, s.proteinPerKg, s.activity, s.bodyFatPct, s.targetMode, safety.level, profile.sex, profile.heightCm, body.age]);
-  const held = data.plan.committed;
   const reviewDue = !held || held.signature !== signature || diffDays(held.date, today) >= 7 || (weekdayOf(today) === Number(s.reviewDay ?? 1) && held.date !== today);
   let updated = changed || monitorChanged, review = null;
   if (plan.mode === "auto" && Number.isFinite(plan.targets.kcal)) {
     if (reviewDue) {
+      if (held && held.signature === signature) { // one step a week: 50 to 250 kcal, at most 10%, and never a cut on thin logging (rule H4)
+        const want = plan.targets.kcal - held.kcal, step = Math.min(REVIEW.STEP_MAX_KCAL, held.kcal * 0.1);
+        const kcal = Math.abs(want) < REVIEW.STEP_MIN_KCAL || want < 0 && (!observed.ok || diffDays(held.changed || held.date, today) < REVIEW.MIN_DAYS_BETWEEN) ? held.kcal : Math.round((held.kcal + Math.max(-step, Math.min(step, want))) / 10) * 10;
+        if (kcal !== plan.targets.kcal) plan = withNotes(computeTargets({ ...args, kcalOverride: kcal }));
+      }
       if (held && held.signature === signature && held.kcal !== plan.targets.kcal) review = { from: held.kcal, to: plan.targets.kcal };
-      data.plan.committed = { kcal: plan.targets.kcal, date: today, signature, ...(review ? { change: review } : {}) };
+      data.plan.committed = { kcal: plan.targets.kcal, tdee: tdee.kcal, date: today, changed: review || held?.signature !== signature ? today : held.changed || held.date, signature, ...(review ? { change: review } : {}) };
       updated = true;
-    } else plan = computeTargets({ ...args, kcalOverride: held.kcal });
+    } else plan = withNotes(computeTargets({ ...args, tdeeKcal: held.tdee || tdee.kcal, kcalOverride: held.kcal }));
   }
 
   // Shape of the week.
@@ -326,7 +363,7 @@ export function runDiet(data, { body, training }, today) {
     const highDays = s.weekShape === "training" ? (training.weekdays || []).slice(0, 3) : (s.highDays || []).map(Number);
     shape = weekShape({
       cycling: { enabled: true, kind: s.weekShape === "refeed" ? "refeed" : "flex", highDays, highDeltaKcal: num(s.highDeltaKcal) || 300 },
-      targets, tdeeKcal: tdee.kcal, floorKcal: profile.sex === "female" ? 1200 : 1500,
+      targets, tdeeKcal: tdee.kcal, floorKcal: Math.max(floorFor(profile, kg).kcal, safety.limits?.floorKcal || 0),
       maxDeficitKcal: deficitCap({ tdeeKcal: tdee.kcal, kg, profile, limits: safety.limits || {} }), phaseKind, safety, profile, mode: plan.mode, holiday: kind === "holiday",
     });
     if (shape) targets = shapedTargets(targets, shape, weekdayOf(today));
@@ -335,6 +372,6 @@ export function runDiet(data, { body, training }, today) {
     missing: [], changed: updated, rapid, monitors, rec, markers, want, safety, block, kind, plan, targets, weekTargets: plan.targets, shape, highDay: isHighDay(shape, weekdayOf(today)),
     weeksIn: Math.floor(diffDays(block.start, today) / 7) + 1, roadmap: roadmap(block, rec, markers, want, meso), meso,
     tdee: { kcal: tdee.kcal, source: tdee.source, formula: formula?.kcal ?? null, loggedDays: observed.loggedDays }, kg,
-    trend: weeklyRate(series, today), rate: plan.rate, review: data.plan.committed?.change && diffDays(data.plan.committed.date, today) < 4 ? data.plan.committed.change : null,
+    trend: weeklyRate(series, today), rate: plan.rate, pace: plan.energy?.expectedRatePct ?? null, held: kind === "gain" && plan.effectiveKind === "maintenance", review: data.plan.committed?.change && diffDays(data.plan.committed.date, today) < 4 ? data.plan.committed.change : null,
   };
 }

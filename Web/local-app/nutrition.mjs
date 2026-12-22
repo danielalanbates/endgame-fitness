@@ -5,6 +5,8 @@
 // A banned food cannot be planned or logged: checkFood() is the single gate, used by search, planner and logging.
 
 import { PRESETS, checkFood as ruleCheck, activeMealRules, describeReasons } from "./diet-rules.mjs";
+import { plausible } from "./diet-trend.mjs";
+import { diffDays } from "./diet-dates.mjs";
 
 export const NUTRITION_VERSION = 2;
 
@@ -64,14 +66,14 @@ export const FOODS = [
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
 export const RULE_PRESETS = PRESETS.map(p => ({ id: p.id, label: p.label, kind: p.kind }));
 
-export const TRACKERS = [["water", "Water"], ["fiber", "Fiber"], ["sugar", "Added sugar"], ["satFat", "Saturated fat"], ["sodium", "Sodium"], ["alcohol", "Alcohol"], ["steps", "Steps"], ["hunger", "Hunger"], ["energy", "Energy level"], ["mood", "Mood"], ["sleep", "Sleep"]];
+export const TRACKERS = [["water", "Water"], ["fiber", "Fiber"], ["sugar", "Sugar"], ["satFat", "Saturated fat"], ["sodium", "Sodium"], ["alcohol", "Alcohol"], ["steps", "Steps"], ["hunger", "Hunger"], ["energy", "Energy level"], ["mood", "Mood"], ["sleep", "Sleep"]];
 
 export const defaultNutritionSettings = () => ({
   // goal and pace
   pursue: "auto", goalWeightKg: 0, ratePct: 0, why: "", skipBaseline: false, dietBreaks: true,
   holidayStart: "", holidayEnd: "",
   // body
-  bodyFatPct: 0, waistCm: 0, activity: "light", cycle: false,
+  bodyFatPct: 0, bodyFatFrom: "", waistCm: 0, activity: "light", cycle: false,
   // targets
   targetMode: "auto", manual: { kcal: 0, proteinG: 0, fatG: 0, carbsG: 0, fiberG: 0, waterMl: 0 }, manualClinician: false,
   dietStyle: "app", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
@@ -144,8 +146,17 @@ export const servingOf = food => {
   const grams = Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN));
   return grams > 0 && label ? { label: String(label), grams } : null;
 };
-/** Serving-first default amount: the serving when the food has one, else the typed gram fallback. */
-export const defaultAmount = (food, fallbackGrams = 150) => servingOf(food)?.grams ?? Math.max(1, Number(fallbackGrams) || 150);
+/** What one tap logs: the amount typed, else the food's serving, else 30 g of a dense food (cheese, nuts, oil) or 100 g of any other. */
+export const defaultAmount = (food, typedGrams = 0) => (Number(typedGrams) > 0 ? Number(typedGrams) : servingOf(food)?.grams ?? (food?.kcal >= 250 || /\b(cheese|sauce|dressing|gravy|dip)\b/i.test(food?.name || "") ? 30 : 100));
+/** A food someone typed in, per 100 g, or a sentence saying what is wrong with it. */
+export function customFoodError({ kcal, protein, fat, carbs }) {
+  const macros = [protein, fat, carbs];
+  if (![kcal, ...macros].every(n => Number.isFinite(n) && n >= 0)) return "Enter calories, protein, fat and carbs per 100 g. Use 0 where there is none.";
+  if (macros.reduce((a, b) => a + b, 0) > 101) return "Protein, fat and carbs add up to more than 100 g. Enter them per 100 g of food.";
+  if (kcal > 902) return "No food has more than 900 kcal per 100 g. Check the calories.";
+  if (kcal < (protein * 4 + fat * 9 + carbs * 4) * 0.5 - 20) return "Those calories are too low for that much protein, fat and carbs. Check the label.";
+  return null;
+}
 /** The serving label when grams land exactly on a labeled serving; null otherwise. Never approximates. */
 export const exactServing = (food, grams) => {
   const p = (food?.portions || []).find(p => Math.abs(Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN)) - grams) < 0.005);
@@ -214,19 +225,37 @@ export function fitAdvice(food, grams, entries, targets, settings, meal) {
   return { over, fitGrams: fitGrams >= 20 && fitGrams < grams ? fitGrams : 0, fitMeal, fitMealKcal: fitMeal ? Math.round(fitRoom) : 0 };
 }
 
-// What a meal is usually built from. Anything allowed that fits the role is the fallback (custom foods included).
+// What a meal is usually built from, best first. Foods the caller did not pass are skipped; anything allowed that fits the role is the fallback.
 const PLAN_PICKS = {
-  protein: { breakfast: ["greek-yogurt", "eggs", "whey", "tofu"], main: ["chicken-breast", "salmon", "ground-beef-90", "tofu", "lentils"], snack: ["greek-yogurt", "whey", "tofu"] },
-  carbs: { breakfast: ["oats", "banana", "bread"], main: ["rice-cooked", "bread", "lentils"], snack: ["banana", "bread", "oats"] },
-  fat: { breakfast: ["peanut-butter", "cheese-cheddar"], main: ["olive-oil", "cheese-cheddar"], snack: ["peanut-butter", "cheese-cheddar"] },
+  protein: { breakfast: ["greek-yogurt", "eggs", "cottage-cheese", "whey", "tofu", "egg-white", "tempeh"],
+    main: ["chicken-breast", "salmon", "ground-beef-90", "turkey-breast", "cod", "tofu", "tempeh", "lentils"], snack: ["greek-yogurt", "cottage-cheese", "whey", "edamame", "tofu"] },
+  carbs: { breakfast: ["oats", "banana", "bread", "potato"], main: ["rice-cooked", "potato", "bread", "quinoa", "lentils"], snack: ["banana", "apple", "bread", "oats"] },
+  fat: { breakfast: ["peanut-butter", "avocado", "cheese-cheddar", "butter", "cream-cheese", "walnuts"], main: ["olive-oil", "avocado", "cheese-cheddar", "butter", "almonds", "feta"],
+    snack: ["peanut-butter", "almonds", "walnuts", "cheese-cheddar", "cream-cheese", "avocado"] },
 };
+const LOW_CARB_PICKS = ["strawberries", "blueberries", "avocado"];
 const FITS = { protein: f => f.protein >= 8 && f.protein * 4 >= f.kcal * 0.25, carbs: f => f.carbs >= 15 && f.fat <= 10, fat: f => f.fat >= 30 };
 // The most of one food a plan puts on a plate, in grams.
-const PLAN_MAX = { "rice-cooked": 500, oats: 120, bread: 150, lentils: 300, banana: 250, "peanut-butter": 40, "olive-oil": 30, "cheese-cheddar": 80 };
+const PLAN_MAX = { "rice-cooked": 500, oats: 120, bread: 160, lentils: 300, banana: 236, "peanut-butter": 48, "olive-oil": 42, "cheese-cheddar": 84, eggs: 250, whey: 62, "greek-yogurt": 400, "cottage-cheese": 340,
+  avocado: 200, almonds: 60, walnuts: 60, butter: 43, "cream-cheese": 58, feta: 80, strawberries: 300, blueberries: 200, apple: 364, potato: 500, quinoa: 400, edamame: 250, tempeh: 250, "egg-white": 264 };
+const PLAN_STEP = { eggs: 50, whey: 15.5, "olive-oil": 7, "peanut-butter": 8 };
+const PLAN_CAP = { protein: 350, carbs: 400, fat: 60 }, PLAN_ITEMS = 6;
 
-/** One day built to the targets: each meal gets a protein, a carb and, where fat is still short, fat sources, sized to
- *  that meal's share. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
+/** Amounts that bring a list of foods closest to a meal's share, each between nothing and its most. Returns { g, miss }. */
+function portionOut(foods, caps, want) {
+  const keys = [["kcal", 0.04], ["protein", 0.08], ["fat", 0.18], ["carbs", 0.18]].map(([k, tol]) => [k, 1 / Math.max(want.kcal * 0.004, (k === "kcal" ? want.kcal : want[k]) * tol) ** 2]);
+  const g = foods.map(() => 0);
+  const gap = k => foods.reduce((n, f, i) => n - (f[k] || 0) * g[i] / 100, want[k]);
+  for (let pass = 0; pass < 60; pass++) foods.forEach((f, i) => {
+    let up = 0, down = 0;
+    for (const [k, w] of keys) { const per = (f[k] || 0) / 100; up += w * per * (gap(k) + per * g[i]); down += w * per * per; }
+    g[i] = down ? Math.min(caps[i], Math.max(0, up / down)) : 0;
+  });
+  return { g, miss: keys.reduce((n, [k, w]) => n + w * gap(k) ** 2, 0) };
+}
 
+/** One day built to the targets: each meal gets a protein, a carb and a fat, plus up to three more foods while it is still off its share.
+ *  What one meal misses is carried to the next. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
 export function planDay(targets, settings, foods = FOODS, logged = []) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
@@ -234,46 +263,50 @@ export function planDay(targets, settings, foods = FOODS, logged = []) {
   const meals = Math.max(1, s.mealsPerDay), lowCarb = s.dietStyle === "keto" || s.dietStyle === "lowCarb", plans = [], used = {};
   // Meals already eaten stay as logged: the rest of the day is planned from what is left.
   const eaten = new Set((logged || []).map(e => e.meal));
-  const loopNames = Array.from({ length: meals }, (_, m) => String(s.mealNames?.[m] || "").trim() || mealName(m + 1));
-  const openCount = loopNames.filter(n => !eaten.has(n)).length;
-  if (!openCount) return [];
+  const nameOf = m => String(s.mealNames?.[m] || "").trim() || mealName(m + 1);
+  const open = Array.from({ length: meals }, (_, m) => m).filter(m => !eaten.has(nameOf(m)));
+  if (!open.length) return [];
   const left = dayTotals(logged), rem = {
     kcal: Math.max(0, targets.kcal - left.kcal), protein: Math.max(0, targets.proteinG - left.protein),
     fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
   };
   if (!(rem.kcal > 0 && rem.protein > 0)) return [];
-  const share = { kcal: rem.kcal / openCount, protein: rem.protein / openCount, fat: rem.fat / openCount, carbs: rem.carbs / openCount };
   const listFor = (role, kind) => {
-    const listed = PLAN_PICKS[role][kind].map(id => allowed.find(f => f.id === id)).filter(Boolean);
+    const ids = [...(role === "carbs" && lowCarb ? LOW_CARB_PICKS : []), ...PLAN_PICKS[role][kind]];
+    const listed = ids.map(id => allowed.find(f => f.id === id)).filter(f => f && !(role === "protein" && lowCarb && f.carbs * 4 > f.kcal * 0.3));
     return listed.length ? listed : allowed.filter(FITS[role]);
   };
-  const round = (g, step, max) => Math.min(max, Math.max(0, Math.round(g / step) * step));
-  const max = (f, fallback) => PLAN_MAX[f.id] ?? fallback;
-  for (let m = 0; m < meals; m++) {
-    const usual = mealName(m + 1), name = String(s.mealNames?.[m] || "").trim() || usual;
-    if (eaten.has(name)) continue; // already logged: the plan works around it
-    const kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
-    const turn = used[kind] = (used[kind] ?? -1) + 1; // lunch and dinner take different proteins
-    const carbs = share.carbs >= 15 ? listFor("carbs", kind) : [], carb = carbs[0] || null;
-    const proteins = listFor("protein", kind).filter(f => f.id !== carb?.id), protein = proteins[turn % proteins.length] || null;
-    const fats = listFor("fat", kind).filter(f => f.id !== carb?.id && f.id !== protein?.id);
-    const grams = new Map(), roles = new Map(), of = key => [...grams].reduce((n, [f, g]) => n + (f[key] * g) / 100, 0);
-    if (carb) { grams.set(carb, round((share.carbs / carb.carbs) * 100, 10, max(carb, 400))); roles.set(carb, "carbs"); }
-    if (protein) { grams.set(protein, round((Math.max(0, share.protein - of("protein")) / protein.protein) * 100, 10, 350)); roles.set(protein, "protein"); }
-    for (const fat of fats) {
-      const need = share.fat - of("fat");
-      if (need > 4) { grams.set(fat, round((need / fat.fat) * 100, 5, max(fat, 60))); roles.set(fat, "fat"); }
+  open.forEach((m, at) => {
+    const usual = mealName(m + 1), name = nameOf(m), kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
+    const turn = used[kind] = (used[kind] ?? -1) + 1; // lunch and dinner take different foods
+    const want = Object.fromEntries(Object.entries(rem).map(([k, n]) => [k, Math.max(0, n) / (open.length - at)]));
+    const roles = new Map(), take = (role, food) => { if (food && !roles.has(food)) roles.set(food, role); };
+    const lists = { protein: listFor("protein", kind), carbs: want.carbs >= 15 ? listFor("carbs", kind) : [], fat: listFor("fat", kind) };
+    take("protein", lists.protein[turn % (lists.protein.length || 1)]);
+    take("carbs", lists.carbs.filter(f => !roles.has(f))[turn % Math.max(1, Math.min(2, lists.carbs.length))]);
+    take("fat", lists.fat.find(f => !roles.has(f)));
+    const caps = list => list.map(f => PLAN_MAX[f.id] ?? PLAN_CAP[roles.get(f) || (FITS.fat(f) ? "fat" : "protein")]);
+    const size = list => portionOut(list, caps(list), want);
+    let items = [...roles.keys()], best = size(items);
+    while (items.length < PLAN_ITEMS && best.miss > 1) { // still off: add the food that helps most
+      let next = null;
+      for (const role of ["protein", "carbs", "fat"]) for (const f of lists[role]) {
+        if (items.includes(f)) continue;
+        const list = [...items, f], out = size(list);
+        if (!next || out.miss < next.out.miss) next = { f, role, list, out };
+      }
+      if (!next || next.out.miss > best.miss * 0.8) break;
+      take(next.role, next.f); items = next.list; best = next.out;
     }
-    // Land on the calories: carbs take up the difference, or fat on a low-carb or keto day.
-    if (carb && !lowCarb) grams.set(carb, round(grams.get(carb) - ((of("kcal") - share.kcal) / carb.kcal) * 100, 10, max(carb, 400)));
-    for (const fat of fats) {
-      const short = share.kcal - of("kcal");
-      if (short > share.kcal * 0.08) grams.set(fat, round((grams.get(fat) || 0) + (short / fat.kcal) * 100, 5, max(fat, 60)));
-    }
-    for (const [food, g] of [...grams].sort((a, b) => [protein, carb].indexOf(b[0]) - [protein, carb].indexOf(a[0]))) {
-      if (g > 0) plans.push({ meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, role: roles.get(food) || "protein", serving: exactServing(food, g), ...scaleFood(food, g) });
-    }
-  }
+    const kept = items.filter((f, i) => best.g[i] * f.kcal / 100 >= 15 || roles.get(f) === "protein"), amounts = size(kept).g;
+    kept.forEach((food, i) => {
+      const step = PLAN_STEP[food.id] ?? (roles.get(food) === "fat" && food.kcal > 250 ? 5 : 10), g = Math.min(caps([food])[0], Math.round(amounts[i] / step) * step);
+      if (!(g > 0)) return;
+      const row = { meal: m + 1, mealName: name, foodId: food.id, name: food.name, grams: g, role: roles.get(food), serving: exactServing(food, g), ...scaleFood(food, g) };
+      plans.push(row);
+      for (const k in rem) rem[k] -= row[k] || 0;
+    });
+  });
   return plans;
 }
 
@@ -319,10 +352,12 @@ export function planBlockers(settings, foods = FOODS) {
   }
   return { blocked, total: foods.length, top: [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3) };
 }
-/** Weight trend: least-squares kg/week from [{date:"YYYY-MM-DD", kg}]. */
+/** Weight trend: least-squares kg/week over the last four weeks of [{date:"YYYY-MM-DD", kg}]. Needs three weigh-ins over a week:
+ *  two readings a day apart are only water. */
 export function weightTrend(points) {
-  const pts = (points || []).filter(p => p.kg > 0).sort((a, b) => a.date.localeCompare(b.date));
-  if (pts.length < 2) return { n: pts.length, kgPerWeek: null, latestKg: pts.at(-1)?.kg || null };
+  const all = plausible((points || []).filter(p => p.kg > 0)), last = all.at(-1);
+  const pts = all.filter(p => diffDays(p.date, last.date) <= 28);
+  if (pts.length < 3 || diffDays(pts[0].date, last.date) < 7) return { n: pts.length, kgPerWeek: null, latestKg: last?.kg || null };
   const t0 = Date.parse(pts[0].date), xs = pts.map(p => (Date.parse(p.date) - t0) / 6048e5), ys = pts.map(p => p.kg);
   const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
   const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / (xs.reduce((a, x) => a + (x - mx) ** 2, 0) || 1);

@@ -29,7 +29,7 @@ test("planner never plans a blocked food and log totals add up", () => {
 });
 
 test("weight trend gives kg per week; sleep advice uses the 8 h default", () => {
-  const tr = N.weightTrend([{ date: "2026-01-01", kg: 82 }, { date: "2026-01-15", kg: 81 }]);
+  const tr = N.weightTrend([{ date: "2026-01-01", kg: 82 }, { date: "2026-01-08", kg: 81.5 }, { date: "2026-01-15", kg: 81 }]);
   assert.equal(tr.kgPerWeek, -0.5);
   assert.match(N.sleepAdvice(6.5), /short/);
   assert.match(N.sleepAdvice(null), /8 hours/);
@@ -156,7 +156,8 @@ test("7.93.0: breakfast seeds exist and servings are the default amount", () => 
   const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
   assert.deepEqual(N.servingOf(kirkland), { label: "1 bar", grams: 60 });
   assert.deepEqual(N.scaleFood(kirkland, 60), { kcal: 190, protein: 21, fat: 7, carbs: 16, fiber: 10, sugar: 2 });
-  assert.equal(N.defaultAmount(kirkland, 150), 60); // serving wins over the grams box
+  assert.equal(N.defaultAmount(kirkland), 60); // one serving, unless an amount is typed
+  assert.equal(N.defaultAmount(kirkland, 150), 150);
   const chicken = N.FOODS.find(f => f.id === "chicken-breast");
   assert.equal(N.servingOf(chicken), null);
   assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
@@ -201,7 +202,7 @@ test("7.93.7: psyllium husk ranks first and the spell-checker only fills after",
   assert.equal(searchFoods("psyllium husk", {})[0].food.id, "psyllium-husk");
   const seed = searchFoods("psyllium husk", {})[0].food;
   assert.deepEqual(scaleFood(seed, 9), { kcal: 17, protein: 0, fat: 0, carbs: 8, fiber: 7 });
-  assert.equal(defaultAmount(seed, 150), 9);
+  assert.equal(defaultAmount(seed), 9);
   const { preferTyped } = await import("../diet-food-search.mjs");
   assert.deepEqual(preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
   assert.deepEqual(preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");

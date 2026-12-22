@@ -378,6 +378,12 @@ export function macroSplit({ kcal, proteinG, basisKg, profile, inDeficit, diet, 
     carbsG = clamp(Math.min(mid, (afterProtein - fatFloorG * 9) / 4), 0, MACROS.LOW_CARB_G[1]);
     fatG = Math.max(fatFloorG, (afterProtein - carbsG * 4) / 9);
     because.push('F5');
+  } else if (pattern === 'custom' && diet && Number.isFinite(diet.carbPct)) {
+    // Your own carb share, as long as protein and the fat minimum fit. Never low-carb when the health check rules that out.
+    const share = Math.max(diet.carbPct, allow.lowCarb === false ? 45 : 0) / 100;
+    carbsG = clamp((share * kcal) / 4, 0, Math.max(0, (afterProtein - fatFloorG * 9) / 4));
+    fatG = (afterProtein - carbsG * 4) / 9;
+    because.push('F2');
   } else {
     let share = pattern === 'mediterranean' ? MACROS.FAT_SHARE_MAX : MACROS.FAT_SHARE;
     if (pattern === 'custom' && Number.isFinite(chosenFatPct)) share = clamp(chosenFatPct / 100, shareMin, MACROS.FAT_SHARE_MAX);
@@ -509,12 +515,16 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
     const mayGoUnder = md === 'self' || (md === 'clinician' && !!plan.manualClinician);
     if (!mayGoUnder) {
       if (!(tdeeKcal > 0)) return none(why.length ? why : [{ rule: 'S4', text: 'Log food and weight for a few days to check your target.' }]);
-      if (kcal < tdeeKcal) {
-        kcal = tdeeKcal;
+      const need = tdeeKcal + ((safety && safety.limits && safety.limits.maintenanceBonusKcal) || 0); // breastfeeding needs more than energy use
+      if (kcal < need) {
+        kcal = need;
         notes.push({ rule: 'S4', text: md === 'clinician'
           ? 'The app is not running a deficit for you, so your own target is held at your estimated energy use. If your care team gave you these numbers, say so below and they will be used.'
           : 'The app is not running a deficit for you at the moment, so your own target is held at your estimated energy use.' });
       }
+    } else if (safety && safety.limits && safety.limits.maintenanceBonusKcal > 0 && tdeeKcal > 0 && !plan.manualClinician && kcal < tdeeKcal + safety.limits.maintenanceBonusKcal) {
+      kcal = tdeeKcal + safety.limits.maintenanceBonusKcal;
+      notes.push({ rule: 'D4', text: 'Your target covers the extra energy breastfeeding uses.' });
     } else if (md === 'self' && tdeeKcal > 0 && kg > 0) {
       const lowest = tdeeKcal - deficitCap({ tdeeKcal, kg, profile, limits: (safety && safety.limits) || {} });
       if (kcal < lowest) {
