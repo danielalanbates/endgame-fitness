@@ -4,6 +4,7 @@
 // writes them into build/web/goals/; no JavaScript is needed to read them.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { NOT_A_PRO } from "../Web/local-app/waiver.mjs";
 
 const APP = new URL("../Web/local-app/", import.meta.url);
 const SITE = "https://endgamefitness.app/";
@@ -61,7 +62,7 @@ ${data}
 <div class="lp-links"><a href="./">All goals</a><a href="../">Home</a></div>
 <div class="lp-nav-cta"><a class="lp-btn primary sm" href="${cta}">Start free</a></div></div></nav>
 ${body}
-<footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="../">Home</a><a href="./">All goals</a><a href="../privacy.html">Privacy and data</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>General fitness guidance, not medical advice.</small></div></footer>
+<footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="../">Home</a><a href="./">All goals</a><a href="../terms.html">Terms of use</a><a href="../privacy.html">Privacy and data</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>${NOT_A_PRO}</small></div></footer>
 </main>
 </body>
 </html>

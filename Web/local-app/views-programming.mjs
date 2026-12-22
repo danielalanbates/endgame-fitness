@@ -16,6 +16,7 @@ import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
 import { rehabSection } from "./views-rehab.mjs";
+import { NOT_A_PRO } from "./waiver.mjs";
 import { checkinBanners } from "./views-checkin.mjs";
 import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
@@ -214,6 +215,7 @@ export function programView(title) {
   ${mesoCard(t, program, pos)}
   <h2>Week ${week}${pos?.deload ? " (deload)" : ""}: your sessions</h2>
   <div class="prog-days-grid">${program.days.map((d, di) => (d.session ? "" : dayCard(t, program, di, week, d.weekday === todayName, pos))).join("")}</div>
+  <p class="caption not-a-pro">${NOT_A_PRO} <a href="./terms.html">Terms</a></p>
   <section class="card prog-facts"><details><summary>Program details</summary><dl class="why">${PM.explainProgram(program).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
   ${program.audit?.deficiencies?.length ? `<h4>Not covered this week</h4><p class="caption">More days, time or equipment closes these.</p><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details></section></div>`;
 }

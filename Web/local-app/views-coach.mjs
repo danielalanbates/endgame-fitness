@@ -3,6 +3,7 @@
 // account before asking the model, and the tab shows the user exactly what the coach sees.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
+import { NOT_A_PRO } from "./waiver.mjs";
 import { ui, T, G, cur, esc, api, actions, render, persist, note, store, unit, libraryMatch, saveAnswersToAccount } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as SC from "./smart-coach.mjs";
@@ -96,7 +97,7 @@ export function coachView() {
   return `<div class="page">${`<h1 class="page-title">Coach</h1>`}
   <section class="card"><h3>${I("chat")} Ask your coach</h3>
   <p class="muted">Ask about your training, recovery or food. The coach knows your log.</p>
-  <p class="caption">Not medical advice. If something hurts, see a clinician.</p></section>
+  <p class="caption">${NOT_A_PRO} If something hurts, see a clinician.</p></section>
   ${ui.user ? "" : `<section class="card banner"><div><b>Sign in to ask the coach</b><small>The coach reads your account's training log. On this device, SmartCoach can still tell you what it sees below.</small></div></section>`}
   <div class="coach-log">${msgs || `<p class="muted">No questions yet. Try: “Why has my bench stalled?” or “What should I do differently this week?”</p>`}</div>
   ${ui.user ? `<section class="card form"><label class="field">Your question<textarea name="coachMsg" rows="2" maxlength="1000" placeholder="Ask about your training…" ${s.busy ? "disabled" : ""}>${esc(s.draft || "")}</textarea></label>
