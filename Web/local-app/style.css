@@ -896,6 +896,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgb(var(--accent-
 .tabbar button span .ico { width: 1em; height: 1em; }
 .tabbar button.on { color: var(--text); } .tabbar button.on span { color: var(--accent); }
 .tabbar button.on::before { background: var(--accent); left: 30%; right: 30%; }
+/* The Home tab is the dragon logo: no active bar over it. */
+.tabbar button[data-group="home"].on::before { display: none; }
 .subtabs { background: color-mix(in srgb, var(--bg) 92%, transparent); }
 .subtabs button { border-radius: 8px; background: var(--panel); border-color: var(--line); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; font-size: .76rem; }
 .subtabs button.on { background: var(--accent); color: var(--on-accent); }

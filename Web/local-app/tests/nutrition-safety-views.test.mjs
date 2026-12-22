@@ -8,6 +8,8 @@
 // in-use safety monitors (low intake, rapid loss) actually run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
 const mem = new Map();
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), key: i => [...mem.keys()][i], get length() { return mem.size; } };
@@ -66,9 +68,10 @@ for (const [label, age, health] of [["eating disorder history", 27, { edHistory:
     const t = text(V.nutritionView());
     assert.doesNotMatch(t, /Calories/, "diary/search tables show no calorie column");
     assert.doesNotMatch(t, /Day total/, "no day total with numbers");
-    assert.doesNotMatch(t, /Photo check-in/, "photo check-in card is hidden");
+    assert.doesNotMatch(t, /nut-checkin-week/, "no check-in card lives on the Nutrition page");
     assert.doesNotMatch(t, /Body fat 22/, "block markers show no body-fat number");
     assert.equal(text(V.weightCard()), "", "dashboard weight card is hidden");
+    assert.equal(text(V.weeklyCheckinCard()), "", "the Home check-in card is hidden too");
     fields.weightKg = "118";
     actions.nutWeigh();
     assert.equal((stored().weights || []).some(w => Math.abs(w.kg - 118 / 2.20462) < 0.01), false, "weigh-in is not saved");
@@ -79,11 +82,12 @@ for (const [label, age, health] of [["eating disorder history", 27, { edHistory:
   });
 }
 
-test("an adult outside the safety modes keeps numbers, photo check-in and weigh-ins", () => {
+test("an adult outside the safety modes keeps numbers, the Home check-in and weigh-ins", () => {
   hiddenNumbersPlayer(27, {});
   const t = text(V.nutritionView());
   assert.match(t, /Day total/);
-  assert.match(t, /Photo check-in/);
+  assert.doesNotMatch(t, /Weekly check-in/, "the check-in lives on Home, not Nutrition");
+  assert.match(text(V.weeklyCheckinCard()), /Weekly check-in/);
   assert.match(text(V.weightCard()), /Weight/);
   fields.weightKg = "132";
   actions.nutWeigh();
@@ -106,19 +110,46 @@ test("gluten preset blocks common wheat foods by name, and passes gluten-free on
   }
 });
 
-test("photo check-in sits at the bottom with specific shot instructions and full-screen marking", () => {
+test("the Home weekly check-in takes a waist tape or photos, with full-screen marking", () => {
   hiddenNumbersPlayer(27, {});
   ui.nutPhoto = { front: { url: "x", marks: [{ x: .5, y: .05 }, { x: .5, y: .95 }] } };
   ui.nutPhotoFull = "front";
-  const html = V.nutritionView(), t = text(html);
-  assert.ok(html.indexOf('class="card form nut-photo"') > html.indexOf("Meal plan"), "photo card is below the meal plan");
-  assert.match(t, /Front photo:/);
-  assert.match(t, /6 feet \(2 m\) away/);
-  assert.match(t, /Side photo:/);
+  const html = V.weeklyCheckinCard(), t = text(html);
+  assert.match(t, /Weekly check-in/);
+  assert.match(html, /name="homeWaist"/);
+  assert.match(t, /Front:/);
+  assert.match(t, /6 feet away/);
+  assert.match(t, /Side:/);
   assert.match(t, /90°/);
   assert.match(html, /nut-photo-full/);
   assert.match(html, /data-act="nutPhotoUndo"/);
   assert.match(t, /Tap the left edge of your waist \(3 of 4\)/);
+});
+
+test("a saved waist clears the week and lands in the diary", () => {
+  hiddenNumbersPlayer(27, {});
+  assert.match(text(V.weeklyCheckinCard()), /Weekly check-in/, "due with nothing logged this week");
+  fields.homeWaist = "32";
+  actions.homeWaist();
+  const body = stored().body || [];
+  assert.ok(body.some(r => Math.abs(r.waistCm - 81.3) < 0.05), "32 in saved as cm");
+  assert.equal(text(V.weeklyCheckinCard()), "", "the card goes away once the waist is in");
+});
+
+test("naming and re-logging a meal lives in the Log food card, not under the day's meals", () => {
+  hiddenNumbersPlayer(27, {});
+  const html = V.nutritionView();
+  const saveAt = html.indexOf('name="nutSaveName"'), logAt = html.indexOf("Log food"), dayAt = html.indexOf("Meals today");
+  assert.ok(saveAt > logAt && saveAt < dayAt, "Name this meal sits in Log food, before Meals today");
+  const afterDay = html.slice(dayAt);
+  assert.doesNotMatch(afterDay, /nutSaveName/, "nothing to name under the day's meals");
+});
+
+test("the tab says Home and the dragon tab carries no active bar", () => {
+  const app = read("app.mjs"), css = read("style.css");
+  assert.ok(app.includes('["dashboard", "Home", "Home"'), "sidebar tab is Home");
+  assert.ok(app.includes('`Welcome back, ${firstName}` : "Home"'), "untitled Home page says Home");
+  assert.ok(css.includes('.tabbar button[data-group="home"].on::before'), "dragon tab hides the active bar");
 });
 
 test("Sunday prompt is due from Sunday midnight until a waist or photo check-in lands that week", () => {
@@ -137,7 +168,15 @@ test("Sunday prompt is due from Sunday midnight until a waist or photo check-in 
 
 test("the weekly prompt card never shows in a safety mode that hides body check-ins", () => {
   hiddenNumbersPlayer(16, {});
-  assert.equal(text(V.photoPromptCard()), "");
+  assert.equal(text(V.weeklyCheckinCard()), "");
+});
+
+test("an unanswered Health check explains itself instead of hiding the check-in", () => {
+  player({ age: 34, diary: { health: null } });
+  const t = text(V.weeklyCheckinCard());
+  assert.match(t, /Weekly check-in/);
+  assert.match(t, /Health check/);
+  assert.doesNotMatch(V.weeklyCheckinCard(), /homeWaist/, "no tape input until health is answered");
 });
 
 test("extra trackers hide when Show me is calories-and-protein or no numbers", () => {

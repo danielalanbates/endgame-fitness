@@ -5,6 +5,22 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.6] - 2026-12-22: Home tab, weekly check-in moves to Home, save-a-meal moves to Log food
+
+### Changed
+- The Dashboard tab and page are now called Home everywhere.
+- The weekly body check-in (waist tape or photo) moved out of the Nutrition page onto Home: one card, once a week from Sunday midnight. A saved waist measurement or photo check-in clears it; the body-fat estimate shows on the Nutrition page.
+- Naming and re-logging a saved meal moved into the Log food card; the Meals today card is just the diary.
+- The phone tab bar no longer puts an orange bar over the dragon Home logo.
+
+## [7.97.6] - 2026-12-22: Home tab, weekly check-in moves to Home, save-a-meal moves to Log food
+
+### Changed
+- The Dashboard tab and page are now called Home everywhere.
+- The weekly body check-in (waist tape or photo) moved out of the Nutrition page onto Home: one card, once a week from Sunday midnight. A saved waist measurement or photo check-in clears it; the body-fat estimate shows on the Nutrition page. With no Health check answered, the card says so and opens it instead of hiding silently.
+- Naming and re-logging a saved meal moved into the Log food card; the Meals today card is just the diary.
+- The phone tab bar no longer puts an orange bar over the dragon Home logo.
+
 ## [7.97.5] - 2026-12-21: Days before the diary began are never misses
 
 ### Fixed
