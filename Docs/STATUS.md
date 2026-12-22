@@ -5,6 +5,15 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-21: Account saves and privacy (7.100.2)
+
+- **Every write from endgamefitness.app was refused with 403 since the domain move (7.86.0)**: `validMutation` compared `Origin` with batesai.org only. It now uses the exact list `ORIGINS` in `Server/functions/api/endgame/[[path]].js`. Add a new domain there before the app moves to it. The dev server rewrites `Origin`, which is why local runs never showed it; `Server/tests/account-devices.test.mjs` sends every origin to the real handler.
+- `core.mjs` `saveOnce`: a copy just read from the account is merged first (`mergeCloudSessions`), and newer answers are adopted (`syncDecision` "pull"), before the upload.
+- `core.mjs` `isLinked`, `linkedName`, `linkAccountTo`: switching players never moves the account. A second account signing in on a device whose player belongs to someone else gets its own player.
+- `Server/functions/_lib/names.mjs` `publicName`: applied wherever a name goes to other players. Old rows with an email are cleaned when read, and rewritten at that member's next request.
+- Leaderboard: other entries carry `scores: { prs }` only, and `port.game.isPublic === false` leaves the public scope. In the friends and group scopes, feed volume next to the per-bodyweight score can still hint at a bodyweight; the privacy page says so.
+- Not tested: a signed-in save on the live site (needs a real account). The live check sent a signed-out write and got 401 "sign in" where it used to get 403.
+
 ## 2026-12-18: Goal or your own priorities, strongman goals and event training (7.63.0)
 
 - Daniel: "put back in the priority organizing? But the user has to pick between a goal or customizing it themselves? That way the goal programming can be accurate" and "make sure we have strong man goals and training modalities in there too".

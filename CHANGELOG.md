@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.100.2] - 2026-12-22: Your account saves again
+
+### Fixed
+- Signed in on endgamefitness.app, nothing was saved to your account: workouts, answers, food and friends stayed on the device. Everything waiting on your device is saved the next time you open the app.
+- A phone that was offline takes newer changes from your account before it uploads its own, so it no longer brings back old answers or deleted workouts.
+- On a shared device, only the account's own player is saved to the account. Settings has a button to choose a different player.
+- An account without a name is shown as "Player" and four characters, never as an email address.
+- The leaderboard shows other players' scores and records only. Turning off Public profile now takes you off the public leaderboard.
+
+### Added
+- Delete My Endgame Account, in Settings under Player.
+
 ## [7.100.1] - 2026-12-22: One nutrition goal, not two
 
 ### Fixed

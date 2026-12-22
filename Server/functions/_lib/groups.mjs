@@ -1,10 +1,11 @@
+import { publicName } from "./names.mjs";
 export async function groupAction(db, user, action, body) {
   const query = (sql,...args) => db.prepare(sql).bind(...args);
   const membership = await query("SELECT g.*,m.role FROM ef_group_members m JOIN ef_groups g ON g.id=m.group_id WHERE m.user_id=?",user).first();
   if (action === "status") {
     if (membership) {
       const {results: members} = await query("SELECT a.id,a.display_name AS name,m.role FROM ef_group_members m JOIN ef_accounts a ON a.id=m.user_id WHERE m.group_id=? ORDER BY m.role DESC,a.display_name",membership.id).all();
-      return {group:{...membership,members}};
+      return {group:{...membership,members:members.map(m=>({...m,name:publicName(m.name,m.id)}))}};
     }
     const {results: open} = await db.prepare("SELECT g.id,g.name,g.motto,g.emblem,count(*) AS members FROM ef_groups g JOIN ef_group_members m ON m.group_id=g.id WHERE is_open=1 GROUP BY g.id HAVING count(*)<50 ORDER BY g.name LIMIT 100").all();
     return {group:null,open};
