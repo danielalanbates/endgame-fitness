@@ -2,6 +2,7 @@
 // D1 handlers for /api/endgame/social/*.
 // Scores are always recomputed from stored workout logs, never trusted from clients.
 import { byId } from "./endgame-engine.mjs";
+import { publicName } from "./names.mjs";
 import {
   KUDOS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
   weekStart, weeklyScores, rankBoard, resolveChallenge, feedEvents,
@@ -58,7 +59,7 @@ export async function setBlock(db, user, body, epoch) {
 }
 export async function listBlocks(db, user) {
   const { results } = await q(db, "SELECT b.blocked AS id,a.display_name AS name FROM ef_blocks b JOIN ef_accounts a ON a.id=b.blocked WHERE b.blocker=? ORDER BY a.display_name", user).all();
-  return { blocked: results };
+  return { blocked: results.map((r) => ({ ...r, name: publicName(r.name, r.id) })) };
 }
 export async function reportUser(db, user, body, epoch) {
   const reason = String(body.reason || "");
@@ -87,7 +88,7 @@ async function loadPeople(db, ids) {
   for (const r of results) {
     let player = null;
     try { player = JSON.parse(r.data || "null")?.players?.[0] || null; } catch {}
-    out.set(r.id, { id: r.id, name: r.display_name, player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
+    out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id), player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
   }
   return out;
 }
@@ -175,8 +176,11 @@ export async function leaderboard(db, user, scope, metric, epoch) {
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const entries = [...people.values()]
     .filter((p) => p.id === user || (!blocked.has(p.id) && !blockers.has(p.id) && !flagged.has(p.id)))
+    // "Public profile" off: friends and groupmates still see you, strangers don't.
+    .filter((p) => scope !== "public" || p.id === user || p.player?.port?.game?.isPublic !== false)
     .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
-  let board = rankBoard(entries, metric);
+  // Others get the ranked number and the record count only. Volume next to volume per bodyweight would give away a bodyweight.
+  let board = rankBoard(entries, metric).map((e) => (e.me ? e : { ...e, scores: { prs: e.scores.prs } }));
   if (scope === "public") {
     const me = board.find((e) => e.me);
     board = board.slice(0, PUBLIC_BOARD_SIZE);
