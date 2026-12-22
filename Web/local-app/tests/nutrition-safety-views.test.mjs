@@ -164,6 +164,20 @@ test("calories-and-protein shows no fiber, limit or alcohol extras on the Today 
   assert.match(full, /Alcohol today/);
 });
 
+test("days before the diary began are hollow dots: never misses, never over target", () => {
+  const count = (html, cls) => (String(html).match(new RegExp(`class="${cls}"`, "g")) || []).length;
+  player({ diary: { log: { [today]: [entry("Breakfast", "Oats", 420)] } } });
+  const fresh = V.nutritionView();
+  assert.equal(count(fresh, "miss"), 0, "a brand-new diary shows no misses");
+  assert.equal(count(fresh, "pre"), 6, "the six days before the first log are hollow");
+  assert.doesNotMatch(text(fresh), /over target/);
+  const twoAgo = dates.addDays(today, -2), oneAgo = dates.addDays(today, -1);
+  player({ diary: { log: { [twoAgo]: [entry("Breakfast", "Oats", 100), entry("Lunch", "Soup", 200), entry("Dinner", "Fish", 300), entry("Snack", "Apple", 80)], [oneAgo]: [entry("Breakfast", "Oats", 100)] } } });
+  const older = V.nutritionView();
+  assert.equal(count(older, "pre"), 4, "days before logging began stay hollow");
+  assert.equal(count(older, "miss"), 1, "only the partial day since logging began counts");
+});
+
 test("the meal-plan toggles say preview versus automatic logging", () => {
   player({});
   const t = text(V.nutritionSettingsCard());
