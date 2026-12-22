@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.99.0] - 2026-12-22: Home check-in and sleep, app-chosen food goal, dressed-up Consistency
+
+### Added
+- Home has the daily check-in (steps, hunger, energy, mood) and the sleep log with its estimate. Water offers 12 and 16 fl oz (350 and 500 ml) quick-adds.
+- The Consistency weekly quest shows seven day-dots for the week plus its claim row.
+
+### Changed
+- Nutrition goals are chosen by the app: the recommendation names the training and body figures behind it, and the old "no goal picked yet" line is gone. The block page already showed the long-term roadmap.
+- The effort menu uses effort words (RPE 8 — hard) where there are no reps to count: holds, carries and timed lifts. Weighted lifts keep the RIR stepper.
+- A priorities-built program is called a Custom program, with a clear Intensity label.
+- Equipment lives under Settings, on desktop and phone.
+
 ## [7.98.0] - 2026-12-22: Guided rehab plans for sore joints
 
 ### Added

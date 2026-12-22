@@ -13,6 +13,11 @@ export const rpeFromRir = rir => (rir == null || rir === "" || !Number.isFinite(
 export const rirFromRpe = rpe => Math.max(0, Math.min(5, 10 - Math.round(Number(rpe))));
 /** The menu's choices, easiest first: [{ rpe, rir, label ("RPE 8 — about 2 reps left") }]. */
 export const OPTIONS = RPE_STEPS.map(r => ({ rpe: r, rir: rirFromRpe(r), label: `RPE ${r} — ${RPE_WORDS[r]}` }));
+/** Effort words for work with no reps to count (holds, carries, timed lifts): "reps left" means nothing there. */
+export const RPE_EFFORT = { 5: "easy", 6: "light", 7: "fairly hard", 8: "hard", 9: "very hard", 10: "all-out" };
+export const EFFORT_OPTIONS = RPE_STEPS.map(r => ({ rpe: r, rir: rirFromRpe(r), label: `RPE ${r} — ${RPE_EFFORT[r]}` }));
+/** The menu an exercise gets: reps-left words where reps are counted, effort words everywhere else. */
+export const optionsFor = rir => (rir ? OPTIONS : EFFORT_OPTIONS);
 /** The reps in reserve a set's control starts at: what was already picked, else the exercise's target, else 2. */
 export const startRir = (rir, target = null) => Math.max(0, Math.min(5, Math.round(Number(rir ?? target ?? 2)) || 0));
 /** − and + move the number by one, 0..5. They never finish the set: the button between them does (7.97.1). Until then the first

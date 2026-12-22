@@ -18,7 +18,7 @@ import { weekShape, shapedTargets, isHighDay } from "./diet-week.mjs";
 import { ENERGY, LOGGING, RATE, SAFETY } from "./diet-constants.mjs";
 import { goalById, pathTo } from "./goals.mjs";
 
-export const PURSUE = [["auto", "Follow my training goal (recommended)"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
+export const PURSUE = [["auto", "Chosen by the app (recommended)"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
 export const BLOCK_NAMES = { baseline: "Baseline", lose: "Fat loss", gain: "Lean gain", recomp: "Recomposition", maintain: "Maintenance", habits: "Habits", break: "Diet break", holiday: "Time off" };
 const PHASE_OF = { baseline: "maintenance", lose: "loss", gain: "gain", recomp: "recomp", maintain: "maintenance", habits: "habits", break: "dietBreak", holiday: "maintenance" };
 
@@ -68,11 +68,14 @@ export function bodyMarkers({ sex, heightCm, weightKg, bodyFatPct, waistCm } = {
  * The block to run now. `safety` is evaluate()'s verdict, `choice` the user's override ("auto" to follow the goal).
  * Returns { kind, headline, why: [text], others: [{ kind, why }], needs: [text] }.
  */
-export function recommend({ kind: want, goalName, markers, profile, kg, safety, choice = "auto" }) {
+export function recommend({ kind: want, goalName, markers, profile, kg, safety, choice = "auto", priorities = [] }) {
   const why = [], needs = [], others = [];
   const band = markers.band, novice = !profile.resistanceTraining || (profile.trainingYears || 0) < RATE.RECOMP_NOVICE_YEARS;
   const lifts = !!profile.resistanceTraining, allow = safety?.allow || {};
-  const forGoal = goalName ? `Goal: ${goalName}. Food is set for ${KIND_TEXT[want]}.` : `No goal picked yet, so food follows your training: ${KIND_TEXT[want]}.`;
+  const prioWords = [...new Set(priorities || [])].slice(0, 3).map(p => KIND_TEXT[BY_PRIORITY[p]] || p).filter(Boolean);
+  const bodyWords = markers.bodyFat != null ? `body fat around ${Math.round(markers.bodyFat)}%` : markers.bmi != null ? `BMI ${markers.bmi}` : "no body figures yet";
+  const forGoal = goalName ? `Goal: ${goalName}. Food is set for ${KIND_TEXT[want]}.`
+    : `Chosen by the app from your training${prioWords.length ? ` (leading with ${prioWords.join(", ")})` : ""} and your body (${bodyWords}). Food is set for ${KIND_TEXT[want]}.`;
   const fatNow = markers.bodyFat != null ? `body fat around ${Math.round(markers.bodyFat)}%` : markers.bmi != null ? `BMI ${markers.bmi}` : "no body figures yet";
   if (markers.rough) needs.push(markers.bmi == null ? "Add your height and weight." : "Add a waist measurement or a body fat figure: BMI alone cannot tell muscle from fat.");
   const rc = recompEligible(profile, kg);
@@ -221,11 +224,11 @@ export function runDiet(data, { body, training }, today) {
   const state = { profile, goal: { type: goalType[choice] || "maintain", ratePctPerWeek: num(s.ratePct), targetWeightKg: num(s.goalWeightKg) }, weights: data.weights || [], plan: {} };
   // The safety screen needs to know whether weight loss is the aim, which the recommendation decides: check once, recommend, check again.
   let safety = evaluate(state, today, kg);
-  let rec = recommend({ kind: want, goalName: goalById(training.goalId)?.name, markers, profile, kg, safety, choice });
+  let rec = recommend({ kind: want, goalName: goalById(training.goalId)?.name, markers, profile, kg, safety, choice, priorities: training.priorities });
   state.goal.type = rec.kind;
   safety = evaluate(state, today, kg);
   if (safety.allow.deficit === false && (rec.kind === "lose" || rec.kind === "recomp")) {
-    rec = recommend({ kind: want, goalName: goalById(training.goalId)?.name, markers, profile, kg, safety, choice });
+    rec = recommend({ kind: want, goalName: goalById(training.goalId)?.name, markers, profile, kg, safety, choice, priorities: training.priorities });
     state.goal.type = rec.kind;
   }
   const goalReached = rec.kind === "lose" && num(s.goalWeightKg) && kg <= s.goalWeightKg;

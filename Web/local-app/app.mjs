@@ -17,7 +17,7 @@ import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
-import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
+import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
@@ -28,7 +28,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -63,10 +63,10 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 }
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "coach", "tools"]],
   ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition", "progress", "quests", "achievements"]],
   ["community", "Community", "people", "var(--accent)", ["community"]],
-  ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
+  ["settings", "Settings", "gear", "var(--accent)", ["settings", "equipment"]],
 ];
 const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
 const groupLast = {};
@@ -212,7 +212,7 @@ function finishOnboarding({ skipped = false } = {}) {
 // ---------- Shell ----------
 function sidebar() {
   const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.filter(([id]) => id !== "equipment").map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">${I("flame")}</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">${I("bars")}</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
@@ -321,6 +321,8 @@ function dashboardView() {
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
+  <div class="dash-checkin">${checkinCard()}</div>
+  <div class="dash-sleep">${sleepQuestCard()}</div>
   <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
   <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   </div></div>
@@ -389,6 +391,7 @@ function settingsView() {
   <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label><p class="caption">Dark is the Forge look. Light keeps the same ember orange on a pale background. Match my device follows your phone or computer setting.</p></section>
   ${phoneAppCard(s)}
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
+  <section class="card form"><h3>Equipment</h3><button class="row-btn" data-act="tab" data-tab="equipment">${I("barbell")}Where you train and what you have<em>Manage</em></button><p class="caption">One tap per place, or tick every item. Your program only uses what stays ticked.</p></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>

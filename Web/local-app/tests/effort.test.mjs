@@ -26,6 +26,14 @@ test("every set finishes with the effort menu; only the club-style blocks keep t
   for (const e of [{ name: "EMOM 20", kind: "metcon", protocol: "emom" }, { name: "Tabata: Pushups", kind: "metcon", protocol: "tabata" }, { name: "AMRAP 3", protocol: "amrap" }, null])
     assert.equal(EF.isRated(e), false, e?.name);
 });
+test("work with no reps to count gets effort words, not reps left (wall sits, carries, timed lifts)", () => {
+  assert.deepEqual(EF.optionsFor(true), EF.OPTIONS);
+  assert.deepEqual(EF.EFFORT_OPTIONS.map(o => o.rpe), [5, 6, 7, 8, 9, 10]);
+  for (const o of EF.optionsFor(false)) assert.doesNotMatch(o.label, /reps? left/i, o.label);
+  assert.ok(EF.optionsFor(false).some(o => /hard/i.test(o.label)));
+  assert.match(trainSrc, /optionsFor\(rir\)/, "the set menu follows the exercise");
+});
+
 test("the menu offers RPE 5-10 with plain labels, easiest first", () => {
   assert.deepEqual(EF.OPTIONS.map(o => o.rpe), [5, 6, 7, 8, 9, 10]);
   assert.deepEqual(EF.OPTIONS.map(o => o.rir), [5, 4, 3, 2, 1, 0]);
