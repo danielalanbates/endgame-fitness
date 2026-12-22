@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.2] - 2026-12-21: The Health check saves every answer
+
+### Fixed
+- Ticking a condition or medicine in the Health check (insulin, kidney disease, blood-pressure medicine, GLP-1 and the rest) was dropped, so calorie and protein targets were set as if it had not been ticked. It is saved now and the matching safety rules apply. Anyone who ticked one before needs to tick it again.
+- Time off dates in Nutrition settings are saved.
+- The sodium limit is hidden for people whose conditions or medicines make a general limit unsafe.
+
 ## [7.97.1] - 2026-12-21: Rating a set works again
 
 ### Fixed

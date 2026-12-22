@@ -222,7 +222,7 @@ function todayCard(d, v, totals) {
   if (!t) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${v?.missing?.length ? `Add your ${v.missing.join(", ")} in setup or Settings so targets can be built for you.` : esc(v?.plan?.notes?.[0]?.text || "No calorie target is set for you right now. The diary still works.")}</p></section>`;
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
-  ${tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("")}${tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">Water lives on Home now: ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
+  ${tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("")}${tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">Water lives on Home now: ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
 }
 
 /** The block: what to pursue now, why, the markers behind it, and what comes next. */
@@ -442,7 +442,7 @@ export function nutritionSettingsCard() {
     ${textField("Why it matters to you", "why", s.why)}
     ${toggle("Diet breaks on deload weeks", `data-nut-setting="dietBreaks"`, s.dietBreaks !== false)}
     ${toggle("Skip the two-week baseline", `data-nut-setting="skipBaseline"`, s.skipBaseline)}
-    <div class="row2"><label class="field">Time off from<input type="date" name="nut_hs" data-nut-setting="holidayStart" value="${esc(s.holidayStart)}"></label><label class="field">to<input type="date" name="nut_he" data-nut-setting="holidayEnd" value="${esc(s.holidayEnd)}"></label></div>`)}
+    <div class="row2"><label class="field">Time off from<input type="date" name="nut_hs" data-change="nutSetting" data-nut-setting="holidayStart" value="${esc(s.holidayStart)}"></label><label class="field">to<input type="date" name="nut_he" data-change="nutSetting" data-nut-setting="holidayEnd" value="${esc(s.holidayEnd)}"></label></div>`)}
   ${group("body", "Body and measurements", `
     ${numField("Body fat %, if measured (optional)", "bodyFatPct", s.bodyFatPct, `step="0.5" min="3" max="70"`)}
     <label class="field">Waist (${metric ? "cm" : "inches"}, optional)<input type="number" name="nut_waist" data-change="nutSetting" data-nut-waist value="${waist}" step="0.5"></label>
@@ -774,7 +774,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     else if (ds.nutTracker) s.trackers = { ...s.trackers, [ds.nutTracker]: input.checked };
     else if (ds.nutMeal != null) s.mealNames[Number(ds.nutMeal)] = input.value.trim();
     else if (ds.nutHealth) d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, [ds.nutHealth]: input.checked };
-    else if (ds.nutCondition) { const cur = new Set(d.health?.conditions || []); input.checked ? cur.add(input.value) : cur.delete(input.value); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, conditions: [...cur] }; }
+    else if (ds.nutCondition != null) { const cur = new Set(d.health?.conditions || []); input.checked ? cur.add(input.value) : cur.delete(input.value); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, conditions: [...cur] }; }
     else if (ds.nutScoff != null) { const scoff = [...(d.health?.scoff || [])]; scoff[Number(ds.nutScoff)] = input.checked; d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, scoff }; }
     else if (["nut_goalW", "nut_waist", "nutWaist", "nutBf"].includes(input.name)) {
       const metric = unit() === "kg", v = Number(input.value) || 0;
