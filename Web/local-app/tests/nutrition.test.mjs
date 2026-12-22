@@ -298,19 +298,3 @@ test("meal-plan subscription fills untouched days at sign-in", () => {
   assert.match(app, /maybeSubscriptionFill\(\); \/\/ subscribed meal plan fills each untouched day at sign-in/, "route() fills on sign-in");
 });
 
-test("swapping a planned row keeps the role and the calories, never a blocked food", () => {
-  const targets = { kcal: 2400, proteinG: 150, fatG: 70, carbsG: 270 };
-  const plan = N.planDay(targets, N.defaultNutritionSettings());
-  assert.ok(plan.length > 1 && plan.every(r => r.role));
-  const i = plan.findIndex(r => r.role === "protein");
-  const next = N.swapPlanRow(plan, i, N.defaultNutritionSettings());
-  assert.ok(next && next.foodId !== plan[i].foodId, "a different food");
-  assert.ok(!plan.some(r => r.foodId === next.foodId), "never a duplicate of the plan");
-  assert.ok(Math.abs(next.kcal - plan[i].kcal) <= plan[i].kcal * 0.35, `near the row's calories: ${next.kcal} for ${plan[i].kcal}`);
-  assert.equal(next.role, "protein");
-  const strict = { ...N.defaultNutritionSettings(), bannedTerms: next.name.split(",")[0] };
-  const again = N.swapPlanRow(plan, i, strict);
-  assert.ok(!again || N.checkFood(again.name, strict).ok, "a blocked food is never picked");
-  assert.equal(N.swapPlanRow(plan, i, N.defaultNutritionSettings(), []), null, "nothing fits, nothing returned");
-  assert.equal(N.swapPlanRow([], 0, N.defaultNutritionSettings()), null);
-});

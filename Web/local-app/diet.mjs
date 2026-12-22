@@ -73,9 +73,7 @@ export function recommend({ kind: want, goalName, markers, profile, kg, safety, 
   const band = markers.band, novice = !profile.resistanceTraining || (profile.trainingYears || 0) < RATE.RECOMP_NOVICE_YEARS;
   const lifts = !!profile.resistanceTraining, allow = safety?.allow || {};
   const prioWords = [...new Set(priorities || [])].slice(0, 3).map(p => KIND_TEXT[BY_PRIORITY[p]] || p).filter(Boolean);
-  const bodyWords = markers.bodyFat != null ? `body fat around ${Math.round(markers.bodyFat)}%` : markers.bmi != null ? `BMI ${markers.bmi}` : "no body figures yet";
-  const forGoal = goalName ? `Goal: ${goalName}. Food is set for ${KIND_TEXT[want]}.`
-    : `Chosen by the app from your training${prioWords.length ? ` (leading with ${prioWords.join(", ")})` : ""} and your body (${bodyWords}). Food is set for ${KIND_TEXT[want]}.`;
+  const forGoal = goalName ? `Your training goal is ${goalName}.` : prioWords.length ? `You train for ${prioWords.join(", ").replace(/, ([^,]+)$/, " and $1")}.` : "";
   const fatNow = markers.bodyFat != null ? `body fat around ${Math.round(markers.bodyFat)}%` : markers.bmi != null ? `BMI ${markers.bmi}` : "no body figures yet";
   if (markers.rough) needs.push(markers.bmi == null ? "Add your height and weight." : "Add a waist measurement or a body fat figure: BMI alone cannot tell muscle from fat.");
   const rc = recompEligible(profile, kg);
@@ -84,7 +82,7 @@ export function recommend({ kind: want, goalName, markers, profile, kg, safety, 
   if (choice !== "auto") { pick = choice; why.push(`You chose ${BLOCK_NAMES[choice] || choice} in place of the recommendation.`); }
   else if (band === "under") { pick = lifts ? "gain" : "maintain"; why.push("Your weight is low for your height, so no deficit is offered. A clinician can tell you whether something else is going on."); }
   else {
-    why.push(forGoal);
+    if (forGoal) why.push(forGoal);
     const trim = ["fatLoss", "look", "relative", "endurance", "health"].includes(want);
     if (band === "high") {
       if (want === "recomp" && rc.eligible || want === "muscle" && novice && lifts) { pick = "recomp"; why.push(`With ${fatNow} and ${novice ? "under a year of lifting" : "body fat to spare"}, muscle and fat can move in opposite directions at a small deficit with high protein.`); }

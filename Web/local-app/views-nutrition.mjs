@@ -7,6 +7,7 @@ import { icon as I } from "./icons.mjs";
 import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now, api, openSheet, closeSheet } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
+import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
 import * as D from "./diet.mjs";
 import * as W from "./wearable.mjs";
 import * as NS from "./nutrition-sync.mjs";
@@ -177,18 +178,21 @@ const shortDate = key => new Date(key + "T12:00:00").toLocaleDateString(undefine
 // ---------- food tables ----------
 // Every food on this page uses the same columns, in the same order, so numbers line up down the page.
 const MACROS = [["kcal", "Calories", "Cal"], ["protein", "Protein g", "Pro"], ["fat", "Fat g", "Fat"], ["carbs", "Carbs g", "Carb"]];
+/** "Eggs, whole (1 large = 50 g)" without its serving note: the amount beside it already says that. */
+const plainName = name => String(name).replace(/ \([^)]*=[^)]*\)$/, "");
 const columns = s => (s?.tracking === "hidden" ? [] : s?.tracking === "simple" ? MACROS.slice(0, 2) : MACROS);
 const numCells = (v, s) => columns(s).map(([k]) => `<td class="n">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
 const tableHead = (first, s, amount = "Amount") => `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col">${first}</th><th scope="col" class="amt">${amount}</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
-const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => `<tr class="${cls}"><td class="food"><span>${esc(name)}</span><small>${amount}</small>${extra}</td><td class="amt">${amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`;
+const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span><small>${amount}</small>${extra}</td><td class="amt">${amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`;
 
+const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")} Swap</button>`;
 /** Today's food: one table for the whole day, a row group per meal, with meal subtotals, the day total and the target.
  *  copyFrom ({ date, short, byMeal }) offers each meal's copy of that day, exactly as it was logged. */
 export function mealsTable(entries, targets, settings = null, copyFrom = null) {
-  const names = settings ? N.mealNames(settings) : N.MEALS, width = columns(settings).length + 3;
+  const names = settings ? N.mealNames(settings) : N.MEALS, width = columns(settings).length + 3, foods = swapFoods(ui.nutrition?.data?.customFoods);
   const groups = N.groupByMeal(entries, names).filter(g => g.name !== "Other" || g.entries.length);
   const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(g.name)}${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="btn link sm" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${esc(copyFrom.short)}</button>` : ""}</th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map(() => `<td class="n none">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${
-    g.entries.map(e => foodRow(e.name, N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${entries.indexOf(e)}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`)).join("")
+    g.entries.map(e => foodRow(e.name, N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${entries.indexOf(e)}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", entries.indexOf(e), e.name) : "")).join("")
     || `<tr class="empty"><td colspan="${width}">Nothing logged yet.</td></tr>`}</tbody>`).join("");
   const goal = targets ? { kcal: targets.kcal, protein: targets.proteinG, fat: targets.fatG, carbs: targets.carbsG } : null;
   const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Day total</th>${numCells(N.dayTotals(entries), settings)}<td></td></tr>${goal ? `<tr class="target"><th scope="row" colspan="2">Target</th>${numCells(goal, settings)}<td></td></tr>` : ""}</tfoot>` : "";
@@ -200,7 +204,7 @@ export function planTable(plan, settings = null) {
   const body = [...new Set(plan.map(m => m.meal))].map(n => {
     const rows = plan.filter(m => m.meal === n);
     return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
-      foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="btn link sm" data-act="nutSwapPlan" data-i="${plan.indexOf(m)}" aria-label="Swap ${esc(m.name)} for something else you have" title="Swap for something else">Swap</button><button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`)).join("")}</tbody>`;
+      foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
   }).join("");
   return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot></table>`;
 }
@@ -225,21 +229,33 @@ const LIMITS = { sugar: ["Added sugar", "sugar", kcal => kcal * 0.1 / 4, "g"], s
  *  One goal only: the block your food is set for. When the app's fresh pick disagrees, it is offered
  *  as a switch, never shown as a second goal. */
 function goalCard(d, v) {
-  const s = d.settings;
-  if (!v || v.missing?.length) return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3></div><p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
-  const auto = (s.pursue || "auto") === "auto", rec = v.rec, base = v.kind === "baseline";
-  const name = base ? "Baseline: measuring what you burn" : `${D.BLOCK_NAMES[v.kind]}${v.block.weeks ? ` · week ${v.weeksIn} of ${v.block.weeks}` : ""}`;
-  const agrees = rec.kind === v.kind || base;
-  const reason = !auto ? `${D.PURSUE.find(([id]) => id === s.pursue)?.[1] || s.pursue} — your choice. Change it any time.`
-    : base ? `Then: ${rec.headline}.`
-    : agrees ? rec.why[0] || ""
-    : `Your block is set for this. The app's fresh pick is ${rec.headline}: ${rec.why[1] || rec.why[0] || ""}`;
-  const next = (v.roadmap || []).find(r => !r.now);
-  return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3><span class="inline"><button class="btn sm" data-act="nutGoalOpen">Change</button>${auto && !agrees ? ` <button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button>` : ""}</span></div>
-  <p class="nut-headline">${esc(name)}</p>
-  <p class="caption">${esc(reason)}</p>
-  ${next && !base ? `<p class="caption">After this: ${esc(next.name)}${next.weeks ? ` · ${next.weeks} wk` : ""}.</p>` : ""}</section>`;
+  const s = d.settings, head = more => `<div class="row-between"><h3>${I("target")} Your nutrition goal</h3>${more}</div>`;
+  if (!v || v.missing?.length) return `<section class="card nut-goal">${head("")}<p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
+  const b = v.block, rec = v.rec, off = numbersOff(d, v), auto = (s.pursue || "auto") === "auto", base = b.kind === "baseline";
+  const title = v.rapid ? "Slow down: maintenance this week" : v.kind === "break" ? "Diet break this week" : v.kind === "holiday" ? "Time off: eat at maintenance" : base ? "Two weeks at maintenance first" : b.kind === rec.kind ? rec.headline : D.BLOCK_NAMES[b.kind];
+  const next = v.kind === "break" ? "A week at maintenance. Fat loss picks up again next week."
+    : base ? `This measures what you burn. Then: ${D.BLOCK_NAMES[rec.kind].toLowerCase()}.`
+    : b.kind === "maintain" && rec.kind !== "maintain" ? "This holds your new weight before the next push." : "";
+  const rate = !off && v.rate?.pct && (v.kind === "lose" || v.kind === "gain") ? ` · ${v.kind} about ${v.rate.pct}% a week` : "";
+  const urgent = off ? [] : [...new Set((v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message))];
+  const screen = !!v.safety.needs?.screen, seen = new Set(urgent); // each fact once: the health check has its own line below
+  const facts = [...rec.why, ...(off ? [] : [`You burn about ${energy(v.tdee.kcal, s)} ${eu(s)} a day, ${v.tdee.source === "formula" ? "estimated from your body figures. Two or three weeks of logging makes it more accurate" : `measured from your food and weight over ${v.tdee.loggedDays} logged days`}.`]),
+    ...(v.safety.reasons || []).filter(r => !(screen && r.code === "unscreened")).map(r => r.message), ...(off ? [] : (v.plan.notes || []).filter(n => !(screen && UNSCREENED.test(n.text))).map(n => n.text))]
+    .filter(x => x && !seen.has(x) && seen.add(x));
+  const marks = v.markers.list.filter(m => !facts.some(f => f.includes(`${m.label} ${m.value}`))); // a figure already in the text is not listed again
+  return `<section class="card nut-goal">${head(`<span class="inline">${auto && !base && rec.kind !== v.kind && rec.kind !== b.kind ? `<button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button> ` : ""}<button class="btn sm" data-act="nutGoalOpen">Change</button></span>`)}
+  <p class="nut-headline">${esc(title)}</p>
+  <p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>
+  ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<p>${esc(m)}</p>`).join("")}
+  ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
+  <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
+  ${base ? `<button class="btn sm" data-act="nutSkipBaseline">Skip and start now</button>` : ""}
+  ${screen ? `<p class="caption">Your targets stay extra careful until you answer the health check.</p><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button>` : ""}
+  <details><summary>How this was worked out</summary><ul class="nut-why">${facts.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+  ${!off && marks.length ? `<dl class="nut-markers">${marks.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
+  ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">A waist measurement makes this more accurate.</p><button class="btn sm" data-act="nutWaistOpen">Open weekly check-in</button></div>` : ""}</details></section>`;
 }
+const UNSCREENED = /not answered the health questions/i;
 const GOAL_BLURBS = {
   auto: "The app picks from your training, priorities and body figures, and says why.",
   lose: "A steady deficit. The first 5 to 10% of bodyweight is the block that counts.",
@@ -254,8 +270,25 @@ function nutGoalSheet() {
   <p class="caption">Separate from your training goal: you can train for strength while eating to cut, or any mix. The app's pick follows your training, priorities and body figures.</p>
   ${D.PURSUE.map(([id, label]) => `<button class="row-btn${cur === id ? " on" : ""}" data-act="nutGoalPick" data-v="${id}" aria-pressed="${cur === id}"><div><b>${esc(label)}</b><small>${esc(GOAL_BLURBS[id] || "")}</small></div></button>`).join("")}</div></div>`;
 }
+/** The rows being swapped in: today's diary, or the plan on screen. */
+const swapRows = from => (from === "log" ? state().log[today()] || [] : ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || []);
+const SWAPS_SHOWN = 6;
+function nutSwapSheet(sh) {
+  const d = state(), rows = swapRows(sh.from), row = rows[sh.i], foods = swapFoods(d.customFoods);
+  if (!row) return "";
+  const v = dietToday(), s = numbersOff(d, v) ? { ...d.settings, tracking: "hidden" } : d.settings, meal = row.mealName || (typeof row.meal === "string" ? row.meal : N.mealName(row.meal));
+  const role = sh.role || roleOf(foodOf(row, foods), row) || "protein", all = swapOptions(row, { settings: d.settings, role, foods, log: d.log, others: rows.filter(r => r !== row && (r.mealName || r.meal) === (row.mealName || row.meal)), date: today() });
+  const usual = all.filter(o => o.fit > 0), first = (usual.length ? usual : all).slice(0, SWAPS_SHOWN), list = sh.more ? all : first;
+  const numbers = o => (s.tracking === "hidden" ? "" : ` · ${energy(o.values.kcal, s)} ${eu(s)}${s.tracking === "simple" && role !== "protein" ? "" : ` · ${o.values[role]} g ${role === "carbs" ? "carbs" : role}`}`);
+  return `<div class="sheet-wrap"><div class="sheet small nut-swaps"><header><h2>Swap ${esc(plainName(row.name))}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  <p class="caption">${esc(meal)} · ${esc(N.qtyText(row, s))}${s.tracking === "hidden" ? "" : ` · ${energy(row.kcal, s)} ${eu(s)}`}</p>
+  <div class="chips" role="group" aria-label="Swap for">${ROLES.map(([id, label]) => `<button class="chip ${id === role ? "on" : ""}" data-act="nutSwapRole" data-v="${id}" aria-pressed="${id === role}">${label}</button>`).join("")}</div>
+  <div class="nut-swap-list">${list.map(o => `<button class="row-btn" data-act="nutSwapPick" data-id="${esc(o.food.id)}"><div><b>${esc(plainName(o.food.name))}</b><small>${esc(N.qtyText(o, s))}${numbers(o)}</small></div></button>`).join("") || `<p class="muted">Nothing else fits your food rules here.</p>`}</div>
+  ${!sh.more && all.length > first.length ? `<button class="btn" data-act="nutSwapMore">Show ${all.length - first.length} more</button>` : ""}</div></div>`;
+}
 export function nutSheets(s) {
   if (s?.name === "nutGoal") return nutGoalSheet();
+  if (s?.name === "nutSwap") return nutSwapSheet(s);
   return "";
 }
 
@@ -269,33 +302,6 @@ function todayCard(d, v, totals) {
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
   ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">${volume((d.daily?.[today()] || {}).waterMl || 0, s)} of ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
-}
-
-/** The block: what to pursue now, why, the markers behind it, and what comes next. */
-function blockCard(d, v) {
-  if (!v || v.missing.length) return `<section class="card nut-block"><h3>${I("target")} Your nutrition block</h3><p class="muted">Add your ${(v?.missing || ["age", "height", "weight"]).join(", ")} and the app will work out whether to cut, build, recomposition or hold, and for how long.</p></section>`;
-  const b = v.block, s = d.settings, off = numbersOff(d, v), rec = v.rec;
-  const title = v.rapid ? "Slow down: maintenance this week" : v.kind === "break" ? "Diet break this week" : v.kind === "holiday" ? "Time off: eat at maintenance" : b.kind === "baseline" ? "Two weeks at maintenance first" : b.kind === rec.kind ? rec.headline : D.BLOCK_NAMES[b.kind];
-  const sub = b.kind === "baseline" ? `This measures what you really burn. Then: ${D.BLOCK_NAMES[rec.kind].toLowerCase()}.`
-    : v.kind === "break" ? "Your deload week and a week at maintenance, together. The cut resumes next week."
-    : b.kind === "maintain" && rec.kind !== "maintain" ? "A recovery block holds your new weight before the next push." : "";
-  const rate = !off && v.rate?.pct && (v.kind === "lose" || v.kind === "gain") ? ` · ${v.kind === "lose" ? "lose" : "gain"} about ${v.rate.pct}% a week` : "";
-  const notes = [...(v.safety.reasons || []).map(r => r.message), ...(off ? [] : [...(v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message), ...(v.plan.notes || []).map(n => n.text)])];
-  return `<section class="card nut-block"><h3>${I("target")} Your nutrition block</h3>
-  <p class="nut-headline">${esc(title)}</p>
-  <p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}</p>
-  ${sub ? `<p>${esc(sub)}</p>` : ""}
-  ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
-  <ul class="nut-why">${rec.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
-  ${!off && v.markers.list.length ? `<dl class="nut-markers">${v.markers.list.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
-  ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">Add a waist measurement in your weekly Home check-in for a better call.</p><button class="btn sm" data-act="nutWaistOpen">Open weekly check-in</button></div>` : ""}
-  <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk${r.mesos ? ` · ${r.mesos} mesocycle${r.mesos > 1 ? "s" : ""}` : ""}` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
-  ${b.kind === "baseline" ? `<button class="btn sm" data-act="nutSkipBaseline">Skip the baseline and start now</button>` : ""}
-  ${rec.others.length ? `<details><summary>Pursue something else</summary>${rec.others.map(o => `<p class="nut-other"><button class="btn sm" data-act="nutPursue" data-v="${o.kind}">${esc(D.BLOCK_NAMES[o.kind])}</button><span>${esc(o.why)}</span></p>`).join("")}</details>` : ""}
-  ${(s.pursue || "auto") !== "auto" ? `<button class="btn sm" data-act="nutPursue" data-v="auto">Back to the recommendation</button>` : ""}
-  ${notes.length || !off ? `<details><summary>How this was worked out</summary>${off ? "" : `<p class="caption">Energy use about ${energy(v.tdee.kcal, s)} ${eu(s)} a day (${v.tdee.source === "formula" ? "from your body figures; it sharpens as you log food and weight for two or three weeks" : `blended from your own intake and weight trend over ${v.tdee.loggedDays} logged days`}).</p>`}${notes.map(n => `<p class="caption">${esc(n)}</p>`).join("")}<p class="caption">These are estimates, not medical advice.</p></details>` : ""}
-  ${v.safety.needs?.screen ? `<p class="caption">Extra care is on until you answer the health check: gentler pace, higher minimum.</p><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button>` : ""}
-  </section>`;
 }
 
 const CHECKS = [["hunger", "Hunger"], ["energy", "Energy"], ["mood", "Mood"]];
@@ -362,7 +368,6 @@ export function nutritionView() {
   ${goalCard(d, v)}
   ${todayCard(d, v, totals)}
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
-  ${blockCard(d, v)}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
   <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || 150}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
@@ -634,7 +639,7 @@ export function maybeSubscriptionFill() {
   const plan = N.planDay(t, s, allFoods(d));
   if (!plan.length) return false;
   for (const m of plan) {
-    (d.log[tk] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, planSub: true });
+    (d.log[tk] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, planSub: true });
   }
   ui.nutritionPlan = []; ui.nutritionAuto = null;
   commit();
@@ -719,9 +724,9 @@ Object.assign(actions, {
     const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
     if (!m) return;
     const meal = m.mealName || N.mealName(m.meal), log = (d.log[today()] ||= []);
-    const p = cur(), f = allFoods(d).find(x => x.id === m.foodId);
+    const p = cur(), f = swapFoods(d.customFoods).find(x => x.id === m.foodId);
     const counts = !!(p && f && N.isCleanPick(f)) && !log.some(e => e.meal === meal && e.planClean); // one quest step per planned meal
-    log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, ...(counts ? { planClean: true } : {}) });
+    log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
     commit();
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`${m.name} logged: clean fuel, quest progress.`); }
     else note(`${m.name} logged.`);
@@ -764,15 +769,19 @@ Object.assign(actions, {
     render();
     if (ui.nutritionPlan.length) thinking("Building your meal plan", { steps: ["Reading your targets", "Choosing allowed foods", "Sizing each meal"] });
   },
-  nutSwapPlan(el) {
-    const d = state();
-    if (!ui.nutritionPlan?.length && ui.nutritionAuto?.plan?.length) ui.nutritionPlan = ui.nutritionAuto.plan.map(r => ({ ...r }));
-    const plan = ui.nutritionPlan || [], i = Number(el.dataset.i), old = plan[i];
-    const next = N.swapPlanRow(plan, i, d.settings, allFoods(d));
-    if (!old || !next) return note("Nothing else fits your rules for this slot. Loosen a rule and try again.");
-    plan[i] = next;
-    note(`Swapped ${old.name} for ${next.name}.`);
-    render();
+  nutSwapOpen(el) { openSheet("nutSwap", { from: el.dataset.from, i: Number(el.dataset.i) }); },
+  nutSwapRole(el) { ui.sheet = { ...ui.sheet, role: el.dataset.v, more: false }; render(); },
+  nutSwapMore() { ui.sheet = { ...ui.sheet, more: true }; render(); },
+  nutSwapPick(el) {
+    const d = state(), sh = ui.sheet, foods = swapFoods(d.customFoods);
+    if (sh?.name !== "nutSwap") return;
+    if (sh.from === "plan" && !ui.nutritionPlan?.length && ui.nutritionAuto?.plan?.length) ui.nutritionPlan = ui.nutritionAuto.plan.map(r => ({ ...r })); // an automatic plan becomes the player's own once they change it
+    const rows = swapRows(sh.from), old = rows[sh.i], role = sh.role || roleOf(foodOf(old, foods), old) || "protein";
+    const pick = old && swapOptions(old, { settings: d.settings, role, foods, date: today() }).find(o => String(o.food.id) === el.dataset.id);
+    if (!pick) return closeSheet();
+    rows[sh.i] = swapRow(old, pick, role);
+    if (sh.from === "log") commit();
+    closeSheet(); note(`${plainName(old.name)} swapped for ${plainName(pick.food.name)}.`);
   },
   nutLogDay() {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [];
@@ -780,7 +789,7 @@ Object.assign(actions, {
     const log = (d.log[today()] ||= []);
     for (const m of plan) {
       const meal = m.mealName || N.mealName(m.meal);
-      log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber });
+      log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
     }
     ui.nutritionPlan = []; ui.nutritionAuto = null;
     commit(); note(`${plan.length} planned foods logged.`); render();
