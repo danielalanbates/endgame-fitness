@@ -25,7 +25,7 @@ test("the sidebar streak and week icons are their own big glyphs", () => {
 });
 
 test("the dashboard streak is its own hero card, never inside Community (7.80.0)", () => {
-  assert.match(app, /<section class="card streak-hero">/);
+  assert.match(app, /<section class="card streak-hero /);
   assert.match(app, /streak-flame.*\$\{I\("flame"\)\}/);
   assert.ok(!app.includes('<div class="tstat"><b>${I("flame")}'), "the old Community streak tile is gone");
   assert.ok(!/<h3>Community<\/h3>[\s\S]{0,300}streak-flame/.test(app), "the hero is not inside the Community card");

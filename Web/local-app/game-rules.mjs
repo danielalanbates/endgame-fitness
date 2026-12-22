@@ -204,7 +204,7 @@ const TIERS = [
 const GOAL_BRANCHES = [["running", "Running"], ["strength", "Strength"], ["physique", "Muscle & physique"], ["bodycomp", "Fat loss"], ["functional", "CrossFit & functional"], ["endurance", "Endurance"], ["combat", "Combat sports"], ["sports", "Team sports"], ["outdoors", "Outdoor & adventure"], ["mobility", "Mobility"], ["health", "Longevity"], ["tactical", "Tactical"]];
 const GOAL_TIERS = [["Contender", 2, "Reach Intermediate", "rare", 200], ["Challenger", 3, "Reach Advanced", "epic", 500], ["Master", 4, "Reach Competitor", "legendary", 1000]];
 export const ACHIEVEMENTS = [
-  ...TIERS.map(([id, title, desc, rarity, xp, stat, goal, retired = false]) => ({ id, title, desc, rarity, xp, rule: s => (s[stat] || 0) >= goal, retired })),
+  ...TIERS.map(([id, title, desc, rarity, xp, stat, goal, retired = false]) => ({ id, title, desc, rarity, xp, stat, goal, rule: s => (s[stat] || 0) >= goal, retired })),
   ...GOAL_BRANCHES.flatMap(([branch, name]) => GOAL_TIERS.map(([tier, level, verb, rarity, xp]) => ({
     id: `goal_${branch}_${level}`, title: `${name} ${tier}`, desc: `${verb} in a ${name} goal`, rarity, xp,
     rule: s => (s.goalBests?.[branch] || 0) >= level,

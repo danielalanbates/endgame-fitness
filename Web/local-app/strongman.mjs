@@ -39,6 +39,21 @@ export const EVENTS = {
     { any: ["sandbag"], name: "Sandbag Drag", sets: 5, reps: "30s", minutes: 10 },
   ] },
 };
+/**
+ * What each event movement loads. A maximal carry, load or press strains the whole body, so a hurt head, chest or abdomen keeps all
+ * of them out; the rest follows the joints that carry the weight. program-generator.mjs injuryFlags reads this too, so a ticked
+ * injury, a pain stop and the workout screen all judge an event the same way.
+ */
+const WHOLE = ["Head", "Chest", "Abdomen"];
+const PRESS = ["Shoulder", "Elbow", "Wrist", "Neck", "Low back", ...WHOLE], LOADING = ["Low back", "Knee", "Hip", "Elbow", ...WHOLE];
+const MOVE_FLAGS = {
+  "Yoke Walk": ["Low back", "Knee", "Hip", "Neck", ...WHOLE], "Zercher Carry": LOADING, "Sandbag Bear Hug Carry": ["Low back", "Knee", "Hip", ...WHOLE],
+  "Farmer's Walk": ["Low back", "Wrist", "Elbow", ...WHOLE], "Log Lift": PRESS, "Axle Clean and Press": PRESS, "Push Press": PRESS, "Double Kettlebell Push Press": PRESS,
+  "Dumbbell Push Press": PRESS, "Atlas Stones": LOADING, "Sandbag Load": LOADING, "Keg Load": LOADING, "Zercher Squats": LOADING,
+  "Sled Push": ["Knee", "Hip", ...WHOLE], "Sandbag Drag": ["Knee", "Hip", "Low back", ...WHOLE],
+};
+/** The areas a programmed event name loads, or [] when it is not an event. */
+export const eventFlags = name => MOVE_FLAGS[String(name || "").trim()] || [];
 export const EVENT_IDS = Object.keys(EVENTS);
 /** Every name an event can be programmed as (guides and tests check each one). */
 export const EVENT_NAMES = [...new Set(Object.values(EVENTS).flatMap(e => e.options.map(o => o.name)))];
@@ -49,7 +64,7 @@ export const DEFAULT_EVENTS = ["yoke", "log", "farmers", "stones", "sled"];
 export function eventOption(id, gear = [], injuries = []) {
   const e = EVENTS[id];
   if (!e || e.flags.some(f => injuries.includes(f))) return null;
-  return e.options.find(o => o.any.some(g => gear.includes(g))) || null;
+  return e.options.find(o => o.any.some(g => gear.includes(g)) && !eventFlags(o.name).some(f => injuries.includes(f))) || null;
 }
 /** True when the programmed name is a substitute, not the real implement. */
 export const isSubstitute = (id, name) => EVENTS[id]?.options[0].name !== name;

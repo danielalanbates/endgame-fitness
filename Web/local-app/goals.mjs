@@ -192,11 +192,10 @@ export function setPriorityMode(answers, mode) {
 export function goalDirectionText(goal) {
   if (!goal) return "";
   const g = goalById(goal.id), lvl = levelById(goal.level);
-  const top = g.priorities.map(id => ({ muscle: "Build muscle", strength: "Get stronger", longevity: "Longevity", mobility: "Mobility", fatloss: "Lose fat", conditioning: "Conditioning", sport: "Sport performance" })[id]);
   const race = g.time ? RACES[g.time] : null;
   const time = race && goal.goalTimeSecs ? ` Goal time ${formatGoalTime(goal.goalTimeSecs)} — required pace ${paceFor(goal.goalTimeSecs, race).perMileText} (${paceFor(goal.goalTimeSecs, race).perKmText}).` : "";
   const note = g.levelNotes?.[goal.level] ? ` ${g.levelNotes[goal.level]}` : "";
-  return `Pursuit goal: ${g.name}, ${lvl.name} level.${note} The program leads with ${top.join(" > ")} and the mesocycle follows that direction.${time} Your schedule, equipment and injuries are unchanged.`;
+  return `${g.name}, ${lvl.name} level.${note}${time}`;
 }
 
 // ---------- What a goal needs from you ----------
@@ -238,6 +237,9 @@ export function primaryGoalsFor(goal) {
  *  Returns the new { profile, answers }; the caller rebuilds the program. */
 export function applyGoalSetup({ profile, answers }, { age, weightLb, heightIn, lifts = {}, skills, rom, equipment, daysPerWeek, injuries } = {}) {
   const p = { ...(profile || {}) }, a = normalizeAnswers(answers || {});
+  // A number the player just gave is no longer a guess from a skipped setup.
+  const given = { age: age >= 13 && age <= 100, weight: weightLb > 0, height: heightIn > 0 };
+  if (p.assumed) { p.assumed = p.assumed.filter(k => !given[k]); if (!p.assumed.length) delete p.assumed; }
   if (age >= 13 && age <= 100) { p.age = Math.round(age); a.age = p.age; }
   if (weightLb > 0) p.weight = Math.round(weightLb * 10) / 10;
   if (heightIn > 0) p.height = Math.round(heightIn * 10) / 10;
@@ -352,7 +354,7 @@ function measure(b, { profile, sessions, answers, nowMs, goalTimeSecs }) {
   }
   if (b.kind === "days-week" || b.kind === "mobility-week") {
     const week = (sessions || []).filter(x => inWindow(x, nowMs, 7));
-    const current = b.kind === "days-week" ? new Set(week.map(x => new Date(toMs(x.date)).toISOString().slice(0, 10))).size
+    const current = b.kind === "days-week" ? new Set(week.map(x => new Date(toMs(x.date)).toDateString())).size
       : week.filter(x => (x.exercises || []).some(isMobilityEx)).length;
     return { ...b, target, current, status: current >= target ? "met" : "progress", pct: Math.min(1, current / target), note: null };
   }

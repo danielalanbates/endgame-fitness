@@ -3,12 +3,13 @@
 // wizard / quick / custom programs) to a generated one, the calendar mesocycle position, per-week workout
 // prescriptions (sets, target RIR, rest, starting loads), plain-words explanations and engine-approved swaps.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as RH from "./rehab.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
 import { goalPlan, cardioMinutesOf } from "./goal-plan.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as J from "./joints.mjs";
-import { coachContext, prescribe, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
+import { coachContext, prescribe, trackOf, state as coachState, e1RM, load as loadAt, roundToLoadable } from "./smart-coach.mjs";
 import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
@@ -16,12 +17,13 @@ import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
-import { lastLimiter } from "./tools.mjs";
+import { lastLimiter, barLb } from "./tools.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
 export const MODEL_VERSION = 21; // 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
+const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); }; // calendar days: a clock change is not 24 hours
 
 // ---------- Answers ----------
 const GOAL_PRIORITY = { "Build Muscle": "muscle", "Get Stronger": "strength", "Lose Weight": "fatloss", "Improve Endurance": "conditioning",
@@ -149,6 +151,52 @@ export function releaseInjuries(t, now = Date.now()) {
     any = clearInjury(t, area, now, `Your check-ins have said your ${area.toLowerCase()} feels fine, so the moves that load it are back. Tick it again under Build Your Program if it starts to hurt.`) || any;
   return any;
 }
+/**
+ * Moves each rehab plan on, back or off (rehab.mjs review) from the sessions done and every pain report since the stage began, then
+ * rebuilds with the mesocycle week kept. The usual lifts only come back at the start of a microcycle, like every other release.
+ * Returns what happened: [{ area, change: "up" | "back" | "done", stage }].
+ */
+export function refreshRehab(t, now = Date.now()) {
+  const a = t.programming, p = t.customProgram, plans = Object.entries(a?.rehab || {});
+  if (!plans.length || p?.source !== "generated" || t.active) return [];
+  const readings = PH.checkinReadings(t.sessions, Math.floor(now / 1000)), next = { ...a.rehab }, events = [];
+  const cycleStart = PH.cycleStartSec(t, now) * 1000, midCycle = (t.sessions || []).some(s => Date.parse(s.date) >= cycleStart);
+  let injuries = a.injuries;
+  for (const [area, plan] of plans) {
+    const reports = [...readings.filter(r => r.hurt[area] != null || r.clean).map(r => ({ at: r.at * 1000, n: r.hurt[area] ?? 0 })),
+      ...(t.pain || []).filter(e => e.area === area).map(e => ({ at: e.at * 1000, n: e.severity }))];
+    const r = RH.review(plan, { reports, sessions: t.sessions, area }, now);
+    if (!r.change || (r.change === "up" && r.plan.stage === 4 && midCycle)) continue;
+    if (r.change === "done") { delete next[area]; injuries = injuries.filter(x => x !== area); } else next[area] = r.plan;
+    events.push({ area, change: r.change, stage: r.plan.stage, seeClinician: r.seeClinician });
+  }
+  if (!events.length) return [];
+  buildFromAnswers(t, { ...a, rehab: next, injuries }, now, { continueMeso: true });
+  t.prefs ||= {}; t.prefs.log ||= [];
+  for (const e of events) t.prefs.log.unshift({ at: now, kind: "rehab", text: rehabNews(e) });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  return events;
+}
+export const rehabNews = e => {
+  const area = e.area, stage = RH.STAGES[e.stage - 1]?.name;
+  return e.change === "done" ? `${area} rehab finished. Your full program is back.`
+    : e.change === "up" ? (e.stage === 4 ? `${area} rehab: last stage. Your usual lifts are back at 60% and climb each week.` : `${area} rehab: on to ${stage}.`)
+    : `${area} rehab: back to ${stage}. It got too sore, so this week is easier.${e.seeClinician ? " Have a clinician look at it." : ""}`;
+};
+/** Starts, restarts or replaces the rehab plan of one joint, marks it as an injury and rebuilds around it. */
+export function startRehab(t, area, intake, now = Date.now()) {
+  if (!RH.hasPlan(area) || !t.programming) return null;
+  const a = t.programming, plan = RH.startPlan(intake, now), rehab = { ...(a.rehab || {}), [area]: plan };
+  buildFromAnswers(t, { ...a, injuries: [...new Set([...(a.injuries || []), area])], rehab }, now, { continueMeso: t.customProgram?.source === "generated" });
+  return plan;
+}
+/** The player's 0 to 10 after rehab. Kept with the plan, so it syncs with the answers. */
+export function scoreRehab(t, area, n, now = Date.now()) {
+  const plan = t.programming?.rehab?.[area]; if (!plan) return [];
+  plan.scores = [...(plan.scores || []).filter(s => new Date(s.at).toDateString() !== new Date(now).toDateString()), { at: now, n }].slice(-20); // one a day: the latest answer counts
+  if (t.customProgram?.rehab?.[area]) t.customProgram.rehab[area].scores = plan.scores;
+  return refreshRehab(t, now);
+}
 /** Un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged within its hold still keeps its own moves out. */
 export function clearInjury(t, area, now = Date.now(), text = `Your ${area.toLowerCase()} is marked better, so the moves that load it can come back.`) {
   const before = t.customProgram, a = t.programming;
@@ -262,7 +310,7 @@ export function ensureProgram(t, g, now = Date.now()) {
   const slid = g?.onboarded ? settleAway(t, now) : 0; // weeks with no workout do not count against the mesocycle (away.mjs)
   if (!g?.onboarded || t.active) return slid > 0;
   const stamped = stampDays(t) > 0; // sessions saved before 7.29.0, or restored from the account, get their day number (rolling.mjs)
-  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), healed = releaseInjuries(t, now), lifted = refreshPainExpiry(t, now), eased = !lifted && refreshSkipVolume(t, now); return slid > 0 || stamped || noted || healed || lifted || eased; }
+  if (!needsRebuild(t)) { const noted = trackInjuries(t, now), moved = refreshRehab(t, now).length > 0, healed = releaseInjuries(t, now), lifted = refreshPainExpiry(t, now), eased = !lifted && refreshSkipVolume(t, now); return slid > 0 || stamped || noted || moved || healed || lifted || eased; }
   const had = (t.schedule || []).length ? t.programName || "Custom Schedule" : null;
   const wasGenerated = t.customProgram?.source === "generated" && !t.programConfig && !t.programEditedByUser && had === "My Custom Program";
   const { answers, derived } = answersFor(t, g);
@@ -298,16 +346,16 @@ export function mesoPosition(t, now = Date.now()) {
   const elapsed = Math.max(0, Math.round((weekStart(now) - start) / (7 * DAY)));
   const index = elapsed % total, wk = p.meso.weeks[index];
   return { week: index + 1, total, cycle: Math.floor(elapsed / total) + 1, deload: !!wk.deload, rir: wk.rir, volumeFactor: wk.volumeFactor,
-    phase: phaseFor(p.meso, index + 1), weekStartMs: start + elapsed * 7 * DAY, loadingWeeks: p.meso.loadingWeeks };
+    phase: phaseFor(p.meso, index + 1), weekStartMs: addDays(start, elapsed * 7), loadingWeeks: p.meso.loadingWeeks };
 }
 /** "Repeat this week": the mesocycle slides one week later (a missed or rough week does not count). */
-export function pushBackWeek(t) { t.cycleStartDay = weekStart(t.cycleStartDay ?? Date.now()) + 7 * DAY; }
+export function pushBackWeek(t) { t.cycleStartDay = addDays(weekStart(t.cycleStartDay ?? Date.now()), 7); }
 /** "Skip to deload": shifts cycleStartDay so the current calendar week lands on the mesocycle's deload week. */
 export function skipToDeload(t, now = Date.now()) {
   const p = t.customProgram;
   const idx = p?.meso?.weeks?.findIndex(w => w.deload) ?? -1;
   if (idx < 0) return false;
-  t.cycleStartDay = weekStart(now) - idx * 7 * DAY;
+  t.cycleStartDay = addDays(weekStart(now), -idx * 7);
   return true;
 }
 /** Names of programmed lifts where SmartCoach flags accumulated fatigue (missed reps twice or effort creep). */
@@ -404,9 +452,8 @@ export function dayPlan(program, dayIndex, week) {
     }
     if (it.kind === "stability" && it.sets) plan.restSec = 30;
     if (it.kind === "metcon") Object.assign(plan, { name: it.name, minutes: it.minutes, rounds: it.rounds, movements: it.movements, restSec: it.restSecs ?? null, sets: it.sets });
-    // the reason an activity was chosen (and how to do it) travels with the plan so the workout card can show it
-    const reason = [it.why, it.how].filter(Boolean).join(" ");
-    return { ...plan, kind: it.kind, ...(reason ? { why: reason } : {}), ...(it.why ? { reason: it.why } : {}) };
+    // how to do an activity travels with the plan so the workout card can show it
+    return { ...plan, kind: it.kind, ...(it.how ? { why: it.how } : {}) };
   });
 }
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
@@ -445,11 +492,11 @@ function boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps 
     program, pos, { sessions: backSquatHistory(sessions), profile, unit, now, implement: "barbell" });
   const top = Math.max(0, ...back.sets.map(s => s.weight || 0));
   const disp = lb => Math.round((unit === "kg" ? lb / 2.20462 : lb) * 10) / 10;
-  if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, completed: false })), note: "First time: pick a weight that is about 2 more reps than you want to do. Today sets your baseline." };
+  if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, completed: false })), note: "Pick a weight you could lift for 2 more reps." };
   const rows = back.sets.map(s => ({ reps: s.reps, weight: roundToLoadable((s.weight || 0) * BOX_FACTOR, unit, "barbell"), completed: false }));
   const boxTop = Math.max(...rows.map(r => r.weight));
   // The reps are the back-squat prescription's reps (the progression may pick a target inside the planned range), so the note reads those.
-  return { sets: rows, note: `Box squats: ${rows[0].reps} reps at ${disp(boxTop)} ${unit}, as hard as ${disp(top)} ${unit} back squat (box is ${Math.round(BOX_FACTOR * 100)}% of back squat).` };
+  return { sets: rows, note: back.note };
 }
 const FIVE_RM = { bench: "benchPress5RM", squat: "squat5RM", deadlift: "deadlift5RM" };
 /** Starting weight (lb) for a lift at `reps` with `rir` in reserve from the 5-rep maxes, or null when there is no seed. */
@@ -474,6 +521,26 @@ export function snapToOwned(weightLb, implement, answers, unit = "lb") {
   const owned = list.map(toLb), under = owned.filter(x => x <= weightLb + 0.01);
   return Math.round((under.length ? Math.max(...under) : Math.min(...owned)) * 100) / 100;
 }
+/**
+ * The next weight this player owns can be far away (30 to 40 lb dumbbells). When the plan says "heavier" and the rack says "same", add
+ * reps instead, and make the jump once the sets show it is within reach. Without this the weight sat still while the note said it rose.
+ */
+function ownedStep(rx, prev, wanted, implement, answers, ex) {
+  const was = prev ? Math.max(0, ...prev.sets.map(s => s.weight)) : 0, now = Math.max(0, ...rx.sets.map(s => s.weight || 0));
+  if (!(was > 0) || wanted <= was + 0.5 || Math.abs(now - was) > 0.5) return;
+  const toLb = answers.weightsUnit === "kg" ? 2.20462 : 1, next = answers.weights[implement].map(x => x * toLb).filter(x => x > was + 0.5).sort((a, b) => a - b)[0];
+  const low = ex.targetRepMin ?? 8, reps = Math.min(...prev.sets.map(s => s.reps)), best = Math.min(...prev.sets.map(s => e1RM(s.weight, s.reps, 1)));
+  if (next && loadAt(best, low, 9) >= next) { rx.sets = rx.sets.map(s => ({ ...s, weight: Math.round(next * 100) / 100, reps: low })); rx.note = `Next weight up, back to ${low} reps.`; return; }
+  const more = Math.min(reps + 1, 30);
+  rx.sets = rx.sets.map(s => ({ ...s, reps: more })); rx.note = `Same weight, aim for ${more} reps.`;
+}
+/** A barbell cannot weigh less than the bar. Close to it: use the empty bar. Well under it: say so, since a lighter bar or dumbbells are the answer. */
+function barFloor(rx, unit) {
+  const bar = barLb(unit), top = Math.max(0, ...rx.sets.map(s => s.weight || 0));
+  if (!(top > 0) || rx.sets.every(s => !(s.weight > 0) || s.weight >= bar - 0.01)) return;
+  if (top >= bar * 0.75) { rx.sets = rx.sets.map(s => ({ ...s, weight: s.weight > 0 ? Math.max(bar, s.weight) : s.weight })); if (top < bar) rx.note = "Start with the empty bar."; }
+  else rx.note = "Lighter than an empty bar: use a light bar or dumbbells.";
+}
 /** The implement an exercise is done with: the first of its gear the player owns ("Dumbbell Bench Press" → dumbbell). */
 export function implementOf(name, program) {
   const m = SP.CATALOG.find(x => x.name === name); if (!m) return null;
@@ -481,16 +548,33 @@ export function implementOf(name, program) {
   return m.gear.find(g => own.includes(g)) || m.gear[0] || null;
 }
 export function prescribeSets(ex, program, pos, opts = {}) {
+  // A joint in its last rehab stage: start from what this lift was at before the return began, at 60% and 10% more each week (rehab.mjs).
+  // Working from the lighter sets of this week instead would shrink the weight again every session.
+  const ease = program?.rehab ? RH.easing(program.rehab, PG.injuryFlags(ex.baseName || ex.name), opts.now ?? Date.now()) : null;
+  if (!ease) return prescribeFull(ex, program, pos, opts);
+  const rx = prescribeFull(ex, program, pos, { ...opts, sessions: (opts.sessions || []).filter(s => Date.parse(s.date) < ease.from) });
+  const imp = ex.implement || implementOf(ex.baseName || ex.name, program) || "barbell";
+  return { ...rx, sets: rx.sets.map(s => (s.weight > 0 ? { ...s, weight: roundToLoadable(s.weight * ease.share, opts.unit || "lb", imp) } : s)),
+    note: rx.sets.some(s => s.weight > 0) ? `Lighter on purpose: ${Math.round(ease.share * 100)}% while your ${ease.area.toLowerCase()} gets used to it.` : `Stop well short of failure while your ${ease.area.toLowerCase()} gets used to it.` };
+}
+function prescribeFull(ex, program, pos, opts = {}) {
   const imp = ex.implement || implementOf(ex.baseName || ex.name, program), raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
   // Week-to-week regulation from this lift's last session (micro-cycle.mjs), before the load is snapped to owned weights.
   const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";
   const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
     unit: opts.unit || "lb", equipment: imp || "barbell" });
-  if (imp && program?.answers?.weights?.[imp]?.length) rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
+  if (raw.wave) ex.wave = raw.wave; else delete ex.wave; // saved with the workout, so the next wave builds on this training max (smart-coach.mjs)
+  if (ex.wave && rx.sets.length < ex.wave.reps.length) ex.wave = { ...ex.wave, reps: ex.wave.reps.slice(0, rx.sets.length) }; // sets taken off for pain are not missed sets
+  if (imp && program?.answers?.weights?.[imp]?.length) {
+    const wanted = Math.max(0, ...rx.sets.map(s => s.weight || 0)), prev = MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
+    rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
+    ownedStep(rx, prev, wanted, imp, program.answers, ex);
+  }
+  if (imp === "barbell" && !/landmine/i.test(ex.baseName || ex.name)) barFloor(rx, opts.unit || "lb");
   if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);
   const lim = lastLimiter(ex.key, opts.sessions || []);
   if (lim && !(ex.primaryMuscles || []).includes(lim.muscle) && LIMITER_TIPS[lim.muscle])
-    rx.note = `${rx.note || ""} Last time your ${lim.muscle} gave out first — ${LIMITER_TIPS[lim.muscle]} today.`.trim();
+    rx.note = `${rx.note || ""} Your ${lim.muscle} gave out first last time: ${LIMITER_TIPS[lim.muscle]}.`.trim();
   return rx;
 }
 /** What to suggest when a non-target muscle gives out first: named once, the next time the lift is programmed. */
@@ -530,30 +614,32 @@ export function prescribeSwap(ex, oldEx, program, pos, opts = {}) {
   if (!bump) return rx;
   Object.assign(ex, { targetRepMin: bump.repMin, targetRepMax: bump.repMax });
   const rx2 = prescribeSets(ex, program, pos, opts);
-  rx2.note = `${rx2.note || ""} Reps up ${oldEx.targetRepMin}–${oldEx.targetRepMax} → ${bump.repMin}–${bump.repMax}: lighter load, same work.`.trim();
+  rx2.note = "Lighter weight, so a few more reps.";
   return rx2;
 }
 /** Metcon + intensifier rows. Metcon rounds stay fixed (no autoregulation: the protocol IS the progression);
  *  myo/rest-pause lift the SmartCoach/seeded weight of the underlying lift with an intensified rep scheme. */
 function metconSets(ex) {
   const done = o => ({ ...o, completed: false });
-  if (ex.protocol === "tabata") return { sets: Array.from({ length: ex.rounds || 8 }, () => done({ reps: 0, weight: 0, rir: 0, durationSecs: 20 })), note: "Tap Start timer. It counts the 20 seconds on and 10 off, and a different beep tells you when to go, rest, and finish. Afterwards give your total reps, or just your lowest and highest round." };
-  if (ex.protocol === "amrap") return { sets: [], note: `As many rounds as possible in ${ex.minutes} minutes. Tap + Round for each finished round, then log the total.` };
-  if (ex.protocol === "chipper") return { sets: (ex.movements || []).map(m => done({ reps: m.reps || 0, weight: 0, rir: 0, durationSecs: 0 })), note: "One pass through every movement, for time. Check each off as you finish it." };
+  if (ex.protocol === "tabata") return { sets: Array.from({ length: ex.rounds || 8 }, () => done({ reps: 0, weight: 0, rir: 0, durationSecs: 20 })), note: "Tap Start timer: 20 seconds on, 10 off. Log your lowest and highest round after." };
+  if (ex.protocol === "amrap") return { sets: [], note: `As many rounds as you can in ${ex.minutes} minutes. Tap + Round after each one.` };
+  if (ex.protocol === "chipper") return { sets: (ex.movements || []).map(m => done({ reps: m.reps || 0, weight: 0, rir: 0, durationSecs: 0 })), note: "One pass, for time. Check off each movement." };
   const rounds = ex.rounds || 10, per = (ex.movements || []).reduce((s, m) => s + (m.reps || 0), 0);
-  return { sets: Array.from({ length: rounds }, () => done({ reps: per, weight: 0, rir: 0, durationSecs: 60 })), note: `Every minute on the minute for ${rounds} rounds. Start each round on the clock.` };
+  return { sets: Array.from({ length: rounds }, () => done({ reps: per, weight: 0, rir: 0, durationSecs: 60 })), note: `Start a round every minute, ${rounds} rounds.` };
 }
+const ACT_RIR = program => (Number(program?.answers?.age) >= 55 ? 2 : 1);
 function intensifierSets(ex, program, pos, opts) {
-  const plain = prescribeSetsRaw({ ...ex, protocol: undefined }, program, pos, opts);
+  const act = ex.activation ?? ex.targetRepMax ?? 8;
+  // The weight is for the first set, the one that counts: `act` reps with one left. Its own past first sets drive it.
+  const plain = prescribeSetsRaw({ ...ex, protocol: undefined, track: trackOf(ex), targetRepMin: act, targetRepMax: act, targetRir: ACT_RIR(program) }, program, pos, opts);
   const w = plain.sets[0]?.weight ?? 0;
   const total = ex.targetSets ?? 3;
   const n = pos?.deload ? Math.max(1, Math.floor((ex.baseSets ?? total) / 2)) : total;
   const minis = Math.max(1, Math.min(ex.protocol === "restpause" ? 2 : 3, n - 1));
-  const act = ex.activation ?? ex.targetRepMax ?? 8;
   const miniReps = ex.protocol === "restpause" ? Math.max(3, Math.round(act / 2)) : (ex.miniReps ?? 5);
   const rows = [{ reps: act, weight: w, rir: 1, completed: false },
     ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
-  return { sets: rows, note: `${ex.protocol === "myo" ? "Myo-reps" : "Rest-pause"}: activation set, then ${minis} mini-set${minis > 1 ? "s" : ""} to failure with ~20s rests. ${plain.note || ""}`.trim() };
+  return { sets: rows, note: `${act} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
 }
 function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now(), implement = null } = {}) {
   if (ex.kind === "metcon") return metconSets(ex);
@@ -576,16 +662,16 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
         const st = rows[0]; const e1 = st.weightLb > 0 && rx.targetRPE ? st.weightLb / Math.max(0.3, loadAt(1, st.reps, rx.targetRPE)) : 0;
         if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit) }));
       }
-      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, completed: false })), note: rx.reason };
+      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, completed: false })), note: rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
     }
   }
   const base = ex.baseName || ex.name, seed = LOAD_SEEDS[base];
   const seeded = !seed || !implement || seed[2] === implement || (seed[2] === "barbell" && implement === "machine") ? seedLoad(base, profile, reps, rir, unit) : null; // a barbell seed doesn't fit a dumbbell choice
-  if (seeded) return blank(seeded, `Starting weight from your 5-rep max, aiming for ${reps} reps with ${rir} in reserve.`);
+  if (seeded) return blank(seeded, "Starting weight from your 5-rep max.");
   const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
-  if (est) return blank(est, `Estimated from your profile for ${reps} reps with ${rir} in reserve. Adjust after the first set if it feels off.`);
-  if (isBodyweightMove(base, ex.tracking)) return blank(0, `No weight needed: your own bodyweight is the load. Aim for ${reps} clean reps with about ${rir} left in the tank. When it feels easy, add reps or make the angle harder; extra weight is optional.`);
-  return blank(0, `First time: pick a weight you could lift for about ${rir} more reps. Today sets your baseline.`);
+  if (est) return blank(est, "An estimate to start with. Adjust it after the first set.");
+  if (isBodyweightMove(base, ex.tracking)) return blank(0, `Your bodyweight is the load. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
+  return blank(0, `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.`);
 }
 
 // ---------- Best-estimate loads (no history, no 5RM) ----------
@@ -596,21 +682,34 @@ const ANCHOR_SCALE = { bench: 1, squat: 1.3, deadlift: 1.55 };
 export function fiveRMFor(anchor, profile, answers) {
   const own = Number(profile?.[FIVE_RM[anchor]]);
   if (own > 0) return own;
+  const typical = typicalFiveRM(anchor, profile, answers);
+  // Someone who squats twice the typical load does not pull the typical deadlift. The lifts they gave us scale the one they
+  // did not, a tenth lighter than a straight read across because lifts differ. The first logged set replaces it.
+  const known = Object.keys(FIVE_RM).filter(k => Number(profile?.[FIVE_RM[k]]) > 0);
+  if (!known.length) return typical;
+  const ratio = known.reduce((n, k) => n + Number(profile[FIVE_RM[k]]) / typicalFiveRM(k, profile, answers), 0) / known.length;
+  return typical * Math.min(2.5, Math.max(0.5, ratio)) * 0.9;
+}
+/** What a lifter of this experience, sex, body weight and age typically moves for 5, before anything is known about them. */
+function typicalFiveRM(anchor, profile, answers) {
   const a = answers || {}, exp = PG.experienceFor(PG.yearsOf(a)); // the measured goal (pursuit or tracked) shapes experience; otherwise training years
   const sex = a.sex || profile?.sex, sx = sex === "female" ? 0.55 : sex === "male" ? 1 : 0.8;
-  const bw = Number(profile?.bodyWeight || profile?.initialWeight) || 0, ref = sex === "female" ? 145 : 180;
+  const bw = Number(profile?.weight || profile?.bodyWeight || profile?.initialWeight) || 0, ref = sex === "female" ? 145 : 180;
   const bwF = bw > 60 && bw < 500 ? Math.min(1.3, Math.max(0.7, (bw / ref) ** 0.67)) : 1;
   const age = Number(a.age) || 35, ageF = age >= 55 ? 0.85 : age >= 40 ? 0.95 : 1;
   return BENCH5[exp] * ANCHOR_SCALE[anchor] * sx * bwF * ageF;
 }
 /** [pattern, anchor, fraction of anchor e1RM, implement]. First match wins; dumbbell fractions are per hand. */
 const LOAD_RULES = [
+  // Jumps, throws, sprints and drags: nothing here can be guessed from a lift.
+  [/\b(hops?|hurdles?|jumps?|bounds?|throws?|slams?|sprints?|medicine ball|sled|yoke|car deadlift|tire|keg|atlas|stones?)\b/, null, 0, "bodyweight"],
+  [/pallof/, "bench", 0.12, "cable"],
   // Bodyweight first: these names also match the loaded rules below (an incline push-up is not an incline press, a pistol squat is not a squat, a suspension or inverted row is not a barbell row).
   [/dip|pull-?up|chin-?up|push-?up|pistol|sissy|nordic|skin-the-cat|l-sit|handstand|planche|front lever|back lever|muscle-?up|rope climb|knee-to-elbow|toes-to-bar|wall sit|dead bug|bird dog|plank|bodyweight|suspension|\brings?\b|\btrx\b|inverted|australian|body rows?|doorframe|towel row/, null, 0, "bodyweight"],
   [/kettlebell swing/, "deadlift", 0.18, "kettlebell"], [/goblet/, "squat", 0.25, "dumbbell"], [/leg press/, "squat", 1.6, "machine"],
   [/leg curl|hamstring curl/, "squat", 0.3, "machine"], [/leg extension/, "squat", 0.35, "machine"], [/calf/, "squat", 0.55, "machine"],
   [/lunge|split squat|step-?up/, "squat", 0.18, "dumbbell"], [/hip thrust|glute bridge/, "deadlift", 0.7, "barbell"],
-  [/romanian|rdl|stiff|good morning/, "deadlift", 0.55, "barbell"], [/shrug/, "deadlift", 0.35, "dumbbell"], [/farmer|carry/, "deadlift", 0.3, "dumbbell"],
+  [/romanian|\brdls?\b|stiff|good morning/, "deadlift", 0.55, "barbell"], [/shrug/, "deadlift", 0.35, "dumbbell"], [/farmer|carry/, "deadlift", 0.3, "dumbbell"],
   // Olympic lifts (Daniel, 2026-12-21: a first Power Snatch programmed 45 lb across — no rule matched, so there
   // was no estimate). Fractions of the deadlift e1RM; power versions lift less than the classic lifts because the
   // catch is higher. Ahead of the generic rules: a squat snatch is a snatch, and a clean and press is limited by
@@ -622,11 +721,11 @@ const LOAD_RULES = [
   // deltoid raise came out with no weight). Same fraction of the bench e1RM. Word-boundary on "raise"
   // so the stretching leg raises ("Front Leg Raises") and the "Seated Front Deltoid" stretch never match.
   [/deltoid raise|delt raise|dumbbell raise|single .*raise|front .*raise\b/, "bench", 0.09, "dumbbell"],
-  [/fly|flye|pec deck/, "bench", 0.14, "dumbbell"],
+  [/\bfl(y|ye|yes|ies)\b|pec deck/, "bench", 0.14, "dumbbell"],
   [/barbell curl|ez.?bar curl/, "bench", 0.38, "barbell"], [/curl/, "bench", 0.16, "dumbbell"],
   [/pushdown|push-down/, "bench", 0.3, "cable"], [/skull|tricep|extension|kickback/, "bench", 0.14, "dumbbell"],
   [/pulldown|pull-down/, "bench", 0.65, "cable"], [/cable row|seated row|machine row/, "bench", 0.6, "cable"],
-  [/dumbbell.*row|one-arm row/, "bench", 0.3, "dumbbell"], [/row/, "bench", 0.65, "barbell"],
+  [/dumbbell.*row|one-arm row/, "bench", 0.3, "dumbbell"], [/\brows?\b/, "bench", 0.65, "barbell"],
   [/overhead press|shoulder press|military/, "bench", 0.62, "barbell"],
   // Olympic lifts (Daniel, 2026-12-21: a first Power Snatch programmed 45 lb across — no rule matched, so there
   // was no estimate). Fractions of the deadlift e1RM; power versions lift less than the classic lifts because the
@@ -673,73 +772,35 @@ export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "
 
 // ---------- Plain-words explanations ----------
 const LABEL = id => PG.PRIORITIES.find(p => p.id === id)?.label || id;
-const PRIORITY_EFFECT = {
-  muscle: "weekly sets per muscle are aimed at growth, with moderate reps (6 to 15)",
-  strength: "heavy compound days with 3 to 6 reps and longer rests",
-  longevity: "joint-friendly exercise choices, balance and mobility work and some Zone 2",
-  mobility: "mobility blocks added to lifting days",
-  fatloss: "conditioning finishers and circuit-style work",
-  conditioning: "Zone 2 and interval sessions",
-  sport: "a short power block (jumps or throws) before lifting",
-};
 const EQUIPMENT_TEXT = { "Full Gym": "any gym equipment", "Home Gym": "a barbell, dumbbells, kettlebells, a pull-up bar and bands", Minimal: "dumbbells, kettlebells, bands and a pull-up bar", Bodyweight: "your bodyweight only" };
 const short = d => (/^Day\s+\d+/i.test(d || "") ? d : (d || "").slice(0, 3));
 const lifts = p => p.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
-/** Why the program looks the way it does, one plain line per answer. */
+/** The program at a glance: [label, fact] rows. Facts a player can use, no reasoning (Docs/DESIGN_SYSTEM.md, "Voice"). */
 export function explainProgram(program, profile = null) {
-  const a = program.answers, out = [];
-  if (a.pursuitGoal) out.push(["Pursuit goal", GL.goalDirectionText(a.pursuitGoal)]);
-  const kinds = program.days.reduce((m, d) => ((m[d.kind] = (m[d.kind] || 0) + 1), m), {});
-  const liftDays = (kinds.strength || 0) + (kinds.mixed || 0), other = program.days.filter(d => d.session !== 2).length - liftDays;
-  const top = a.priorities.slice(0, 3);
-  out.push([a.pursuitGoal ? "Focus (from your goal)" : "Priorities", `${a.pursuitGoal ? `Your goal, ${GL.goalById(a.pursuitGoal.id).name}, sets the focus: ` : "Your top three "}(${top.map(LABEL).join(", ")}) matter most. #1 ${LABEL(top[0])} means ${PRIORITY_EFFECT[top[0]]}; #2 adds ${PRIORITY_EFFECT[top[1]]}. They set ${liftDays} lifting day${liftDays === 1 ? "" : "s"}${other ? ` and ${other} cardio or mobility day${other === 1 ? "" : "s"}` : ""}.`]);
-  const gp = goalPlan(a.pursuitGoal);
-  if (gp) {
-    // The goal decides what the training is for; the player's limits decide how much of it fits. Say both.
-    const asks = [gp.featured.length ? `main lifts: ${gp.featured.join(", ")}` : "", gp.cardioMinutes ? `about ${gp.cardioMinutes} minutes of cardio a week` : "", gp.longestMinutes ? `a longest session near ${gp.longestMinutes} minutes` : "", gp.idealDays ? `about ${gp.idealDays} training days` : ""].filter(Boolean);
-    const days = a.scheduleMode === "rolling" ? null : a.daysPerWeek, held = cardioMinutesOf(program.days);
-    out.push(["Goal plan", `${GL.goalById(a.pursuitGoal.id).name} asks for ${asks.join("; ") || "balanced training"}. Your limits stay in charge: ${days ? `${days} days a week, ` : ""}${a.dailyMinutes ? `${a.dailyMinutes} minutes a day, ` : ""}your equipment and your injuries. The goal is fitted inside them${gp.cardioMinutes ? `: this week holds ${held} minutes of cardio` : ""}${days && gp.idealDays && days < gp.idealDays ? `, and with ${days} days instead of ${gp.idealDays} some of it is left out` : ""}.`]);
-  }
-  const tier = PG.ageTier(a.age);
-  out.push(["Age", tier.id === "55+" ? `Age ${a.age}: about 20% less weekly volume, at most 3 loading weeks before a deload, never closer than 2 reps to failure, joint-friendly variations and balance work.`
-    : tier.id === "40+" ? `Age ${a.age}: about 10% less weekly volume, a lower cap per muscle and at most 4 loading weeks before a deload.`
-    : `Age ${a.age}: full volume and up to 6 loading weeks before a deload.`]);
-  out.push(["Sex", a.sex === "female" ? "Female: up to 10% more weekly volume and 2 more reps on isolation lifts." : a.sex === "male" ? "Male: standard volume and rep ranges."
-    : "Not specified: standard rep ranges, with weekly volume caps halfway between the male and female settings."]);
-  const exp = PG.experienceFor(PG.yearsOf(a));
-  const byGoal = a.pursuitGoal ? `Set by your goal level (${{ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.programLevel || a.pursuitGoal.level]}). ` : "";
-  out.push(["Experience", byGoal + (exp === "Beginner" ? "Under 1 year of training: at most 5 exercises a session, 2 to 3 sets each, beginner-friendly variations and one extra loading week."
-    : exp === "Intermediate" ? "1 to 2 years of training: up to 7 exercises a session with 3 sets on the big lifts."
-    : `${exp === "Advanced" ? "3 to 5" : "6+"} years of training: up to ${exp === "Advanced" ? 8 : 9} exercises a session and an extra set on heavy compound lifts.`)]);
-  { const care = !!program.config?.jointCare;
-    out.push(["Joint load", `Every exercise has a joint-stress score (shoulder, elbow, wrist, knee, hip, low back). The same exercise repeats only as often as its most-stressed joint allows (1–3 days a week), and the week rotates variations so the same angle isn't loaded every session.${care ? " Joint care is on (longevity ranked high, age or an injury): stressful exercises get one fewer day, and single-joint isolation patterns like lateral raises get at most 2 days." : ""}`]); }
-  { const main = program.days.filter(d => !d.session), extras = program.days.filter(d => d.session);
-    const count = k => extras.filter(d => d.label.endsWith(k)).length;
-    out.push(["Schedule", `${scheduleText(a)}${a.scheduleMode === "rolling" ? ` (about ${a.daysPerWeek} training days a week)` : ` (${main.map(d => short(d.weekday)).join(", ")})`}. Main sessions run about ${a.sessionLength} minutes, warm-up included: ${a.sessionLengthAuto ? "the shortest length that delivers your weekly sets" : "your saved session length"}${a.dailyMinutes ? `, inside your ${a.dailyMinutes}-minute daily limit in every week of the mesocycle (sets that would run over come off first)` : ""}. Hard days for the same body region are kept apart when the week allows it.${Object.values(program.targets).some(t => t.timeLimited) ? " Short sessions lower some weekly set targets: time is a hard limit." : ""}`]);
-    { const z = program.zone2;
-    if (z) out.push(["Zone 2 dose", `${z.minutes}-minute sessions from your logged effort (RPE ${z.meanEffort} over ${z.sessions} sessions). Log RPE on every Zone 2 block and the length keeps adjusting.${a.maxHR ? ` Anchored to your max HR (${a.maxHR} bpm).` : ""}`]);
-    else if (a.maxHR) out.push(["Zone 2 dose", `Anchored to your max HR (${a.maxHR} bpm): aim ${Math.round(a.maxHR * 0.6)}–${Math.round(a.maxHR * 0.7)} bpm, conversational pace.`]); }
-    if (a.sessionsPerDay > 1) out.push(["Extra sessions", `Up to ${a.sessionsPerDay} sessions a day, every one of them training that takes effort: lift days split work into a midday accessory session (one main plus one accessory strength session a day at most, never two cardio sessions), plus Zone 2 by priority. Each week: ${[["Accessories", "accessories"], ["Zone 2 Cardio", "zone 2"]].map(([k, l]) => `${count(k)} ${l}`).join(", ")}; zone 2 follows conditioning, fat loss and longevity. Mobility, breathing and steps never stand alone: they ride inside sessions or live on rest days.`]); }
-  { const cal = program.calibration || {}, tuned = Object.entries(cal).filter(([, c]) => (c?.factor ?? 1) !== 1);
-    if (tuned.length) out.push(["Calibration", `Set from your own logged lifts, not population averages: ${tuned.map(([g, c]) => `${g} ${c.factor > 1 ? "up" : "down"} to ${Math.round(c.factor * 100)}% (estimated 1RMs ${c.trendPct >= 0 ? "+" : ""}${c.trendPct ?? "?"}%/week${c.rir == null ? "" : `, ${c.rir} reps in reserve`})`).join("; ")}.`]); }
-  { const fails = (PG.ROM_AREAS || []).filter(([id]) => a.rom?.[id] === "fail");
-    if (a.romAnswered) out.push(["Range of motion", fails.length ? `Your screen flagged ${fails.map(([, l]) => l.toLowerCase()).join(", ")}: mobility work opens with those drills first. Re-screen anytime in Build Your Program.` : "Full range everywhere on your screen: mobility rotates evenly."]); }
-  if (a.sport === "court") out.push(["Sport template", "Court / field: repeat-sprint finishers on lifting days plus a Zone 2 floor for the aerobic base."]);
-  if (a.sport === "mat") out.push(["Sport template", "Mat / grappling: grip and isometric finishers on lifting days."]);
-  out.push(["Equipment", a.gear?.length
-    ? `Only what you ticked on the Equipment tab (${a.gear.map(g => PG.GEAR_ITEMS.find(([id]) => id === g)?.[1] || g).join(", ")}), plus bodyweight. Unticked equipment never appears, and bands are used last: a free-weight option for the same movement always wins.`
-    : `${a.equipment} preset: every exercise uses ${EQUIPMENT_TEXT[a.equipment]}. Nothing is ticked on the Equipment tab yet, so the preset decides — and every preset except Bodyweight only includes resistance bands. Tick exactly what you have there and the program will use only that.`]);
+  const a = program.answers, out = [], m = program.meso;
+  const goal = a.pursuitGoal, level = goal && GL.levelById(goal.programLevel || goal.level).name;
+  if (goal) out.push(["Goal", `${GL.goalById(goal.id).name}, ${level} level`]);
+  out.push(["Focus", a.priorities.slice(0, 3).map(LABEL).join(", ")]);
+  { const main = program.days.filter(d => !d.session);
+    out.push(["Schedule", `${scheduleText(a)}${a.scheduleMode === "rolling" ? "" : ` (${main.map(d => short(d.weekday)).join(", ")})`}, about ${a.sessionLength} minutes each${a.dailyMinutes ? `, ${a.dailyMinutes} minutes a day at most` : ""}`]); }
+  const extras = program.days.filter(d => d.session).length;
+  if (extras) out.push(["Extra sessions", `${extras} a week, on top of your main workouts`]);
+  { const plan = goalPlan(goal), days = a.scheduleMode === "rolling" ? null : a.daysPerWeek;
+    if (plan?.idealDays && days && days < plan.idealDays) out.push(["To go further", `${GL.goalById(goal.id).name} goes faster on ${plan.idealDays} days a week`]); }
+  { const exp = PG.experienceFor(PG.yearsOf(a));
+    out.push(["Experience", goal ? `${level} (from your goal)` : { Beginner: "Under 1 year", Intermediate: "1 to 2 years", Advanced: "3 to 5 years" }[exp] || "6 years or more"]); }
+  out.push(["Equipment", a.gear?.length ? a.gear.map(g => PG.GEAR_ITEMS.find(([id]) => id === g)?.[1] || g).join(", ") : `${a.equipment}: ${EQUIPMENT_TEXT[a.equipment]}`]);
   if (a.injuries.length) {
     const healthy = PG.generateProgram({ ...a, injuries: [] }), now = new Set(lifts(program).map(it => it.name));
     const avoided = [...new Set(lifts(healthy).map(it => it.name).filter(n => !now.has(n) && PG.injuryFlags(n).some(f => a.injuries.includes(f))))];
-    out.push(["Injuries", `${a.injuries.join(", ")}: nothing in the program loads ${a.injuries.length === 1 ? "that area" : "those areas"}${avoided.length ? ` (left out: ${avoided.slice(0, 4).join(", ")})` : ""}.`]);
-  } else out.push(["Injuries", "None marked: the full exercise list is available."]);
-  if (profile) {
-    const has = ["benchPress5RM", "squat5RM", "deadlift5RM"].filter(k => Number(profile[k]) > 0).length;
-    out.push(["Starting weights", has ? "Your 5-rep maxes set the first weights for the matching lifts; after that every weight comes from what you log." : "No 5-rep maxes given: the first session of each lift sets your baseline."]);
+    out.push(["Working around", `${a.injuries.join(", ")}${avoided.length ? `. Left out: ${avoided.slice(0, 4).join(", ")}` : ""}`]);
   }
-  const m = program.meso, dl = m.weeks.find(w => w.deload), peak = m.weeks.find(w => w.peak);
-  out.push(["Mesocycle", `${m.loadingWeeks} loading weeks then a deload: sets ramp ${Math.round(m.weeks[0].volumeFactor * 100)}% → ${Math.round(m.weeks[m.loadingWeeks - 1].volumeFactor * 100)}% while reps in reserve fall from ${m.startRir} to ${m.endRir}; the deload halves the sets at ${dl?.rir ?? 4} in reserve.${peak ? ` A peak test week follows for ${program.answers?.peakDate}: half the sets at ${peak.rir} in reserve.` : ""} A new mesocycle starts after it.`]);
+  { const fails = (PG.ROM_AREAS || []).filter(([id]) => a.rom?.[id] === "fail");
+    if (fails.length) out.push(["Mobility", `Extra work for ${fails.map(([, l]) => l.toLowerCase()).join(", ")}`]); }
+  if (a.maxHR) out.push(["Zone 2", `${Math.round(a.maxHR * 0.6)} to ${Math.round(a.maxHR * 0.7)} bpm, easy enough to talk`]);
+  if (profile && !["benchPress5RM", "squat5RM", "deadlift5RM"].some(k => Number(profile[k]) > 0)) out.push(["Starting weights", "Set by your first workouts"]);
+  { const peak = m.weeks.find(w => w.peak);
+    out.push(["Training block", `${m.loadingWeeks} building weeks, then a lighter week${peak ? `, then a test week for ${a.peakDate}` : ""}`]); }
   return out;
 }
 /**

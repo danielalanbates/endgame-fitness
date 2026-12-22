@@ -29,6 +29,37 @@ const num = v => (Math.round(v * 10) / 10).toLocaleString("en-US");
 const clean = s => String(s ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 120);
 const uniq = a => [...new Set(a)];
 
+// ---------- Stall and effort signals, shared with smart-coach.mjs (7.98.0) ----------
+// Points are one lift's working sessions, oldest first: { topWeight, topReps, meanReps, e1RM, rir }. Deload weeks are left out.
+/**
+ * No progress in the last three sessions: not more weight, not more reps at the heaviest weight, not a better estimated max.
+ * Counted only since the load last stepped down. It used to compare with the best session ever, so one lighter week made every
+ * later session "stalled" and each one cut another 10%.
+ */
+export function stalledNow(points) {
+  let from = 0;
+  for (let i = 1; i < points.length; i++) if (points[i].topWeight < points[i - 1].topWeight * 0.96) from = i;
+  const run = points.slice(from);
+  if (run.length < 4) return false;
+  let weight = 0, reps = 0, mean = 0, best = 0;
+  const moved = run.map(p => {
+    const heavier = p.topWeight > weight + 0.01, same = Math.abs(p.topWeight - weight) <= 0.01, m = p.meanReps ?? p.topReps;
+    const up = heavier || (same && (p.topReps > reps || m > mean + 0.2)) || p.e1RM > best * 1.005;
+    if (heavier) { weight = p.topWeight; reps = p.topReps; mean = m; } else if (same) { reps = Math.max(reps, p.topReps); mean = Math.max(mean, m); }
+    best = Math.max(best, p.e1RM);
+    return up;
+  });
+  return !moved.slice(-3).some(Boolean);
+}
+/** The same load is getting harder: three sessions with less and less in reserve, and the reps gained do not explain it.
+ *  Reps in reserve falling because the plan asked for another rep is progress, not fatigue. */
+export function creepingNow(points) {
+  const p = points.slice(-3);
+  if (p.length < 3 || p.some(x => x.rir == null)) return false;
+  const can = x => (x.topWeight > 0 ? x.topWeight : 1) * (1 + (x.topReps + x.rir) / 30);
+  return p[1].rir <= p[0].rir && p[2].rir <= p[1].rir && p[0].rir - p[2].rir >= 2 && p[2].topWeight <= p[0].topWeight + 0.01 && can(p[2]) <= can(p[0]) * 0.97;
+}
+
 /** One exercise's recent history: exposures are { date, topWeight, topReps, e1RM, avgRIR }. */
 function exposuresFor(key, sessions) {
   const out = [];
@@ -39,7 +70,7 @@ function exposuresFor(key, sessions) {
     const top = Math.max(...sets.map(x => x.weightLb || 0));
     const working = sets.filter(x => Math.abs((x.weightLb || 0) - top) < 0.01);
     const rirs = working.map(x => x.rir).filter(r => r != null);
-    out.push({ date: s.date, topWeight: top, topReps: Math.max(...working.map(x => x.reps)),
+    out.push({ date: s.date, deload: !!s.deload, topWeight: top, topReps: Math.max(...working.map(x => x.reps)), meanReps: working.reduce((n, x) => n + x.reps, 0) / working.length,
       e1RM: Math.max(...sets.map(x => e1RM(x.weightLb || 0, x.reps, x.rir))),
       avgRIR: rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null });
   }
@@ -55,22 +86,12 @@ function trendPerWeek(points) {
 }
 /** Per-lift signals for one exercise key: estimated max, trend, stall and effort-creep flags. */
 export function liftSignal(key, name, sessions, now) {
-  const ex = exposuresFor(key, sessions);
+  const all = exposuresFor(key, sessions), work = all.filter(e => !e.deload), ex = work.length ? work : all;
   const last = ex[ex.length - 1];
   if (!last) return null;
   const recent = ex.slice(-2).map(e => e.e1RM);
   const e1 = recent.reduce((a, b) => a + b, 0) / recent.length;
-  let stalled = false;
-  if (ex.length >= 4) {
-    const before = Math.max(0, ...ex.slice(0, -3).map(e => e.e1RM));
-    stalled = Math.max(0, ...ex.slice(-3).map(e => e.e1RM)) <= before * 1.005;
-  }
-  let effortCreep = false;
-  const l3 = ex.slice(-3);
-  if (l3.length === 3 && l3.every(e => e.avgRIR != null)) {
-    const r = l3.map(e => e.avgRIR), w = l3.map(e => e.topWeight);
-    effortCreep = r[1] <= r[0] && r[2] <= r[1] && r[0] - r[2] >= 2 && w[2] <= w[0] + 0.01;
-  }
+  const points = ex.map(e => ({ ...e, rir: e.avgRIR })), stalled = stalledNow(points), effortCreep = creepingNow(points);
   return { key, name, exposures: ex.length, e1RM: Math.round(e1 * 10) / 10,
     trendPerWeek: Math.round(trendPerWeek(ex.slice(-6)) * 10) / 10, isStalled: stalled, effortCreep,
     needsDeload: effortCreep, lastDaysAgo: Math.max(0, Math.round((now - last.date) / DAY)),

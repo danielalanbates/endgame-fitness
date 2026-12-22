@@ -11,20 +11,20 @@ export const SKILL_IDS = SKILLS.map(s => s[0]);
 const BAR = ["pullupBar", "suspension"];
 /** Progression toward each skill: [drill, sets, reps, needs (any gear), blocked by injuries, prerequisite skill]. */
 export const LADDER = {
-  pushUp: ["Incline Push-ups", 3, "8", [], ["Wrist", "Abdomen", "Chest"], null],
+  pushUp: ["Incline Push-ups", 3, "8", [], ["Wrist", "Elbow", "Abdomen", "Chest"], null],
   pullUp: ["Pull-up Negatives", 3, "3 (5 s down)", BAR, ["Shoulder", "Elbow", "Abdomen", "Chest"], null],
   dip: ["Dip Negatives", 3, "4 (4 s down)", ["pullupBar", "suspension"], ["Shoulder", "Elbow", "Abdomen", "Chest"], "pushUp"],
   lsit: ["Tuck L-Sit Hold", 3, "15s", [], ["Wrist", "Abdomen", "Chest"], null],
-  pistol: ["Box Pistol Squats", 3, "5 each leg", [], ["Knee", "Abdomen", "Chest"], null],
-  handstand: ["Wall-Facing Handstand Hold", 3, "20s", [], ["Wrist", "Shoulder", "Neck", "Head", "Abdomen", "Chest"], "pushUp"],
-  t2b: ["Hanging Knee-to-Elbows", 3, "6", BAR, ["Shoulder", "Abdomen", "Chest"], null],
-  hspu: ["Feet-Elevated Pike Push-ups", 3, "5", [], ["Wrist", "Shoulder", "Neck", "Head", "Abdomen", "Chest"], "handstand"],
+  pistol: ["Box Pistol Squats", 3, "5 each leg", [], ["Knee", "Abdomen", "Chest", "Hip"], null],
+  handstand: ["Wall-Facing Handstand Hold", 3, "20s", [], ["Wrist", "Shoulder", "Elbow", "Neck", "Head", "Abdomen", "Chest"], "pushUp"],
+  t2b: ["Hanging Knee-to-Elbows", 3, "6", BAR, ["Shoulder", "Low back", "Abdomen", "Chest"], null],
+  hspu: ["Feet-Elevated Pike Push-ups", 3, "5", [], ["Wrist", "Shoulder", "Elbow", "Neck", "Head", "Abdomen", "Chest"], "handstand"],
   muscleUp: ["Chest-to-Bar Pull-ups", 3, "4", BAR, ["Shoulder", "Elbow", "Abdomen", "Chest"], "pullUp"],
-  frontLever: ["Tuck Front Lever Hold", 3, "10s", BAR, ["Shoulder", "Low back", "Abdomen", "Chest"], "pullUp"],
-  nordic: ["Nordic Curl Negatives", 3, "4", [], ["Knee"], null],
-  planche: ["Planche Lean", 3, "15s", [], ["Wrist", "Shoulder"], "pushUp"],
-  backLever: ["Skin-the-Cat", 3, "3", BAR, ["Shoulder"], "pullUp"],
-  ropeClimb: ["Seated Rope Pull-ups", 3, "3", ["rope"], ["Shoulder"], "pullUp"],
+  frontLever: ["Tuck Front Lever Hold", 3, "10s", BAR, ["Shoulder", "Elbow", "Low back", "Abdomen", "Chest"], "pullUp"],
+  nordic: ["Nordic Curl Negatives", 3, "4", [], ["Knee", "Abdomen", "Chest"], null],
+  planche: ["Planche Lean", 3, "15s", [], ["Wrist", "Shoulder", "Elbow", "Abdomen", "Chest"], "pushUp"],
+  backLever: ["Skin-the-Cat", 3, "3", BAR, ["Shoulder", "Elbow", "Neck", "Head", "Abdomen", "Chest"], "pullUp"],
+  ropeClimb: ["Seated Rope Pull-ups", 3, "3", ["rope"], ["Shoulder", "Elbow", "Wrist", "Abdomen", "Chest"], "pullUp"],
 };
 /** The LADDER row behind a programmed drill name ("Skill: Tuck L-Sit Hold", with or without a qualifier like
  *  " (each leg)"), or null. Lets the rest of the app — injury flags, pain stops, substitutes — see a drill as the

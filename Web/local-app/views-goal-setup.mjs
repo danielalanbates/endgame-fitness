@@ -25,7 +25,7 @@ const resetTree = () => { ui.goalPath = []; ui.goalLevel = null; ui.goalTime = u
 function trackPanel(goal) {
   const lvl = GL.levelById(GL.LEVEL_IDS[0]), measured = GL.benchmarksFor(goal.id, lvl.id).filter(b => !b.informational);
   return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · tracked from level 1 (${esc(lvl.name)})</h3>
-  <p class="muted">${esc(goal.blurb)}</p><p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. Your priorities still set the program; this goal only measures you.</p>
+  <p class="muted">${esc(goal.blurb)}</p><p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. Tracking only: your priorities set the program.</p>
   <button class="btn primary wide" data-act="obTrackPick" data-id="${goal.id}">Track this goal</button></section>`;
 }
 /** Goal tree browser for the custom step: same shared path state, leaf offers tracking instead of following. */
@@ -41,7 +41,7 @@ function levelPanel(goal) {
   return `<section class="card"><h3>${esc(goal.icon)} ${esc(goal.name)} · starts at level 1 (${esc(lvl.name)})</h3>
   <p class="muted">${esc(goal.blurb)}</p><p class="caption">${esc(LEVEL_RULE)}</p>
   ${goal.time ? raceField(goal, ui.goalTime ?? "") : ""}
-  <p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. The numbers to hit show on the Goals page once we know your bodyweight.</p>
+  <p class="caption"><b>Level 1 measures:</b> ${measured.map(b => esc(b.label)).join(", ")}. </p>
   <button class="btn primary wide" data-act="obGoalPick" data-id="${goal.id}" data-level="${level}">Choose this goal</button></section>`;
 }
 /** Onboarding step: pick a goal and a level (or skip and pick later from the dashboard). */
@@ -52,12 +52,12 @@ export function onboardingGoalStep(o) {
   if (o.priorityMode === "custom") {
     const tracked = GL.normalizePursuitGoal(o.trackedGoal);
     const trackSec = tracked && GL.goalById(tracked.id) ? `<section class="card soft"><h3>${esc(GL.goalById(tracked.id).icon)} Tracking ${esc(GL.goalById(tracked.id).name)} for benchmarks</h3>
-    <p class="caption">Your ranking still rules the program; this goal only measures you. Change or stop any time.</p>
+    <p class="caption">Tracking only: your ranking sets the program.</p>
     <div class="row-end"><button class="btn" data-act="obTrackBrowse">Change</button><button class="btn link" data-act="obTrackClear">Stop tracking</button></div></section>`
-    : `<h3>Track a goal for benchmarks? (optional)</h3><p class="muted">Your ranking still rules the program; a tracked goal only measures you against its benchmarks and levels.</p>${trackBrowser(tracked)}`;
-    return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal and it sets your priorities for you, or rank them yourself.</p>${choice}${prioritiesStep(o)}${styleChips(o)}${trackSec}<p class="caption">You can track, change or stop a goal any time from the Goals page.</p>`;
+    : `<h3>Track a goal for benchmarks? (optional)</h3><p class="muted">Tracking only: your ranking sets the program.</p>${trackBrowser(tracked)}`;
+    return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal, or rank your own priorities.</p>${choice}${prioritiesStep(o)}${styleChips(o)}${trackSec}`;
   }
-  const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">Your goal comes first and shapes everything after it. Pick what you want to get good at. You start at level 1 and level up as you hit benchmarks. We'll only ask for the details that goal needs. Prefer to rank your own priorities? Choose Set my own priorities.</p>${choice}`;
+  const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">What do you want to get good at?</p>${choice}`;
   if (o.pursuit) {
     const g = GL.goalById(o.pursuit.id), lvl = GL.levelById(o.pursuit.level);
     const where = GL.pathTo(g.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
@@ -69,7 +69,7 @@ export function onboardingGoalStep(o) {
   const body = !last ? nodeCards(null, null)
     : GL.isBranch(last) ? `${crumb}<h3>${esc(last.icon)} ${esc(last.name)}</h3><p class="muted">${esc(last.blurb)}</p>${nodeCards(last.id, null)}`
     : `${crumb}${levelPanel(last)}`;
-  return `${head}${body}<p class="caption"><button class="btn link" data-act="obGoalSkip">Not sure yet? Skip this: you can pick a goal any time from the dashboard.</button></p>`;
+  return `${head}${body}<p class="caption"><button class="btn link" data-act="obGoalSkip">Skip for now</button></p>`;
 }
 
 // ---------- Onboarding: what the goal needs ----------
@@ -88,17 +88,17 @@ export function onboardingNeedsStep(o, experienceOptions) {
   const e = { squat: [225, 102], bench: [185, 84], deadlift: [275, 125] };
   const fields = lifts.map(l => { const k = OB_KEY[l.field]; return `<label class="field">${l.label} (5-rep max)<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${e[k][1]})` : `Weight in lbs (e.g., ${e[k][0]})`}" value="${esc(o[k])}"></label>`; }).join("");
   if (!goal) {
-    return `<h2>${I("muscle")} A bit about your training</h2><p class="muted">No goal yet, so we'll build a balanced program. How long have you trained consistently? This sets exercise count, sets per exercise and how hard the program pushes.</p>
+    return `<h2>${I("muscle")} A bit about your training</h2><p class="muted">How long have you trained consistently?</p>
     <div class="cards2">${experienceOptions.map(([v, , years, i], k) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)"][k]}" data-act="obExperience" data-v="${v}"><span>${i}</span><b>${v}</b><small>${years}</small></button>`).join("")}</div>
     <p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
     <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline.</p>`;
   }
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
-  return `<h2>${I("pin")} Details for your goal</h2><p class="muted">${esc(g.icon)} <b>${esc(g.name)} · ${esc(lvl.name)}</b> measures the items below, so these are the only strength questions we'll ask.</p>
+  return `<h2>${I("pin")} Details for your goal</h2><p class="muted">${esc(g.icon)} <b>${esc(g.name)} · ${esc(lvl.name)}</b> measures these.</p>
   ${lifts.length ? `<p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
   <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline, and the goal measures it from what you log.</p>` : ""}
   ${skills.length ? `<h3 class="gear-group">Bodyweight skills: tick what you can do</h3>${skillChips(skills, o.skills || [], "obSkill")}
-  <p class="caption">Leave them all empty if you can't do any yet. Your program practises the next step toward each one.</p>` : ""}`;
+  <p class="caption">None yet? Leave them empty and your program works toward them.</p>` : ""}`;
 }
 
 // ---------- Dashboard / Goals page: pick a goal, then finish what it needs ----------
@@ -117,10 +117,10 @@ function needsCard(t, { dismissable }) {
   if (!m.any || (dismissable && t.needsDismissed === `${goal.id}:${goal.level}`)) return "";
   const g = GL.goalById(goal.id), u = unit(), picked = ui.needSkills ?? answers.skills;
   return `<section class="card goal-needs"><h3>${I("pin")} Finish setting up for ${esc(g.name)}</h3>
-  <p class="muted">Your goal measures these, and we don't have them yet. Fill in what you know; leave the rest empty and your logged training will fill it in.</p>
+  <p class="muted">Fill in what you know. The rest comes from your training.</p>
   ${m.lifts.map(l => `<label class="field">${esc(l.label)} 5-rep max (${u})<input name="need-${l.field}" data-input="needVal" data-field="${l.field}" inputmode="decimal" placeholder="Not sure" value="${esc(ui.needVals?.[l.field] ?? "")}"></label>`).join("")}
   ${m.skills.length ? `<h3 class="gear-group">Bodyweight skills: tick what you can do</h3>${skillChips(m.skills, picked, "needSkill")}` : ""}
-  <p class="caption">Saving rebuilds your program with these, keeping your mesocycle week.</p>
+
   <div class="row-end">${dismissable ? `<button class="btn" data-act="needDismiss">Not now</button>` : ""}<button class="btn primary" data-act="needSave">Save</button></div></section>`;
 }
 /** Goals page: the follow-up for the current goal. */
@@ -227,18 +227,18 @@ export function goalSetupSheet(s) {
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level), need = GL.goalNeeds(goal.id, goal.level), d = s.d, u = unit();
   const field = (k, label, extra = "") => `<label class="field">${label}<input data-input="gsVal" data-k="${k}" inputmode="decimal" value="${esc(d[k])}" ${extra}></label>`;
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>${esc(g.icon)} Set up for ${esc(g.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  <p class="muted">Your goal is set (${esc(lvl.name)}) and the program is built around it. We filled in what you told us before. <b>Check each answer and tap Confirm</b>, changing anything that's out of date.</p>
+  <p class="muted"><b>Check each answer and tap Confirm.</b></p>
   <h3>About you</h3>
   ${field("age", "Age", 'maxlength="3"')}
   ${field("weight", `Weight (${u})`)}
   ${d.metric ? field("cm", "Height (cm)") : `<div class="row2">${field("ft", "Height (ft)")}${field("inch", "(in)")}</div>`}
-  ${need.lifts.length ? `<h3>Strength numbers</h3><p class="caption">Your heaviest 5 clean reps. Leave empty if you're not sure: logging the lift measures it.</p>
+  ${need.lifts.length ? `<h3>Strength numbers</h3><p class="caption">Your heaviest 5 clean reps. Not sure? Leave it empty.</p>
   ${need.lifts.map(l => `<label class="field">${esc(l.label)} 5-rep max (${u})<input data-input="gsLift" data-k="${l.field}" inputmode="decimal" placeholder="Not sure" value="${esc(d.lifts[l.field])}"></label>`).join("")}` : ""}
   ${need.skills.length ? `<h3>Bodyweight skills</h3><p class="caption">Tick what you can do now.</p>${skillChips(need.skills, d.skills, "gsSkill")}` : ""}
   <h3>Training setup</h3>
   <p class="caption">Equipment you can use</p><div class="chips" role="group" aria-label="Equipment">${["Full Gym", "Home Gym", "Minimal", "Bodyweight"].map(e => `<button type="button" class="chip ${d.equipment === e ? "on" : ""}" data-act="gsEquip" data-v="${e}" aria-pressed="${d.equipment === e}">${e}</button>`).join("")}</div>
   <label class="field">Days per week you can train<select data-input="gsVal" data-k="days">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${String(n) === String(d.days) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-  <h3>Injuries</h3><p class="caption">Tick any injury or sore spot. Nothing in your program will load a marked area. Leave empty if you have none.</p><div class="chips" role="group" aria-label="Injuries">${PG.INJURY_AREAS.map(x => `<button type="button" class="chip ${d.injuries.includes(x) ? "on" : ""}" data-act="gsInjury" data-v="${x}" aria-pressed="${d.injuries.includes(x)}">${esc(x)}</button>`).join("")}</div>
+  <h3>Injuries</h3><p class="caption">Any injury or sore spot? Your program works around it.</p><div class="chips" role="group" aria-label="Injuries">${PG.INJURY_AREAS.map(x => `<button type="button" class="chip ${d.injuries.includes(x) ? "on" : ""}" data-act="gsInjury" data-v="${x}" aria-pressed="${d.injuries.includes(x)}">${esc(x)}</button>`).join("")}</div>
   <p class="caption">Confirming rebuilds your program with these, keeping your mesocycle week. Until you confirm, a reminder stays on your dashboard.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Later</button><button class="btn primary" data-act="gsSave">Confirm</button></footer></div></div>`;
 }

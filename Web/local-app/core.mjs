@@ -82,7 +82,7 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
     if (attempt > 0 && cloud.state?.players?.[0]) {
-      AS.mergeCloudSessions(store, p.id, cloud.state.players[0]);
+      AS.mergeCloudSessions(store, p.id, cloud.state.players[0]); relinkHistory();
       persist();
     }
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
@@ -200,11 +200,19 @@ export const ACTIVITIES = [
   activity("Cycling, Outdoor", "Log the time you were riding, and the distance if you know it."),
   activity("Swimming", "Log your swimming time, and the distance if you know it."),
 ];
+/** Workouts that came back from the account get their exercise ids and muscles (account-sync.mjs relinkRestored). Needs the library. */
+export function relinkHistory() {
+  if (!ui.library?.length) return;
+  let n = 0;
+  for (const t of Object.values(store.training || {})) n += AS.relinkRestored(t.sessions, libraryMatch);
+  if (n) persist();
+}
 export function setLibrary(library) {
   const names = new Set(library.map(e => e.name)), list = [...library, ...ACTIVITIES.filter(a => !names.has(a.name))];
   ui.library = list;
   ui.libraryById = new Map(list.map(e => [e.id, e]));
   ui.libraryByName = new Map(list.map(e => [normalizeName(e.name), e]));
+  relinkHistory();
 }
 export function libraryMatch(name) {
   const base = normalizeName(parseTarget(name).name);
@@ -215,7 +223,7 @@ export function makeExercise(nameOrPlan) {
   const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
   // Skill drills are bodyweight practice: reps plus an optional added weight, never a barbell estimate.
-  const tracking = plan.seconds != null ? "timed" : String(plan.name).startsWith("Skill:") ? "bodyweight" : inferTracking(plan.name, entry);
+  const tracking = plan.seconds != null ? "timed" : /^(Skill|Rehab):/.test(plan.name) ? "bodyweight" : inferTracking(plan.name, entry);
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     kind: plan.kind ?? null,

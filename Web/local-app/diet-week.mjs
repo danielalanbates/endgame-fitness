@@ -78,7 +78,7 @@ export const SHAPE_OFF_TEXT = {
   numbersOff: 'The app is not showing daily numbers for you, so every day is the same.',
   noDeficit: 'The app is not running a deficit for you at the moment, so every day has the same target.',
   notOffered: 'This is not offered with your health details. Every day has the same target.',
-  needsTraining: 'Refeed days are for people who do regular strength training in a loss phase. You can say so under Settings → Nutrition.',
+  needsTraining: 'Refeed days work alongside regular strength training in a fat-loss phase.',
   notInLoss: 'Refeed days belong to a loss phase. Outside one, every day is already at or above the energy you use.',
   notNow: 'Every day is the same during a break, a holiday or a habits-only plan. Your choice is kept for afterwards.',
 };

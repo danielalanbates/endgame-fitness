@@ -13,11 +13,21 @@ export const rpeFromRir = rir => (rir == null || rir === "" || !Number.isFinite(
 export const rirFromRpe = rpe => Math.max(0, Math.min(5, 10 - Math.round(Number(rpe))));
 /** The menu's choices, easiest first: [{ rpe, rir, label ("RPE 8 — about 2 reps left") }]. */
 export const OPTIONS = RPE_STEPS.map(r => ({ rpe: r, rir: rirFromRpe(r), label: `RPE ${r} — ${RPE_WORDS[r]}` }));
-/** One tap on the RIR stepper rates the set and finishes it: the first tap starts at 2, then it steps 0..5. */
-export const stepRir = (rir, d) => rir == null ? 2 : Math.max(0, Math.min(5, Math.round(Number(rir) || 0) + (d > 0 ? 1 : -1)));
+/** The reps in reserve a set's control starts at: what was already picked, else the exercise's target, else 2. */
+export const startRir = (rir, target = null) => Math.max(0, Math.min(5, Math.round(Number(rir ?? target ?? 2)) || 0));
+/** − and + move the number by one, 0..5. They never finish the set: the button between them does (7.98.0). Until then the first
+ *  tap on either one logged "2 RIR" and closed the set, so an all-out set took five taps and most sets were saved as 2. */
+export const stepRir = (rir, d, target = null) => Math.max(0, Math.min(5, startRir(rir, target) + (d > 0 ? 1 : -1)));
 /** Rep-based strength work (lifts and power work with countable reps) finishes on RIR numbers; time-based and
  *  cardio-flavoured work — running, jumping jacks, holds, drills, blocks — finishes on the RPE menu. */
 export const isRirExercise = e => !!e && (e.kind === "lift" || e.kind === "power") && e.tracking !== "timed";
+/** The effort to aim for, in the words its own control uses: "2 RIR" where reps are counted, "RPE 8" for timed lifts (planks, carries).
+ *  Cardio, stretches, drills and club-style blocks carry their pace or their timer instead, so they have none. */
+export const targetText = e => {
+  if (e?.targetRir == null) return "";
+  if (isRirExercise(e)) return `${e.targetRir} RIR`;
+  return e.kind === "lift" && isRated(e) ? `RPE ${rpeFromRir(e.targetRir)}` : "";
+};
 /** RPE as the user picked it (5..10), or "" when none was picked. Cardio, distance and calorie work is rated
  *  this way: reps in reserve means nothing when there are no reps to count. */
 export const rpeText = rpe => (rpe == null || rpe === "" || !Number.isFinite(Number(rpe)) ? "" : `RPE ${Math.max(5, Math.min(10, Math.round(Number(rpe))))}`);

@@ -5,6 +5,7 @@
 // editor (archived 2026-11-29 in _archive/prebuilt-programs-2026-11-29/).
 // See Docs/PROGRAMMING_MODEL.md for every rule and constant.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import * as RH from "./rehab.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
 import * as J from "./joints.mjs";
@@ -13,7 +14,7 @@ import { planFor, parseTarget, newId } from "./plan-text.mjs";
 import { painKey } from "./pain-rules.mjs";
 import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
 import { planFor as trainingPlan, mixFor, cardioMinutesOf, STYLE_IDS } from "./goal-plan.mjs";
-import { eventFor, EVENTS, eventOption } from "./strongman.mjs";
+import { eventFor, EVENTS, eventOption, eventFlags } from "./strongman.mjs";
 import * as CM from "./cardio-modality.mjs";
 
 // ---------- Questions ----------
@@ -27,7 +28,7 @@ export const PRIORITIES = [
   { id: "sport", label: "Sport performance", goal: "General Fitness", icon: "⚡" },
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
-export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head", "Abdomen", "Chest"];
+export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest"];
 /** Focus areas (Daniel, 2026-12-19): body parts follow the engine's own muscle groups, plus the two
  *  anaerobic energy systems. Up to three; they boost volume and bend the week's mix toward them. */
 export const FOCUS_SYSTEMS = [["phosphagen", "Explosive power (ATP-PC)"], ["glycolytic", "Lactate power (glycolytic)"]];
@@ -110,7 +111,7 @@ export const EXTRA_FLAGS = (() => {
     "Leg Press", "Deadlifts", "Trap Bar Deadlifts", "High-Handle Trap Bar Deadlifts", "Dumbbell Romanian Deadlifts", "Romanian Deadlifts", "Kettlebell Swings",
     "Back Extensions", "Single-Leg Hip Hinges", "Bulgarian Split Squats", "Split Squats", "Walking Lunges", "Reverse Lunges", "Step-ups",
     "Overhead Press", "Handstand Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Landmine Press", "Half-Kneeling Landmine Press", "Dumbbell Shoulder Press",
-    "Barbell Rows", "Suspension Rows", "One-Arm Dumbbell Rows", "Inverted Rows", "Weighted Pull-ups", "Pull-ups", "Chin-ups", "Strict Muscle-ups", "Assisted Pull-ups",
+    "Barbell Rows", "Suspension Rows", "One-Arm Dumbbell Rows", "Inverted Rows", "Band-Assisted Pull-ups", "Weighted Pull-ups", "Pull-ups", "Chin-ups", "Strict Muscle-ups", "Assisted Pull-ups",
     "Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Ring Dips", "Weighted Dips",
     "Plank", "Side Plank", "Pallof Press", "Stability Ball Rollouts", "Ab Wheel Rollouts", "L-Sit Hold", "Toes-to-Bar", "Hanging Knee Raises",
     "Medicine Ball Slams", "Farmer's Carry", "Suitcase Carry", "Barbell Hip Thrusts", "Hip Thrusts", "Wall Sits", "Sliding Leg Curls", "Nordic Curls",
@@ -125,8 +126,10 @@ export const EXTRA_FLAGS = (() => {
   const t = {
     Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank",
       "Scapular Push-ups (10)", "Inchworm Walkouts (5)"],
+    Shoulder: ["Hanging Knee Raises", "Toes-to-Bar"], // hanging from a bar hangs from the shoulder
     Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups", "Weighted Pull-ups"],
     Neck: ["Back Squats", "Barbell Box Squats", "Overhead Press", "Pike Push-ups", "Incline Pike Push-ups"],
+    Ankle: ["Standing Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Walking Lunges", "Reverse Lunges", "Bulgarian Split Squats", "Split Squats", "Pistol Squats", "Step-ups"],
     Hip: ["Pistol Squats", "Bulgarian Split Squats", "Deadlifts", "Kettlebell Swings", "Front Squats", "Walking Lunges"],
     Abdomen: ABD_LIFTS,
     Chest: SP.CATALOG.filter(m => !CHEST_STAYS.has(m.name)).map(m => m.name),
@@ -137,7 +140,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -159,6 +162,7 @@ export function normalizeAnswers(a = {}) {
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
   o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
+  o.rehab = RH.normalizeRehab(a.rehab, o.injuries); // the rehab plan of each marked joint (rehab.mjs)
   o.focusAreas = [...new Set((Array.isArray(a.focusAreas) ? a.focusAreas : []).filter(id => FOCUS_IDS.includes(id)))].slice(0, 3);
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
@@ -374,7 +378,7 @@ export function zone2Adjustment(sessions, { windowDays = 42, minSessions = 3 } =
     if (!finite(at) || at > now || at < cutoff) continue;
     const blocks = (s.exercises || []).filter(e => e?.kind === "cardio" && /zone 2/i.test(e.name || "") &&
       (e.sets || []).some(x => x.completed !== false));
-    const logged = blocks.map(e => e.effort).filter(v => finite(v));
+    const logged = blocks.map(e => { const own = (e.sets || []).filter(x => x.completed !== false && finite(x.rpe)).map(x => x.rpe); return finite(e.effort) ? e.effort : own.length ? own.reduce((a, b) => a + b, 0) / own.length : null; }).filter(v => finite(v));
     if (logged.length) efforts.push(logged.reduce((a, b) => a + b, 0) / logged.length);
   }
   if (efforts.length < minSessions) return { delta: 0, sessions: efforts.length, meanEffort: null };
@@ -543,10 +547,12 @@ export function buildFinisher(a, w, c, minutes, seed) {
   if (kind === "zone2") return SP.zone2(Math.round(minutes), c);
   if (kind === "intervals") {
     const m = SP.modalityFor(c, "finisher", { trained: c.modalityDay?.trained });
+    // Hard bursts load a hurt chest or abdomen whatever the machine: steady and easy instead.
+    if (loadsHeld("Conditioning Finisher: 30 s hard / 30 s easy", heldAreas(a))) return SP.zone2(Math.round(minutes), c);
     return SP.item({ kind: "intervals", name: `Conditioning Finisher: 30 s hard / 30 s easy (${m.name})`, why: m.why, how: "Hard is about 8 out of 10 effort for 30 seconds, easy is a slow recovery pace for 30 seconds. Keep every round the same.",
       sets: Math.round(minutes), reps: `${Math.round(minutes)}x30s`, minutes: Math.round(minutes), aerobic: Math.round(minutes) * 1.5 });
   }
-  return metconItem(kind, { minutes: Math.round(minutes), seed, injuries: a.injuries || [] }) || SP.zone2(Math.round(minutes), c);
+  return metconItem(kind, { minutes: Math.round(minutes), seed, injuries: heldAreas(a) }) || SP.zone2(Math.round(minutes), c);
 }
 /**
  * Desire-weighted specialties, applied after volume/joint regulation so set counts and patterns stay
@@ -572,7 +578,7 @@ function metconMain(program, a) {
   if (at < 0) return;
   const minutes = Math.max(8, Math.min(20, Math.round(pick.d.items[at].minutes || 15)));
   const flavor = metconFlavor(a, minutes);
-  const it = metconItem(flavor, { minutes, seed: pick.i, injuries: a.injuries || [] });
+  const it = metconItem(flavor, { minutes, seed: pick.i, injuries: heldAreas(a) });
   if (!it) return;
   pick.d.items.splice(at, 1, it);
   pick.d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : flavor === "chipper" ? "Chipper" : "Tabata"}`;
@@ -595,7 +601,7 @@ function goalMetcons(program, a, plan) {
     if (at < 0) continue;
     const minutes = Math.max(10, Math.min(24, Math.round(d.items[at].minutes || 15)));
     const flavor = flavors[(made + need) % flavors.length] === "chipper" && minutes < 18 ? "amrap" : flavors[(made + need) % flavors.length];
-    const it = metconItem(flavor, { minutes, seed: i, injuries: a.injuries || [], moves: metconMovesFor(gear) });
+    const it = metconItem(flavor, { minutes, seed: i, injuries: heldAreas(a), moves: metconMovesFor(gear) });
     if (!it) continue;
     d.items.splice(at, 1, it);
     d.label = `Metcon: ${flavor === "emom" ? `EMOM ${it.rounds}` : flavor === "amrap" ? `AMRAP ${it.minutes}` : "Chipper"}`;
@@ -606,7 +612,9 @@ function goalMetcons(program, a, plan) {
  *  Activation carries the top-end reps, mini-sets fill the remaining volume — same set counts, new stimulus. */
 function intensifyAccessories(program, a) {
   const kind = a.priorities[0] === "muscle" ? "myo" : a.priorities[0] === "strength" ? "restpause" : null;
-  if (!kind) return;
+  // Both end in short sets to failure. At 55+ the program promises to stay 2 reps away from it, and a first-year lifter is still
+  // learning the movement: both get plain sets.
+  if (!kind || ageTier(a.age).minRir >= 2 || experienceFor(yearsOf(a)) === "Beginner") return;
   for (const d of program.days) {
     if (d.session || (d.kind !== "strength" && d.kind !== "mixed")) continue;
     const iso = d.items.map((it, i) => ({ it, i })).filter(x => x.it.kind === "lift" && !x.it.superset && !x.it.protocol && !SP.isCompound(x.it.pattern) && x.it.pattern !== "core");
@@ -632,32 +640,46 @@ function groupGiants(program, a) {
   });
 }
 /** Sport-template finisher (WORLD_CLASS_GAPS Objective 7): replaces the generic power block when it fits. */
-function sportFinisher(a, gear, room) {
-  if (a.sport === "court" && room >= 10) return SP.item({ kind: "power", name: "Repeat Sprints: 15 s sprint / 45 s easy walk, 8 rounds (flat ground, walk the recoveries)", sets: 8, reps: "8x15s", minutes: 10, muscles: {} });
+function sportFinisher(a, gear, room, held = heldAreas(a)) {
+  if (a.sport === "court" && room >= 10 && !loadsHeld("Repeat Sprints", held)) return SP.item({ kind: "power", name: "Repeat Sprints: 15 s sprint / 45 s easy walk, 8 rounds (flat ground, walk the recoveries)", sets: 8, reps: "8x15s", minutes: 10, muscles: {} });
   if (a.sport === "mat" && room >= 5) {
-    const name = gear.includes("dumbbell") || gear.includes("kettlebell") ? "Grappling Finisher: Farmer's Carry 40 m + dead hang to failure, 3 rounds"
-      : gear.includes("gripTrainer") ? "Grappling Finisher: Grip Trainer Squeezes 15/side + light wrist curls, 3 rounds"
-      : "Grappling Finisher: forearm plank 45 s + glute bridge hold 45 s, 3 rounds (isometric base)";
-    return SP.item({ kind: "power", name, sets: 3, reps: "3 rounds", minutes: 6, muscles: {} });
+    const name = [[gear.includes("dumbbell") || gear.includes("kettlebell"), "Grappling Finisher: Farmer's Carry 40 m + dead hang to failure, 3 rounds"],
+      [gear.includes("gripTrainer"), "Grappling Finisher: Grip Trainer Squeezes 15/side + light wrist curls, 3 rounds"],
+      [true, "Grappling Finisher: forearm plank 45 s + glute bridge hold 45 s, 3 rounds (isometric base)"]].find(([has, n]) => has && !loadsHeld(n, held))?.[1];
+    if (name) return SP.item({ kind: "power", name, sets: 3, reps: "3 rounds", minutes: 6, muscles: {} });
   }
   return null;
 }
+/**
+ * Everywhere the player must not be loaded right now: the injuries they ticked and the areas a pain log stops (pain-rules.mjs
+ * stopAreas). Every picker below reads this one list. Until 7.98.0 the metcon, power, skill, Olympic and strongman pickers read the
+ * ticked injuries only, so a severe knee pain logged an hour ago still got box jumps and lunge circuits.
+ */
+export const heldAreas = a => [...new Set([...(a?.injuries || []), ...(a?.painAreas || [])])];
+const loadsHeld = (name, held) => held.length > 0 && injuryFlags(name).some(f => held.includes(f));
 /** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
 const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head", "Abdomen", "Chest"]; // Head: explosive max-effort lifting (migraines); abdomen and chest: no violent bracing or straining
-/** Coming back from an injury, gentle rehab drills open every lifting day — ahead of the day's programming and
- *  never trimmed for goal fit. Pain area → the mobility-pool ROM areas that nurse it back. */
-const REHAB_ROM = { Shoulder: ["shoulder"], Knee: ["ankle", "hip"], "Low back": ["hip", "tspine"], Hip: ["hip"], Neck: ["tspine", "shoulder"], Elbow: ["shoulder"], Wrist: [], Head: [], Abdomen: ["tspine"], Chest: [] };
+/** Joints that are held out but have no rehab plan yet still get one gentle drill: pain area → the mobility-pool ROM areas near it. */
+const REHAB_ROM = { Shoulder: ["shoulder"], Knee: ["ankle", "hip"], "Low back": ["hip", "tspine"], Hip: ["hip"], Neck: ["tspine", "shoulder"], Elbow: ["shoulder"], Wrist: [], Ankle: ["hip"], Head: [], Abdomen: ["tspine"], Chest: [] };
+/**
+ * What opens every lifting day for a sore joint, ahead of the day's programming: the player's rehab plan at its current stage
+ * (rehab.mjs), or one gentle drill per held joint that has no plan. At most 40% of the session, never fewer than two moves of a plan.
+ * Walks are left to the stand-alone rehab session.
+ */
 function rehabItems(a, c) {
-  const held = [...(a.injuries || []), ...(a.painAreas || [])];
-  const active = [...new Set(held)].filter(x => (REHAB_ROM[x] || []).length);
-  if (!active.length) return [];
-  const taken = new Set(), out = [];
-  for (const area of active) {
-    const rom = REHAB_ROM[area];
-    const d = SP.MOBILITY_POOL.find(d => !taken.has(d.name) && (d.areas || []).some(r => rom.includes(r))
+  const held = heldAreas(a), planned = Object.entries(a.rehabPlans || {}).filter(([, p]) => !RH.isBlocked(p)), out = [];
+  const blocked = Object.entries(a.rehabPlans || {}).filter(([, p]) => RH.isBlocked(p)).map(([area]) => area);
+  let left = Math.max(6, a.sessionLength * 0.4);
+  for (const m of RH.todaysMoves(Object.fromEntries(planned), c.gear, 5)) {
+    if (/ min$/.test(m.dose) || (out.length >= 2 && m.minutes > left)) continue;
+    left -= m.minutes; out.push(SP.item({ kind: "mobility", name: m.name, reps: m.dose, minutes: m.minutes, rehab: m.area }));
+  }
+  const taken = new Set();
+  for (const area of held.filter(x => (REHAB_ROM[x] || []).length && !planned.some(([p]) => p === x) && !blocked.includes(x))) {
+    if (out.length >= 5) break;
+    const d = SP.MOBILITY_POOL.find(d => !taken.has(d.name) && (d.areas || []).some(r => REHAB_ROM[area].includes(r))
       && !injuryFlags(d.name).some(f => held.includes(f)) && (d.gear ? !disjoint(d.gear, c.gear) : true));
-    if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5, why: `Rehab first: gentle ${area.toLowerCase()} work before today's training.` })); }
-    if (out.length >= 3) break;
+    if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5 })); }
   }
   return out;
 }
@@ -675,10 +697,13 @@ function eventBlock(plan, gear, injuries, k, room, used) {
   if (!e || e.minutes > room) return null;
   return SP.item({ kind: "power", name: e.name, sets: e.sets, reps: e.reps, minutes: e.minutes, muscles: {}, event: e.event, ...(e.substitute ? { substitute: true } : {}) });
 }
+/** What each power move is done with. A ticked equipment list is taken literally; a preset ("Full Gym") has them all. */
+const POWER_GEAR = { "Kettlebell Swings (explosive)": ["kettlebell"], "Low Box Jumps": ["plyoBox"], "Box Jumps": ["plyoBox"], "Medicine Ball Chest Pass": ["medicineBall", "slamBall"] };
 function powerBlock(ctx) {
-  const inj = ctx.injuries || [];
+  const inj = heldAreas(ctx), listed = ctx.config?.gear?.length > 0;
   if (inj.includes("Chest")) return null; // chest pain: no power work at all, easy days only
-  const pick = names => names.find(n => !injuryFlags(n).some(f => inj.includes(f)));
+  const have = n => !listed || !POWER_GEAR[n] || POWER_GEAR[n].some(g => ctx.gear.includes(g));
+  const pick = names => [...names, "Standing Long Jump"].find(n => have(n) && !loadsHeld(n, inj));
   const make = name => SP.item({ kind: "power", name, sets: 3, reps: name === "Medicine Ball Chest Pass" ? "5" : name === "Kettlebell Swings (explosive)" ? "8" : "3", minutes: 4, muscles: {} });
   const name = (inj.includes("Knee") || inj.includes("Hip") || inj.includes("Head"))
     ? pick(["Medicine Ball Chest Pass"])
@@ -712,19 +737,24 @@ export function generateProgram(answers, opts = {}) {
     if (norm.dailyMinutes && longMin > norm.dailyMinutes) overrides.push({ key: "dailyMinutes", was: norm.dailyMinutes, now: longMin, text: `Daily time limit: ${norm.dailyMinutes} → ${longMin} minutes on your long cardio day. ${name} asks for a longest session near ${plan.longestMinutes} minutes.` });
     if (Object.keys(o).length) use = { ...norm, ...o };
   }
-  const program = generateCore(use, opts);
+  // A joint in the last rehab stage is trained again, only lighter (program-model.mjs prescribeSets), so it is no longer held out here.
+  const back = RH.returningAreas(norm.rehab);
+  if (back.length) use = { ...(use === answers ? norm : use), injuries: norm.injuries.filter(x => !back.includes(x)) };
+  const program = generateCore(use, { ...opts, rehab: norm.rehab });
+  if (Object.keys(norm.rehab).length) program.rehab = norm.rehab;
+  if (back.length) program.requested = { injuries: norm.injuries, rehab: norm.rehab }; // the saved answers keep the injury and its plan
   if (plan) {
     program.overrides = overrides; program.limits = goalLimits(program);
     // What the player chose, for the settings the goal overrode: installProgram saves these as the player's answers, so stepping
     // down a level or changing goal brings their own settings back.
-    if (overrides.some(o => o.key === "daysPerWeek")) program.requested = { daysPerWeek: norm.daysPerWeek, weekdays: norm.weekdays };
+    if (overrides.some(o => o.key === "daysPerWeek")) program.requested = { ...(program.requested || {}), daysPerWeek: norm.daysPerWeek, weekdays: norm.weekdays };
   }
   return program;
 }
-function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [] } = {}) {
+function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [], rehab = {} } = {}) {
   // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
   // painAreas: the areas those stops cover — warm-ups route around them and add extra prep instead of just skipping lifts.
-  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas] }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
+  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas], rehabPlans: rehab }, w = priorityWeights(a.priorities), floors = volumeTargets(a, w, calibration);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
@@ -787,6 +817,7 @@ function buildProgram(a, w, calibration, zone2) {
   // The goal's long session: its longest cardio benchmark, in one zone 2 day, never past the player's own daily limit (or 2 hours).
   const longMin = plan?.longestMinutes > a.sessionLength ? Math.min(plan.longestMinutes, 120) : 0; // the goal overrides a daily limit on this one day (recorded in program.overrides)
   const longIdx = longMin > a.sessionLength ? specs.map(s => s.kind).lastIndexOf("zone2") : -1;
+  const held = heldAreas(a);
   let prevNames = new Set(), liftDay = 0, olympicDone = 0, eventsDone = 0;
   const eventNames = new Set(), eventCap = Math.min(plan?.eventSessions || 0, 3); // strongman event days this week (at most 3)
   const around = CM.daysAround(specs, week); // which days have heavy leg training next to them, and how many cardio days came before (cardio-modality.mjs)
@@ -797,13 +828,13 @@ function buildProgram(a, w, calibration, zone2) {
     const room = Math.floor(a.sessionLength * 0.3);
     let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && !a.sport && room >= 8;
     // Gymnastics: once the player has told us which skills they have, every lifting day practises the next progression.
-    const skill = lifting && (a.skillsAnswered || plan?.skills.length) && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, a.injuries, liftDay++, plan?.skills || []) : null;
+    const skill = lifting && (a.skillsAnswered || plan?.skills.length) && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, held, liftDay++, plan?.skills || []) : null;
     if (skill) { mob = Math.max(0, mob - 4); }
     // The goal's Olympic lifts (clean and jerk, snatch) open the first two lifting days as technical power work, when the barbell and the joints allow.
-    const oly = lifting && spec.kind === "strength" && olympicDone < 2 ? olympicBlock(plan, SP.makeCtx(cfg).gear, a.injuries, olympicDone, room - mob - cond) : null;
+    const oly = lifting && spec.kind === "strength" && olympicDone < 2 ? olympicBlock(plan, SP.makeCtx(cfg).gear, held, olympicDone, room - mob - cond) : null;
     if (oly) { olympicDone++; mob = Math.max(0, mob - 4); pow = false; } // the Olympic block is the day's power work
     // Strongman events open lifting days (after any Olympic block), one event a day, up to the goal's event sessions.
-    const evt = lifting && eventsDone < eventCap ? eventBlock(plan, SP.makeCtx(cfg).gear, a.injuries, eventsDone, room - mob - cond - (oly ? oly.minutes : 0), eventNames) : null;
+    const evt = lifting && eventsDone < eventCap ? eventBlock(plan, SP.makeCtx(cfg).gear, held, eventsDone, room - mob - cond - (oly ? oly.minutes : 0), eventNames) : null;
     if (evt) { eventsDone++; eventNames.add(evt.name); mob = Math.max(0, mob - 4); pow = false; } // the event is the day's power work
     while (mob + cond + (pow ? 4 : 0) > room && (mob > 5 || cond > 6)) { if (cond > 6 && cond >= mob) cond--; else mob--; }
     if (mob + cond + (pow ? 4 : 0) > room) { if (w.mobility >= w.conditioning + w.fatloss) cond = 0; else mob = 0; }
@@ -831,7 +862,7 @@ function buildProgram(a, w, calibration, zone2) {
     }
     if (sx.isoRepBonus) for (const it of items) if (it.kind === "lift" && !SP.isCompound(it.pattern)) it.reps = bumpReps(it.reps, sx.isoRepBonus);
     // Elbow: arm isolation stays light (12-20 reps), the tendon-friendly end of the hypertrophy range.
-    if (a.injuries.includes("Elbow")) for (const it of items) if (it.kind === "lift" && (it.pattern === "biceps" || it.pattern === "triceps")) it.reps = "12-20";
+    if (held.includes("Elbow")) for (const it of items) if (it.kind === "lift" && (it.pattern === "biceps" || it.pattern === "triceps")) it.reps = "12-20";
     prevNames = new Set(items.filter(it => it.kind === "lift").map(it => it.name));
     return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), ...(i === longIdx ? { longCardio: longMin } : {}), items };
   });
@@ -844,6 +875,7 @@ function buildProgram(a, w, calibration, zone2) {
   tidy(program);
   regulateRepeats(program);
   applyStyleSpecialties(program, a);
+  clearHeld(program.days, held, SP.makeCtx(cfg));
   // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
   for (const d of program.days) { const len = Math.max(a.sessionLength, d.longCardio || 0); fitTime(d, len + slackOf(a), program); if (a.dailyMinutes) d.cap = len; }
   program.meso = buildMesocycle(a, w);
@@ -854,6 +886,21 @@ function buildProgram(a, w, calibration, zone2) {
     if (a.pursuitGoal) program.audit.deficiencies = [...program.audit.deficiencies.filter(x => !x.startsWith("Goal:")), ...goalGaps(program)];
   }
   return program;
+}
+/**
+ * The last word on injuries and pain: whatever the pickers above chose, nothing that loads a held area leaves the generator. Hard
+ * conditioning becomes the same minutes of easy Zone 2; anything else is dropped.
+ */
+export function clearHeld(days, held, ctx) {
+  if (!held.length) return days;
+  const bad = it => [it.name, ...(it.movements || []).map(m => m.name)].some(n => loadsHeld(n, held));
+  for (const d of days) d.items = d.items.flatMap(it => {
+    if (!bad(it)) return [it];
+    if (!["metcon", "intervals", "cardio"].includes(it.kind)) return [];
+    const easy = SP.zone2(Math.max(5, Math.round(it.minutes || 10)), ctx);
+    return bad(easy) ? [] : [easy];
+  });
+  return days;
 }
 /** Floors scale down when the week has less lifting time than a 3 x 60 min week (time is a hard limit; the cap never moves). */
 export function timeScaled(targets, days, len) {
@@ -867,10 +914,11 @@ export function timeScaled(targets, days, len) {
  *  (fists or handles keep the wrist straight) to the lifting days that have no push. */
 export const NEUTRAL_WRIST_PUSH = "Neutral-Wrist Push-ups (on fists or push-up handles)";
 function addNeutralWristPush(days, a) {
-  if (!a.injuries.includes("Wrist")) return;
+  const held = heldAreas(a), move = { name: NEUTRAL_WRIST_PUSH, pattern: "hPush" };
+  if (!held.includes("Wrist") || loadsHeld(NEUTRAL_WRIST_PUSH, held) || (a.avoid || []).includes(painKey(NEUTRAL_WRIST_PUSH))) return; // straight wrists do not help a hurt chest, abdomen or elbow
   const lifting = days.filter(d => d.kind === "strength" || d.kind === "mixed");
   if (!lifting.length || lifting.some(d => d.items.some(it => it.kind === "lift" && PUSH.has(it.pattern)))) return;
-  for (const d of lifting) {
+  for (const d of lifting.slice(0, J.weeklyLimit(move, jointOpts({ jointCare: true })))) {
     const at = d.items.map(it => it.kind === "lift").lastIndexOf(true);
     d.items.splice(at + 1, 0, SP.item({ kind: "lift", name: NEUTRAL_WRIST_PUSH, sets: 3, reps: "6-15", pattern: "hPush", muscles: { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }, perSet: 2.75, gear: ["bodyweight"] }));
   }
@@ -957,8 +1005,9 @@ export function fitTime(day, lim, program = null) {
     () => cut(leastHarm(lifts().filter(it => !it.essential && it.sets > 2))),
     () => { const x = lifts().find(it => !it.superset && SUPERSETTABLE.has(it.pattern)); if (x) x.superset = true; return !!x; },
     () => cut(most(lifts().filter(it => it.sets > 3))),
-    () => drop(day.items.findLastIndex(it => ["mobility", "balance", "stability"].includes(it.kind))),
+    () => drop(day.items.findLastIndex(it => ["mobility", "balance", "stability"].includes(it.kind) && !it.rehab)),
     () => lifts().length > 2 && drop(day.items.findLastIndex(it => it.kind === "lift" && !it.essential && it.name !== NEUTRAL_WRIST_PUSH)),
+    () => day.items.filter(it => it.rehab).length > 2 && drop(day.items.findLastIndex(it => it.rehab)), // two rehab moves always stay
     () => cut(most(lifts().filter(it => it.sets > 1))),
     // Cardio content shortens instead of disappearing: one interval fewer, a minute less of steady work or cool-down.
     () => { const x = day.items.find(it => it.kind === "intervals" && it.sets > 2 && /^\d+x/.test(it.reps || ""));
@@ -966,7 +1015,7 @@ export function fitTime(day, lim, program = null) {
     () => { const x = day.items.find(it => ["cardio", "walk"].includes(it.kind) && it.minutes > (/cool-down/i.test(it.name) ? 2 : 10)); if (x) x.minutes--; return !!x; },
     () => { const x = day.items.find(it => it.kind === "warmup" && it.minutes > 2 && /easy cardio|easy build/i.test(it.name)); if (x) x.minutes--; return !!x; },
     // Last resort: drop a finisher, but never leave a session that is only a warm-up.
-    () => day.items.filter(it => it.kind !== "warmup").length > 1 && drop(day.items.findLastIndex(it => it.kind !== "warmup" && it.kind !== "lift")),
+    () => day.items.filter(it => it.kind !== "warmup").length > 1 && drop(day.items.findLastIndex(it => it.kind !== "warmup" && it.kind !== "lift" && !it.rehab)),
   ];
   for (const step of steps) while (over() && step()) { /* keep trimming */ }
   return day;
@@ -1113,7 +1162,8 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   const maxed = a.intensity === "allOut" || a.intensity === "maxTraining";
   const eased = a.intensity === "minimum";
   const startRir = maxed ? 2 : eased ? 4 : 3;
-  const endRir = Math.min(5, Math.max(1, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (maxed ? 1 : 0) + (eased ? 1 : 0)));
+  // The age floor is applied last: All-out used to take one more rep off after it, so a 70-year-old was sent to 1 in reserve.
+  const endRir = Math.min(5, Math.max(1, tier.minRir, Math.max(tier.minRir, Math.round(3 - 2.2 * (w.muscle + w.strength + 0.5 * w.sport) - (exp === "Beginner" ? 0 : 0.3))) - (maxed ? 1 : 0) + (eased ? 1 : 0)));
   const weeks = [];
   for (let i = 0; i < loading; i++) {
     const t = loading === 1 ? 1 : i / (loading - 1);
@@ -1131,7 +1181,7 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
     const peakMonday = weekStart(Date.now()) + (loading + 1) * 7 * 864e5;
     if (peakAt >= peakMonday && peakAt < peakMonday + 7 * 864e5) {
       peakWeeks = 1;
-      weeks.push({ week: loading + 2, volumeFactor: 0.5, rir: 1, peak: true });
+      weeks.push({ week: loading + 2, volumeFactor: 0.5, rir: Math.max(1, tier.minRir), peak: true });
       phases.push({ id: newId(), name: "Peak", weeks: 1, repRange: "top singles, back-off volume halved", focus: `Test week for ${a.peakDate}: half the sets at 1 rep in reserve. Clear the date in Build Your Program afterwards to drop back to loading + deload.`, emoji: "🏆" });
     }
   }
@@ -1311,10 +1361,14 @@ const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);
  *  Skill drills ("Skill: Tuck L-Sit Hold") carry their LADDER blocked areas, so a ticked injury or a pain stop sees
  *  the drill as the movement it is instead of an unknown, unflagged name. */
 export function injuryFlags(name) {
+  if (RH.isRehab(name)) return []; // chosen for the sore joint and dosed for it: never held out as if it were a lift
+  // A lift's ramp-up or practice set loads what the lift loads: no more ("Dumbbell Bench Press" read as a barbell bench here), no less.
+  const prep = /^(?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) (.+?)(?: \(.*)?$/.exec(String(name || ""));
+  if (prep) return injuryFlags(prep[1]);
   const m = SP.CATALOG.find(x => x.name === name);
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
   if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
-  if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); }
+  if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); eventFlags(name).forEach(a => out.add(a)); }
   if (loadsElbow(name, m)) out.add("Elbow");
   if (loadsHead(name, m)) out.add("Head");
   return [...out];
@@ -1357,10 +1411,15 @@ function loadsElbow(name, m) {
   return elbowCache.get(key);
 }
 const KEYWORD_FLAGS = [
+  [/calf raise|\bjump|\bhops?\b|sprint|lunge|step.?ups?\b|split squat|pistol|skater|burpee|mountain climber|\bsled\b|\byoke\b|\b(easy |tempo |interval )?runs?\b|jog/i, ["Ankle"]],
   [/overhead press|military|push press|behind.the.neck|snatch|jerk/i, ["Shoulder", "Neck"]], [/bench press(?!.*dumbbell)|dips?\b/i, ["Shoulder"]],
   [/deadlift|good morning|barbell row|bent.over|clean/i, ["Low back"]], [/back squat|^squats?$|front squat/i, ["Knee", "Low back"]],
   [/lunge|jump|pistol|leg extension|split squat/i, ["Knee"]], [/skull|close.grip|tricep extension/i, ["Elbow"]],
-  [/^(?!neutral-wrist).*(push.?up|handstand|burpee|plank)/i, ["Wrist"]], [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
+  [/^(?!neutral-wrist)(?!.*forearm plank).*(push.?up|handstand|burpee|plank|mountain climbers?)/i, ["Wrist"]],
+  // Conditioning and event work (7.98.0): these names are not lifts in the catalog, so what they load is said here.
+  [/sprint/i, ["Knee", "Hip", "Low back", "Abdomen", "Chest"]], [/\bjump(s|ing)?\b/i, ["Hip"]], [/dead hang/i, ["Shoulder", "Elbow", "Wrist"]], [/farmer/i, ["Low back", "Chest"]], [/wrist curl|grip trainer/i, ["Wrist"]],
+  [/sit.?ups?\b|flutter kicks?|\bsuperman\b/i, ["Low back"]], [/chest pass|(ball|chest) throw/i, ["Shoulder", "Elbow", "Wrist", "Chest", "Abdomen"]], [/\bhard\b.*\beasy\b|tabata|amrap|emom|chipper/i, ["Abdomen", "Chest"]],
+  [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],
   [/^(?!.*\bleg swings?\b).*\b(squat|deadlift|lunges?|split squats?|bulgarian|step.?ups?|overhead press|handstand|hanging|pull.?ups?|chin.?ups?|muscle.?ups?|toes.?to.?bar|planks?|side planks?|dead bugs?|bird dogs?|roll ?outs?|ab wheels?|pallof|crunches?|sit.?ups?|leg raises?|superman|flutter kicks?|good mornings?|hip hinges?|swings?|snatch|cleans?(?!ing)|jerks?|thrusters?|carries|farmers?|suitcases?|slams?|burpees?|climbers?|mountain climbers?|wall sits?|back extensions?|push.?ups?|dips?|barbell rows?|bent.?over rows?|single.?arm (dumbbell )?rows?|dumbbell rows?|suspension rows?|inverted rows?|ring rows?|intervals?)\b/i, ["Abdomen"]],
   [/^(?!.*\b(leg swings?|pull-aparts?)\b).*\b(press(?!.*curl)|pull.?(ups?|downs?|through)|push(?![- ]?downs?)(.?ups?)?|rows?|squat|deadlift|lunge|swing|snatch|jerk|carry|slam|burpee|climb\w*|jump|sprint|thruster|battle|kettlebell|roll ?outs?|pallof|planks?|crunches?|sit.?ups?|flutter kicks?|kicks?|dips?|chin.?ups?|muscle.?ups?|superman|tobata|amrap|emom|chipper|intervals?|hiit|metcon|conditioning|running|jogging|rowing|skiing|swimming|wall balls?|box jumps?|step.?ups?)\b/i, ["Chest"]],
 ];

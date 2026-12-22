@@ -281,6 +281,16 @@ export function calculateStreak(sessions, today = new Date()) {
   while (days.has(d.toDateString())) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
+/**
+ * The streak to show, everywhere (7.98.0). The game's own streak counts, with banked freezes and talent shields, but it is only
+ * stored when a workout is logged, so it has to be read as of today or a streak that ended last week still shows. Imported
+ * history has no game streak; there the plain day count is used. Returns { days, freezes }.
+ */
+export function streakNow(store, id, now = new Date()) {
+  const g = game(store, id), secs = Math.floor(new Date(now).getTime() / 1000);
+  const eff = G.effectiveStreak(g.streak, G.localDayKey(secs, -new Date(now).getTimezoneOffset()), G.streakShieldDays(g.talentRanks));
+  return { days: Math.max(eff.current, calculateStreak(training(store, id).sessions, now)), freezes: eff.freezes || 0 };
+}
 export const isRecovery = s => s.programName === "Recovery Session";
 export function workoutsThisWeek(sessions, now = new Date()) {
   const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));

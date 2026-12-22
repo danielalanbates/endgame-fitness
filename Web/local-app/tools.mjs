@@ -3,16 +3,32 @@
 export const LB_PER_KG = 2.20462262;
 export const toDisplay = (lb, unit) => (unit === "kg" ? lb / LB_PER_KG : lb);
 export const fromDisplay = (v, unit) => (unit === "kg" ? v * LB_PER_KG : v);
+/** A typed number: "62.5", "62,5" (decimal comma) or "1,000" (thousands). NaN when it is not a number; blank is NaN too. */
+export function typedNumber(text) {
+  const t = String(text ?? "").trim().replace(/\s/g, "");
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ""));
+  return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? Number(t.replace(",", ".")) : NaN;
+}
+/** A typed time in seconds: "45" (seconds), "12:30" or "1:05:00". NaN when it is not a time. */
+export function typedSeconds(text) {
+  const p = String(text ?? "").trim().split(":");
+  if (p.length > 3 || p.some(x => !/^\d+(\.\d+)?$/.test(x))) return NaN;
+  return Math.round(p.reduce((n, x) => n * 60 + Number(x), 0));
+}
+/** The empty bar in pounds: 45 lb, or 20 kg for a kilogram player. */
+export const barLb = unit => (unit === "kg" ? 20 * LB_PER_KG : 45);
 export const fmtWeight = (lb, unit) => { const v = toDisplay(lb, unit); return (Math.round(v * 10) / 10).toLocaleString("en-US") + " " + unit; };
 
 /** ProgressionEngine.e1RM (Epley); the Mac shows Int(result), i.e. truncated. */
 export const oneRepMax = (w, r) => (!(r > 0) || !(w > 0) ? 0 : r === 1 ? w : w * (1 + r / 30));
 export function bmi(lb, inches) {
+  if (!(lb > 0) || !(inches > 0)) return null;
   const v = 703 * lb / (inches * inches); // category from the unrounded value, shown "%.1f" (Mac)
   return { value: v.toFixed(1), category: v < 18.5 ? "Underweight" : v < 25 ? "Normal weight" : v < 30 ? "Overweight" : "Obese" };
 }
 export const ACTIVITY = { Sedentary: 1.2, Light: 1.375, Moderate: 1.55, Active: 1.725, "Very Active": 1.9 };
 export function tdee(lb, inches, age, gender, activity) {
+  if (!(lb > 0) || !(inches > 0) || !(age > 0)) return null;
   const kg = lb * 0.453592, cm = inches * 2.54;
   const bmr = 10 * kg + 6.25 * cm - 5 * age + (gender === "Male" ? 5 : -161);
   return Math.trunc(bmr * (ACTIVITY[activity] ?? 1.55)); // Mac: Int(tdee)

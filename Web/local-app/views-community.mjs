@@ -47,8 +47,8 @@ function feedPane() {
       const kudos = e.kudos || {};
       return `<div class="feed"><div><b>${esc(e.name)}</b>${e.mine ? " (you)" : ""} finished <b>${esc(e.title || "Workout")}</b> — ${plural(e.sets || 0, "set")} · ${fmtWeight(volLb, u)}${e.prs?.length ? ` <span class="tag green">${I("trophy")} ${plural(e.prs.length, "PR")}</span>` : ""}<small>${new Date(e.at).toLocaleString()}</small></div>
       <div class="reacts">${KUDOS.map(k => `<button class="${e.myKudos === k ? "on" : ""}" data-act="onlineKudos" data-id="${esc(e.id)}" data-e="${esc(k)}" ${e.mine ? "disabled title=\"Can't react to your own workout\"" : ""}>${k} ${kudos[k] || ""}</button>`).join("")}${e.mine ? "" : `<details class="menu"><summary aria-label="More">⋯</summary><div><button data-act="onlineReport" data-id="${esc(e.id)}" data-oid="${esc(e.user)}" data-name="${esc(e.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(e.user)}" data-name="${esc(e.name)}">Block ${esc(e.name)}</button></div></details>`}</div></div>`;
-    }).join("") : `<p class="muted">No friend or group workouts in the last 14 days yet. Finish a workout or add friends to light up the feed!</p>`}
-    <p class="caption">Live feed across you, your accepted friends and groupmates.</p></section>`;
+    }).join("") : `<p class="muted">No workouts from friends in the last 14 days.</p>`}
+    </section>`;
   }
 }
 function leaderboardPane() {
@@ -69,7 +69,7 @@ function leaderboardPane() {
 function friendsPane() {
   if (!ui.user) {
     const others = store.players.filter(p => p.id !== cur().id);
-    return `<section class="card"><h3>${I("people")} Friends</h3><p class="muted">Sign in with BatesAI to add friends on other devices with a friend code. Everyone on this device already trains with you.</p>
+    return `<section class="card"><h3>${I("people")} Friends</h3><p class="muted">Sign in to add friends with a friend code.</p>
     <button class="btn sm" data-act="inviteFriend">${I("share")} Share Endgame</button>
     ${others.map(p => { const g = L.game(store, p.id); return `<div class="row-between friend"><button class="av-btn" data-act="viewPlayer" data-id="${p.id}">${badge(p, 32)} ${esc(p.name)}</button><small>Lv ${g.level} · ${R.rankBand(g.level)}</small></div>`; }).join("") || `<p class="caption">Add players on this device from the player menu.</p>`}</section>`;
   }
@@ -83,11 +83,11 @@ function friendsPane() {
     <details class="menu"><summary aria-label="Options for ${esc(f.name)}">${I("more")}</summary><div><button data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Remove friend</button><button data-act="onlineReport" data-tid="${esc(f.id)}" data-name="${esc(f.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Block ${esc(f.name)}</button></div></details></div>`;
   const blocked = blockPane();
   return `<section class="card"><div class="row-between"><h3>${I("people")} Friends</h3>${friends.length ? `<small>${active} of ${friends.length} trained this week</small>` : ""}</div>
-  ${friends.length ? friends.map(row).join("") : `<p class="muted">No friends yet. Send your friend code to someone you train with, or enter theirs below.</p>`}</section>
+  ${friends.length ? friends.map(row).join("") : `<p class="muted">No friends yet. Share your code or enter theirs.</p>`}</section>
   ${pending.length ? `<section class="card"><h3>${I("plus")} Friend requests</h3>${pending.map(f => `<div class="row-between friend"><b>${esc(f.name)}</b><span class="row-end"><button class="btn sm primary" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="1">${I("check")} Accept</button><button class="btn sm" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="0">Decline</button></span></div>`).join("")}</section>` : ""}
   <section class="card"><h3>${I("share")} Add a friend</h3>${pendingInvite() && pendingInvite() !== ui.user.friend_code ? `<p class="caption"><b>A friend invited you.</b> Their code is filled in below: send the request to train together.</p>` : ""}<div class="row-between"><span><small>Your friend code</small><b class="code">${esc(ui.user.friend_code)}</b></span><span class="row-end"><button class="btn sm primary" data-act="inviteFriend">${I("share")} Invite a friend</button><button class="btn sm" data-act="copyFriendCode">Copy code</button></span></div><div class="row2"><input name="friendCode" placeholder="Their friend code" autocomplete="off" value="${esc(pendingInvite() && pendingInvite() !== ui.user.friend_code ? pendingInvite() : "")}"><button class="btn primary" data-act="addFriend">Send request</button></div>
   ${sent.length ? `<h4>Waiting for a reply</h4>${sent.map(f => `<div class="row-between friend"><span>${esc(f.name)}</span><small>Request sent</small></div>`).join("")}` : ""}
-  <p class="caption">Friends, requests and levels come from your BatesAI account.</p></section>
+  </section>
   ${blocked ? `<section class="card">${blocked}</section>` : ""}`;
 }
 /** Blocked accounts with unblock controls (server-enforced, cross-device). */
@@ -150,7 +150,7 @@ export function communitySheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.name || "post")}</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>
     ${["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"].map((r, i) => `<label class="check"><input type="radio" name="oreportReason" value="${esc(r)}" ${i === 0 ? "checked" : ""}> ${esc(r)}</label>`).join("")}
     <label class="field">Details (optional)<textarea name="oreportDetail" maxlength="500" rows="3"></textarea></label><label class="toggle"><span>Also block ${esc(s.name || "them")}</span><input type="checkbox" name="oreportBlock" checked></label>
-    <p class="caption">Reports are saved for the Endgame team to review. Three reports from accounts at least 7 days old hide an account from feeds and leaderboards, and pause its kudos.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;
+    <p class="caption">Our team reviews every report.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;
   }
   return null;
 }

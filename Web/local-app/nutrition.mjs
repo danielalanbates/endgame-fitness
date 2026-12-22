@@ -183,7 +183,7 @@ export function nextFoodHint(entries, targets, settings, foods = FOODS) {
   const allowed = foods.filter(f => checkFood(f, settings).ok).sort((a, b) => b.protein - a.protein);
   const best = allowed[0];
   if (!proteinLeft) return { done: false, proteinLeft, kcalLeft, food: null, text: `Protein floor cleared. ${Math.round(kcalLeft)} kcal left for the day.` };
-  return { done: false, proteinLeft, kcalLeft, food: best || null, text: best ? `${proteinLeft} g protein to go — ${best.name} gives ${best.protein} g per 100 g.` : `${proteinLeft} g protein to go.` };
+  return { done: false, proteinLeft, kcalLeft, food: best || null, text: best ? `${proteinLeft} g protein to go. Try ${best.name.toLowerCase()}.` : `${proteinLeft} g protein to go.` };
 }
 
 // What a meal is usually built from. Anything allowed that fits the role is the fallback (custom foods included).
@@ -263,11 +263,14 @@ export function missRun(log, settings, todayKey) {
   const names = mealNames(settings);
   const covered = rows => names.every(n => (rows || []).some(e => e.meal === n));
   const out = [];
+  // Nobody misses a day before they start: the run never reaches past the first day with food in the diary.
+  const first = Object.keys(log || {}).filter(k => log[k]?.length).sort()[0];
+  if (!first) return out;
   const d = new Date(todayKey + "T12:00:00");
   d.setDate(d.getDate() - 1);
   for (let i = 0; i < 365; i++) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    if (covered((log || {})[key])) break;
+    if (key < first || covered(log[key])) break;
     out.push(key);
     d.setDate(d.getDate() - 1);
   }
@@ -413,7 +416,7 @@ export function sleepEstimate(nights, targetHours = 8, todayStr, windowDays = 14
   return {
     hours: Math.round(est * 10) / 10, targetHours, knownNights: known.length, missedNights: missed.length,
     hitRate: Math.round(hitRate * 100) / 100,
-    verdict: !known.length ? `No sleep claimed in ${windowDays} days — estimating short nights (about ${missedHours} h) until you claim the quest.`
+    verdict: !known.length ? "Log your sleep to see your average."
       : missed.length >= 3 ? `${known.length} night(s) logged, ${missed.length} unclaimed — unclaimed nights count as short, so the estimate assumes the ${targetHours} h target is usually missed.`
       : `${known.length} night(s) logged averaging ${Math.round(knownAvg * 10) / 10} h; ${Math.round(hitRate * 100)}% hit ${targetHours} h.`,
   };

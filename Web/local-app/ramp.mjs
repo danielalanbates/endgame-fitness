@@ -8,6 +8,7 @@
 // is started, that line becomes sets you can fill in (weight, reps, effort), worked out from the lift's own first working set, and it
 // moves to sit directly above that lift. Ramp-up sets never count towards volume, XP or records (they are not working sets).
 import { roundToLoadable } from "./smart-coach.mjs";
+import { barLb, fmtWeight } from "./tools.mjs";
 
 const RAMP = /^\s*warm-?up\s*:\s*ramp-?up sets?\s+for\s+(.+?)\s*(\(.*)?$/i;
 const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -26,7 +27,7 @@ export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps 
   const w = Number(workWeight);
   const steps = [[0.5, Math.max(5, reps)], [0.7, 5], [0.85, 3]];
   if (!(w > 0)) return steps.map(([, r]) => ({ reps: r, weight: 0 }));
-  const bar = implement === "barbell" ? (unit === "kg" ? 20 : 45) : 0;
+  const bar = implement === "barbell" ? barLb(unit) : 0;
   const out = [];
   for (const [pct, r] of steps) {
     let x = roundToLoadable(w * pct, unit, implement);
@@ -34,7 +35,9 @@ export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps 
     if (x >= w || out.some(o => o.weight === x)) continue;
     out.push({ reps: r, weight: x });
   }
-  return out.length ? out : [{ reps: 5, weight: roundToLoadable(w * 0.6, unit, implement) }];
+  if (out.length) return out;
+  if (bar) return w > bar ? [{ reps: 5, weight: bar }] : []; // the lift itself starts at the empty bar: nothing lighter to load
+  return [{ reps: 5, weight: roundToLoadable(w * 0.6, unit, implement) }];
 }
 
 /** The exercise a ramp-up line is for: the first lift after it whose name matches the target. */
@@ -54,18 +57,20 @@ export function rampLiftIndex(exercises, i) {
  */
 export function placeRamps(exercises, { unit = "lb" } = {}) {
   const ramps = exercises.map((e, i) => (isRampName(e?.name) ? i : -1)).filter(i => i >= 0);
-  const pairs = []; // [ramp, the lift it prepares]
+  const pairs = [], drop = []; // [ramp, the lift it prepares]; ramps with nothing lighter to load
   for (const i of ramps) {
     const e = exercises[i], j = rampLiftIndex(exercises, i); if (j < 0) continue;
     const lift = exercises[j], first = (lift.sets || []).find(s => s.weight > 0);
     const implement = lift.implement || (/dumbbell/i.test(lift.name) ? "dumbbell" : /kettlebell/i.test(lift.name) ? "kettlebell" : /cable|machine/i.test(lift.name) ? "machine" : "barbell");
     const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8 });
+    if (!sets.length) { drop.push(e); continue; }
     Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, implement, restOverride: 45,
       sets: sets.map(s => ({ reps: s.reps, weight: s.weight, completed: false })),
-      coachNote: first ? `Build up to your first ${lift.name} set of ${first.weight} ${unit}: easy sets of ${sets.map(s => `${s.weight}×${s.reps}`).join(", ")}. Change any number, and pick how it felt.` : `Build up in 2 to 3 easy sets, then start ${lift.name}. Type the weights you use.` });
+      coachNote: first ? `Easy sets on the way to ${fmtWeight(first.weight, unit)}.` : `2 or 3 easy sets before ${lift.name}.` });
     e.sets0 = e.sets.length;
     pairs.push([e, lift]);
   }
+  for (const e of drop) exercises.splice(exercises.indexOf(e), 1);
   for (const [ramp, lift] of pairs) { // sit right above the lift
     exercises.splice(exercises.indexOf(ramp), 1);
     exercises.splice(exercises.indexOf(lift), 0, ramp);

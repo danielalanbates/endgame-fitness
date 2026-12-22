@@ -5,7 +5,7 @@
 //   • missed set or pain flagged: one set fewer (never below 2).
 // Deload weeks, metcon and timed or intensifier protocols are left alone, and so is a lift with no session in 14 days.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { roundToLoadable, increment } from "./smart-coach.mjs";
+import { roundToLoadable, increment, trackOf } from "./smart-coach.mjs";
 import { fromDisplay, keysFor } from "./tools.mjs";
 
 export const LOOKBACK_DAYS = 14, MIN_SETS = 2;
@@ -20,8 +20,9 @@ export function lastExposure(sessions, ex, now = Date.now()) {
     .filter(x => Number.isFinite(x.at) && now - x.at <= LOOKBACK_DAYS * DAY_MS && x.at <= now + DAY_MS)
     .sort((a, b) => b.at - a.at);
   for (const { s } of recent) {
+    if (s.deload) continue; // a deload week is lighter on purpose: the week before it is what the next one builds on
     const e = (s.exercises || []).find(x => keysFor(key).includes(keyOf(x)));
-    if (!e) continue;
+    if (!e || (trackOf(e) && trackOf(ex) && trackOf(e) !== trackOf(ex))) continue; // the same lift at another rep range has its own progression
     const sets = (e.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0)
       .map(x => ({ reps: Number(x.reps), weight: Number(x.weight) || 0 }));
     if (!sets.length) return null;
@@ -36,6 +37,8 @@ export function lastExposure(sessions, ex, now = Date.now()) {
  */
 export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = "lb", equipment = "barbell" } = {}) {
   if (!rx?.sets?.length || deload || !last || ex.kind === "metcon" || ex.tracking === "timed" || ex.protocol) return rx;
+  // 5/3/1 waves plan their own reps (a 3 or a 1 is not a miss) and move their own training max: only pain changes them here.
+  if (rx.wave && pain !== "watch" && pain !== "stop") return rx;
   const lo = last.repMin ?? ex.targetRepMin, hi = last.repMax ?? ex.targetRepMax;
   if (!(lo > 0) || !(hi >= lo)) return rx;
 
@@ -63,9 +66,10 @@ export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = 
   });
 
   const parts = [];
-  if (watch) parts.push("Recent pain on this lift: one set fewer and load held.");
-  else if (missed) parts.push(`Last time ${done} of ${planned} sets: one set fewer${shortReps && droppedTo > 0 ? " and load down so you can hit the range" : " and load held"}.`);
-  else if (shortReps) parts.push(droppedTo > 0 ? `Last time a set fell under ${lo} reps: load down so you can hit the range.` : `Last time a set fell under ${lo} reps: load held.`);
-  if (raise) parts.push(`Last time every set reached ${hi} reps: ${count > rx.sets.length ? "one more set and " : ""}load up${bigRaise ? " two steps" : ""}.`);
-  return { ...rx, sets: rows, note: [parts.join(" "), rx.note].filter(Boolean).join(" ") || rx.note };
+  if (watch) parts.push("One set fewer while the pain settles.");
+  else if (missed && shortReps && droppedTo > 0) parts.push("One set fewer and a little lighter. Hit every rep.");
+  else if (missed) parts.push("One set fewer, same weight. Finish every set.");
+  else if (shortReps) parts.push(droppedTo > 0 ? "A little lighter so you can hit every rep." : `Same weight. Hit at least ${lo} reps on every set.`);
+  if (raise) parts.push(count > rx.sets.length ? "Every set hit the top last time: more weight and one more set." : "Every set hit the top last time: more weight.");
+  return { ...rx, sets: rows, raised: raise, note: parts.join(" ") || rx.note }; // one sentence: what is different today
 }

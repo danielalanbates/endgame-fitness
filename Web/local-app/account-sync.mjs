@@ -180,11 +180,23 @@ export function mapLegacySessions(p) {
         reps: Math.max(0, Number(t.reps) || 0),
         weight: Math.round(Math.max(0, Number(t.weight) || 0) * lb * 10) / 10,
         rir: Number.isFinite(t.rir) ? t.rir : null,
+        ...(Number.isFinite(t.angle) ? { angle: t.angle } : {}),
         completed: true,
       }));
-      return { id: crypto.randomUUID(), name, key: String(e.id || name), exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: "weight",
+      // The key is what ties a set to its history. It used to stay the account's own id ("web:squat:Belt Squats"), which no lift in the
+      // app has, so after a restore every lift looked brand new: no previous sets, no records, starting weights all over again.
+      return { id: crypto.randomUUID(), name, key: normalizeName(name), restored: true, exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: inferTracking(name, null),
         targetSets: null, targetRepMin: e.low ?? null, targetRepMax: e.high ?? null, targetSeconds: null, targetLoadLb: null, sets };
     }).filter(e => e.sets.length);
+    if (Array.isArray(meta?.lifts)) meta.lifts.forEach((m, i) => { // how each lift was planned, so its progression carries on (exportAnswers)
+      const e = exercises[i];
+      if (!e || !isObj(m) || (m.n && normalizeName(m.n) !== e.key && !/^exercise$/i.test(e.name))) return;
+      if (m.n) Object.assign(e, { name: String(m.n).slice(0, 120), key: normalizeName(m.n), tracking: inferTracking(m.n, null) });
+      if (Number(m.lo) > 0) Object.assign(e, { targetRepMin: Number(m.lo), targetRepMax: Number(m.hi) || Number(m.lo) });
+      if (Number(m.p) > 0) e.plannedSets = Number(m.p);
+      if (m.x === "myo" || m.x === "restpause") Object.assign(e, { protocol: m.x, activation: Number(m.a) || null });
+      if (isObj(m.w) && Number(m.w.tm) > 0 && Array.isArray(m.w.reps)) e.wave = { tm: Number(m.w.tm), week: Number(m.w.week) || 0, reps: m.w.reps.map(Number).filter(r => r > 0) };
+    });
     if (Array.isArray(meta?.timed)) {
       for (const te of meta.timed) if (isObj(te) && te.name && Array.isArray(te.sets)) exercises.push(te);
     }
@@ -197,6 +209,7 @@ export function mapLegacySessions(p) {
       notes: meta?.notes ?? undefined,
       ...(Number.isInteger(meta?.dayIndex) && meta.dayIndex >= 0 && meta.dayIndex < 50 ? { dayIndex: meta.dayIndex } : {}),
       ...(Number.isInteger(meta?.rollDay) && meta.rollDay >= 1 && meta.rollDay <= 14 ? { rollDay: meta.rollDay } : {}),
+      ...(meta?.deload === true ? { deload: true } : {}),
       ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
       duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
@@ -209,6 +222,21 @@ export function mapLegacySessions(p) {
   return out;
 }
 
+/**
+ * Gives workouts restored from the account their exercise back once the library is loaded: the library id the app keys history by,
+ * and the muscles the weekly charts count. Also repairs workouts restored before 7.98.0. Returns how many exercises it changed.
+ */
+export function relinkRestored(sessions, match) {
+  let n = 0;
+  for (const s of sessions || []) for (const e of s.exercises || []) {
+    const old = /^(web|catalog):/.test(String(e.key || ""));
+    if (!old && !e.restored) continue;
+    const name = old && parseServerExerciseId(e.key).name !== e.key ? e.name || parseServerExerciseId(e.key).name : e.name, entry = match(name) || null;
+    Object.assign(e, { key: entry?.id || normalizeName(name), exerciseID: entry?.id || null, category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || e.primaryMuscles || [], tracking: inferTracking(name, entry) });
+    delete e.restored; n++;
+  }
+  return n;
+}
 /** Writes mapped answers into a port player and marks them onboarded. Never overwrites an onboarded player. */
 export function applyMapped(store, playerId, mapped) {
   const g = L.game(store, playerId), t = L.training(store, playerId);
@@ -470,6 +498,11 @@ export function exportAnswers(store, playerId) {
   const sessionsMeta = {};
   for (const s of (t.sessions || []).slice(-400)) {
     const timed = (s.exercises || []).filter(e => e.tracking === "timed" && (e.sets || []).some(x => x.completed !== false)).slice(0, 15);
+    // How each lift was planned, in the order toServerSession sends them: rep range, sets, myo/rest-pause, the 5/3/1 training max.
+    const lifts = (s.exercises || []).filter(e => e.tracking !== "timed" && (e.sets || []).some(x => x && x.completed !== false && Number(x.reps) > 0)).slice(0, 50)
+      .map(e => ({ n: String(e.name || "").slice(0, 120), ...(e.targetRepMin > 0 ? { lo: e.targetRepMin, hi: e.targetRepMax ?? e.targetRepMin } : {}), ...(e.plannedSets > 0 ? { p: e.plannedSets } : {}),
+        ...(e.protocol === "myo" || e.protocol === "restpause" ? { x: e.protocol, a: e.activation ?? null } : {}),
+        ...(e.wave?.tm > 0 ? { w: { tm: Math.round(e.wave.tm * 10) / 10, week: e.wave.week, reps: (e.wave.reps || []).slice(0, 10) } } : {}) }));
     sessionsMeta[s.id] = {
       clientRev: s.clientRev || 1,
       updatedAt: s.updatedAt || s.date,
@@ -478,6 +511,8 @@ export function exportAnswers(store, playerId) {
       // which program day it was, so another device (or this one after its storage is cleared) can still place it after a rebuild renames the days
       ...(Number.isInteger(s.dayIndex) ? { dayIndex: s.dayIndex } : {}),
       ...(Number.isInteger(s.rollDay) ? { rollDay: s.rollDay } : {}),
+      ...(s.deload ? { deload: true } : {}), // a lighter week on purpose, so progress is not judged by it
+      ...(lifts.length ? { lifts } : {}),
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
       ...(CK.normalizeCheckin(s.checkin) ? { checkin: CK.normalizeCheckin(s.checkin) } : {}),
       ...(timed.length ? { timed } : {}),

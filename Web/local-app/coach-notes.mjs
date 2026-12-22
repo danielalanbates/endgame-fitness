@@ -22,7 +22,6 @@ import * as PP from "./pain-plan.mjs";
 import * as SR from "./skip-reasons.mjs";
 import * as CK from "./checkins.mjs";
 import * as AW from "./away.mjs";
-import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 
 const DAY = 864e5;
@@ -110,8 +109,8 @@ export function heldOnDay(t, dayIndex, causes = holdCauses(t)) {
 }
 
 const causeWords = (c, locale) => c.kind === "injury" ? `while your ${c.area.toLowerCase()} is marked injured`
-  : c.kind === "lift" ? (c.untilMs ? `after the pain you logged on them, until about ${shortDate(c.untilMs, locale)}` : "after the pain you logged on them, until your next microcycle")
-  : c.untilMs ? `for your ${c.area.toLowerCase()} until about ${shortDate(c.untilMs, locale)}` : `for your ${c.area.toLowerCase()} until your next microcycle starts`;
+  : c.kind === "lift" ? (c.untilMs ? `after the pain you logged on them, until about ${shortDate(c.untilMs, locale)}` : "after the pain you logged on them, until next week")
+  : c.untilMs ? `for your ${c.area.toLowerCase()} until about ${shortDate(c.untilMs, locale)}` : `for your ${c.area.toLowerCase()} until next week`;
 const settleWords = c => c.kind === "injury" ? `while your ${c.area.toLowerCase()} is marked injured`
   : c.kind === "lift" ? "while the pain you logged on it settles" : `while your ${c.area.toLowerCase()} settles`;
 
@@ -130,8 +129,8 @@ function heldLines(held, locale) {
     return {
       line: `${cap(what)} ${plural ? "are" : "is"} held out ${causeWords(cause, locale)}.`,
       more: [`Held out today: ${listWords(names.map(r => r.name))}.`,
-        cause.kind === "injury" ? "They come back when you untick the injury, or once your check-ins stay clean for a full hold."
-          : "They come back at the start of the first microcycle after that, sooner if your check-ins say it feels fine."],
+        cause.kind === "injury" ? "They come back when your check-ins stay pain-free."
+          : "Sooner if your check-ins stay pain-free."],
     };
   });
 }
@@ -165,61 +164,51 @@ export function dayCoach(t, w, { at = Date.now(), next = false, plan = [], restr
     const wk = p.meso.weeks[pos.week - 1] || {};
     if (pos.deload) {
       const moved = recentSkip("deload", 14);
-      add(9, `Deload week: about half the sets at ${pos.rir} reps in reserve, so fatigue clears before your next block.${moved ? ` It came early because you skipped twice in two weeks for tiredness or illness.` : ""}`);
-    } else if (wk.peak) add(9, `Peak week: half the sets at ${pos.rir} reps in reserve, so you arrive fresh for your test day.`);
-    else if (pos.week === 1 && recentSkip("repeatWeek", 10)) add(8, "Back to week 1: you skipped twice in two weeks for tiredness or illness, so loads don't go up until you've recovered.");
+      add(9, `Lighter week: about half the sets, ${pos.rir} reps in reserve.`);
+    } else if (wk.peak) add(9, `Peak week: half the sets, so you arrive fresh.`);
+    else if (pos.week === 1 && recentSkip("repeatWeek", 10)) add(8, "An easier week while you recover.");
   }
 
   // 7: the workout that starts next
   if (next && liftDay) {
     const today = CK.dayCheckin(t, { now })?.pre, adv = today ? CK.adviceFor(today) : null;
-    if (adv && adv.factor < 1) add(7, `Today's check-in put your readiness at ${adv.score}/100, so loads are ${pct(adv.factor)}% lighter with one more rep in reserve.`);
+    if (adv && adv.factor < 1) add(7, `Weights are ${pct(adv.factor)}% lighter today, from your check-in.`);
     const st = t.skipTrim;
     if (st && st.left > 0 && now <= st.until) {
       const last = skips.at(-1), why = last ? SR.reasonById(last.reason)?.label : null;
-      add(7, `Loads start ${pct(st.factor)}% lighter with one more rep in reserve${why ? ` after you skipped your last workout (${lower(why)})` : " after your last skip"}.`);
+      add(7, `Weights start ${pct(st.factor)}% lighter after your skipped workout.`);
     }
     const away = AW.layoffTrim(AW.daysAway(t.sessions, now));
-    if (away) add(7, `First workout back after ${away.days} days, so loads start ${pct(away.factor)}% lighter. Add the weight back over the next sessions.`);
+    if (away) add(7, `Welcome back. Weights start ${pct(away.factor)}% lighter after ${away.days} days off.`);
     const fb = CK.nextAdvice(t.sessions, { now, used: t.feedbackUsed });
-    if (fb) add(7, fb.factor < 1 ? `You asked for an easier one last time, so loads start ${pct(fb.factor)}% lighter with one more rep in reserve.` : `You asked for a harder one last time, so loads start ${pct(fb.factor)}% heavier and sets can finish one rep closer to failure.`);
+    if (fb) add(7, fb.factor < 1 ? `A little easier, as you asked: weights start ${pct(fb.factor)}% lighter.` : `A little harder, as you asked: weights start ${pct(fb.factor)}% heavier.`);
   }
 
   // 6 and 5: what skips changed for the next weeks
   if (liftDay && (p.skipVolume ?? 1) < 1) {
     const last = skips.filter(s => s.reason === "hard").at(-1);
-    add(6, `Weekly sets are at ${Math.round(p.skipVolume * 100)}% of the plan${last ? ` until about ${shortDate(last.at + SR.RULES.volumeWindowDays * DAY, locale)}` : ""}, since you said workouts were too hard. They build back up after that.`);
+    add(6, `Fewer sets for now${last ? `, building back up from about ${shortDate(last.at + SR.RULES.volumeWindowDays * DAY, locale)}` : ""}.`);
   }
   const cut = recentSkip("dailyMinutes", 21);
-  if (cut && t.programming?.dailyMinutes) add(5, `Sessions fit about ${t.programming.dailyMinutes} minutes a day since you skipped for time on ${shortDate(cut.at, locale)}.`);
+  if (cut && t.programming?.dailyMinutes) add(5, `Kept to about ${t.programming.dailyMinutes} minutes a day.`);
 
   // 3: the player's own swaps
   const swaps = (t.prefs?.learnedSwaps || []).filter(s => lifts(day).includes(s.to));
   for (const s of swaps) exercises[s.to] ||= `Your swap for ${s.from}.`;
-  if (swaps.length) add(3, swaps.length === 1 ? `${swaps[0].to} is in because you swapped it for ${swaps[0].from}.` : `Your swaps are in: ${listWords(swaps.map(s => `${s.to} for ${s.from}`))}.`);
+  if (swaps.length) add(3, swaps.length === 1 ? `${swaps[0].to} in place of ${swaps[0].from}, your swap.` : `Your swaps are in: ${listWords(swaps.map(s => `${s.to} for ${s.from}`))}.`);
 
   // 2: where the day sits in the mesocycle (lifting days)
   if (pos && liftDay && !pos.deload && !p.meso.weeks[pos.week - 1]?.peak) {
     const ph = pos.phase, focus = ph?.focus ? lower(ph.focus.replace(/\.$/, "")) : "";
     add(2, `Week ${pos.week} of ${pos.total}${ph?.name ? `, ${ph.name}` : ""}: ${focus ? `${focus}, ` : ""}${pos.rir} reps in reserve.`);
     if (pos.week === pos.loadingWeeks) extra.push("This is the hardest week before your deload.");
-    const goal = p.answers?.pursuitGoal ? GL.goalById(p.answers.pursuitGoal.id)?.name : null;
-    if (goal) extra.push(`The whole block is built for your goal, ${goal}.`);
-  }
 
-  // 1: cardio and mobility days say why their activity was picked; the equipment
-  if (!liftDay) {
-    const it = plan.find(x => x.reason && x.kind !== "warmup") || day.items.find(i => i.why && i.kind !== "warmup");
-    const why = it?.reason || it?.why;
-    if (why) add(1, `Today is ${it.name}: ${lower(why)}`);
   }
-  const gear = p.answers?.equipment;
-  if (liftDay && gear && gear !== "Full Gym") add(1, `Every lift is picked for ${({ "Home Gym": "your home gym", Minimal: "dumbbells, kettlebells and bands", Bodyweight: "bodyweight only" })[gear] || "your equipment"}.`);
 
   // exercise notes: lifts with recent (watch-level) pain keep their load and lose a set
   for (const x of plan) {
     const name = x.baseName || x.name, r = restrictions?.[PR.painKey(name)];
-    if (r?.level === "watch" && !exercises[name]) exercises[name] = "One set fewer and the load held, since you logged pain on it recently.";
+    if (r?.level === "watch" && !exercises[name]) exercises[name] = "One set fewer while the pain settles.";
   }
 
   if (!reasons.length) return Object.keys(exercises).length ? { line: null, rank: 0, more: [], exercises } : null;

@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, statusText } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -27,7 +27,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -120,7 +120,7 @@ export function signInUrl(provider = "google") {
   if (provider !== "google") return "";
   return `https://batesai.org/api/auth/oauth/google?return_to=${back}&web_handoff=${location.hostname}`;
 }
-const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>We've moved to endgamefitness.app</b><small>This address keeps working, but the app's new home is <a href="https://endgamefitness.app/">endgamefitness.app</a> — sign in with Google there and your account syncs over.</small></div></section>`;
+const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>Train on endgamefitness.app</b><small>Sign in with Google at <a href="https://endgamefitness.app/">endgamefitness.app</a> to pick up where you left off.</small></div></section>`;
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
   // The home page for people without an account (views-landing.mjs, 7.87.0).
@@ -138,25 +138,33 @@ function picker() {
 // Waiver → intro → GOAL → about you → what the goal needs (lifts, skills; skipped if it needs none) → equipment →
 // training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
-const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "150", ft: 5, inch: 4, cm: 163, pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
+const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "", ft: "", inch: "", cm: "", pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
 // A goal picked on the home page is already chosen: setup goes straight to programming it (7.88.0).
+// Height and weight start empty: a filled-in 150 lb and 5 ft 4 were being saved as real answers, and picking Metric turned them
+// into 150 kg (7.98.0). `metric` picks which height boxes count. 0 means not answered yet.
+const obHeight = o => (o.units === "metric" ? (Number(o.cm) || 0) / 2.54 : Number(o.ft) > 0 ? Number(o.ft) * 12 + (Number(o.inch) || 0) : 0);
+function convertBody(o, metric) {
+  if (Number(o.weight) > 0) o.weight = String(Math.round(Number(o.weight) * (metric ? 1 / 2.20462 : 2.20462) * 10) / 10);
+  if (metric) { if (Number(o.ft) > 0) o.cm = Math.round((Number(o.ft) * 12 + (Number(o.inch) || 0)) * 2.54); }
+  else if (Number(o.cm) > 0) { const inches = Math.round(Number(o.cm) / 2.54); o.ft = Math.floor(inches / 12); o.inch = inches % 12; }
+}
 const goalChosen = o => !!(o.fromLanding && o.pursuit && !o.changeGoal);
 const stepIds = o => ["waiver", ...(o.fromLanding ? [] : ["intro"]), ...(goalChosen(o) ? [] : ["goal"]), "about", ...(onboardingNeedsAnything(o) ? ["needs"] : []), "equipment", "profile"];
 // Forge-style step header: "Step N of M · Title" plus one line on why the step is asked.
 const STEP_INFO = {
   waiver: ["Safety first", "You need to accept these before you train."],
-  intro: ["Welcome", "A quick look at what the app does for you."],
-  goal: ["Your goal or your priorities", "A goal decides which lifts and skills lead your program and how fast it moves. Or rank what matters most yourself."],
-  about: ["About you", "Age and body weight set your starting loads and recovery. Units change how weights show."],
-  needs: ["What your goal needs", "Recent lifts let your first sessions start at the right weight instead of a guess."],
+  intro: ["Welcome", "Training, nutrition and health in one plan."],
+  goal: ["Your goal or your priorities", "Pick a goal, or rank what matters most to you."],
+  about: ["About you", "Used for your starting weights, calories and recovery."],
+  needs: ["What your goal needs", "Recent lifts, so your first weights are right."],
   equipment: ["Equipment", "You only get moves you can do with what you have."],
-  profile: ["Schedule and training", "Your days, time and injuries decide how each week is laid out."],
+  profile: ["Schedule and training", "Your week, your time, and anything to work around."],
 };
 function canContinue(o) {
   switch (stepIds(o)[o.step]) {
     case "waiver": return o.waiver;
     case "goal": return !!o.pursuit || o.goalSkipped || o.priorityMode === "custom";
-    case "about": return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0;
+    case "about": return o.name.trim() && /^\d+$/.test(o.age) && Number(o.weight) > 0 && obHeight(o) > 0;
     case "needs": return [o.bench, o.squat, o.deadlift].every(v => v === "" || Number(v) > 0);
     default: return true;
   }
@@ -177,8 +185,8 @@ function onboarding() {
     <label class="field">Name<input data-ob="name" placeholder="Your name" value="${esc(o.name)}" autocomplete="given-name"></label>
     <label class="field">Age<input data-ob="age" placeholder="34" inputmode="numeric" maxlength="3" value="${esc(o.age)}"></label>
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
-    ${metric ? `<label class="field">Height (cm)<select data-ob="cm">${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
-      : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft">${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch">${Array.from({ length: 12 }, (_, i) => i).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
+    ${metric ? `<label class="field">Height (cm)<select data-ob="cm"><option value="">Choose</option>${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
+      : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft"><option value="">Choose</option>${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch"><option value="">0</option>${Array.from({ length: 11 }, (_, i) => i + 1).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
   if (id === "equipment") body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>`;
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = intensityStep(o) + profileStep(o);
@@ -189,7 +197,7 @@ function onboarding() {
 function finishOnboarding({ skipped = false } = {}) {
   const o = ob(), metric = o.units === "metric", toLb = v => Math.round(metric ? Number(v) * 2.20462 : Number(v));
   const weight = metric ? Number(o.weight) * 2.20462 : Number(o.weight);
-  const height = metric ? o.cm / 2.54 : o.ft * 12 + o.inch;
+  const height = obHeight(o);
   if (!(weight > 0) || !(height > 0) || !(Number(o.age) > 0)) { alert("Error\n\nPlease enter valid numbers for all fields"); return; }
   const t = T(), g = G(), p = cur();
   const five = v => (Number(v) > 0 ? toLb(v) : 0); // optional: 0 = not given
@@ -198,7 +206,7 @@ function finishOnboarding({ skipped = false } = {}) {
   const experience = goal ? GL.EXPERIENCE_FOR_LEVEL[goal.level] : o.experience; // a goal's level says how experienced you are in it
   const primaryGoals = GL.primaryGoalsFor(goal);
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
-    healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb" };
+    healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb", ...(o.assumed?.length ? { assumed: o.assumed } : {}) }; // assumed: numbers a skipped setup made up
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
@@ -210,7 +218,7 @@ function finishOnboarding({ skipped = false } = {}) {
 
 // ---------- Shell ----------
 function sidebar() {
-  const streak = L.calculateStreak(T().sessions), week = L.workoutsThisWeek(T().sessions);
+  const streak = cur() ? L.streakNow(store, cur().id).days : 0, week = L.workoutsThisWeek(T().sessions);
   return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">${I("flame")}</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">${I("bars")}</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
@@ -256,7 +264,7 @@ function sheets() {
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
   if (s.name === "shortcuts") return shortcutsSheet();
-  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || nutritionSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
 }
 
 /** Keyboard shortcuts (? opens this panel). */
@@ -269,18 +277,18 @@ function shortcutsSheet() {
 /** Home cards for a player who skipped setup, and for a device-only player who might want to save their progress. */
 function setupCards() {
   const t = T();
-  const finish = t.setupSkipped ? `<section class="card banner setup-card"><div><b>Finish your setup</b><small>You're on a starter plan. Answer the setup questions (schedule, equipment, injuries) so your program fits you. Takes about two minutes.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Finish Setup</button><button class="btn" data-act="dismissSetup">Dismiss</button></div></section>` : "";
+  const finish = t.setupSkipped ? `<section class="card banner setup-card"><div><b>Finish your setup</b><small>Two minutes of questions and the program fits you.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Finish Setup</button><button class="btn" data-act="dismissSetup">Dismiss</button></div></section>` : "";
   const save = !ui.user && store.deviceOnly && !store.saveHintDismissed && t.sessions.length > 0
     ? `<section class="card banner save-card"><div><b>Save your progress</b><small>Your training is only on this device. Sign in with Google to back it up and pick it up on your other devices.</small></div><div class="row-end"><a class="btn primary" href="${signInUrl("google")}">Sign In with Google</a><button class="btn" data-act="dismissSaveHint">Not Now</button></div></section>` : "";
   const invite = ui.user && pendingInvite() && pendingInvite() !== ui.user.friend_code
     ? `<section class="card banner save-card"><div><b>A friend invited you</b><small>Send them a request to see each other's training and climb the same leaderboard.</small></div><div class="row-end"><button class="btn primary" data-act="tab" data-tab="community">Add your friend</button><button class="btn" data-act="dismissInvite">Not Now</button></div></section>` : "";
   return finish + save + invite;
 }
-const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Review your new programming questions</b><small>We carried over your earlier answers and filled in priorities, sex, training age and injuries with sensible defaults. Check them when you have a minute.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
+const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>Make sure your priorities, experience and injuries are right.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
 function dashboardView() {
   const t = T(), g = G(), p = cur();
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
-  const streak = L.calculateStreak(t.sessions);
+  const streakState = p ? L.streakNow(store, p.id) : { days: 0, freezes: 0 }, streak = streakState.days;
   if (!t.sessions.length && !t.schedule.length && !t.active) {
     return `<div class="page">${movedBanner()}<div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${setupCards()}${goalPromptCard()}
     ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
@@ -288,8 +296,6 @@ function dashboardView() {
   }
   const xpNow = g.xp - R.xpForLevel(g.level), xpNeed = R.xpForLevel(g.level + 1) - R.xpForLevel(g.level);
   const quests = p ? L.activeQuests(store, p.id, now()).filter(q => q.kind === "daily") : [];
-  const last7 = t.sessions.filter(s => !L.isRecovery(s) && Date.now() - new Date(s.date) < 7 * 864e5).length;
-  const todayCount = t.sessions.filter(s => new Date(s.date).toDateString() === new Date().toDateString()).length;
   const pos = PM.mesoPosition(t);
   const weekDone = pos ? t.sessions.filter(s => !L.isRecovery(s) && new Date(s.date).getTime() >= pos.weekStartMs).length : 0;
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
@@ -308,7 +314,7 @@ function dashboardView() {
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
-  <section class="card streak-hero"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${g.streak.current || streak}-day streak</b><small>${g.streak.freezes ? `+ ${g.streak.freezes} freeze${g.streak.freezes === 1 ? "" : "s"} banked ${I("snowflake", { cls: "ico-sm" })}` : "Train today to keep it burning"}</small></div></section>
+  ${streakCard(t, streakState)}
   <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
@@ -321,9 +327,23 @@ function dashboardView() {
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
   <div class="dash-weight">${weightCard()}</div>
-  <div class="stats3"><div class="stat" style="--c:var(--blue)"><small>Today's Workouts</small><b>${todayCount}</b></div><div class="stat" style="--c:var(--green)"><small>Last 7 Days</small><b>${last7}/${t.settings.weeklyGoal}</b></div><div class="stat" style="--c:var(--orange)"><small>Current Streak</small><b>${plural(streak, "day")}</b></div></div>
   </div></div>
   </div>`;
+}
+/** The streak and the week it is made of: Monday to Sunday, a tick for each day trained, a ring for the days still planned. */
+export function streakCard(t, { days, freezes }, now = new Date()) {
+  const at = new Date(now); at.setHours(12, 0, 0, 0);
+  const monday = new Date(at); monday.setDate(at.getDate() - ((at.getDay() + 6) % 7));
+  const trained = new Set(t.sessions.filter(s => !L.isRecovery(s)).map(s => new Date(s.date).toDateString()));
+  const planned = t.scheduleMode === "rolling" ? new Set() : new Set((t.schedule || []).map(w => String(w.dayOfWeek || "").split(/[ ·]/)[0]));
+  const strip = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday); d.setDate(monday.getDate() + i);
+    const long = d.toLocaleDateString("en-US", { weekday: "long" }), done = trained.has(d.toDateString()), today = d.toDateString() === at.toDateString(), plan = !done && d >= at && planned.has(long);
+    return `<li class="${[done && "ws-done", today && "ws-today", plan && "ws-plan"].filter(Boolean).join(" ")}"${today ? ' aria-current="date"' : ""}><i aria-hidden="true">${done ? I("check") : ""}</i><span aria-hidden="true">${long.slice(0, 1)}</span><span class="sr-only">${long}: ${done ? "trained" : plan ? "planned" : today ? "today" : d < at ? "no workout" : "open"}</span></li>`;
+  }).join("");
+  const week = L.workoutsThisWeek(t.sessions, now), doneToday = trained.has(at.toDateString());
+  const line = days === 0 ? "Your next workout starts a new streak" : doneToday ? "Today is done" : "Train today to keep it burning";
+  return `<section class="card streak-hero ${days ? "" : "cold"}"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${days}-day streak</b><small>${line} · ${plural(week, "workout")} this week${freezes ? ` · ${plural(freezes, "freeze")} banked ${I("snowflake", { cls: "ico-sm" })}` : ""}</small></div><ul class="week-strip" aria-label="This week">${strip}</ul></section>`;
 }
 // ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard) ----------
 const PRIORITY_LABEL = { muscle: "Build muscle", strength: "Get stronger", longevity: "Longevity", mobility: "Mobility", fatloss: "Lose fat", conditioning: "Conditioning", sport: "Sport performance" };
@@ -385,16 +405,16 @@ function settingsView() {
   const s = T().settings, p = cur();
   return `<div class="page">${title("Settings")}
   <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount">${badge(p, 36)}${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
-  <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label><p class="caption">Dark is the Forge look. Light keeps the same ember orange on a pale background. Match my device follows your phone or computer setting.</p></section>
+  <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label></section>
   ${phoneAppCard(s)}
-  <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label><p class="caption">Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically.</p></section>
+  <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
-  ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds (rest, Tabata and exercise timers)"], ["beepOnSilent", "Beep even with the silent switch on (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
-  <p class="caption">Between sets you hear one short beep; between exercises, three rising beeps and a longer buzz, and the bar says what is next. Warm-ups, stretches, cardio and walks never start a timer, and a superset only rests after the second exercise. Change or turn off one exercise's timer in its ⋯ menu during a workout. A Tabata has its own built-in timer with a different beep for go, rest, the last round and the finish; the same sound and vibration switches apply. If you are playing music or a podcast, timer beeps play over it and it keeps going. On an iPhone with the silent switch on, that means the beeps are silent. “Beep even with the silent switch on” makes them heard anyway, but then each beep pauses your music and you have to press play again: iPhone does not let a web app restart another app's audio.</p></section>
-  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, how your program protects you, and when to get medical care. It is built into the app and nothing is sent anywhere. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
-  <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label><p class="caption">An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device.</p></section>
+  ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
+  <p class="caption">Change one exercise's timer in its ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">To log pain, open an exercise's ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
   ${programmingCard()}
@@ -422,7 +442,7 @@ function phoneAppCard(s) {
   <label class="toggle"><span>Keep the screen on during workouts</span><input type="checkbox" name="keepAwake" ${s.keepAwake !== false ? "checked" : ""} data-change="setting"></label>
   <label class="toggle"><span>Timer alerts when you leave the app</span><input type="checkbox" name="bgAlerts" ${s.bgAlerts && NV.alertPermission() === "granted" ? "checked" : ""} data-change="setting"></label>
   <p class="caption">${esc(alertsLine(s))}</p>
-  <p class="caption">Works offline: once opened, the app and your program are saved on this device, so the gym's signal doesn't matter. Workouts you log offline sync to your account when you're back online. Vibration is under Workout Settings.</p></section>`;
+  <p class="caption">Works offline. Workouts sync when you're back online.</p></section>`;
 }
 async function askForAlerts() {
   const r = await NV.askAlertPermission();
@@ -436,16 +456,16 @@ function accountSheet() {
   <section class="form"><h3>Player</h3><div class="row-between">${badge(p, 48)}<b>${esc(p?.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p?.id}">Edit</button></div>
   <button class="btn" data-act="switchPlayer">Switch player</button>
   ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
-  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Moving addresses? Download one move file here, open the new address, and import it there: program, players, training log, nutrition and food diary data come along. Your account syncs separately when you sign in.</p><div class="row"><button class="btn" data-act="shortcuts">Keyboard shortcuts…</button></div><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">A backup holds this player's hero, quests, streak, program and training log. Import it on another device or browser to carry on there.</p></section>
+  <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Takes your program, training log and food diary with you.</p><div class="row"><button class="btn" data-act="shortcuts">Keyboard shortcuts…</button></div><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">Saves this player's whole history. Import it on any device.</p></section>
   <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
   <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
   <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
   <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-  <p class="caption">Titles and auras come from levels, achievements and seasons. Only ones you've earned are listed.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
+  <p class="caption">Earn more from levels, achievements and seasons.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
   ${goalLevelsSection(PG.normalizeAnswers(T().programming || {}), g.isPublic)}
   <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
-  <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">What to do about a sore spot, built into the app. Nothing is sent anywhere. Questions about the app: <a href="mailto:help@batesai.org">help@batesai.org</a>.</p></section>
+  <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">Questions? <a href="mailto:help@batesai.org">help@batesai.org</a></p></section>
   <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;
 }
 function talentsSheet() {
@@ -457,7 +477,7 @@ function talentsSheet() {
 }
 function avatarSheet(s) {
   const d = s.draft, step = AV.STEPS[s.step];
-  if (!step) return `<div class="sheet-wrap"><div class="sheet small center"><h2>Meet Your Avatar!</h2><p class="muted">This is your starting point. Watch it transform as you get stronger!</p>${AV.blobSvg(AV.evolved(d, G().level, G().totalVolume), 160)}<p class="caption">As you work out, your avatar gains muscle from the volume you lift and gets a face at level 3. New colours unlock with levels.</p><footer class="row-end"><button class="btn" data-act="avatarBack">Back</button><button class="btn primary" data-act="avatarSave">Save avatar</button></footer></div></div>`;
+  if (!step) return `<div class="sheet-wrap"><div class="sheet small center"><h2>Meet Your Avatar!</h2><p class="muted">This is your starting point. Watch it transform as you get stronger!</p>${AV.blobSvg(AV.evolved(d, G().level, G().totalVolume), 160)}<p class="caption">It gains muscle as you lift. New colours unlock with levels.</p><footer class="row-end"><button class="btn" data-act="avatarBack">Back</button><button class="btn primary" data-act="avatarSave">Save avatar</button></footer></div></div>`;
   const [key, q, sub, opts] = step;
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet">${I("close")}</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
   <div class="cards2">${opts.map(o => `<button class="goal ${d[key] === o ? "on" : ""}" data-act="avatarPick" data-k="${key}" data-v="${o}"><b>${o}</b></button>`).join("")}</div>
@@ -473,14 +493,14 @@ function playerEditor(s) {
   <div class="center">${badge({ id: p?.id, useGooglePic: canGoogle && useG, symbol: sym, colorIndex: col, avatarEmoji: emoji, avatarImg: img }, 84)}</div>
   ${canGoogle ? `<label class="toggle"><span>Use my Google picture</span><input type="checkbox" name="useGooglePic" data-change="pedGoogle" ${useG ? "checked" : ""}></label><p class="caption">From the Google account you signed in with. Turn it off to use the picture below.</p>` : ""}
   <h3>Profile picture</h3><div class="row2"><label class="btn file-btn">${I("camera")} Upload photo<input type="file" accept="image/png,image/jpeg,image/webp" data-change="pedPhoto" hidden></label></div>
-  ${img ? `<button class="btn sm" data-act="pedClearPhoto">Remove photo</button>` : ""}<p class="caption">Photos are shrunk to 128 × 128 and must end up under ${AVATAR_MAX_KB} KB. They stay on this device (and your account backup).</p>
+  ${img ? `<button class="btn sm" data-act="pedClearPhoto">Remove photo</button>` : ""}<p class="caption">Stays on this device and in your account backup.</p>
   ${badges.length ? `<p class="caption">Achievement badges you've unlocked:</p><div class="symgrid">${badges.map(b => `<button data-act="pedBadge" data-e="${b}" aria-label="Badge ${b}">${I(b)}</button>`).join("")}</div>` : ""}
   <label class="field">Name<input name="pname" value="${esc(s.draftName ?? p?.name ?? "")}" maxlength="40"></label>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}
   <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}" aria-label="Symbol ${e}">${I(e)}</button>`).join("")}</div>
   <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
   <label class="field">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-  <p class="caption">Optional. A PIN keeps a sibling from logging sets as you; it isn't a password.</p>
+  <p class="caption">Optional. Keeps someone else from logging sets as you.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePlayer" data-id="${p?.id || ""}">${p ? "Save" : "Create"}</button></footer></div></div>`;
 }
 function managePlayers() {
@@ -493,7 +513,7 @@ function pinSheet(s) {
 
 function restoreFailed() {
   return `<main class="center-card"><section class="card signin">${dragon(120)}<h1 class="grad">Couldn't load your account</h1>
-  <p class="muted">You're signed in, but your saved answers didn't load. Check your connection and try again, so you don't have to answer the questions twice.</p>
+  <p class="muted">Your answers didn't load. Check your connection and try again.</p>
   <button class="btn primary wide" data-act="retryRestore">Try again</button>
   <button class="btn link" data-act="skipRestore">Answer the questions instead</button></section></main>`;
 }
@@ -545,6 +565,7 @@ function paint() {
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
+  { const strip = document.querySelector(".subtabs"), on = strip?.querySelector(".on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2); } // the open page's name is always readable in the strip
   runAfterRender();
 }
 setRender(doRender);
@@ -609,8 +630,11 @@ Object.assign(actions, {
   obSkip() { // after the waiver: build a starter plan from what's filled in so far plus safe defaults
     const o = ob(); if (!o.waiver) return;
     if (!o.name.trim()) o.name = cur()?.name || "Athlete";
-    if (!/^\d+$/.test(o.age) || !(Number(o.age) > 0)) o.age = "30";
-    if (!(Number(o.weight) > 0)) o.weight = o.units === "metric" ? "77" : "170";
+    // The program needs numbers to start from. They are remembered as guesses, so nothing presents them as yours (nutrition asks instead).
+    o.assumed = [];
+    if (!/^\d+$/.test(o.age) || !(Number(o.age) > 0)) { o.age = "30"; o.assumed.push("age"); }
+    if (!(Number(o.weight) > 0)) { o.weight = o.units === "metric" ? "77" : "170"; o.assumed.push("weight"); }
+    if (!(obHeight(o) > 0)) { Object.assign(o, { ft: 5, inch: 7, cm: 170 }); o.assumed.push("height"); }
     if (!o.pursuit) o.goalSkipped = true;
     finishOnboarding({ skipped: true });
   },
@@ -734,7 +758,7 @@ function onChange(ev) {
   if (el.name === "units" && ui.stage === "app" && ui.tab === "settings") { G().units = el.value; persist(); render(); return; }
   if (el.name === "appTheme") { setTheme(el.value); render(); return; } // Appearance (7.56.0): Dark, Light or match the device
   if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
-  if (el.dataset.ob) { const o = ob(); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
+  if (el.dataset.ob) { const o = ob(); if (el.dataset.ob === "units" && el.value !== o.units) convertBody(o, el.value === "metric"); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
   const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
   if (fn) fn(el, ev);
 }
@@ -802,6 +826,7 @@ async function doCheckAuth() {
       ui.cloudStatus = "answers restored from your account"; persist();
     } else {
       const merged = cloudPlayer ? AS.mergeCloudSessions(store, id, cloudPlayer) : { added: 0, updated: 0, deleted: 0, needsPush: false };
+      relinkHistory();
       if (merged.added || merged.updated || merged.deleted) persist();
       // Both sides have answers: the most recently edited copy wins on every device (only when the save was read).
       const way = cloud ? AS.syncDecision(store, id, cloudPlayer) : "none";

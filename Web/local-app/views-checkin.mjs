@@ -59,21 +59,21 @@ export function checkinSheets(s) {
   if (s.name === "preCheck") {
     const d = s.d;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Quick check-in</h2><button class="x" data-act="ckPreSkip" aria-label="Skip">${I("close")}</button></header>
-    <p class="caption">A few taps so today's workouts fit how you feel. Asked once a day: later workouts today use these answers. Every answer is optional, and you can turn this off in Settings.</p>
+    <p class="caption">Today's workout adjusts to how you feel. All optional.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
     <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
     <p><b>Stress</b></p>${chips("stress", CK.STRESS, d.stress, "Stress")}
     <p><b>Anything going on today?</b></p>${conditionChips(d)}
-    <p class="caption">Pick any that apply. Today's workouts adjust to fit how you feel; tomorrow goes back to your normal program.</p>
+    <p class="caption">Pick any that apply.</p>
     <footer class="row-end"><button class="btn" data-act="ckPreSkip">Skip</button><button class="btn primary" data-act="ckPreSave">Start</button></footer></div></div>`;
   }
   if (s.name === "postCheck") {
     const d = s.d;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">${I("close")}</button></header>
-    <p class="caption">Your answers help your program fit you. Every answer is optional.</p>
+    <p class="caption">All optional.</p>
     <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
-    ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain is a stop sign. Log it on that lift (⋯ menu on the exercise) so your program swaps it out, and have a clinician look at it if it doesn't settle. This is not medical advice.</p>` : ""}
+    ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's ⋯ menu, and see a clinician if it doesn't settle.</p>` : ""}
     <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
     <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}

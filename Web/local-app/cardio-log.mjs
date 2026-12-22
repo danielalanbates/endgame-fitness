@@ -11,7 +11,7 @@
 import { isCardioExercise, isCardioSession, fmtDistance, fmtMinutes } from "./tools.mjs";
 
 export const M_PER_MI = 1609.344;
-const MAX_M = 1_000_000; // 1,000 km: anything beyond is a typo
+const MAX_M = 500_000; // 500 km: anything beyond is a typo
 const HR_MIN = 30, HR_MAX = 240;
 const done = x => x && x.completed !== false;
 
@@ -40,15 +40,18 @@ export function cleanCount(text, max) {
 
 /** Typed distance → metres. Accepts "3.1", "3,1", "5k", "5 km", "2 mi", "800 m". Blank → null (clears it); nonsense → undefined (leave as is). */
 export function toMeters(text, unit) {
-  const s = String(text ?? "").trim().toLowerCase().replace(",", ".");
+  let s = String(text ?? "").trim().toLowerCase();
   if (!s) return null;
+  // "1,500 m" is fifteen hundred metres; "3,1" and "1,500 km" keep the comma as a decimal point.
+  s = /^\d{1,3}(,\d{3})+\s*(m|meters?|metres?)$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
   const m = s.match(/^(\d+(?:\.\d+)?|\.\d+)\s*(km|k|mi|miles?|m|meters?|metres?)?$/);
   if (!m) return undefined;
   const n = Number(m[1]);
-  const per = m[2] === "km" || m[2] === "k" ? 1000 : /^mi/.test(m[2] || "") ? M_PER_MI : m[2] && /^m/.test(m[2]) ? 1 : unit === "kg" ? 1000 : M_PER_MI;
+  // A bare 400 or more is a track or rower distance in metres: nobody logs 1500 miles.
+  const per = !m[2] && n >= 400 && Number.isInteger(n) ? 1 : m[2] === "km" || m[2] === "k" ? 1000 : /^mi/.test(m[2] || "") ? M_PER_MI : m[2] && /^m/.test(m[2]) ? 1 : unit === "kg" ? 1000 : M_PER_MI;
   const meters = Math.round(n * per * 10) / 10;
   if (!(meters > 0)) return null;
-  return Math.min(MAX_M, meters);
+  return meters > MAX_M ? undefined : meters;
 }
 
 /** Metres → the number shown in the distance box ("3.1", "5", "0.25"); "" when there is none. */

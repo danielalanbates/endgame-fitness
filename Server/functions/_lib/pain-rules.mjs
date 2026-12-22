@@ -7,7 +7,7 @@ export const PAIN_WINDOW_DAYS = 60;
 // Timing is no longer asked (7.36.0): pain after a set and pain during it have the same effect on the program, and "next day" gave no extra
 // information. New entries are stored as "during"; the other two stay valid so entries logged before that still load and sync.
 export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
-export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head", "Abdomen", "Chest", "Other"]);
+export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest", "Other"]);
 const DAY = 86400;
 // How long a pain "stop" lasts. 28 days unless the caller passes `holdDays` (the app scales it by goal level: pain-hold.mjs).
 // The server never passes it, so its restrictions stay on the 28-day rule.

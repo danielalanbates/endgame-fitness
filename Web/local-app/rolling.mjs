@@ -10,6 +10,7 @@
 // day of a cycle. A missed day waits for the player: nothing in the program is silently dropped. Weekly programs (fixed weekdays)
 // are not touched by any of this.
 export const DAY = 864e5;
+const addDays = (ms, n) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); }; // calendar days, so a clock change cannot shift a rest day
 const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const dayNo = w => { const m = /^Day (\d+)/i.exec(String(w?.dayOfWeek || "")); return m ? Number(m[1]) : null; };
 
@@ -111,8 +112,8 @@ export function rollingState(t, now = Date.now()) {
     if (lapStartMs == null) lapStartMs = day;
     if (!e.skipped) lap.add(e.k); // a skipped day is passed over, never ticked
     last = { k: e.k, day, skipped: !!e.skipped };
-    if (e.k >= on) { finished = true; next = 1; openFrom = e.skipped ? day : day + (off + 1) * DAY; }
-    else { next = e.k + 1; openFrom = e.skipped ? day : day + DAY; }
+    if (e.k >= on) { finished = true; next = 1; openFrom = e.skipped ? day : addDays(day, off + 1); }
+    else { next = e.k + 1; openFrom = e.skipped ? day : addDays(day, 1); }
   }
   if (finished && today >= openFrom) { lap = new Set(); lapStartMs = null; } // rest is over: a fresh cycle, nothing ticked yet
 

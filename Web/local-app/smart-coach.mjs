@@ -2,6 +2,7 @@
 // estimated 1RM, plate rounding, exercise state, auto model choice, volume landmarks).
 // Dates are Unix seconds (web session.date). Weights are pounds, like the Mac app.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { stalledNow, creepingNow } from "./coach-summary.mjs";
 import { LB_PER_KG, toDisplay, fromDisplay, PLATES, isLowerBody, progressionStepLb, repRange as engineRepRange } from "./tools.mjs";
 
 const DAY = 86400;
@@ -66,21 +67,40 @@ export function roundToLoadable(pounds, unit, equipment = "barbell") {
 
 // ---------- State ----------
 const keyOf = e => e.key || e.exerciseID || e.name;
+/**
+ * Which progression a lift belongs to. The same lift can be planned twice a week, say 8–12 on one day and 10–15 on another; each
+ * range climbs on its own, because a weight that is right for one is wrong for the other. Myo-reps and rest-pause are judged by
+ * their first set only (the short sets after it are cut short on purpose), so they have a track of their own too.
+ */
+const CLUSTER = e => e?.protocol === "myo" || e?.protocol === "restpause";
+export const trackOf = e => e?.track || (CLUSTER(e) ? `c${e.activation ?? e.targetRepMax ?? 0}` : e?.targetRepMin > 0 ? `${e.targetRepMin}-${e.targetRepMax ?? e.targetRepMin}` : null);
 export function exposures(key, history, excluding = null) {
   const out = [];
   for (const session of [...history].sort((a, b) => a.date - b.date)) {
     if (session.id === excluding) continue;
-    const sets = session.exercises.filter(e => keyOf(e) === key).flatMap(e => e.sets.filter(s => s.completed !== false)).filter(s => s.reps > 0);
+    const mine = session.exercises.filter(e => keyOf(e) === key), done = e => e.sets.filter(s => s.completed !== false && s.reps > 0);
+    const sets = mine.flatMap(e => (CLUSTER(e) ? done(e).slice(0, 1) : done(e)));
     if (!sets.length) continue;
     const top = Math.max(...sets.map(s => s.weight || 0));
     const working = sets.filter(s => Math.abs((s.weight || 0) - top) < 0.01);
     const rirs = working.map(s => s.rir).filter(r => r != null);
     const best = Math.max(...sets.map(s => e1RM(s.weight, s.reps, s.rir)));
-    out.push({ date: session.date, topWeight: top, topReps: Math.max(...working.map(s => s.reps)), e1RM: best, workingSets: working,
+    const wave = mine.find(e => e.wave)?.wave || null; // the training max and reps this session was built from
+    out.push({ date: session.date, topWeight: top, topReps: Math.max(...working.map(s => s.reps)), meanReps: working.reduce((n, s) => n + s.reps, 0) / working.length,
+      e1RM: best, workingSets: working, allSets: sets, wave, track: mine.map(trackOf).find(Boolean) || null, deload: !!session.deload,
       averageRIR: rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null });
+  }
+  // Workouts saved before 7.98.0 do not say they were a deload week: half the sets at about 90% of the session before is one.
+  for (let i = 1; i < out.length; i++) {
+    const a = out[i - 1], b = out[i], ratio = a.topWeight > 0 ? b.topWeight / a.topWeight : 1;
+    if (!a.deload && a.workingSets.length > 1 && b.workingSets.length <= a.workingSets.length * 0.6 && ratio >= 0.85 && ratio <= 0.95) b.deload = true;
   }
   return out;
 }
+/** The sessions progress is judged on: everything but deload weeks (all of them when there is nothing else). */
+const workingExposures = ex => { const w = ex.filter(e => !e.deload); return w.length ? w : ex; };
+/** A session missed its reps: under the wave's own rep targets when it was a wave, under the rep range otherwise. */
+const missedReps = (e, repRange) => (e.wave?.reps ? e.wave.reps.some((r, i) => (e.allSets[i]?.reps ?? 0) < r) : !!repRange && e.workingSets.some(s => s.reps < repRange[0]));
 export function trendPerWeek(points) {
   if (points.length < 2) return 0;
   const first = points[0].date;
@@ -90,8 +110,11 @@ export function trendPerWeek(points) {
   if (!(den > 0)) return 0;
   return xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den * 7;
 }
-export function state(key, history, { repRange = null, excluding = null, now = Date.now() / 1000 } = {}) {
-  const ex = exposures(key, history, excluding);
+export function state(key, history, { repRange = null, excluding = null, now = Date.now() / 1000, track = null } = {}) {
+  const every = exposures(key, history, excluding), own = track ? every.filter(e => e.track === track) : every;
+  // Workouts that never saved a range (older ones, or typed in by hand) stand in until this range has a session of its own.
+  const all = own.length ? own : every.filter(e => !e.track).length ? every.filter(e => !e.track) : every, seeded = !own.length && all === every && every.length > 0 && !!track;
+  const ex = workingExposures(all);
   const last = ex[ex.length - 1];
   if (!last) return null;
   const recent = ex.slice(-2).map(e => e.e1RM);
@@ -99,27 +122,15 @@ export function state(key, history, { repRange = null, excluding = null, now = D
   const bestE1 = Math.max(...ex.map(e => e.e1RM));
   let bestSet = null, bestSetE1 = 0;
   for (const e of ex) for (const s of e.workingSets) { const v = e1RM(s.weight, s.reps); if (v > bestSetE1) { bestSetE1 = v; bestSet = s; } }
-  let stalled = false;
-  if (ex.length >= 4) {
-    const before = Math.max(0, ...ex.slice(0, -3).map(e => e.e1RM));
-    const lastThree = Math.max(0, ...ex.slice(-3).map(e => e.e1RM));
-    stalled = lastThree <= before * 1.005;
-  }
-  let missedTwice = false;
-  if (repRange && ex.length >= 2) missedTwice = ex.slice(-2).every(e => e.workingSets.some(s => s.reps < repRange[0]));
-  let creep = false;
-  const l3 = ex.slice(-3);
-  if (l3.length === 3 && l3.every(e => e.averageRIR != null)) {
-    const r = l3.map(e => e.averageRIR), w = l3.map(e => e.topWeight);
-    creep = r[1] <= r[0] && r[2] <= r[1] && r[0] - r[2] >= 2 && w[2] <= w[0] + 0.01;
-  }
+  const points = ex.map(e => ({ ...e, rir: e.averageRIR })), stalled = stalledNow(points), creep = creepingNow(points);
+  const missedTwice = ex.length >= 2 && ex.slice(-2).every(e => missedReps(e, repRange));
   let readiness = 100;
   if (missedTwice) readiness -= 30;
   if (creep) readiness -= 25;
   if (stalled) readiness -= 15;
   if (last.averageRIR != null && last.averageRIR < 1) readiness -= 10;
-  if ((now - last.date) / DAY > 14) readiness -= 15;
-  return { key, exposures: ex, e1RM: e1, bestE1RM: bestE1, bestSet, recentRIR: last.averageRIR, trendPerWeek: trendPerWeek(ex.slice(-6)),
+  if ((now - all.at(-1).date) / DAY > 14) readiness -= 15;
+  return { key, seeded, exposures: ex, e1RM: e1, bestE1RM: bestE1, bestSet, recentRIR: last.averageRIR, trendPerWeek: trendPerWeek(ex.slice(-6)),
     isStalled: stalled, missedRepsTwice: missedTwice, effortCreep: creep, readiness: Math.max(0, Math.min(100, readiness)),
     get needsDeload() { return this.missedRepsTwice || this.effortCreep; } };
 }
@@ -155,6 +166,23 @@ export const targetRPE = goal => (goal === "Get Stronger" ? 8.5 : goal === "Buil
 const num = v => (Math.round(v * 10) / 10).toLocaleString("en-US");
 const wtxt = (lb, unit) => `${num(toDisplay(lb, unit))} ${unit}`;
 
+/**
+ * The training max behind the waves (5/3/1): 90% of the estimated max to start with, then it moves by results, not by re-guessing
+ * from easy sets. One step up when a wave ends with its reps made, 10% down after two sessions short of their reps, sooner up when a
+ * last set shows more. Re-reading it from every session made it shrink each cycle, because a planned set never shows a full max.
+ */
+export function trainingMax(st, ctx, jump) {
+  const last = st.exposures.at(-1), prev = last.wave;
+  const shown = Math.round(Math.max(...st.exposures.slice(-4).map(e => e.e1RM)) * 0.9);
+  if (!(prev?.tm > 0)) return { tm: shown, note: "" };
+  if (st.missedRepsTwice && st.exposures.slice(-2).every(e => e.wave && Math.abs(e.wave.tm - prev.tm) < 0.01)) return { tm: prev.tm * 0.9, note: "A little lighter to get your reps back. " };
+  const starting = (ctx.cycleWeeks >= 8 ? ctx.weekInCycle : ctx.weekInCycle % 3) === 0;
+  let tm = prev.tm;
+  if (starting && prev.week > 0 && !missedReps(last, null)) tm += jump;
+  if (last.e1RM * 0.9 > tm + jump / 2) tm = Math.min(Math.round(last.e1RM * 0.9), prev.tm + jump * 2);
+  return { tm, note: tm > prev.tm + 0.01 ? "Weights go up. " : "" };
+}
+
 /** SmartCoach.prescribe. `exercise` is a web exercise (core.makeExercise shape). */
 export function prescribe(exercise, history, ctx, { excluding = null, now = Date.now() / 1000, equipment = null } = {}) {
   const tracking = exercise.tracking || "weighted";
@@ -163,10 +191,10 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
   let range = engineRepRange(exercise);
   if (jointSafe && range[0] < 8) range = [8, Math.max(12, range[1])];
   const effortCap = jointSafe ? 7.5 : null;
-  const st = state(keyOf(exercise), history, { repRange: range, excluding, now });
+  const st = state(keyOf(exercise), history, { repRange: range, excluding, now, track: trackOf(exercise) });
   // Wave and block schemes (5/3/1-style and 8/5/2 reps, % of training max) are for heavy strength lifts. On an accessory they
   // ignore the planned range (2-rep sets on leg extensions), so accessories progress through their own range instead.
-  const picked = resolvedModel(ctx, st), model = picked === "waves" && !exercise.heavy ? "double" : picked;
+  const picked = resolvedModel(ctx, st), model = picked === "waves" && !(exercise.heavy && range[0] < 10) ? "double" : picked; // a heavy lift planned at 10–15 reps keeps its reps too
   const unit = ctx.unit;
   const eq = equipment ?? (tracking === "bodyweight" ? "body only" : "barbell");
   const jump = progressionStepLb(isLowerBody(exercise.primaryMuscles), unit);
@@ -176,57 +204,81 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
   const P = (m, kind, sets, rpe, reason) => ({ model: m, kind, sets, targetRPE: rpe, reason, topLoad: Math.max(...sets.map(s => s.weightLb)), topReps: sets.at(-1).reps });
   const last = st?.exposures.at(-1);
   if (!st || !last) {
-    if (exercise.targetLoadLb > 0) return P(model, "baseline", rows(range[0], rnd(exercise.targetLoadLb)), null, "Program load. Today sets your baseline.");
+    if (exercise.targetLoadLb > 0) return P(model, "baseline", rows(range[0], rnd(exercise.targetLoadLb)), null, "Your starting weight. Change it if it feels off.");
     return null;
   }
   const top = last.topWeight, bw = top <= 0;
-  if (isDeloadWeek(ctx)) {
-    const l = bw ? 0 : rnd(top * 0.9);
-    return P(model, "deload", rows(range[0], l, Math.max(1, Math.floor((setCount + 1) / 2))), 6, `Deload week: half the sets${bw ? "" : " at ~90%"}, stop well short of failure.`);
+  // First time at this rep range, but the lift is known: start from what it has shown elsewhere, at the effort planned.
+  if (st.seeded && !bw && st.e1RM > 0) {
+    const rir = Number.isFinite(exercise.targetRir) ? exercise.targetRir : 2, dl = isDeloadWeek(ctx), l = rnd(load(st.e1RM, range[0], 10 - rir) * (dl ? 0.9 : 1));
+    return P(model === "waves" ? "double" : model, dl ? "deload" : "baseline", rows(range[0], l, dl ? Math.max(1, Math.floor((setCount + 1) / 2)) : setCount), effortCap, `First time at ${range[0]}–${range[1]} reps.`);
   }
-  if (st.needsDeload && !bw) {
+  // A 5/3/1-style lift is judged by its own waves: a planned single is not a missed rep range.
+  const waved = model === "waves" && !bw, needsDeload = st.needsDeload && !(waved && !st.effortCreep && !st.exposures.slice(-2).every(e => e.wave));
+  const wv = waved ? trainingMax(st, ctx, jump) : null;
+  if (isDeloadWeek(ctx)) {
+    if (wv) { const l = rnd(wv.tm * 0.7); return P(model, "deload", rows(range[0], l, Math.max(1, Math.floor((setCount + 1) / 2))), 6, "Lighter week: half the sets, nothing hard."); }
+    const l = bw ? 0 : rnd(top * 0.9);
+    return P(model, "deload", rows(range[0], l, Math.max(1, Math.floor((setCount + 1) / 2))), 6, "Lighter week: half the sets, nothing hard.");
+  }
+  if (needsDeload && !bw && !waved) {
     const l = rnd(top * 0.9);
-    const why = st.missedRepsTwice ? `missed the bottom of ${range[0]}–${range[1]} two sessions running` : "effort has climbed three sessions at the same load";
-    return P(model, "deload", rows(range[0], l, Math.max(1, setCount - 1)), 7, `−10% to ${wtxt(l, unit)}: ${why}. One lighter session, then build back.`);
+
+    return P(model, "deload", rows(range[0], l, Math.max(1, setCount - 1)), 7, `Down to ${wtxt(l, unit)} today. Hit every rep, then build back up.`);
   }
   const working = last.workingSets;
+  // Logged effort beats a fixed step: two or more reps further from failure than planned means the load is too light, so it goes
+  // straight to what the set showed, at most 10% at a time. This is also how a load that fell too far climbs back quickly.
+  const plannedRir = Number.isFinite(exercise.targetRir) ? exercise.targetRir : 2, jumpTo = reps => {
+    if (jointSafe || last.averageRIR == null || last.averageRIR < plannedRir + 2 || !working.every(s => s.reps >= reps)) return null;
+    const l = rnd(Math.min(top * 1.1, load(last.e1RM, reps, 10 - plannedRir)));
+    return l > top + jump ? l : null;
+  };
+  const tooLight = l => `Up ${wtxt(l - top, unit)}: you had plenty left last time.`;
   const allHitTop = working.every(s => s.reps >= range[1] && (s.rir ?? 2) >= (jointSafe ? 2 : 1));
   switch (model) {
     case "linear": case "auto": {
       const reps = range[0];
-      if (bw) { const best = Math.max(reps, ...working.map(s => s.reps)); return P("linear", "bodyweight", rows(Math.min(best + 1, range[1] + 5), 0), effortCap, `Bodyweight: add a rep per set. Last best ${best}.`); }
-      if (st.isStalled) { const l = rnd(top * 0.9); return P("linear", "reset", rows(reps, l), effortCap, `Reset −10% to ${wtxt(l, unit)}: no gain in 3 sessions. You'll pass the old weight in a few weeks.`); }
-      if (working.every(s => s.reps >= reps)) { const l = rnd(top + jump); return P("linear", "increase", rows(reps, l), effortCap, `+${wtxt(l - top, unit)}: hit ${working.length}×${reps} at ${wtxt(top, unit)} last time.`); }
-      return P("linear", "hold", rows(reps, top), effortCap, `Same weight: last time fell short of ${reps} on a set. Complete every set to move up.`);
+      if (bw) { const best = Math.max(reps, ...working.map(s => s.reps)); return P("linear", "bodyweight", rows(Math.min(best + 1, range[1] + 5), 0), effortCap, `Add a rep to each set. Your best is ${best}.`); }
+      const light = jumpTo(reps); if (light) return P("linear", "increase", rows(reps, light), effortCap, tooLight(light));
+      if (st.isStalled && rnd(top * 0.9) < top) { const l = rnd(top * 0.9); return P("linear", "reset", rows(reps, l), effortCap, `Down to ${wtxt(l, unit)} to build past your old best.`); }
+      if (working.every(s => s.reps >= reps)) { const l = rnd(top + jump); return P("linear", "increase", rows(reps, l), effortCap, `Up ${wtxt(l - top, unit)}: you hit every set last time.`); }
+      return P("linear", "hold", rows(reps, top), effortCap, `Same weight. Hit ${reps} on every set to move up.`);
     }
     case "double": {
-      if (st.isStalled && !bw) { const l = rnd(top * 0.9); return P("double", "reset", rows(range[0], l), effortCap, `Reset −10% to ${wtxt(l, unit)}: no gain in 3 sessions. Work back up the ${range[0]}–${range[1]} range.`); }
+      const light = bw ? null : jumpTo(range[0]); if (light) return P("double", "increase", rows(range[0], light), effortCap, tooLight(light));
+      if (st.isStalled && !bw && rnd(top * 0.9) < top) { const l = rnd(top * 0.9); return P("double", "reset", rows(range[0], l), effortCap, `Down to ${wtxt(l, unit)} to build past your old best.`); }
       if (allHitTop) {
-        if (bw) return P("double", "bodyweight", rows(range[1], 0), effortCap, "Top of the range on every set: add load or a harder variation.");
+        if (bw) return P("double", "bodyweight", rows(range[1], 0), effortCap, "Ready for more weight or a harder variation.");
         const l = rnd(top + jump);
-        return P("double", "increase", rows(range[0], l), effortCap, `+${wtxt(l - top, unit)}: every set reached ${range[1]} last time. Back to ${range[0]} reps.`);
+        return P("double", "increase", rows(range[0], l), effortCap, `Up ${wtxt(l - top, unit)}, back to ${range[0]} reps.`);
       }
       const best = Math.max(range[0], ...working.map(s => s.reps));
       const next = Math.min(Math.max(best + 1, range[0]), range[1]);
-      return P("double", "addReps", rows(next, top), effortCap, `Same weight, aim for ${next} reps. Reach ${range[1]} on every set and the load goes up.`);
+      return P("double", "addReps", rows(next, top), effortCap, `Same weight, aim for ${next} reps.`);
     }
     case "rpe": {
-      if (bw) return P("rpe", "bodyweight", rows(range[1], 0), 8, "Bodyweight: stop each set with about 2 reps left.");
+      if (bw) return P("rpe", "bodyweight", rows(range[1], 0), 8, "Stop each set with about 2 reps left.");
       let rpe = targetRPE(ctx.goal); if (st.isStalled) rpe -= 1;
-      const reps = ctx.goal === "Get Stronger" ? range[0] : Math.floor((range[0] + range[1]) / 2);
+      let reps = ctx.goal === "Get Stronger" ? range[0] : Math.floor((range[0] + range[1]) / 2);
       const l = rnd(load(st.e1RM, reps, rpe));
-      return P("rpe", "autoregulated", rows(reps, l), rpe, `${reps} reps @ RPE ${num(rpe)} from e1RM ${wtxt(st.e1RM, unit)}.${st.isStalled ? " Stalled 3 sessions, so one point easier this time." : ""} Log RIR so the next load adjusts.`);
+      // The next weight up is out of reach (a 5 lb step on a 15 lb dumbbell is a third): add reps until it is not.
+      if (Math.abs(l - top) < 0.01 && last.topReps >= reps && working.every(s => s.reps >= reps && (s.rir ?? 0) >= 1)) {
+        const more = Math.min(last.topReps + 1, Math.max(range[1], reps + 3));
+        if (more > reps) return P("rpe", "addReps", rows(more, top), null, `Same weight, aim for ${more} reps.`);
+      }
+      return P("rpe", "autoregulated", rows(reps, l), rpe, `Aim for ${reps} reps, stopping with about ${Math.max(0, Math.round(10 - rpe))} left.`);
     }
     case "waves": {
-      if (bw) { const best = Math.max(range[0], ...working.map(s => s.reps)); return P("waves", "bodyweight", rows(best + 1, 0), null, "Bodyweight: waves need a load. Add a rep per set."); }
-      const tm = st.e1RM * 0.9;
+      if (bw) { const best = Math.max(range[0], ...working.map(s => s.reps)); return P("waves", "bodyweight", rows(best + 1, 0), null, "Add a rep to each set."); }
+      const { tm, note } = wv;
       if (ctx.cycleWeeks >= 8) {
         const b = block(ctx.weekInCycle, ctx.cycleWeeks), s = blockScheme(b), l = rnd(tm * s.pct);
-        return P("waves", "percentage", rows(s.reps, l, s.sets), null, `${b} block: ${s.sets}×${s.reps} at ${Math.round(s.pct * 100)}% of training max ${wtxt(tm, unit)}.`);
+        return { ...P("waves", "percentage", rows(s.reps, l, s.sets), null, `${note}${s.sets} sets of ${s.reps}.`), wave: { tm, week: ctx.weekInCycle, reps: Array.from({ length: s.sets }, () => s.reps) } };
       }
       const wk = ctx.weekInCycle % 3;
       const plan = WAVE_WEEKS[wk].map(([pct, reps]) => ({ reps, weightLb: rnd(tm * pct) }));
-      return P("waves", "percentage", plan, null, `Wave week ${wk + 1}: ramp to ${Math.round(WAVE_WEEKS[wk][2][0] * 100)}% of training max ${wtxt(tm, unit)}. Last set: as many good reps as you can.`);
+      return { ...P("waves", "percentage", plan, null, `${note}Build up each set. On the last one, get as many good reps as you can.`), wave: { tm, week: wk, reps: plan.map(s => s.reps) } };
     }
   }
   return null;
