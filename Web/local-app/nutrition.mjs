@@ -227,25 +227,6 @@ const PLAN_MAX = { "rice-cooked": 500, oats: 120, bread: 150, lentils: 300, bana
 /** One day built to the targets: each meal gets a protein, a carb and, where fat is still short, fat sources, sized to
  *  that meal's share. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
 
-/** Swap one planned row for something else that fits the same slot: same role, closest calories, never a food
- *  already in the plan and never a blocked food. Sizes to the row's calories. Null when nothing fits. Pure. */
-export function swapPlanRow(plan, i, settings, foods = FOODS) {
-  const row = plan?.[Number(i)];
-  if (!row || !(row.kcal > 0)) return null;
-  const usual = mealName(row.meal), kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
-  const role = FITS[row.role] ? row.role : "protein";
-  const inPlan = new Set(plan.map(r => r.foodId));
-  const ok = f => f.id !== row.foodId && !inPlan.has(f.id) && checkFood(f, settings).ok;
-  const listed = PLAN_PICKS[role][kind].map(id => foods.find(f => f.id === id)).filter(f => f && ok(f));
-  const pool = listed.length ? listed : foods.filter(f => ok(f) && FITS[role](f));
-  const cands = pool.length ? pool : foods.filter(f => ok(f));
-  if (!cands.length) return null;
-  const density = row.grams > 0 ? (row.kcal / row.grams) * 100 : null;
-  cands.sort((a, b) => Math.abs(a.kcal - (density ?? a.kcal)) - Math.abs(b.kcal - (density ?? b.kcal)));
-  const sel = cands[0];
-  const g = Math.max(5, Math.min(PLAN_MAX[sel.id] ?? 400, Math.round(((row.kcal / sel.kcal) * 100) / 5) * 5));
-  return { ...row, foodId: sel.id, name: sel.name, grams: g, role, serving: exactServing(sel, g), ...scaleFood(sel, g) };
-}
 export function planDay(targets, settings, foods = FOODS, logged = []) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };

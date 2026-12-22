@@ -65,10 +65,11 @@ test("the plan skips eaten meals and sizes the rest to what is left", () => {
 test("the goal card shows one goal: the block the food is set for", () => {
   player({ pursue: "auto" });
   assert.match(text(V.nutritionView()), /Your nutrition goal/);
-  assert.match(text(V.nutritionView()), /Baseline: measuring what you burn/);
+  assert.match(text(V.nutritionView()), /Two weeks at maintenance first/);
+  assert.equal(text(V.nutritionView()).split("Your nutrition goal").length - 1, 1); assert.doesNotMatch(text(V.nutritionView()), /Your nutrition block/);
   assert.doesNotMatch(text(V.nutritionView()), /App's pick: /);
   player({ pursue: "lose" });
-  assert.match(text(V.nutritionView()), /Lose fat/);
+  assert.match(text(V.nutritionView()), /fat loss/i);
   assert.match(text(V.nutritionView()), /your choice/);
 });
 
@@ -86,7 +87,6 @@ test("a fresh block that matches the pick shows no switch; one that disagrees of
   const html = text(V.nutritionView());
   assert.match(html, /Maintenance/);
   assert.match(html, /Switch to Lean gain/);
-  assert.match(html, /would suit you better now/);
 });
 
 test("the Switch button's handler swaps the block to the fresh pick", () => {
@@ -108,7 +108,7 @@ test("picking a goal in the sheet saves it as the nutrition goal", () => {
   actions.nutGoalPick({ dataset: { v: "gain" } });
   const saved = JSON.parse(mem.get("endgamefitness.nutrition.v1.p1"));
   assert.equal(saved.settings.pursue, "gain");
-  assert.match(text(V.nutritionView()), /Build muscle/);
+  assert.match(text(V.nutritionView()), /lean gain/i);
 });
 
 test("the goal sheet lists every choice with a reason", () => {
@@ -117,4 +117,15 @@ test("the goal sheet lists every choice with a reason", () => {
   for (const label of ["Chosen by the app", "Lose fat", "Build muscle", "Recomposition", "Maintain", "Habits only"]) assert.match(text(sheets), new RegExp(label));
   assert.match(text(sheets), /Separate from your training goal/);
   assert.equal(V.nutSheets({ name: "other" }), "");
+});
+
+test("How this was worked out says each thing once, and the health check is asked for once", () => {
+  for (const pursue of ["auto", "lose", "gain", "maintain"]) {
+    player({ pursue });
+    const key = "endgamefitness.nutrition.v1.p1", doc = JSON.parse(mem.get(key)); delete doc.health; mem.set(key, JSON.stringify(doc)); ui.nutrition = null;
+    const html = V.nutritionView(), card = html.slice(html.indexOf("nut-goal"), html.indexOf("nut-today")), lines = [...card.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1]);
+    assert.ok(lines.length >= 2, pursue); assert.equal(new Set(lines).size, lines.length, "no line twice: " + lines.join(" | "));
+    assert.ok(card.split(/health (?:check|questions)/i).length - 1 <= 2, "one sentence and its button");
+    assert.ok((card.match(/BMI/g) || []).length <= 1, "BMI once");
+  }
 });

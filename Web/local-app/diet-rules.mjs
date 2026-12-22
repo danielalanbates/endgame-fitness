@@ -20,39 +20,55 @@ export const RULE_GROUPS = [
   { key: 'bannedOther', label: 'Other foods to avoid' },
 ];
 
+const FISH = ['fish', 'salmon', 'tuna', 'cod', 'haddock', 'trout', 'tilapia', 'anchovy', 'anchovies', 'sardine', 'mackerel', 'herring', 'halibut', 'bass', 'pollock', 'catfish', 'snapper', 'swordfish', 'mahi', 'surimi', 'worcestershire', 'caviar', 'roe',
+  'eel', 'flounder', 'sole', 'smelt', 'perch', 'grouper', 'monkfish', 'barramundi', 'branzino', 'bream', 'whiting', 'walleye', 'sturgeon', 'turbot', 'mullet', 'rockfish', 'whitefish', 'lingcod', 'lox', 'gravlax', 'bonito', 'dashi', 'kipper'];
+const SHELLFISH = ['shellfish', 'shrimp', 'prawn', 'crab', 'lobster', 'crayfish', 'crawfish', 'langoustine', 'krill', 'clam', 'mussel', 'oyster', 'scallop', 'squid', 'calamari', 'octopus', 'cuttlefish', 'abalone', 'cockle', 'whelk', 'escargot', 'conch', 'snail', 'scampi', 'sea urchin', 'geoduck'];
+const CHEESES = ['mozzarella', 'parmesan', 'parmigiano', 'parmigiana', 'cheddar', 'feta', 'ricotta', 'brie', 'camembert', 'gouda', 'provolone', 'gruyere', 'gorgonzola', 'roquefort', 'stilton', 'mascarpone', 'queso', 'cotija', 'halloumi', 'havarti', 'pecorino', 'manchego', 'burrata', 'edam', 'emmental', 'asiago', 'monterey jack', 'pepper jack', 'muenster', 'cheesecake', 'cheeseburger'];
+const MORE_MEAT = ['bison', 'goat', 'rabbit', 'quail', 'pheasant', 'ostrich', 'emu', 'elk', 'moose', 'caribou', 'squab', 'bologna', 'frankfurter', 'wiener', 'liverwurst', 'pancetta', 'kielbasa', 'brisket', 'foie gras', 'liver', 'tripe', 'giblet', 'gizzard'];
+const NOT_MEAT = ['goat milk', 'goat s milk', 'goat cheese', 'goat s cheese', 'cheese goat', 'milk goat', 'goat yogurt', 'quail egg'];
+const BAKED = ['cake', 'cookie', 'muffin', 'brownie', 'pancake', 'waffle', 'crepe', 'doughnut', 'donut', 'scone', 'french toast'];
+const NOT_BAKED = ['rice cake', 'corn cake', 'fish cake', 'pumpkin pie spice', 'pancake syrup'];
+const NOT_WHEAT_FLOUR = ['buckwheat', 'rice flour', 'almond flour', 'coconut flour', 'oat flour', 'corn flour', 'chickpea flour', 'tapioca flour', 'potato flour', 'cassava flour', 'sorghum flour', 'lentil flour',
+  'arrowroot flour', 'banana flour', 'tiger nut flour', 'quinoa flour', 'millet flour', 'teff flour', 'amaranth flour', 'flaxseed flour', 'flax flour', 'hemp flour', 'peanut flour', 'cashew flour', 'hazelnut flour', 'pea flour', 'soy flour', 'bean flour', 'masa flour', 'yuca flour', 'sweet potato flour', 'plantain flour', 'flour free', 'grain free flour'];
+const FLOUR_DISHES = [...BAKED, 'pretzel', 'cracker', 'biscuit', 'crouton', 'panko', 'stuffing', 'lasagna', 'ravioli', 'tortellini', 'dumpling', 'gnocchi', 'wonton', 'egg roll', 'bun', 'dinner roll', 'toast', 'sandwich', 'hamburger', 'cheeseburger', 'burrito', 'quesadilla', 'quiche', 'pie', 'pastry', 'danish',
+  'soy sauce', 'teriyaki', 'hoisin', 'tempura', 'breaded', 'battered', 'lo mein', 'chow mein', 'corn dog', 'chicken nugget', 'fish stick', 'naan', 'roti', 'chapati', 'matzo', 'challah', 'baguette', 'ciabatta', 'sourdough', 'stroganoff', 'calzone', 'baklava', 'twix', 'kit kat'];
+const NOT_FLOUR = [...NOT_BAKED, 'rice cracker', 'shepherd s pie', 'cottage pie'];
+
 /**
- * Ready-made term lists. `except` holds phrases that contain a term but are
+ * Ready-made term lists. `usually` holds dishes normally made with the allergen though their name does not say so ("alfredo",
+ * "Snickers"). They count only when there is no ingredient list to read, and not when the name says it is free of it (`free`). `except` holds phrases that contain a term but are
  * not that food ("peanut butter" is not dairy butter). `passIf` holds words
  * that, when the food says them of itself ("vegan meatballs"), satisfy a diet
  * preset outright; presets it `includes` inherit that. Allergen presets used
  * on their own have no passIf: a label claim is not checked against them.
  */
 export const PRESETS = [
-  { id: 'milk', kind: 'allergen', label: 'Milk', terms: ['milk', 'cream', 'butter', 'buttermilk', 'cheese', 'whey', 'casein', 'caseinate', 'lactose', 'lactalbumin', 'yogurt', 'yoghurt', 'ghee', 'curd', 'custard', 'kefir', 'paneer', 'dairy', 'milkfat', 'half and half'],
-    except: ['almond milk', 'oat milk', 'soy milk', 'soya milk', 'coconut milk', 'rice milk', 'cashew milk', 'hemp milk', 'pea milk', 'macadamia milk', 'hazelnut milk', 'coconut cream', 'peanut butter', 'almond butter', 'cashew butter', 'nut butter', 'seed butter', 'sunflower butter', 'cocoa butter', 'shea butter', 'apple butter', 'cream of tartar', 'cream of wheat', 'ice cream salt', 'bean curd', 'lemon curd', 'milk thistle'] },
-  { id: 'egg', kind: 'allergen', label: 'Eggs', terms: ['egg', 'eggnog', 'albumin', 'albumen', 'mayonnaise', 'meringue', 'ovalbumin', 'lysozyme'], except: ['egg free', 'eggplant'] },
-  { id: 'peanut', kind: 'allergen', label: 'Peanuts', terms: ['peanut', 'groundnut', 'arachis'], except: [] },
-  { id: 'treenut', kind: 'allergen', label: 'Tree nuts', terms: ['almond', 'walnut', 'cashew', 'pecan', 'pistachio', 'hazelnut', 'filbert', 'macadamia', 'brazil nut', 'pine nut', 'praline', 'marzipan', 'nougat', 'gianduja', 'tree nut', 'nut'],
+  { id: 'milk', kind: 'allergen', label: 'Milk', terms: ['milk', 'cream', 'butter', 'buttermilk', 'cheese', 'whey', 'casein', 'caseinate', 'lactose', 'lactalbumin', 'yogurt', 'yoghurt', 'ghee', 'curd', 'custard', 'kefir', 'paneer', 'dairy', 'milkfat', 'half and half', ...CHEESES, 'skyr', 'quark', 'gelato', 'milkshake', 'dulce de leche'], free: ['dairy free', 'milk free', 'nondairy', 'non dairy', 'vegan', 'plant based', 'oat milk', 'almond milk', 'soy milk', 'soya milk', 'coconut milk', 'rice milk', 'cashew milk'],
+    usually: [...BAKED, 'alfredo', 'pizza', 'lasagna', 'quiche', 'ranch', 'caesar', 'pesto', 'latte', 'cappuccino', 'mocha', 'pudding', 'caramel', 'toffee', 'fudge', 'snickers', 'reese', 'twix', 'kit kat', 'milky way', 'butterfinger', 'hershey', 'nutella', 'm m', 'brioche', 'croissant', 'biscuit', 'mashed potato', 'stroganoff', 'tikka masala', 'korma', 'tiramisu', 'tzatziki', 'bechamel', 'enchilada', 'quesadilla', 'nacho', 'calzone', 'cannoli', 'souffle', 'chowder'],
+    except: [...NOT_BAKED, 'almond milk', 'oat milk', 'soy milk', 'soya milk', 'coconut milk', 'rice milk', 'cashew milk', 'hemp milk', 'pea milk', 'macadamia milk', 'hazelnut milk', 'coconut cream', 'peanut butter', 'almond butter', 'cashew butter', 'nut butter', 'seed butter', 'sunflower butter', 'cocoa butter', 'shea butter', 'apple butter', 'cream of tartar', 'cream of wheat', 'ice cream salt', 'bean curd', 'lemon curd', 'milk thistle'] },
+  { id: 'egg', kind: 'allergen', label: 'Eggs', terms: ['egg', 'eggnog', 'albumin', 'albumen', 'mayonnaise', 'mayo', 'meringue', 'ovalbumin', 'lysozyme', 'omelet', 'omelette', 'frittata', 'quiche', 'aioli', 'hollandaise', 'custard'], free: ['egg free', 'eggless', 'vegan', 'plant based'],
+    usually: [...BAKED, 'brioche', 'challah', 'carbonara', 'meatloaf', 'souffle', 'tiramisu', 'cheesecake', 'potato salad', 'macaroni salad', 'tuna salad', 'chicken salad', 'coleslaw', 'tartar sauce', 'caesar', 'ranch', 'pad thai', 'fried rice', 'tempura', 'crab cake', 'paella'], except: [...NOT_BAKED, 'egg free', 'eggplant'] },
+  { id: 'peanut', kind: 'allergen', label: 'Peanuts', terms: ['peanut', 'groundnut', 'arachis'], free: ['peanut free', 'nut free'], usually: ['snickers', 'reese', 'butterfinger', 'baby ruth', 'payday', 'nutter butter', 'pad thai', 'satay'], except: [] },
+  { id: 'treenut', kind: 'allergen', label: 'Tree nuts', terms: ['almond', 'walnut', 'cashew', 'pecan', 'pistachio', 'hazelnut', 'filbert', 'macadamia', 'brazil nut', 'pine nut', 'praline', 'marzipan', 'nougat', 'gianduja', 'tree nut', 'nut', 'nutella', 'ferrero rocher'], free: ['nut free'], usually: ['pesto', 'baklava', 'granola', 'trail mix', 'biscotti', 'amaretti'],
     except: ['nutmeg', 'coconut', 'water chestnut', 'butternut', 'doughnut', 'donut', 'peanut', 'nut free', 'tiger nut'] },
-  { id: 'soy', kind: 'allergen', label: 'Soy', terms: ['soy', 'soya', 'soybean', 'edamame', 'tofu', 'tempeh', 'miso', 'tamari', 'natto'], except: [] },
+  { id: 'soy', kind: 'allergen', label: 'Soy', terms: ['soy', 'soya', 'soybean', 'edamame', 'tofu', 'tempeh', 'miso', 'tamari', 'natto', 'hoisin', 'textured vegetable protein'], free: ['soy free'], usually: ['teriyaki', 'lo mein', 'chow mein', 'kung pao', 'general tso'], except: [] },
   { id: 'wheat', kind: 'allergen', label: 'Wheat', terms: ['wheat', 'flour', 'semolina', 'durum', 'spelt', 'farro', 'kamut', 'einkorn', 'bulgur', 'couscous', 'seitan', 'breadcrumb', 'graham', 'bread', 'bagel', 'pizza', 'pasta', 'spaghetti', 'macaroni', 'penne', 'fettuccine', 'linguine', 'noodle', 'ramen', 'udon', 'pita', 'croissant', 'brioche', 'focaccia'],
-    except: ['buckwheat', 'rice flour', 'almond flour', 'coconut flour', 'oat flour', 'corn flour', 'chickpea flour', 'tapioca flour', 'potato flour', 'cassava flour', 'sorghum flour', 'lentil flour',
-      'arrowroot flour', 'banana flour', 'tiger nut flour', 'quinoa flour', 'millet flour', 'teff flour', 'amaranth flour', 'flaxseed flour', 'flax flour', 'hemp flour', 'peanut flour', 'cashew flour', 'hazelnut flour', 'pea flour', 'soy flour', 'bean flour', 'masa flour', 'yuca flour', 'sweet potato flour', 'plantain flour', 'flour free', 'grain free flour'] },
-  { id: 'fish', kind: 'allergen', label: 'Fish', terms: ['fish', 'salmon', 'tuna', 'cod', 'haddock', 'trout', 'tilapia', 'anchovy', 'anchovies', 'sardine', 'mackerel', 'herring', 'halibut', 'bass', 'pollock', 'catfish', 'snapper', 'swordfish', 'mahi', 'surimi', 'worcestershire', 'caviar', 'roe'], except: ['shellfish', 'crayfish', 'cuttlefish', 'fish free'] },
-  { id: 'shellfish', kind: 'allergen', label: 'Shellfish', terms: ['shellfish', 'shrimp', 'prawn', 'crab', 'lobster', 'crayfish', 'crawfish', 'langoustine', 'krill', 'clam', 'mussel', 'oyster', 'scallop', 'squid', 'calamari', 'octopus', 'cuttlefish', 'abalone', 'cockle', 'whelk', 'escargot'], except: ['oyster mushroom', 'crab apple'] },
-  { id: 'sesame', kind: 'allergen', label: 'Sesame', terms: ['sesame', 'tahini', 'benne', 'gomasio'], except: [] },
-  { id: 'gluten', kind: 'allergen', label: 'Gluten', terms: ['gluten', 'wheat', 'barley', 'rye', 'malt', 'triticale', 'spelt', 'farro', 'kamut', 'einkorn', 'semolina', 'durum', 'bulgur', 'couscous', 'seitan', 'breadcrumb', 'graham', 'brewer s yeast', 'bread', 'bagel', 'pizza', 'pasta', 'spaghetti', 'macaroni', 'penne', 'fettuccine', 'linguine', 'noodle', 'ramen', 'udon', 'beer', 'ale', 'lager', 'stout', 'pita', 'croissant', 'brioche', 'focaccia'],
-    except: ['buckwheat', 'gluten free bread', 'gluten free bagel', 'gluten free pizza', 'gluten free pasta', 'gluten free beer', 'gluten free', 'maltodextrin', 'maltitol', 'maltose', 'nonalcoholic beer', 'non alcoholic beer', 'alcohol free beer'] },
+    free: ['wheat free', 'gluten free'], usually: FLOUR_DISHES, except: [...NOT_WHEAT_FLOUR, ...NOT_FLOUR] },
+  { id: 'fish', kind: 'allergen', label: 'Fish', terms: FISH, usually: ['caesar', 'paella', 'bouillabaisse', 'cioppino', 'sushi', 'ceviche', 'kimchi'], except: ['shellfish', 'crayfish', 'cuttlefish', 'fish free'] },
+  { id: 'shellfish', kind: 'allergen', label: 'Shellfish', terms: SHELLFISH, usually: ['paella', 'gumbo', 'jambalaya', 'bouillabaisse', 'cioppino', 'etouffee', 'ceviche', 'seafood', 'sushi'], except: ['oyster mushroom', 'crab apple'] },
+  { id: 'sesame', kind: 'allergen', label: 'Sesame', terms: ['sesame', 'tahini', 'benne', 'gomasio', 'hummus', 'halva'], usually: ['falafel', 'baba ghanoush', 'everything bagel'], except: [] },
+  { id: 'gluten', kind: 'allergen', label: 'Gluten', terms: ['gluten', 'wheat', 'flour', 'barley', 'rye', 'malt', 'triticale', 'spelt', 'farro', 'kamut', 'einkorn', 'semolina', 'durum', 'bulgur', 'couscous', 'seitan', 'breadcrumb', 'graham', 'brewer s yeast', 'bread', 'bagel', 'pizza', 'pasta', 'spaghetti', 'macaroni', 'penne', 'fettuccine', 'linguine', 'noodle', 'ramen', 'udon', 'beer', 'ale', 'lager', 'stout', 'pita', 'croissant', 'brioche', 'focaccia'],
+    free: ['gluten free'], usually: FLOUR_DISHES, except: [...NOT_WHEAT_FLOUR, ...NOT_FLOUR, 'gluten free bread', 'gluten free bagel', 'gluten free pizza', 'gluten free pasta', 'gluten free beer', 'gluten free', 'maltodextrin', 'maltitol', 'maltose', 'nonalcoholic beer', 'non alcoholic beer', 'alcohol free beer'] },
   { id: 'celery', kind: 'allergen', label: 'Celery', terms: ['celery', 'celeriac'], except: [] },
   { id: 'mustard', kind: 'allergen', label: 'Mustard', terms: ['mustard'], except: [] },
   { id: 'lupin', kind: 'allergen', label: 'Lupin', terms: ['lupin', 'lupine'], except: [] },
   { id: 'sulphites', kind: 'allergen', label: 'Sulfites', terms: ['sulphite', 'sulfite', 'sulphur dioxide', 'sulfur dioxide', 'metabisulphite', 'metabisulfite'], except: [] },
 
-  { id: 'vegetarian', kind: 'diet', label: 'Vegetarian', passIf: ['vegetarian', 'vegan', 'plant based', 'meatless', 'meat free', 'veggie'], terms: ['beef', 'pork', 'chicken', 'turkey', 'lamb', 'mutton', 'veal', 'venison', 'duck', 'goose', 'bacon', 'ham', 'hamburger', 'cheeseburger', 'hot dog', 'meatball', 'pastrami', 'bratwurst', 'poultry', 'sausage', 'salami', 'pepperoni', 'prosciutto', 'chorizo', 'meat', 'steak', 'jerky', 'gelatin', 'gelatine', 'lard', 'tallow', 'suet', 'rennet', 'fish', 'salmon', 'tuna', 'cod', 'anchovy', 'anchovies', 'sardine', 'shrimp', 'prawn', 'crab', 'lobster', 'clam', 'mussel', 'oyster', 'scallop', 'squid', 'bone broth', 'chicken broth', 'beef broth'],
-    except: ['meat free', 'meatless', 'plant based meat', 'vegan', 'vegetarian', 'oyster mushroom', 'beefsteak tomato', 'coconut meat', 'ham free', 'chicken of the woods', 'duck sauce'] },
+  { id: 'vegetarian', kind: 'diet', label: 'Vegetarian', passIf: ['vegetarian', 'vegan', 'plant based', 'meatless', 'meat free', 'veggie'], terms: ['beef', 'pork', 'chicken', 'turkey', 'lamb', 'mutton', 'veal', 'venison', 'duck', 'goose', 'bacon', 'ham', 'hamburger', 'cheeseburger', 'hot dog', 'meatball', 'pastrami', 'bratwurst', 'poultry', 'sausage', 'salami', 'pepperoni', 'prosciutto', 'chorizo', 'meat', 'steak', 'jerky', 'gelatin', 'gelatine', 'lard', 'tallow', 'suet', 'rennet', ...MORE_MEAT, ...FISH, ...SHELLFISH, 'bone broth', 'chicken broth', 'beef broth'],
+    except: ['meat free', 'meatless', 'plant based meat', 'vegan', 'vegetarian', 'oyster mushroom', 'beefsteak tomato', 'coconut meat', 'ham free', 'chicken of the woods', 'duck sauce', 'crab apple', ...NOT_MEAT] },
   { id: 'vegan', kind: 'diet', label: 'Vegan', passIf: ['vegan', 'plant based'], includes: ['vegetarian', 'milk', 'egg'], terms: ['honey', 'beeswax', 'shellac', 'carmine', 'cochineal', 'isinglass', 'collagen', 'royal jelly'], except: ['honeydew'] },
-  { id: 'pescatarian', kind: 'diet', label: 'Pescatarian', passIf: ['vegetarian', 'vegan', 'plant based', 'meatless', 'meat free', 'veggie'], terms: ['beef', 'pork', 'chicken', 'turkey', 'lamb', 'mutton', 'veal', 'venison', 'duck', 'goose', 'bacon', 'ham', 'hamburger', 'cheeseburger', 'hot dog', 'meatball', 'pastrami', 'bratwurst', 'poultry', 'sausage', 'salami', 'pepperoni', 'prosciutto', 'chorizo', 'steak', 'jerky', 'lard', 'tallow', 'suet', 'chicken broth', 'beef broth'],
-    except: ['meat free', 'meatless', 'vegan', 'vegetarian', 'beefsteak tomato', 'tuna steak', 'salmon steak', 'swordfish steak', 'duck sauce', 'chicken of the woods'] },
+  { id: 'pescatarian', kind: 'diet', label: 'Pescatarian', passIf: ['vegetarian', 'vegan', 'plant based', 'meatless', 'meat free', 'veggie'], terms: ['beef', 'pork', 'chicken', 'turkey', 'lamb', 'mutton', 'veal', 'venison', 'duck', 'goose', 'bacon', 'ham', 'hamburger', 'cheeseburger', 'hot dog', 'meatball', 'pastrami', 'bratwurst', 'poultry', 'sausage', 'salami', 'pepperoni', 'prosciutto', 'chorizo', 'steak', 'jerky', 'lard', 'tallow', 'suet', ...MORE_MEAT, 'chicken broth', 'beef broth'],
+    except: ['meat free', 'meatless', 'vegan', 'vegetarian', 'beefsteak tomato', 'tuna steak', 'salmon steak', 'swordfish steak', 'duck sauce', 'chicken of the woods', 'cod liver', ...NOT_MEAT] },
   { id: 'halal', kind: 'faith', label: 'Halal-style (no pork, no alcohol)', passIf: ['halal'], terms: ['pork', 'bacon', 'ham', 'lard', 'prosciutto', 'pancetta', 'pepperoni', 'chorizo', 'salami', 'gelatin', 'gelatine', 'wine', 'beer', 'rum', 'vodka', 'whiskey', 'whisky', 'brandy', 'liqueur', 'bourbon', 'sake', 'mirin', 'alcohol'],
     except: ['alcohol free', 'non alcoholic', 'turkey bacon', 'beef bacon', 'turkey ham', 'halal', 'wine vinegar', 'root beer', 'ginger beer', 'sugar alcohol'] },
   { id: 'kosher', kind: 'faith', label: 'Kosher-style (no pork, no shellfish)', passIf: ['kosher'], includes: ['shellfish'], terms: ['pork', 'bacon', 'ham', 'lard', 'prosciutto', 'pancetta', 'pepperoni', 'chorizo', 'salami', 'rabbit', 'catfish', 'eel', 'shark', 'swordfish', 'sturgeon', 'gelatin', 'gelatine'],
@@ -64,6 +80,9 @@ const PRESET_BY_ID = new Map(PRESETS.map((p) => [p.id, p]));
 
 const presetTerms = (id) => { const p = PRESETS.find((x) => x.id === id); return p ? p.terms : []; };
 const presetExcept = (id) => { const p = PRESETS.find((x) => x.id === id); return (p && p.except) || []; };
+const usual = (...ids) => ({ usually: [...new Set(ids.flatMap((id) => PRESETS.find((x) => x.id === id).usually || []))], free: [...new Set(ids.flatMap((id) => PRESETS.find((x) => x.id === id).free || []))] });
+/** Words people type for a group. */
+const ALSO = { milk: 'dairy', lactose: 'dairy', egg: 'eggs', 'tree nut': 'tree nuts', nut: 'nuts', fishes: 'seafood', soya: 'soy', soybean: 'soy' };
 const MEATS = ['beef', 'pork', 'lamb', 'mutton', 'veal', 'venison', 'bison', 'goat', 'steak', 'hamburger', 'bacon', 'ham', 'sausage', 'salami', 'pepperoni'];
 
 /**
@@ -73,13 +92,13 @@ const MEATS = ['beef', 'pork', 'lamb', 'mutton', 'veal', 'venison', 'bison', 'go
  * picking every word in it.
  */
 export const CATEGORIES = {
-  dairy: { terms: presetTerms('milk'), except: presetExcept('milk') },
-  eggs: { terms: presetTerms('egg'), except: presetExcept('egg') },
-  gluten: { terms: presetTerms('gluten'), except: presetExcept('gluten') },
-  'tree nuts': { terms: presetTerms('treenut'), except: presetExcept('treenut') },
-  nuts: { terms: [...presetTerms('treenut'), ...presetTerms('peanut')], except: presetExcept('treenut').filter((x) => x !== 'peanut') },
-  seafood: { terms: [...presetTerms('fish'), ...presetTerms('shellfish')], except: ['oyster mushroom', 'crab apple', 'fish free'] },
-  shellfish: { terms: presetTerms('shellfish'), except: presetExcept('shellfish') },
+  dairy: { terms: presetTerms('milk'), except: presetExcept('milk'), ...usual('milk') },
+  eggs: { terms: presetTerms('egg'), except: presetExcept('egg'), ...usual('egg') },
+  gluten: { terms: presetTerms('gluten'), except: presetExcept('gluten'), ...usual('gluten') },
+  'tree nuts': { terms: presetTerms('treenut'), except: presetExcept('treenut'), ...usual('treenut') },
+  nuts: { terms: [...presetTerms('treenut'), ...presetTerms('peanut')], except: presetExcept('treenut').filter((x) => x !== 'peanut'), ...usual('treenut', 'peanut') },
+  seafood: { terms: [...presetTerms('fish'), ...presetTerms('shellfish')], except: ['oyster mushroom', 'crab apple', 'fish free'], ...usual('fish', 'shellfish') },
+  shellfish: { terms: presetTerms('shellfish'), except: presetExcept('shellfish'), ...usual('shellfish') },
   'red meat': { terms: MEATS, except: ['beefsteak tomato', 'turkey bacon', 'turkey ham', 'chicken sausage', 'turkey sausage', 'plant based', 'meatless', 'vegan'] },
   meat: { terms: presetTerms('vegetarian'), except: presetExcept('vegetarian') },
   poultry: { terms: ['chicken', 'turkey', 'duck', 'goose', 'quail', 'poultry', 'cornish game hen'], except: ['chicken of the woods', 'duck sauce'] },
@@ -90,7 +109,7 @@ export const CATEGORIES = {
   caffeine: { terms: ['coffee', 'espresso', 'energy drink', 'cola', 'black tea', 'green tea', 'matcha', 'caffeine', 'yerba mate'], except: ['decaf', 'decaffeinated', 'caffeine free'] },
   'spicy foods': { terms: ['chili', 'chile', 'jalapeno', 'habanero', 'cayenne', 'hot sauce', 'sriracha', 'buffalo', 'chipotle', 'spicy', 'wasabi'], except: ['chili free', 'mild'] },
   'artificial sweeteners': { terms: ['aspartame', 'sucralose', 'saccharin', 'acesulfame', 'neotame', 'advantame'], except: [] },
-  soy: { terms: presetTerms('soy'), except: presetExcept('soy') },
+  soy: { terms: presetTerms('soy'), except: presetExcept('soy'), ...usual('soy') },
   pork: { terms: ['pork', 'bacon', 'ham', 'lard', 'prosciutto', 'pancetta', 'pepperoni', 'chorizo', 'salami'], except: ['turkey bacon', 'beef bacon', 'turkey ham'] },
 };
 export const CATEGORY_NAMES = Object.keys(CATEGORIES);
@@ -181,7 +200,7 @@ function compiled(term) {
     ? {
         hit: new RegExp(`(?<![a-z0-9])${body}(?![a-z0-9])`, 'g'),
         // "gluten free", "free from gluten", "no gluten", "without gluten", "non dairy", "0% milk"
-        negated: new RegExp(`(?:(?<![a-z0-9])${body} free(?![a-z0-9])|(?<![a-z0-9])free (?:from|of) ${body}(?![a-z0-9])|(?<![a-z0-9])(?:no|non|without|zero|0%) ${body}(?![a-z0-9]))`, 'g'),
+        negated: new RegExp(`(?:(?<![a-z0-9])${body} free(?! range)(?![a-z0-9])|(?<![a-z0-9])free (?:from|of) ${body}(?![a-z0-9])|(?<![a-z0-9])(?:no|non|without|zero|0%) ${body}(?![a-z0-9]))`, 'g'),
       }
     : null;
   patternCache.set(term, entry);
@@ -202,6 +221,12 @@ export function termMatches(text, term) {
   return c.hit.test(stripped);
 }
 
+/** The dish in a food's name that is normally made with this allergen, or null. An ingredient list, or a "free from" claim, settles it instead. */
+function usualHit(hay, p, food, named = hay) {
+  if (!p.usually || String(food.ingredients || '').trim() || (p.free || []).some((claim) => named.includes(` ${claim} `))) return null;
+  return p.usually.find((term) => termMatches(hay, term)) || null;
+}
+
 /** A preset and everything it includes, each with the pass-words in force for it. */
 function expandPreset(id, inherited = [], seen = new Set()) {
   const p = PRESET_BY_ID.get(id);
@@ -218,8 +243,8 @@ function expandPreset(id, inherited = [], seen = new Set()) {
  * group (CATEGORIES); `except` holds phrases they allowed ("greek yogurt").
  * Returns the word that matched, or null.
  */
-function ruleHit(text, term, except = []) {
-  const cat = CATEGORIES[term];
+function ruleHit(text, term, except = [], food = {}) {
+  const cat = CATEGORIES[ALSO[term] || term];
   let hay = text;
   for (const ex of [...(cat ? cat.except : []), ...(Array.isArray(except) ? except : [])]) {
     const c = compiled(ex);
@@ -227,7 +252,8 @@ function ruleHit(text, term, except = []) {
   }
   if (!cat) return termMatches(hay, term) ? term : null;
   for (const t of cat.terms) if (termMatches(hay, t)) return `${term} (${t})`;
-  return null;
+  const dish = usualHit(hay, cat, food, text);
+  return dish ? `${term} (${dish})` : null;
 }
 
 function foodText(food) {
@@ -300,13 +326,15 @@ export function checkFood(food, rules, mealName = null, mealRules = null) {
       for (const term of p.terms) {
         if (termMatches(hay, term)) { reasons.push({ group: presetById(id).label, term, kind: presetKind(id), src: `preset-${(presetById(id) || {}).kind || 'diet'}` }); break; }
       }
+      const dish = usualHit(hay, p, food, text);
+      if (dish && !reasons.some((x) => x.group === presetById(id).label)) reasons.push({ group: presetById(id).label, term: dish, kind: presetKind(id), src: `preset-${(presetById(id) || {}).kind || 'diet'}` });
     }
   }
   const exceptions = r.except || {};
   for (const g of RULE_GROUPS) {
     for (const term of r[g.key] || []) {
       // Allergies are about what is in the food, so they read the label like the allergen presets.
-      const hit = ruleHit(g.key === 'allergies' ? content : text, term, exceptions[term]);
+      const hit = ruleHit(g.key === 'allergies' ? content : text, term, exceptions[term], food);
       if (hit) reasons.push({ group: g.label, term: hit, kind: g.key === 'allergies' || g.key === 'histamine' ? 'allergy' : 'rule', src: g.key });
     }
   }
@@ -315,7 +343,7 @@ export function checkFood(food, rules, mealName = null, mealRules = null) {
       if (!mr.term) continue;
       // A rule for one meal needs the meal; a rule for any meal (meal: null, set with days or exceptions) always applies.
       if (mr.meal ? mr.meal !== mealName : false) continue;
-      const hit = ruleHit(text, mr.term, mr.except);
+      const hit = ruleHit(text, mr.term, mr.except, food);
       if (hit) reasons.push({ group: mr.meal ? `${mr.meal} rule` : 'Your rule', term: hit, kind: 'rule', src: 'meal' });
     }
   }
