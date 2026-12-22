@@ -26,7 +26,7 @@ export const CATALOG = [
   M({ name: "Leg Press", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
   M({ name: "Goblet Squats", pattern: "squat", gear: ["dumbbell", "kettlebell"], muscles: {"Quads": 1, "Glutes": 0.5}, safeFor: ["Low back"], longevity: 1 }),
   M({ name: "Safety Bar Squats", pattern: "squat", gear: ["machine"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Low back"], longevity: 1, longevityOnly: true }),
-  M({ name: "Pistol Squats", skill: "pistol", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee"], reps: "3-6", heavyOnly: true, longevity: -1 }),
+  M({ name: "Pistol Squats", skill: "pistol", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, heavy: true, beginner: false, flags: ["Knee", "Ankle"], reps: "3-6", heavyOnly: true, longevity: -1 }),
   M({ name: "Bodyweight Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "15-20" }),
   M({ name: "Box Squats", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, reps: "12-15" }),
   // Hinge
@@ -39,11 +39,11 @@ export const CATALOG = [
   M({ name: "Back Extensions", pattern: "hinge", gear: ["machine"], muscles: {"Hamstrings": 0.5, "Glutes": 0.5, "Back": 0.5}, flags: ["Low back"] }),
   M({ name: "Single-Leg Hip Hinges", pattern: "hinge", gear: ["bodyweight"], muscles: {"Hamstrings": 0.5, "Glutes": 0.5}, reps: "10-12" }),
   // Lunge / single leg
-  M({ name: "Bulgarian Split Squats", pattern: "lunge", gear: ["dumbbell", "barbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, beginner: false, flags: ["Knee"] }),
-  M({ name: "Split Squats", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, flags: ["Knee"], longevity: 1, longevityOnly: true }),
-  M({ name: "Walking Lunges", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
-  M({ name: "Reverse Lunges", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
-  M({ name: "Step-ups", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee"] }),
+  M({ name: "Bulgarian Split Squats", pattern: "lunge", gear: ["dumbbell", "barbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, beginner: false, flags: ["Knee", "Ankle"] }),
+  M({ name: "Split Squats", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 1}, flags: ["Knee", "Ankle"], longevity: 1, longevityOnly: true }),
+  M({ name: "Walking Lunges", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee", "Ankle"] }),
+  M({ name: "Reverse Lunges", pattern: "lunge", gear: ["dumbbell", "kettlebell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee", "Ankle"] }),
+  M({ name: "Step-ups", pattern: "lunge", gear: ["dumbbell", "bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, flags: ["Knee", "Ankle"] }),
   // Horizontal push
   M({ name: "Barbell Bench Press", pattern: "hPush", gear: ["barbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, heavy: true, flags: ["Shoulder"], longevity: -1 }),
   M({ name: "Dumbbell Bench Press", pattern: "hPush", gear: ["dumbbell"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, longevity: 1 }),
@@ -101,9 +101,9 @@ export const CATALOG = [
   M({ name: "Grip Trainer Squeezes", pattern: "carry", gear: ["gripTrainer"], muscles: {"Core": 0.25, "Back": 0.25}, reps: "15", longevity: 1, longevityOnly: true }),
   M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
   // Calves
-  M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1} }),
-  M({ name: "Dumbbell Calf Raises", pattern: "calf", gear: ["dumbbell"], muscles: {"Calves": 1} }),
-  M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15" }),
+  M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Dumbbell Calf Raises", pattern: "calf", gear: ["dumbbell"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   // Arms
   M({ name: "Barbell Curls", pattern: "biceps", gear: ["barbell"], muscles: {"Biceps": 1} }),
   M({ name: "Dumbbell Curls", pattern: "biceps", gear: ["dumbbell"], muscles: {"Biceps": 1} }),

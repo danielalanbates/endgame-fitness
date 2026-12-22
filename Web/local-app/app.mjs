@@ -21,6 +21,7 @@ import { questsView, achievementsView, latestAchievement, achievementCard, playe
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
+import { rehabSheets } from "./views-rehab.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { intensityStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
@@ -256,7 +257,7 @@ function sheets() {
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
   if (s.name === "shortcuts") return shortcutsSheet();
-  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || rehabSheets(s) || communitySheets(s) || "";
 }
 
 /** Keyboard shortcuts (? opens this panel). */

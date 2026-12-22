@@ -15,6 +15,7 @@ import { normalizePursuitGoal, mergeGoalLevels, goalById } from "./goals.mjs";
 import { planFor as trainingPlan, mixFor, cardioMinutesOf, STYLE_IDS } from "./goal-plan.mjs";
 import { eventFor, EVENTS, eventOption } from "./strongman.mjs";
 import * as CM from "./cardio-modality.mjs";
+import * as RH from "./rehab.mjs"; // staged rehab plans: which moves, what dose, when to move on
 
 // ---------- Questions ----------
 export const PRIORITIES = [
@@ -27,7 +28,7 @@ export const PRIORITIES = [
   { id: "sport", label: "Sport performance", goal: "General Fitness", icon: "⚡" },
 ];
 export const PRIORITY_IDS = PRIORITIES.map(p => p.id);
-export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Head", "Abdomen", "Chest"];
+export const INJURY_AREAS = ["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest"];
 /** Focus areas (Daniel, 2026-12-19): body parts follow the engine's own muscle groups, plus the two
  *  anaerobic energy systems. Up to three; they boost volume and bend the week's mix toward them. */
 export const FOCUS_SYSTEMS = [["phosphagen", "Explosive power (ATP-PC)"], ["glycolytic", "Lactate power (glycolytic)"]];
@@ -137,7 +138,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -159,6 +160,7 @@ export function normalizeAnswers(a = {}) {
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
   o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
+  o.rehab = RH.normalizeRehab(a.rehab, o.injuries); // staged plans ride with the answers and sync like them
   o.focusAreas = [...new Set((Array.isArray(a.focusAreas) ? a.focusAreas : []).filter(id => FOCUS_IDS.includes(id)))].slice(0, 3);
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);
@@ -649,15 +651,22 @@ const OLYMPIC_FLAGS = ["Low back", "Shoulder", "Wrist", "Knee", "Head", "Abdomen
 const REHAB_ROM = { Shoulder: ["shoulder"], Knee: ["ankle", "hip"], "Low back": ["hip", "tspine"], Hip: ["hip"], Neck: ["tspine", "shoulder"], Elbow: ["shoulder"], Wrist: [], Head: [], Abdomen: ["tspine"], Chest: [] };
 function rehabItems(a, c) {
   const held = [...(a.injuries || []), ...(a.painAreas || [])];
-  const active = [...new Set(held)].filter(x => (REHAB_ROM[x] || []).length);
-  if (!active.length) return [];
-  const taken = new Set(), out = [];
-  for (const area of active) {
+  const out = [];
+  // A staged rehab plan (rehab.mjs) outranks the generic drills: its own moves, dosed for its stage.
+  const planned = Object.fromEntries(Object.entries(a.rehab || {}).filter(([, p]) => !RH.isBlocked(p)));
+  for (const m of RH.todaysMoves(planned, c.gear, 5)) {
+    const stage = RH.STAGES[(planned[m.area]?.stage || 1) - 1];
+    out.push(SP.item({ kind: "mobility", name: `${RH.PREFIX}${m.move}`, baseName: m.move, sets: 1, reps: m.dose, minutes: m.minutes, how: m.how, why: `Rehab first: ${m.area}, ${stage?.name || ""} stage — do these before today's training.` }));
+  }
+  // Joints with no staged plan get the generic gentle drills, as before.
+  const rest = [...new Set(held)].filter(x => !planned[x] && (REHAB_ROM[x] || []).length);
+  const taken = new Set(out.map(i => RH.moveOf(i.name)));
+  for (const area of rest) {
     const rom = REHAB_ROM[area];
     const d = SP.MOBILITY_POOL.find(d => !taken.has(d.name) && (d.areas || []).some(r => rom.includes(r))
       && !injuryFlags(d.name).some(f => held.includes(f)) && (d.gear ? !disjoint(d.gear, c.gear) : true));
     if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5, why: `Rehab first: gentle ${area.toLowerCase()} work before today's training.` })); }
-    if (out.length >= 3) break;
+    if (out.length >= 6) break;
   }
   return out;
 }
@@ -699,7 +708,13 @@ export function generateProgram(answers, opts = {}) {
   // Preferences give way to the goal; safety limits (injuries, pain stops, equipment) never do. What changed is recorded on the
   // program (overrides, limits) for the banner on the Program page. The player's own saved answers are never touched.
   const norm = normalizeAnswers(answers), plan = trainingPlan(norm), overrides = [];
+  // A joint in the last rehab stage trains again, only lighter (program-model.mjs prescribeSets eases it back in),
+  // so it is no longer kept out here. The saved answers keep the injury and its plan.
+  const back = RH.returningAreas(norm.rehab);
   let use = answers;
+  if (back.length || Object.keys(norm.rehab).length) {
+    use = { ...(use === answers ? norm : use), injuries: (use.injuries || norm.injuries).filter(x => !back.includes(x)) };
+  }
   if (plan?.goalId) { // a goal can override days and the daily limit; the player's own styles never do
     const name = goalById(norm.pursuitGoal.id).name, o = {};
     if (norm.scheduleMode !== "rolling" && plan.idealDays > norm.daysPerWeek) {
@@ -713,6 +728,10 @@ export function generateProgram(answers, opts = {}) {
     if (Object.keys(o).length) use = { ...norm, ...o };
   }
   const program = generateCore(use, opts);
+  if (Object.keys(norm.rehab).length) {
+    program.rehab = norm.rehab; // staged plans travel with the program (easing, scoring, stage moves)
+    if (back.length) program.requested = { ...(program.requested || {}), injuries: norm.injuries, rehab: norm.rehab };
+  }
   if (plan) {
     program.overrides = overrides; program.limits = goalLimits(program);
     // What the player chose, for the settings the goal overrode: installProgram saves these as the player's answers, so stepping
@@ -1313,8 +1332,9 @@ const avg = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);
 export function injuryFlags(name) {
   const m = SP.CATALOG.find(x => x.name === name);
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
-  if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
-  if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); }
+  const drill = !m && GY.drillRow(name); // skill drills carry exactly their LADDER blocked areas: keywords stay off them
+  if (!m && !drill) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
+  if (drill) drill.row[4].forEach(a => out.add(a));
   if (loadsElbow(name, m)) out.add("Elbow");
   if (loadsHead(name, m)) out.add("Head");
   return [...out];
@@ -1357,6 +1377,7 @@ function loadsElbow(name, m) {
   return elbowCache.get(key);
 }
 const KEYWORD_FLAGS = [
+  [/calf raise|\bjump|\bhops?\b|sprint|lunge|step.?ups?\b|split squat|pistol|skater|burpee|mountain climber|\bsled\b|\byoke\b|\b(easy |tempo |interval )?runs?\b|jog/i, ["Ankle"]],
   [/overhead press|military|push press|behind.the.neck|snatch|jerk/i, ["Shoulder", "Neck"]], [/bench press(?!.*dumbbell)|dips?\b/i, ["Shoulder"]],
   [/deadlift|good morning|barbell row|bent.over|clean/i, ["Low back"]], [/back squat|^squats?$|front squat/i, ["Knee", "Low back"]],
   [/lunge|jump|pistol|leg extension|split squat/i, ["Knee"]], [/skull|close.grip|tricep extension/i, ["Elbow"]],
