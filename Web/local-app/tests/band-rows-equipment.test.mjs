@@ -58,11 +58,8 @@ test("a hurt elbow still gets its gentle row when bands are ticked, and no row a
 test("the program explanation says what equipment really decided it", () => {
   const ticked = PG.generateProgram({ ...PG.defaultAnswers(), gear: ["barbell", "dumbbell"] });
   const line = PM.explainProgram(ticked).find(([k]) => k === "Equipment")[1];
-  assert.match(line, /Only what you ticked/);
   assert.match(line, /Barbell & plates, Dumbbells/);
-  assert.match(line, /bands are used last/);
   const preset = PG.generateProgram({ ...PG.defaultAnswers(), gear: [] });
   const presetLine = PM.explainProgram(preset).find(([k]) => k === "Equipment")[1];
-  assert.match(presetLine, /preset/);
-  assert.match(presetLine, /includes resistance bands/);
+  assert.match(presetLine, /^Full Gym: /);
 });

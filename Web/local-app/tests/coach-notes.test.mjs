@@ -43,7 +43,7 @@ test("elbow pain: the day says which lifts are held out, for what, until when, a
   assert.ok(held.length >= 1, "at least one day explains the elbow hold");
   const c = held[0];
   assert.ok(c.more.some(m => /^Held out today: /.test(m)), "the lifts are named under Why else");
-  assert.ok(c.more.some(m => /microcycle/.test(m) && /check-ins/.test(m)), "and when they come back");
+  assert.ok(/until about [A-Z][a-z]{2} \d/.test(c.line), "and when they come back");
   assert.ok(notes.some(n => Object.values(n?.exercises || {}).some(x => /^Stands in for .+ while your elbow settles\.$/.test(x))), "a stand-in says what it replaces");
   // Only lifts that load the elbow are blamed.
   for (let i = 0; i < t.customProgram.days.length; i++) for (const r of CN.heldOnDay(t, i, CN.holdCauses(t, NOW)).removed) assert.ok(PG.injuryFlags(r.name).includes("Elbow"), r.name);
@@ -60,7 +60,7 @@ test("deload week leads the note", () => {
   let at = NOW; for (let k = 0; k < 20 && !PM.mesoPosition(t, at)?.deload; k++) at += 7 * DAY;
   assert.ok(PM.mesoPosition(t, at)?.deload, "the program has a deload week");
   const c = CN.dayCoach(t, { dayIndex: liftDayIndex(t) }, { now: NOW, at });
-  assert.match(c.line, /^Deload week: about half the sets at \d reps in reserve/);
+  assert.match(c.line, /^Lighter week: about half the sets, \d reps in reserve/);
 });
 
 test("a lighter start after a skip only shows on the workout that starts next", () => {
@@ -69,18 +69,18 @@ test("a lighter start after a skip only shows on the workout that starts next", 
   t.workoutSkips = [{ at: NOW - DAY, reason: "tired", effects: [] }];
   assert.doesNotMatch(CN.dayCoach(t, { dayIndex: d }, { now: NOW, at: NOW }).line, /lighter/);
   const next = CN.dayCoach(t, { dayIndex: d }, { now: NOW, at: NOW, next: true });
-  assert.match(next.line, /^Loads start 10% lighter with one more rep in reserve after you skipped your last workout/);
+  assert.match(next.line, /^Weights start 10% lighter after your skipped workout/);
 });
 
 test("a low check-in today explains a lighter next workout", () => {
   const { t } = player(); const d = liftDayIndex(t);
   t.dayCheckin = { day: CK.localDay(NOW), pre: { energy: 1, sleep: "lt5", sore: "joints", stress: "high" } };
   const c = CN.dayCoach(t, { dayIndex: d }, { now: NOW, at: NOW, next: true });
-  assert.equal(c.line, "Today's check-in put your readiness at 12/100, so loads are 10% lighter with one more rep in reserve.");
+  assert.equal(c.line, "Weights are 10% lighter today, from your check-in.");
   assert.doesNotMatch(CN.dayCoach(t, { dayIndex: d }, { now: NOW, at: NOW }).line, /check-in/, "not on a day that isn't next");
 });
 
-test("the player's own swap is named on the day and on the exercise", () => {
+test("the player's own swap is named on the exercise", () => {
   const { t } = player(); const d = liftDayIndex(t), day = t.customProgram.days[d];
   const li = day.items.findIndex(i => i.kind === "lift"), from = day.items[li].name, to = PM.swapOptions(t.customProgram, d, li)[0];
   assert.ok(to, "the lift has a swap");
@@ -88,14 +88,13 @@ test("the player's own swap is named on the day and on the exercise", () => {
   t.prefs = { ...(t.prefs || {}), learnedSwaps: [{ from, to, day: day.label }] };
   const c = CN.dayCoach(t, { dayIndex: d }, { now: NOW, at: NOW });
   assert.equal(c.exercises[to], `Your swap for ${from}.`);
-  assert.ok([c.line, ...c.more].some(l => l.includes(`${to} is in because you swapped it for ${from}`)));
 });
 
-test("cardio days say why their activity was picked", () => {
+test("a cardio day never explains how the program chose it", () => {
   const { t } = player();
   const i = t.customProgram.days.findIndex(d => !lifts(d).length && d.items.some(x => x.why));
   if (i < 0) return;
-  assert.match(CN.dayCoach(t, { dayIndex: i }, { now: NOW, at: NOW }).line, /^Today is .+: [a-z]/);
+  assert.doesNotMatch(CN.dayCoach(t, { dayIndex: i }, { now: NOW, at: NOW })?.line || "", /^Today is .+: [a-z]/);
 });
 
 test("a day of several sessions leads with its strongest reason", () => {
@@ -110,7 +109,7 @@ test("no note without a generated program, and the words carry no emoji", () => 
   assert.equal(CN.dayCoach({}, { dayIndex: 0 }), null);
   assert.equal(CN.dayCoach(player().t, { dayIndex: null }), null);
   const { t } = withElbowPain();
-  const text = JSON.stringify(allNotes(t));
+  const text = JSON.stringify(allNotes(t).filter(Boolean));
   assert.doesNotMatch(text, /\p{Extended_Pictographic}/u);
   assert.doesNotMatch(text, /undefined|null|NaN/);
 });

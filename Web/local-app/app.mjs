@@ -17,17 +17,18 @@ import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
-import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges } from "./views-game.mjs";
+import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
+import { rehabSheets } from "./views-rehab.mjs";
 import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
 import { intensityStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, fuelCard, waterCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -43,7 +44,7 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 const SIDE_SUB = {};
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Dashboard", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
+  ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Community", "Community", "people", "var(--accent)"],
   ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
@@ -62,10 +63,10 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 }
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "equipment", "coach", "tools"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "coach", "tools"]],
   ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition", "progress", "quests", "achievements"]],
   ["community", "Community", "people", "var(--accent)", ["community"]],
-  ["settings", "Settings", "gear", "var(--accent)", ["settings"]],
+  ["settings", "Settings", "gear", "var(--accent)", ["settings", "equipment"]],
 ];
 const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
 const groupLast = {};
@@ -177,7 +178,7 @@ function onboarding() {
   const chosen = goalChosen(o) && GL.goalById(o.pursuit.id);
   const chosenHtml = chosen ? `<p class="ob-goal">${I("target")}<span>Programming for <b>${esc(chosen.name)}</b>, level 1</span>${o.step > 0 ? `<button class="btn link" data-act="obChangeGoal">Change</button>` : ""}</p>` : "";
   let body = "";
-  if (id === "waiver") body = `<h2>${I("scale")} Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
+  if (id === "waiver") body = `<h2>${I("scale")} Important Legal Information</h2><p class="muted">Please read carefully before proceeding</p><div class="waiver">${WAIVER.map(([t, c]) => `<h3>${esc(t)}</h3><p>${esc(c).replace(/\n/g, "<br>")}</p>`).join("")}</div><p class="muted">Your program, coaching and nutrition targets are generated by software, including AI. No human coach, doctor, physical therapist or nutritionist writes or checks them. Read the full <a href="./terms.html">Terms of use</a>.</p><label class="check"><input type="checkbox" data-ob="waiver" ${o.waiver ? "checked" : ""}> I have read and agree to all terms, waivers, and disclaimers above</label>`;
   if (id === "intro") body = `<div class="big-icon">${dragon(150)}</div><h1 class="grad center">Endgame Fitness</h1>${[["chart", "Smart Progression", "Next-session targets worked out from your own logged sets"], ["compass", "Your Own Program", "Built around your goal, then your age, schedule, equipment and injuries, with a mesocycle that ramps up and deloads"], ["book", "876 Exercises", "Searchable by muscle and equipment, with step-by-step instructions and animated demos of common moves"], ["calendar", "Progress Tracking", "Personal records, weekly sets per muscle and a 12-month calendar"]].map(([i, t, d]) => `<div class="feature"><span>${I(i)}</span><div><b>${t}</b><small>${d}</small></div></div>`).join("")}`;
   if (id === "goal") body = onboardingGoalStep(o);
   if (id === "about") body = `<h2>Tell us about yourself</h2><p class="muted">Four quick answers to calibrate your programs.</p>
@@ -219,7 +220,7 @@ function finishOnboarding({ skipped = false } = {}) {
 // ---------- Shell ----------
 function sidebar() {
   const streak = cur() ? L.streakNow(store, cur().id).days : 0, week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.filter(([id]) => id !== "equipment").map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">${I("flame")}</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">${I("bars")}</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
@@ -264,7 +265,7 @@ function sheets() {
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
   if (s.name === "shortcuts") return shortcutsSheet();
-  return progSheets(s) || nutritionSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || nutritionSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || rehabSheets(s) || nutSheets(s) || communitySheets(s) || "";
 }
 
 /** Keyboard shortcuts (? opens this panel). */
@@ -301,7 +302,7 @@ function dashboardView() {
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const ans = t.customProgram?.answers, prio = id => PRIORITY_LABEL[id] || id;
   const focus = ans ? prio(ans.priorities[0]) : "General Fitness";
-  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : "A program built from your answers.";
+  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${(ans.priorityMode === "custom" ? ans.priorities : ans.priorities.slice(0, 3)).map(prio).join(" > ")}.` : "A program built from your answers.";
   const fives = [["bench", "benchPress5RM"], ["squat", "squat5RM"], ["deadlift", "deadlift5RM"]].filter(([, k]) => t.profile?.[k] > 0);
   if (fives.length) desc += ` Starting 5-rep maxes: ${fives.map(([n, k]) => `${n} ${fmtWeight(t.profile[k], unit())}`).join(", ")}.`;
   const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));
@@ -310,7 +311,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Dashboard")}${reviewCard()}${setupCards()}${goalPromptCard()}
+  return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Home")}${reviewCard()}${setupCards()}${goalPromptCard()}
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
@@ -326,7 +327,9 @@ function dashboardView() {
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
-  <div class="dash-weight">${weightCard()}</div>
+  <div class="dash-checkin">${checkinCard()}</div>
+  <div class="dash-sleep">${sleepQuestCard()}</div>
+  <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
   </div></div>
   </div>`;
 }
@@ -408,6 +411,7 @@ function settingsView() {
   <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label></section>
   ${phoneAppCard(s)}
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label></section>
+  <section class="card form"><h3>Equipment</h3><button class="row-btn" data-act="tab" data-tab="equipment">${I("barbell")}Where you train and what you have<em>Manage</em></button></section>
   <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
@@ -418,9 +422,12 @@ function settingsView() {
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
   ${programmingCard()}
-  <section class="card form"><h3>About and support</h3><a class="btn" href="https://batesai.org" target="_blank" rel="noopener">Learn more at batesai.org</a>
+  <section class="card form"><h3>About and support</h3><a class="btn" href="./terms.html">Terms of use</a>
+  <a class="btn" href="./privacy.html">Privacy and data</a>
+  <p class="caption">Endgame programs are generated by software, not by a coach, doctor or nutritionist.</p>
+  <a class="btn" href="https://batesai.org" target="_blank" rel="noopener">Learn more at batesai.org</a>
   <a class="btn" href="mailto:help@batesai.org?subject=Endgame%20Fitness%20support">Email support: help@batesai.org</a></section>
-  <footer class="copyright">${COPYRIGHT}<br><a href="./privacy.html">Privacy and data</a></footer></div>`;
+  <footer class="copyright">${COPYRIGHT}<br><a href="./terms.html">Terms of use</a> · <a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
 // ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
 function offlineBar() {

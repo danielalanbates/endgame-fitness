@@ -6,7 +6,7 @@
 import { icon as I, iconName } from "./icons.mjs";
 import { STYLES } from "./goal-plan.mjs";
 import { thinking, STEPS } from "./thinking.mjs";
-import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit } from "./core.mjs";
+import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit, plural } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as PG from "./program-generator.mjs";
@@ -15,6 +15,7 @@ import * as RL from "./rolling.mjs";
 import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
+import { rehabSection } from "./views-rehab.mjs";
 import { checkinBanners } from "./views-checkin.mjs";
 import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
@@ -196,9 +197,10 @@ export function programView(title) {
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
   return `<div class="page">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}
-  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Built from your own priorities" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · ${INTENSITY_LABEL[a.intensity] || a.intensity} intensity` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
-  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities: </span>` : ""}${a.priorities.slice(0, 3).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
-  <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section>
+  <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Custom program" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · Intensity: ${INTENSITY_LABEL[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
+  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities, most important first: </span>` : ""}${(a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
+  <button class="btn primary wide" data-act="pfEdit">Build Your Program</button>
+  ${(a.sessionsPerDay ?? 1) <= 1 ? `<p class="caption">One session a day. <button class="btn link" data-act="pfEdit">Add a Second Session</button></p>` : ""}</section>
   ${goalBanners(a, program)}
   ${checkinBanners(t)}
   ${stoppedNames.length ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button></div></section>` : ""}
@@ -206,6 +208,7 @@ export function programView(title) {
   ${PM.coachFlags(t, program).map(f => f.kind === "pain"
     ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
     : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
+  ${rehabSection()}
   ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>Make sure your priorities, experience and injuries are right.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
   ${changes?.length ? `<section class="card changes"><div class="row-between"><details><summary>${plural(changes.length, "update")} to your program</summary><ul>${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul></details><button class="btn sm" data-act="dismissChanges">Done</button></div></section>` : ""}
   ${mesoCard(t, program, pos)}
@@ -219,7 +222,7 @@ export function programView(title) {
 export function programmingCard() {
   const t = T(), a = t.programming, p = t.customProgram;
   return `<section class="card form"><h3>Program</h3>
-  ${a && p ? `<p>${a.pursuitGoal ? `Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)} · ` : a.priorityMode === "custom" ? "Your own priorities · " : ""}${a.priorities.slice(0, 3).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""}${a.dailyMinutes > 0 ? ` · max ${a.dailyMinutes} min a day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
+  ${a && p ? `<p>${a.pursuitGoal ? `Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)} · ` : a.priorityMode === "custom" ? "Your own priorities, most important first · " : ""}${(a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""}${a.dailyMinutes > 0 ? ` · max ${a.dailyMinutes} min a day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
   <button class="btn" data-act="pfEdit">Build Your Program</button></section>`;
 }
 

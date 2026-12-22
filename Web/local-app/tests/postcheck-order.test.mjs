@@ -11,7 +11,7 @@ const src = readFileSync(new URL("../views-checkin.mjs", import.meta.url), "utf8
 
 test("any pain is asked before how hard it felt", () => {
   const pain = src.indexOf("Any pain?</b>");
-  const sharp = src.indexOf("Sharp pain is a stop sign", pain);
+  const sharp = src.indexOf("Sharp pain means stop", pain);
   const effort = src.indexOf("How hard did it feel?");
   const energy = src.indexOf("Energy left");
   assert.ok(pain >= 0 && effort >= 0, "both questions exist in the post-workout sheet");

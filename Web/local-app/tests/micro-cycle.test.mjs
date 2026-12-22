@@ -28,7 +28,7 @@ test("a clean week (every set at the top of the range) adds a set and loads one 
   const out = MC.regulate(input, ex, { last: last([at(12), at(12), at(12)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 4, "one more set, capped at targetSets + 1");
   assert.ok(out.sets.every(s => s.weight === Math.max(110, stepLb)), `every set at ${Math.max(110, stepLb)} lb`);
-  assert.match(out.note, /reached 12 reps: one more set and load up\. SmartCoach note\./);
+  assert.match(out.note, /more weight and one more set/);
   assert.equal(JSON.stringify(input), before, "the input is not changed");
 });
 
@@ -36,42 +36,42 @@ test("a missed set trims one set and holds the load at last time's heaviest", ()
   const out = MC.regulate(rx(), ex, { last: last([at(12), at(12)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 2);
   assert.ok(out.sets.every(s => s.weight === 100), "110 is held back to last time's 100");
-  assert.match(out.note, /Last time 2 of 3 sets: one set fewer and load held\./);
+  assert.match(out.note, /One set fewer, same weight\./);
 });
 
 test("reps under the range drop the load a step so the range is hittable, keeping the set count", () => {
   const out = MC.regulate(rx(), ex, { last: last([at(6), at(6), at(6)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 3);
   assert.ok(out.sets.every(s => s.weight === 95), "100 drops one 5 lb step");
-  assert.match(out.note, /fell under 8 reps: load down so you can hit the range/);
+  assert.match(out.note, /A little lighter so you can hit every rep/);
 });
 
 test("missed sets plus short reps trim a set and drop the load", () => {
   const out = MC.regulate(rx(), ex, { last: last([at(6), at(6)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 2);
   assert.ok(out.sets.every(s => s.weight === 95));
-  assert.match(out.note, /Last time 2 of 3 sets: one set fewer and load down so you can hit the range/);
+  assert.match(out.note, /One set fewer and a little lighter/);
 });
 
 test("blowing past the top of the range on every set loads two steps up", () => {
   const out = MC.regulate(rx(), ex, { last: last([at(14), at(14), at(14)]), unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 4);
   assert.ok(out.sets.every(s => s.weight === 110), "100 jumps two 5 lb steps");
-  assert.match(out.note, /load up two steps/);
+  assert.match(out.note, /more weight and one more set/);
 });
 
 test("bodyweight misses hold (there is no lighter load to drop to)", () => {
   const bw = { sets: [1, 2, 3].map(() => ({ reps: 6, weight: 0, completed: false })), note: "" };
   const out = MC.regulate(bw, ex, { last: last([at(6, 0), at(6, 0), at(6, 0)]), unit: "lb", equipment: "bodyweight" });
   assert.ok(out.sets.every(s => s.weight === 0));
-  assert.match(out.note, /load held/);
+  assert.match(out.note, /Same weight\. Hit at least 8 reps/);
 });
 
 test("pain flagged on the lift: one set fewer and the load held, even after a clean week", () => {
   const out = MC.regulate(rx(), ex, { last: last([at(12), at(12), at(12)]), pain: "watch", unit: "lb", equipment: "barbell" });
   assert.equal(out.sets.length, 2);
   assert.ok(out.sets.every(s => s.weight === 100));
-  assert.match(out.note, /Recent pain on this lift: one set fewer and load held\./);
+  assert.match(out.note, /One set fewer while the pain settles/);
 });
 
 test("the set count never drops below two", () => {
@@ -116,7 +116,7 @@ test("a real generated program: a clean week adds a set through prescribeSets", 
   const base = PM.prescribeSets(x, program, pos, { sessions: [], unit: "lb", now: NOW }).sets.length;
   const up = PM.prescribeSets(x, program, pos, { sessions: sessionFor(x, Array.from({ length: x.targetSets }, () => at(x.targetRepMax, 100))), unit: "lb", now: NOW });
   assert.equal(up.sets.length, Math.min(base + 1, Math.max(x.targetSets, x.baseSets ?? 0) + 1));
-  assert.match(up.note, /every set reached/);
+  assert.match(up.note, /Every set hit the top last time/);
 });
 
 test("a real generated program: pain flagged on the lift takes a set away through prescribeSets", () => {
@@ -129,5 +129,5 @@ test("a real generated program: pain flagged on the lift takes a set away throug
   const pain = { [painKey(p.baseName || p.name)]: { key: "x", level: "watch" } };
   const rx2 = PM.prescribeSets(x, program, pos, { sessions: sessionFor(x, Array.from({ length: x.targetSets }, () => at(x.targetRepMax, 100))), unit: "lb", now: NOW, pain });
   assert.equal(rx2.sets.length, Math.max(2, base - 1), "pain: one set fewer than this week's plan");
-  assert.match(rx2.note, /Recent pain on this lift/);
+  assert.match(rx2.note, /One set fewer while the pain settles/);
 });

@@ -30,6 +30,7 @@ import { roundToLoadable } from "./smart-coach.mjs";
 import * as NV from "./native.mjs"; // haptics, lock-screen timer alerts (native.mjs)
 import * as AW from "./away.mjs"; // lighter first workout after a break (away.mjs)
 import * as WV from "./views-work.mjs"; // the exercise timer: Start buttons and the bar (views-work.mjs)
+import { weighInAllowed } from "./views-nutrition.mjs"; // weigh-ins follow the nutrition safety verdict
 import * as CH from "./charts.mjs"; // the volume chart with labelled axes (charts.mjs)
 import * as CAL from "./calendar.mjs"; // done / partly done / missed days for the calendar (calendar.mjs)
 import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note per exercise (setup.mjs)
@@ -368,7 +369,7 @@ function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false,
     if (!next && !s.completedAt) return finish("rir-quick", "Done");
     return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="Reps left in set ${si + 1}"><button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left" ${v <= 0 ? "disabled" : ""}>−</button>${finish("primary rir-done", `Done · ${v} RIR`)}<button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left" ${v >= 5 ? "disabled" : ""}>+</button></div>`;
   }
-  return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>How hard was it? (RPE)</option>${EF.OPTIONS.map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
+  return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>How hard was it? (RPE)</option>${EF.optionsFor(rir).map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
 }
 /** One exercise on the workout screen. */
 function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
@@ -1075,6 +1076,7 @@ function toolSheet(s) {
 const dispW = lb => unit() === "kg" ? Math.round(lb / 2.20462 * 10) / 10 : Math.round(lb * 10) / 10;
 const parseW = w => (unit() === "kg" ? w * 2.20462 : w);
 function scaleBody() {
+  if (!weighInAllowed()) return `<p class="muted">Weigh-ins are off right now.</p>`;
   const t = T(), u = unit(), wlog = AS.cleanWeighins(t.weighins);
   const trend = SCI.weighinTrend(wlog);
   const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -1089,6 +1091,7 @@ function scaleBody() {
 Object.assign(actions, {
   openTool(el) { openSheet("tool", { id: el.dataset.id }); },
   logWeighin() {
+    if (!weighInAllowed()) return note("Weigh-ins are off right now.");
     const t = T(), w = Number(val("wlb")), d = String(val("wdate") || "");
     const lb = Math.round(parseW(w) * 10) / 10;
     if (!(w > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !(lb >= 50 && lb <= 1500)) return note("Enter a weight and a date to log it.");

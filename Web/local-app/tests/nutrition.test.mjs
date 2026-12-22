@@ -277,7 +277,7 @@ test("settings save themselves: no dropdowns, no save button", () => {
   assert.doesNotMatch(src, /nutSaveSettings|nutSaveHealth|nutSaveBody/, "no save actions left");
   assert.doesNotMatch(src, />Save nutrition settings|>Save health answers|>Use it</, "no save buttons left");
   assert.match(src, /data-change="nutSetting"/, "controls write through one auto-save handler");
-  assert.match(src, /seg\("Amounts shown as", "measures"/, "grams/servings preference is a button pair");
+  assert.match(src, /seg\("Amounts", "measures"/, "grams/servings preference is a button pair");
 });
 
 test("water defaults to ounces; each macro has its own color", async () => {

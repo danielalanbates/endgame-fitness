@@ -679,7 +679,7 @@ function rehabItems(a, c) {
     if (out.length >= 5) break;
     const d = SP.MOBILITY_POOL.find(d => !taken.has(d.name) && (d.areas || []).some(r => REHAB_ROM[area].includes(r))
       && !injuryFlags(d.name).some(f => held.includes(f)) && (d.gear ? !disjoint(d.gear, c.gear) : true));
-    if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5 })); }
+    if (d) { taken.add(d.name); out.push(SP.item({ kind: "mobility", name: d.name, reps: d.scheme, minutes: 2.5, rehab: area })); }
   }
   return out;
 }
@@ -724,7 +724,13 @@ export function generateProgram(answers, opts = {}) {
   // Preferences give way to the goal; safety limits (injuries, pain stops, equipment) never do. What changed is recorded on the
   // program (overrides, limits) for the banner on the Program page. The player's own saved answers are never touched.
   const norm = normalizeAnswers(answers), plan = trainingPlan(norm), overrides = [];
+  // A joint in the last rehab stage trains again, only lighter (program-model.mjs prescribeSets eases it back in),
+  // so it is no longer kept out here. The saved answers keep the injury and its plan.
+  const back = RH.returningAreas(norm.rehab);
   let use = answers;
+  if (back.length || Object.keys(norm.rehab).length) {
+    use = { ...(use === answers ? norm : use), injuries: (use.injuries || norm.injuries).filter(x => !back.includes(x)) };
+  }
   if (plan?.goalId) { // a goal can override days and the daily limit; the player's own styles never do
     const name = goalById(norm.pursuitGoal.id).name, o = {};
     if (norm.scheduleMode !== "rolling" && plan.idealDays > norm.daysPerWeek) {
@@ -737,9 +743,6 @@ export function generateProgram(answers, opts = {}) {
     if (norm.dailyMinutes && longMin > norm.dailyMinutes) overrides.push({ key: "dailyMinutes", was: norm.dailyMinutes, now: longMin, text: `Daily time limit: ${norm.dailyMinutes} → ${longMin} minutes on your long cardio day. ${name} asks for a longest session near ${plan.longestMinutes} minutes.` });
     if (Object.keys(o).length) use = { ...norm, ...o };
   }
-  // A joint in the last rehab stage is trained again, only lighter (program-model.mjs prescribeSets), so it is no longer held out here.
-  const back = RH.returningAreas(norm.rehab);
-  if (back.length) use = { ...(use === answers ? norm : use), injuries: norm.injuries.filter(x => !back.includes(x)) };
   const program = generateCore(use, { ...opts, rehab: norm.rehab });
   if (Object.keys(norm.rehab).length) program.rehab = norm.rehab;
   if (back.length) program.requested = { injuries: norm.injuries, rehab: norm.rehab }; // the saved answers keep the injury and its plan

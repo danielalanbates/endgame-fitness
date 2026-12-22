@@ -19,7 +19,9 @@ test("typed distance becomes metres in the player's unit; blank clears; nonsense
   assert.equal(CL.toMeters("", "lbs"), null);
   assert.equal(CL.toMeters("0", "lbs"), null);
   assert.equal(CL.toMeters("abc", "lbs"), undefined);
-  assert.equal(CL.toMeters("99999", "kg"), 1_000_000);
+  assert.equal(CL.toMeters("99999", "kg"), 99999, "a bare number that big is metres");
+  assert.equal(CL.toMeters("5,000", "kg"), 5000, "a thousands comma");
+  assert.equal(CL.toMeters("900 km", "kg"), undefined, "nobody logs 900 km in a session");
   assert.equal(CL.distanceValue(CL.toMeters("3.1", "lbs"), "lbs"), "3.1");
   assert.equal(CL.distanceValue(5000, "kg"), "5");
   assert.equal(CL.distanceValue(undefined, "kg"), "");

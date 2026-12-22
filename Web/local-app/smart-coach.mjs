@@ -253,6 +253,8 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
         const l = rnd(top + jump);
         return P("double", "increase", rows(range[0], l), effortCap, `Up ${wtxt(l - top, unit)}, back to ${range[0]} reps.`);
       }
+      // A set under the range means the range comes first; asking for a rep more than the best set would only miss again.
+      if (working.some(s => s.reps < range[0])) return P("double", "hold", rows(range[0], top), effortCap, `Same weight. Hit ${range[0]} on every set.`);
       const best = Math.max(range[0], ...working.map(s => s.reps));
       const next = Math.min(Math.max(best + 1, range[0]), range[1]);
       return P("double", "addReps", rows(next, top), effortCap, `Same weight, aim for ${next} reps.`);

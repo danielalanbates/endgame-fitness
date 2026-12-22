@@ -37,7 +37,7 @@ test("the newest session's limiter wins; a fresh log without one clears the old"
 test("a non-target limiter adds the fix to the next programming, never at log time", () => {
   const sessions = [session("k1", [done(8, 100)], { limiter: "forearms" })];
   const rx = PM.prescribeSets(ex(), program, null, { sessions, profile, unit: "lb" });
-  assert.match(rx.note, /your forearms gave out first — bring lifting straps today/);
+  assert.match(rx.note, /Your forearms gave out first last time: bring lifting straps\./);
 });
 
 test("a limiter on the target muscle records without a tip", () => {
