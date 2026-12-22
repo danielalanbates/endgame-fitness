@@ -166,8 +166,8 @@ export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0
 export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
 
 // ---------- Context (SmartPlanner.Ctx) ----------
-export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"],
-  "Home Gym": ["barbell", "dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
+export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "landmine", "cable", "machine", "pullupBar", "band", "bodyweight"],
+  "Home Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
  *  (sort lower-risk variations first without filtering), extraFlags (name → injury flags for areas Swift has no tags for). */
@@ -267,14 +267,23 @@ export function fallback(p) {
     default: return [];
   }
 }
+/** What a movement needs besides the weight itself. A dumbbell press without a bench is a floor press, so it is not offered. */
+const ALSO_NEEDS = {
+  "Back Squats": { barbell: ["rack"] }, "Barbell Box Squats": { barbell: ["rack"] }, "Front Squats": { barbell: ["rack"] }, "Barbell Bench Press": { barbell: ["bench", "rack"] },
+  "Barbell Hip Thrusts": { barbell: ["bench"] }, "Landmine Press": { barbell: ["landmine"] }, "Half-Kneeling Landmine Press": { barbell: ["landmine"] },
+  "Dumbbell Bench Press": { dumbbell: ["bench"] }, "Incline Dumbbell Press": { dumbbell: ["bench"] }, "Neutral-Grip Dumbbell Press": { dumbbell: ["bench"] }, "Dumbbell Flyes": { dumbbell: ["bench"] },
+  "Chest-Supported Rows": { dumbbell: ["bench"] }, "Hip Thrusts": { dumbbell: ["bench"] }, "Band-Assisted Pull-ups": { band: ["pullupBar"] }, "Weighted Dips": { machine: ["pullupBar"] },
+};
+/** The ways this player can do a movement with what they have: its gear, minus any that is missing its bench, rack or bar. Empty: they can't. */
+export const usableGear = (m, own) => m.gear.filter(g => own.includes(g) && (ALSO_NEEDS[m.name]?.[g] || []).every(n => own.includes(n)));
 export function gearRank(m, ctx) {
-  const g = m.gear.filter(x => ctx.gear.includes(x));
+  const g = usableGear(m, ctx.gear);
   if (g.some(x => x === "barbell" || x === "machine")) return 0;
   if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar", "landmine", "suspension", "medicineBall", "slamBall"].includes(x))) return 1;
   return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
-  let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
+  let c = CATALOG.filter(m => m.pattern === q && usableGear(m, ctx.gear).length && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
@@ -540,7 +549,7 @@ export function strengthWarmup(len, ctx) {
     ramp: base.ramp,
   };
 }
-export const isLoadable = (it, ctx) => it.gear.filter(g => ctx.gear.includes(g)).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
+export const isLoadable = (it, ctx) => usableGear(it, ctx.gear).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
 /** What the day's lifts train, from their movement patterns: "lower", "upper" or "full". */
 export function trainedOf(lifts = []) {
   const low = lifts.filter(it => ["squat", "lunge", "hinge"].includes(it.pattern)).length, up = lifts.filter(it => ["hPush", "vPush", "hPull", "vPull"].includes(it.pattern)).length;

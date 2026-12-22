@@ -164,7 +164,7 @@ export function dayCoach(t, w, { at = Date.now(), next = false, plan = [], restr
     const wk = p.meso.weeks[pos.week - 1] || {};
     if (pos.deload) {
       const moved = recentSkip("deload", 14);
-      add(9, `Lighter week: about half the sets, ${pos.rir} reps in reserve.`);
+      add(9, `Lighter week: ${/^same sets/.test(pos.phase?.repRange || "") ? "the same sets with lighter weights" : "about half the sets"}, ${pos.rir} reps in reserve.`);
     } else if (wk.peak) add(9, `Peak week: half the sets, so you arrive fresh.`);
     else if (pos.week === 1 && recentSkip("repeatWeek", 10)) add(8, "An easier week while you recover.");
   }

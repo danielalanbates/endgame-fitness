@@ -543,6 +543,7 @@ function route() {
   if (!p) ui.stage = "picker";
   else if (!L.game(store, p.id).onboarded) ui.stage = ui.restoreFailed ? "restorefail" : "onboarding";
   else ui.stage = "app";
+  if (ui.stage === "app" && PM.keepAge(T())) saveSoon(); // a year on, a year older
   render();
   if (ui.stage === "app" && !ui.goalChecked) { ui.goalChecked = true; goalProgressCheck(); } // once per launch: level-up earned? new mesocycle to step up into?
   if (ui.stage === "app") maybeSubscriptionFill(); // subscribed meal plan fills each untouched day at sign-in

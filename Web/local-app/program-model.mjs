@@ -18,6 +18,7 @@ import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
 import { lastLimiter, barLb } from "./tools.mjs";
+import { dayKey } from "./diet-dates.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -393,7 +394,7 @@ export function fatigueFlagged(t) {
 export function mesoTable(program) {
   return program.meso.weeks.map(wk => {
     const days = PG.weekForMeso(program, wk.week);
-    const sets = PG.weeklySets({ days });
+    const sets = Object.fromEntries(Object.entries(PG.weeklySets({ days })).map(([g, n]) => [g, n / PG.lapShare(program.answers)])); // a days-on, days-off lap is not a week
     return { ...wk, phase: phaseFor(program.meso, wk.week)?.name || "", sets };
   });
 }
@@ -432,7 +433,7 @@ export function displayName(base, implement) {
 export function implementsFor(base, program) {
   const m = SP.CATALOG.find(x => x.name === base); if (!m) return [];
   const own = program?.config ? SP.makeCtx(program.config).gear : m.gear;
-  return m.gear.filter(g => own.includes(g));
+  return SP.usableGear(m, own);
 }
 export const itemImplement = (it, program) => (it.implement && implementsFor(it.name, program).includes(it.implement) ? it.implement : implementOf(it.name, program));
 /** Changes just the implement of one program lift (Program page chips). */
@@ -551,11 +552,29 @@ function barFloor(rx, unit) {
   if (top >= bar * 0.75) { rx.sets = rx.sets.map(s => ({ ...s, weight: s.weight > 0 ? Math.max(bar, s.weight) : s.weight })); if (top < bar) rx.note = "Start with the empty bar."; }
   else rx.note = "Lighter than an empty bar: use a light bar or dumbbells.";
 }
+/**
+ * A typed age is right for a year at most. `profile.ageAsOf` remembers which age was given and when; each full year after that adds one.
+ * An age edited on the Program page or in the goal check starts the clock again, and both places then hold the same number.
+ * True when something changed and needs saving.
+ */
+export function keepAge(t, today = dayKey()) {
+  const p = t?.profile, a = t?.programming, was = p?.ageAsOf;
+  if (!p || p.assumed?.includes("age")) return false;
+  const mine = Number(p.age) || 0, plan = Number(a?.age) || 0, edited = was ? plan > 0 && plan !== was.age && mine === was.age : plan > 0 && plan !== PG.defaultAnswers().age;
+  let age = edited || !(mine > 0) ? plan : mine, date = was && was.age === age ? was.date : today;
+  if (!(age > 0)) return false;
+  const years = Number(today.slice(0, 4)) - Number(date.slice(0, 4)) - (today.slice(5) < date.slice(5) ? 1 : 0);
+  if (years >= 1) { age = Math.min(100, age + years); date = `${Number(date.slice(0, 4)) + years}${date.slice(4)}`; }
+  if (was?.age === age && was.date === date && mine === age && (!a || plan === age)) return false;
+  p.age = age; p.ageAsOf = { age, date };
+  if (a) a.age = age;
+  return true;
+}
 /** The implement an exercise is done with: the first of its gear the player owns ("Dumbbell Bench Press" → dumbbell). */
 export function implementOf(name, program) {
   const m = SP.CATALOG.find(x => x.name === name); if (!m) return null;
   const own = program?.config ? SP.makeCtx(program.config).gear : m.gear;
-  return m.gear.find(g => own.includes(g)) || m.gear[0] || null;
+  return SP.usableGear(m, own)[0] || m.gear[0] || null;
 }
 /** Prescribed sets, eased back in when a joint is in its last rehab stage: 60% of what the lift was at before the
  *  return began, 10% more each week (rehab.mjs). Working from this week's lighter sets would shrink the weight again
@@ -640,19 +659,21 @@ function metconSets(ex) {
   const rounds = ex.rounds || 10, per = (ex.movements || []).reduce((s, m) => s + (m.reps || 0), 0);
   return { sets: Array.from({ length: rounds }, () => done({ reps: per, weight: 0, rir: 0, durationSecs: 60 })), note: `Start a round every minute, ${rounds} rounds.` };
 }
+const CLUSTER_REPS = 4, clampTo = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const ACT_RIR = program => (Number(program?.answers?.age) >= 55 ? 2 : 1);
 function intensifierSets(ex, program, pos, opts) {
   const act = ex.activation ?? ex.targetRepMax ?? 8;
-  // The weight is for the first set, the one that counts: `act` reps with one left. Its own past first sets drive it.
-  const plain = prescribeSetsRaw({ ...ex, protocol: undefined, track: trackOf(ex), targetRepMin: act, targetRepMax: act, targetRir: ACT_RIR(program) }, program, pos, opts);
-  const w = plain.sets[0]?.weight ?? 0;
+  // The weight is for the first set, the one that counts: `act` reps with one left. Its own past first sets drive it, and it climbs
+  // a rep at a time over CLUSTER_REPS before the weight does: 5 lb a session is a third of what a small lift weighs.
+  const plain = prescribeSetsRaw({ ...ex, protocol: undefined, track: trackOf(ex), targetRepMin: act, targetRepMax: act + CLUSTER_REPS, targetRir: ACT_RIR(program) }, program, pos, opts);
+  const w = plain.sets[0]?.weight ?? 0, first = pos?.deload ? act : clampTo(plain.sets[0]?.reps || act, act, act + CLUSTER_REPS);
   const total = ex.targetSets ?? 3;
   const n = pos?.deload ? Math.max(1, Math.floor((ex.baseSets ?? total) / 2)) : total;
   const minis = Math.max(1, Math.min(ex.protocol === "restpause" ? 2 : 3, n - 1));
   const miniReps = ex.protocol === "restpause" ? Math.max(3, Math.round(act / 2)) : (ex.miniReps ?? 5);
-  const rows = [{ reps: act, weight: w, rir: 1, completed: false },
+  const rows = [{ reps: first, weight: w, rir: 1, completed: false },
     ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
-  return { sets: rows, note: `${act} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
+  return { sets: rows, note: `${first} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
 }
 function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now(), implement = null } = {}) {
   if (ex.kind === "metcon") return metconSets(ex);
@@ -734,6 +755,7 @@ const LOAD_RULES = [
   // deltoid raise came out with no weight). Same fraction of the bench e1RM. Word-boundary on "raise"
   // so the stretching leg raises ("Front Leg Raises") and the "Seated Front Deltoid" stretch never match.
   [/deltoid raise|delt raise|dumbbell raise|single .*raise|front .*raise\b/, "bench", 0.09, "dumbbell"],
+  [/pec deck|machine (chest )?fl(y|ye|yes|ies)\b/, "bench", 0.4, "machine"], // a stack, not a dumbbell in each hand
   [/\bfl(y|ye|yes|ies)\b|pec deck/, "bench", 0.14, "dumbbell"],
   [/barbell curl|ez.?bar curl/, "bench", 0.38, "barbell"], [/curl/, "bench", 0.16, "dumbbell"],
   [/pushdown|push-down/, "bench", 0.3, "cable"], [/skull|tricep|extension|kickback/, "bench", 0.14, "dumbbell"],
@@ -898,7 +920,7 @@ export function swapOptions(program, dayIndex, itemIndex) {
   const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
   const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
   const liftDays = program.days.filter(x => x.items.some(y => y.kind === "lift")), use = J.useFrom(liftDays, PG.jointOpts(program.config || {}), { items: d.items.filter(x => x !== it) });
-  return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && m.gear.some(g => ctx.gear.includes(g)) && SP.gearRank(m, ctx) <= rank
+  return SP.CATALOG.filter(m => m.pattern === it.pattern && m.name !== it.name && !inDay.has(m.name) && SP.usableGear(m, ctx.gear).length && SP.gearRank(m, ctx) <= rank
     && !PG.injuryFlags(m.name).some(f => injuries.includes(f)) && !avoid.includes(PR.painKey(m.name)) && (!ctx.jointSafe || m.longevity >= 0) && (!ctx.beginner || m.beginner) && skillOk(m, ctx)
     && J.allowed(m, use) // weekly joint repeat limits (joints.mjs)
     && Object.keys({ ...m.muscles, ...it.muscles }).every(g => v[g] - (it.muscles[g] || 0) * it.sets + (m.muscles[g] || 0) * it.sets <= program.targets[g].mrv + 1e-9))
@@ -915,7 +937,7 @@ export function substituteOptions(program, name, exclude = []) {
   if (!program?.config || !m?.pattern) return [];
   const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [], avoid = [...(program.avoid || []), ...PG.restingKeys(program.rehab)];
   const sameGear = x => x.gear.some(g => m.gear.includes(g)) ? 1 : 0;
-  return SP.CATALOG.filter(x => x.pattern === m.pattern && x.name !== name && !exclude.includes(x.name) && x.gear.some(g => ctx.gear.includes(g))
+  return SP.CATALOG.filter(x => x.pattern === m.pattern && x.name !== name && !exclude.includes(x.name) && SP.usableGear(x, ctx.gear).length
     && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && !avoid.includes(PR.painKey(x.name)) && (!ctx.beginner || x.beginner) && skillOk(x, ctx))
     .sort((a, b) => sameGear(a) - sameGear(b)).map(x => x.name);
 }

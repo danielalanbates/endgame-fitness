@@ -263,7 +263,7 @@ function goalCard(d, v) {
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
   <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
   ${base ? `<button class="btn sm" data-act="nutSkipBaseline">Skip and start now</button>` : ""}
-  ${screen ? `<p class="caption">Your targets stay extra careful until you answer the health check.</p><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button>` : ""}
+  ${screen ? `<p class="caption">Your targets stay extra careful until you answer the health check.</p><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button>` : v.safety.needs?.statement ? `<button class="btn sm" data-act="nutHealthOpen">Record a clinician's review</button>` : ""}
   <details><summary>How this was worked out</summary><ul class="nut-why">${facts.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
   ${!off && marks.length ? `<dl class="nut-markers">${marks.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
   ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">A waist measurement makes this more accurate.</p><button class="btn sm" data-act="nutWaistOpen">Open weekly check-in</button></div>` : ""}</details></section>`;
@@ -627,11 +627,13 @@ const SHEET_BODY = {
       ${toggle("Hide foods I avoid", `data-nut-setting="strictRules"`, s.strictRules)}`)}`;
   },
   health({ d }) {
-    const h = d.health || {}, conds = new Set(h.conditions || []);
+    const h = d.health || {}, conds = new Set(h.conditions || []), need = dietToday().safety?.needs?.statement || null, signed = !need && h.statement?.date ? h.statement : null;
+    const review = need || signed ? `<fieldset class="field rules"><legend>Your clinician</legend>${toggle((need || signed.kind) === "advised" ? "A clinician advised me to lose weight" : "A clinician has reviewed my eating plan", `data-nut-clinician="${need || signed.kind}"`, !!signed)}<p class="caption">${signed ? `Recorded ${esc(shortDate(signed.date))}. ` : ""}Needed for a calorie cut. Lasts six months.</p></fieldset>` : "";
     return `<p class="caption">Keeps your targets safe for you. Private, and not medical advice.</p>
     ${[["pregnant", "I am pregnant"], ["breastfeeding", "I am breastfeeding"], ["postnatal8w", "I gave birth in the last eight weeks"], ["edHistory", "I have had an eating disorder"], ["unwell", "I am unwell right now"]].map(([k, l]) => toggle(l, `data-nut-health="${k}"`, h[k])).join("")}
     <fieldset class="field rules"><legend>Conditions</legend>${CONDITIONS.map(c => toggle(c.label, `data-nut-condition value="${c.id}"`, conds.has(c.id))).join("")}</fieldset>
     <fieldset class="field rules"><legend>You and food</legend>${SCOFF_ITEMS.map((q, i) => toggle(q, `data-nut-scoff="${i}"`, h.scoff?.[i])).join("")}</fieldset>
+    ${review}
     ${h.answeredAt ? `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button>`}`;
   },
   more({ d, s, metric }) {
@@ -1021,6 +1023,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     else if (ds.nutMeal != null) s.mealNames[Number(ds.nutMeal)] = input.value.trim();
     else if (ds.nutHealth) d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, [ds.nutHealth]: input.checked };
     else if (ds.nutCondition != null) { const cur = new Set(d.health?.conditions || []); input.checked ? cur.add(input.value) : cur.delete(input.value); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, conditions: [...cur] }; }
+    else if (ds.nutClinician) d.health = { ...(d.health || {}), statement: input.checked ? { kind: ds.nutClinician, date: today() } : null };
     else if (ds.nutScoff != null) { const scoff = [...(d.health?.scoff || [])]; scoff[Number(ds.nutScoff)] = input.checked; d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, scoff }; }
     else if (["nut_goalW", "nut_waist", "nutWaist", "nutBf"].includes(input.name)) {
       const metric = unit() === "kg", v = Number(input.value) || 0;
@@ -1079,6 +1082,7 @@ function anchorOf(input) {
   if (ds.nutTracker) return `input[data-nut-tracker=${q(ds.nutTracker)}]`;
   if (ds.nutMeal != null) return `input[data-nut-meal=${q(ds.nutMeal)}]`;
   if (ds.nutHealth) return `input[data-nut-health=${q(ds.nutHealth)}]`;
+  if (ds.nutClinician) return "input[data-nut-clinician]";
   if (ds.nutCondition != null) return `input[data-nut-condition][value=${q(input.value)}]`;
   if (ds.nutScoff != null) return `input[data-nut-scoff=${q(ds.nutScoff)}]`;
   if (input.name) return `input[name=${q(input.name)}]`;

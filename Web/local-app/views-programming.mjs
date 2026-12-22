@@ -389,7 +389,7 @@ if (globalThis.document && !globalThis.__rankDrag) {
 // ---------- Equipment tab: tick what you have (and which weights); the program only uses those ----------
 const presetGear = a => (SP.GEAR[a.equipment] || SP.GEAR["Full Gym"]).filter(g => g !== "bodyweight");
 const savedEquip = a => {
-  const gear = a.gear?.length ? a.gear : presetGear(a), u = a.gear?.length ? a.weightsUnit : unit();
+  const gear = a.gear?.length ? PG.gearList(a) : presetGear(a), u = a.gear?.length ? a.weightsUnit : unit();
   const weights = {}; for (const g of gear) if (PG.WEIGHT_SETS[g]) weights[g] = a.weights?.[g]?.length ? a.weights[g] : PG.defaultWeights(g, u, a.equipment);
   return { gear, weights, unit: u, skills: [...(a.skills || [])], skillsAnswered: !!a.skillsAnswered };
 };
@@ -440,7 +440,7 @@ Object.assign(actions, {
   },
   gearSave() {
     const t = T(), a = structuredClone(answersNow(t)), before = t.customProgram, d = draft();
-    a.gear = PG.GEAR_IDS.filter(g => d.gear.includes(g));
+    a.gear = PG.GEAR_IDS.filter(g => d.gear.includes(g)); a.gearExact = true;
     a.weights = Object.fromEntries(Object.entries(d.weights).filter(([g, v]) => a.gear.includes(g) && v.length));
     a.weightsUnit = d.unit; a.skills = d.skills; a.skillsAnswered = true;
     if (d.preset) a.equipment = d.preset; // a preset also names the place (a bodyweight-only list is empty, so the name is what says so)

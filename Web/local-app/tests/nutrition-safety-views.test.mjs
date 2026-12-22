@@ -249,3 +249,22 @@ test("a crash in the first days of a cut pauses the deficit at maintenance", () 
   assert.equal(out.kind, "maintain");
   assert.equal(out.safety.allow.deficit, false);
 });
+
+test("a clinician's review is asked for when it is needed, recorded once, and lets the gentlest cut start", () => {
+  const sheet = () => V.nutritionSheets({ name: "nutSettings", g: "health" }), input = checked => ({ name: "", type: "checkbox", checked, value: "on", dataset: { nutClinician: "reviewed" }, hasAttribute: () => false, closest: () => null });
+  player({ age: 34, weight: 190, diary: { health: clearHealth, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } });
+  assert.doesNotMatch(sheet(), /data-nut-clinician/, "nobody without a reason is asked");
+  player({ age: 34, weight: 260, diary: { health: { ...clearHealth, conditions: ["t2d"] }, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } });
+  const before = V.dietToday();
+  if (!before.safety.needs?.statement) { player({ age: 67, weight: 200, diary: { health: clearHealth, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } }); }
+  const kind = V.dietToday().safety.needs.statement;
+  assert.ok(kind, "this player needs a clinician first");
+  assert.match(sheet(), new RegExp(`data-nut-clinician="${kind}"`));
+  globalThis.__changes.nutSetting({ ...input(true), dataset: { nutClinician: kind } });
+  const after = V.dietToday();
+  assert.equal(after.safety.needs?.statement || null, null);
+  assert.ok(after.safety.reasons.some(r => r.code === "statementOk"));
+  assert.match(sheet(), /Recorded /);
+  globalThis.__changes.nutSetting({ ...input(false), dataset: { nutClinician: kind } });
+  assert.equal(V.dietToday().safety.needs.statement, kind, "taking it back asks again");
+});
