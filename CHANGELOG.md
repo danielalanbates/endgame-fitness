@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.1] - 2026-12-21: Rating a set works again
+
+### Fixed
+- The minus and plus buttons that rate a set, and the arrows on the reps box, did nothing when tapped. They were registered as form-change handlers instead of click handlers.
+- Minus and plus now only change the number. The button between them ("Done · 2 RIR") finishes the set.
+- On a Mac or tablet every set sits on one line. The rating no longer drops under the set number, on bodyweight and cardio exercises included.
+- Timed work no longer asks for reps in reserve. Planks and carries show a target RPE; cardio and stretches show none.
+
+### Added
+- `tests/live-controls.test.mjs`: every button and field drawn anywhere in the app must have a working handler.
+
 ## [7.97.0] - 2026-12-21: Swap a planned food
 
 Daniel: when the plan recommends a food you don't have, each planned row gets a Swap button beside its Log button.

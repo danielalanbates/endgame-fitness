@@ -1291,3 +1291,41 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .wk-credit-min input { width: 6em; }
 .wk-plan-list li.wk-did > span { color: var(--muted); }
 .wk-plan-list li.wk-did .scheme-pill { opacity: .55; }
+
+/* Finishing a set (7.97.1): minus and plus set the reps left, the button between them logs it. One control, thumb sized. */
+.rpe-pick.rir-step { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; padding: 2px 0 8px; }
+.rpe-pick.rir-step .btn { min-height: 46px; margin: 0; padding: 0 6px; font-size: 1rem; }
+.rpe-pick.rir-step .step { font-size: 1.3rem; } .rpe-pick.rir-step .rir-done { font-variant-numeric: tabular-nums; font-weight: 700; }
+.rpe-pick.rir-step:not(.next) .rir-done { background: var(--panel-3); color: var(--text); }
+.setrow .rir-quick { grid-column: 5; margin: 0; min-height: 40px; padding: 0 4px; font-size: .85rem; color: var(--muted); }
+.sets.rated.angled .sethead, .sets.rated.angled .setrow { grid-template-columns: 24px minmax(36px, .8fr) minmax(46px, 1fr) minmax(44px, .9fr) minmax(40px, .7fr) 64px 24px; gap: 3px; }
+.sets.rated.angled .rpe-done, .sets.rated.angled .rir-quick { grid-column: 6; } .sets.rated.angled .setrow .del { grid-column: 7; }
+.setrow { padding: 4px 6px; border-radius: 10px; } .setrow.next { padding-bottom: 2px; }
+@media (min-width: 900px) {
+  /* One line per set on a wide screen: every cell sits in its own column, in order, with the control that finishes the set last. */
+  .workout .sets, .workout.condensed .sets, .workout:not(.condensed) .sets { max-width: none; --ctl: 208px; --gap: 6px; }
+  .workout .sets:not(.metcon) > :is(.sethead, .setrow) { gap: var(--gap); }
+  .workout .sets:not(.metcon) > :is(.sethead, .setrow) > * { grid-column: auto; grid-row: 1; order: 0; }
+  .workout .sets:not(.metcon) > .setrow > :is(.rpe-pick, .rpe-done, .rir-quick, .del), .workout.condensed .sets:not(.metcon) > .setrow > .rpe-pick { grid-column: auto; }
+  .workout.condensed .sets.timed > .setrow > .rpe-pick, .workout.condensed .sets.rated > .setrow > .rpe-pick.rir-step { grid-column: auto; order: 0; }
+  .workout .sets.rated > :is(.sethead, .setrow), .workout.condensed .sets.rated > :is(.sethead, .setrow) { grid-template-columns: 34px 84px minmax(0, 1fr) minmax(0, 1fr) var(--ctl) 34px; }
+  .workout .sets.rated.angled > :is(.sethead, .setrow), .workout.condensed .sets.rated.angled > :is(.sethead, .setrow) { grid-template-columns: 34px 84px minmax(0, 1fr) minmax(0, 1fr) minmax(0, .7fr) var(--ctl) 34px; }
+  .workout .sets.timed > :is(.sethead, .setrow), .workout.condensed .sets.timed > :is(.sethead, .setrow) { grid-template-columns: 34px minmax(84px, 1fr) minmax(0, 1fr) var(--ctl) 34px; }
+  .workout .sets.timed.cardio > :is(.sethead, .setrow), .workout.condensed .sets.timed.cardio > :is(.sethead, .setrow) { grid-template-columns: 34px minmax(84px, .8fr) minmax(0, 1fr) minmax(0, 1fr) var(--ctl) 34px; }
+  .workout .sets > .sethead > * { text-align: center; } .workout .sets > .setrow > span:first-child { text-align: center; }
+  .workout .sets > .setrow .prev { text-align: center; }
+  .workout .sets > .setrow .rpe-pick, .workout.condensed .sets > .setrow .rpe-pick { padding: 0; width: 100%; }
+  .workout .sets > .setrow .rpe-pick select { width: 100%; }
+  .workout .setrow .rpe-lead { display: none; }
+  .workout .sets > .setrow > :is(.rpe-done, .rir-quick, .btn) { width: 100%; margin: 0; }
+  .workout .setrow .rpe-pick.rir-step { grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 4px; }
+  .workout .setrow :is(input, select), .workout .setrow :is(.rpe-pick .btn, .rir-quick, .rpe-done, .btn, .prev), .workout.condensed .setrow :is(input, .rpe-pick select, .rpe-pick.next select, .rpe-pick .btn, .rir-quick, .rpe-done, .btn, .prev) { min-height: 40px; height: 40px; }
+  .workout .rpe-pick.rir-step .step { font-size: 1.25rem; } .workout .setrow .del { min-height: 40px; }
+  .workout .setrow, .workout .setrow.next { padding: 4px 6px; }
+}
+@media (min-width: 1100px) {
+  .workout .sets, .workout.condensed .sets, .workout:not(.condensed) .sets { --ctl: 264px; --gap: 10px; }
+  .workout .sets.rated > :is(.sethead, .setrow), .workout.condensed .sets.rated > :is(.sethead, .setrow) { grid-template-columns: 40px 120px minmax(0, 1fr) minmax(0, 1fr) var(--ctl) 40px; }
+  .workout .sets.rated.angled > :is(.sethead, .setrow), .workout.condensed .sets.rated.angled > :is(.sethead, .setrow) { grid-template-columns: 40px 120px minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) var(--ctl) 40px; }
+  .workout .setrow .rpe-pick.rir-step { grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; }
+}
