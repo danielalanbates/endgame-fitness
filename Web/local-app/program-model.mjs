@@ -894,7 +894,7 @@ export function explainChanges(before, after) {
 export function swapOptions(program, dayIndex, itemIndex) {
   const d = program?.days?.[dayIndex], it = d?.items?.[itemIndex];
   if (!it || it.kind !== "lift" || !it.pattern) return [];
-  const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries, avoid = program.avoid || [];
+  const ctx = SP.makeCtx(program.config), injuries = program.answers.injuries, avoid = [...(program.avoid || []), ...PG.restingKeys(program.rehab)];
   const inDay = new Set(d.items.map(x => x.name)), v = PG.weeklySets(program);
   const orig = SP.CATALOG.find(m => m.name === it.name), rank = orig ? Math.max(1, SP.gearRank(orig, ctx)) : 3; // a loaded lift is swapped for a loadable one
   const liftDays = program.days.filter(x => x.items.some(y => y.kind === "lift")), use = J.useFrom(liftDays, PG.jointOpts(program.config || {}), { items: d.items.filter(x => x !== it) });
@@ -913,7 +913,7 @@ const skillOk = (m, ctx) => !m.skill || (ctx.skills ? ctx.skills.includes(m.skil
 export function substituteOptions(program, name, exclude = []) {
   const m = SP.CATALOG.find(x => x.name === name);
   if (!program?.config || !m?.pattern) return [];
-  const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [], avoid = program.avoid || [];
+  const ctx = SP.makeCtx(program.config), injuries = program.answers?.injuries || [], avoid = [...(program.avoid || []), ...PG.restingKeys(program.rehab)];
   const sameGear = x => x.gear.some(g => m.gear.includes(g)) ? 1 : 0;
   return SP.CATALOG.filter(x => x.pattern === m.pattern && x.name !== name && !exclude.includes(x.name) && x.gear.some(g => ctx.gear.includes(g))
     && !PG.injuryFlags(x.name).some(f => injuries.includes(f)) && !avoid.includes(PR.painKey(x.name)) && (!ctx.beginner || x.beginner) && skillOk(x, ctx))

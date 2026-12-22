@@ -9,7 +9,7 @@
 export const DAY = 864e5;
 const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const weekStart = ms => { const d = new Date(dayStart(ms)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
-const isRecovery = s => /recovery|steps|breathing|before bed|stretch/i.test(String(s?.programName || ""));
+const isRecovery = s => /recovery|steps|breathing|before bed|stretch|^rehab$/i.test(String(s?.programName || ""));
 
 /** Time of the last real workout (recovery and steps do not count), or null. */
 export function lastTrainingAt(sessions) {

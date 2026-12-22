@@ -9,7 +9,7 @@ import { roundToLoadable } from "./smart-coach.mjs";
 /** Asked unless the player turned it off in Settings. */
 export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
 /** Light sessions are not asked about. */
-export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk"].includes(w.workoutType));
+export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk", "Rehab"].includes(w.workoutType));
 /**
  * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking;
  * if the questions were skipped, they are not asked again until tomorrow (checkins.mjs dayCheckin).

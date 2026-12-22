@@ -1471,3 +1471,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
   .workout .sets.rated.angled > :is(.sethead, .setrow), .workout.condensed .sets.rated.angled > :is(.sethead, .setrow) { grid-template-columns: 40px 120px minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) var(--ctl) 40px; }
   .workout .setrow .rpe-pick.rir-step { grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; }
 }
+/* Rehab: one block per joint, the four stages as a bar, and a 0 to 10 scale you tap. */
+.rehab-joint + .rehab-joint { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.rehab-joint p { margin: 8px 0; } .rehab-joint .segbar { margin: 8px 0 10px; }
+.rehab-moves li { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .rehab-moves .btn.link { padding: 0; min-height: 40px; text-align: left; }
+.rehab .wide { margin: 12px 0; } .rehab .row-between small { display: block; }
+.rehab-scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; } .rehab-scale .chip { margin: 0; padding: 0; min-height: 44px; justify-content: center; text-align: center; }
+@media (max-width: 520px) { .rehab-scale { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.rehab-choice { margin-bottom: 14px; } .rehab-choice small { display: block; }
+
+/* Rows of choices keep one even gap. */
+.chips { gap: 8px; } .chips .chip { margin-bottom: 0; }

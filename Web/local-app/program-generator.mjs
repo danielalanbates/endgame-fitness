@@ -655,6 +655,8 @@ function sportFinisher(a, gear, room, held = heldAreas(a)) {
  * stopAreas). Every picker below reads this one list. Until 7.98.0 the metcon, power, skill, Olympic and strongman pickers read the
  * ticked injuries only, so a severe knee pain logged an hour ago still got box jumps and lunge circuits.
  */
+/** painKey()s of the lifts a resting joint keeps out of the program and of every swap list. */
+export const restingKeys = rehab => RH.restingMoves(rehab, [...SP.CATALOG, { name: NEUTRAL_WRIST_PUSH, pattern: "hPush" }]).map(painKey);
 export const heldAreas = a => [...new Set([...(a?.injuries || []), ...(a?.painAreas || [])])];
 const loadsHeld = (name, held) => held.length > 0 && injuryFlags(name).some(f => held.includes(f));
 /** Olympic lifts a goal asks for, as one technical block: heavy singles-to-triples, never past the barbell or the joints. */
@@ -743,7 +745,7 @@ export function generateProgram(answers, opts = {}) {
     if (norm.dailyMinutes && longMin > norm.dailyMinutes) overrides.push({ key: "dailyMinutes", was: norm.dailyMinutes, now: longMin, text: `Daily time limit: ${norm.dailyMinutes} → ${longMin} minutes on your long cardio day. ${name} asks for a longest session near ${plan.longestMinutes} minutes.` });
     if (Object.keys(o).length) use = { ...norm, ...o };
   }
-  const program = generateCore(use, { ...opts, rehab: norm.rehab });
+  const program = generateCore(use, { ...opts, avoid: [...(opts.avoid || []), ...restingKeys(norm.rehab)], rehab: norm.rehab });
   if (Object.keys(norm.rehab).length) program.rehab = norm.rehab;
   if (back.length) program.requested = { injuries: norm.injuries, rehab: norm.rehab }; // the saved answers keep the injury and its plan
   if (plan) {
