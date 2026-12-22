@@ -4,7 +4,7 @@
 // Data is stored on the device (localStorage, per player) and, when signed in, kept in that account (nutrition-sync.mjs).
 // Signing in is optional.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now, api } from "./core.mjs";
+import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, now, api, openSheet, closeSheet } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import * as D from "./diet.mjs";
@@ -221,6 +221,37 @@ const bar = (label, have, want, unitName, color = null) => {
 export const MACRO_COLORS = Object.freeze({ protein: "var(--blue)", fat: "var(--orange)", carbs: "var(--green)", fiber: "var(--cyan)" });
 const LIMITS = { sugar: ["Added sugar", "sugar", kcal => kcal * 0.1 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
 
+/** Your nutrition goal: its own goal, not your training goal. Train for strength while cutting, or any mix. */
+function goalCard(d, v) {
+  const s = d.settings;
+  if (!v || v.missing?.length) return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3></div><p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
+  const auto = (s.pursue || "auto") === "auto", rec = v.rec;
+  const name = auto ? `App's pick: ${rec.headline}` : D.PURSUE.find(([id]) => id === s.pursue)?.[1] || s.pursue;
+  const next = (v.roadmap || []).find(r => !r.now);
+  return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3><button class="btn sm" data-act="nutGoalOpen">Change</button></div>
+  <p class="nut-headline">${esc(name)}</p>
+  <p class="caption">${esc(rec.why[0] || "")}</p>
+  ${next ? `<p class="caption">After this: ${esc(next.name)}${next.weeks ? ` · ${next.weeks} wk` : ""}.</p>` : ""}</section>`;
+}
+const GOAL_BLURBS = {
+  auto: "The app picks from your training, priorities and body figures, and says why.",
+  lose: "A steady deficit. The first 5 to 10% of bodyweight is the block that counts.",
+  gain: "A small surplus, about 0.25% of bodyweight a week, with high protein.",
+  recomp: "Trade fat for muscle at a small deficit. Works best in your first year of lifting.",
+  maintain: "Hold your weight and fuel the training.",
+  habits: "No numbers. Steps, sleep and protein habits only.",
+};
+function nutGoalSheet() {
+  const s = state().settings, cur = s.pursue || "auto";
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Nutrition goal</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  <p class="caption">Separate from your training goal: you can train for strength while eating to cut, or any mix. The app's pick follows your training, priorities and body figures.</p>
+  ${D.PURSUE.map(([id, label]) => `<button class="row-btn${cur === id ? " on" : ""}" data-act="nutGoalPick" data-v="${id}" aria-pressed="${cur === id}"><div><b>${esc(label)}</b><small>${esc(GOAL_BLURBS[id] || "")}</small></div></button>`).join("")}</div></div>`;
+}
+export function nutSheets(s) {
+  if (s?.name === "nutGoal") return nutGoalSheet();
+  return "";
+}
+
 function todayCard(d, v, totals) {
   const s = d.settings, t = goalsOf(v), tr = s.trackers || {};
   if (numbersOff(d, v)) {
@@ -271,6 +302,14 @@ export function checkinCard(d = state()) {
 }
 
 const allFoods = d => [...d.customFoods, ...N.FOODS];
+/** What the log-time warning says: which macros went over, what fits, and where else it fits. */
+const fitNote = a => {
+  const bits = [`That is ${a.over.map(o => `${o.overBy}${o.unit} over on ${o.label}`).join(" and ")}.`];
+  if (a.fitGrams) bits.push(`${a.fitGrams} g would fit today's plan.`);
+  if (a.fitMeal) bits.push(`Or have it at ${a.fitMeal} (${a.fitMealKcal} kcal room).`);
+  else if (!a.fitGrams) bits.push("Tomorrow's plan has room for the full amount.");
+  return bits.join(" ");
+};
 function searchResults(d, s = d.settings) {
   const found = ui.nutritionSearch || [], grams = ui.nutritionGrams || 150;
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
@@ -306,12 +345,14 @@ export function nutritionView() {
   // Opt-in pre-planning: the day is planned from the current targets until the user builds their own.
   let plan = ui.nutritionPlan || [];
   if (s.preplan && !s.planSubscribe && !plan.length && targets && targets.proteinG > 0) {
-    const key = [today(), targets.kcal, targets.proteinG, targets.fatG, targets.carbsG, s.mealsPerDay, s.dietStyle, JSON.stringify(N.rulesOf(s))].join("|");
-    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, allFoods(d)) };
+    const loggedSig = JSON.stringify(N.dayTotals(d.log[today()] || []));
+    const key = [today(), targets.kcal, targets.proteinG, targets.fatG, targets.carbsG, s.mealsPerDay, s.dietStyle, JSON.stringify(N.rulesOf(s)), loggedSig].join("|");
+    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, allFoods(d), d.log[today()] || []) };
     plan = ui.nutritionAuto.plan;
   }
   return `<div class="page nutrition"><h1 class="page-title">Nutrition</h1>
   <div class="nut-layout"><div class="nut-side">
+  ${goalCard(d, v)}
   ${todayCard(d, v, totals)}
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   ${blockCard(d, v)}
@@ -620,6 +661,11 @@ const rebuild = why => { ui.nutritionPlan = []; render(); thinking("Rebuilding y
 
 Object.assign(actions, {
   nutOpen() { ui.tab = "nutrition"; render(); },
+  nutGoalOpen() { openSheet("nutGoal"); },
+  nutGoalPick(el) {
+    state().settings.pursue = el.dataset.v || "auto";
+    commit(); closeSheet(); note("Nutrition goal updated. Your block and targets rebuild around it.");
+  },
   nutHealthOpen() { ui.nutOpen = "health"; ui.tab = "settings"; render(); document.querySelector('[data-group="health"]')?.scrollIntoView(); },
   nutMealFocus(el) {
     const sel = document.querySelector('select[name="nutMeal"]');
@@ -650,9 +696,16 @@ Object.assign(actions, {
     const check = N.checkFood(food.name, d.settings, meal, today());
     if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
     const grams = Number(el.dataset.g) || ui.nutritionGrams || 150;
+    const targets = goalsOf(dietToday());
+    const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
     (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: el.dataset.serving || null, ...N.scaleFood(food, grams) });
-    commit(); note(`${food.name} logged.`); render();
+    let extra = "";
+    if (ui.nutritionPlan?.length && targets) {
+      ui.nutritionPlan = N.planDay(targets, d.settings, allFoods(d), d.log[today()] || []);
+      if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
+    }
+    commit(); note(`${food.name} logged.` + (advice ? ` ${fitNote(advice)}` : "") + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
@@ -695,7 +748,7 @@ Object.assign(actions, {
     const d = state(), targets = goalsOf(dietToday());
     if (!targets) { note("Add your age, weight and height so targets can be built."); render(); return; }
     if (!(targets.proteinG > 0)) { note("Your plan needs a protein target as well as calories. Settings → Nutrition → Targets: set protein, or switch back to automatic targets."); render(); return; }
-    ui.nutritionPlan = N.planDay(targets, d.settings, [...N.FOODS, ...d.customFoods]);
+    ui.nutritionPlan = N.planDay(targets, d.settings, [...N.FOODS, ...d.customFoods], d.log[today()] || []);
     if (!ui.nutritionPlan.length) {
       const b = N.planBlockers(d.settings, [...N.FOODS, ...d.customFoods]);
       note(b.blocked ? `No allowed foods to plan from: ${b.blocked} of ${b.total} foods blocked${b.top.length ? ` — biggest blockers: ${b.top.map(([t, c]) => `${t} (${c})`).join(", ")}` : ""}. Loosen a rule in Settings → Nutrition.` : "The planner came back empty. Loosen a rule in Settings → Nutrition and try again.");

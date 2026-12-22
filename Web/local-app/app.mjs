@@ -28,7 +28,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -257,7 +257,7 @@ function sheets() {
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
   if (s.name === "shortcuts") return shortcutsSheet();
-  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || rehabSheets(s) || communitySheets(s) || "";
+  return progSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || rehabSheets(s) || nutSheets(s) || communitySheets(s) || "";
 }
 
 /** Keyboard shortcuts (? opens this panel). */
