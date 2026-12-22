@@ -27,10 +27,24 @@ export function questsView() {
   const p = cur(); if (!p) return `<div class="page">${title("Quests")}<p>Pick a player first.</p></div>`;
   const qs = L.activeQuests(store, p.id, now()), stats = LQ.lifetimeStats(G(), T().sessions);
   return `<div class="page">${title("Quests")}<div class="quest-cols"><div>
-  <section class="card"><h3>${I("sun")} Daily Quests</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day.</p></section>
-  ${sleepQuestCard()}
-  <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${qs.filter(q => q.kind === "weekly").map(questRow).join("")}</section></div><div>
+  <section class="card"><h3>${I("sun")} Daily Quests</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day. Log sleep on Home.</p></section>
+  <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${weeklyQuests(qs.filter(q => q.kind === "weekly"))}</section></div><div>
   <section class="card"><h3>${I("mountain")} Lifetime Quests</h3><p class="caption">Ten ranks each. Every rank pays XP; rank 10 takes about ten years of steady training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div></div></div>`;
+}
+/** The Consistency weekly quest, dressed up: seven day-dots for this week plus its usual row. */
+export function weeklyQuests(qs, sessions = T().sessions) {
+  const con = qs.find(q => q.key === "workouts_3"), rest = qs.filter(q => q.key !== "workouts_3");
+  if (!con) return qs.map(questRow).join("");
+  const now = new Date(), monday = new Date(now); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  const idx = new Set();
+  for (const s of sessions || []) {
+    if (L.isRecovery(s)) continue;
+    const d = new Date(s.date); if (Number.isNaN(d) || d < monday) continue;
+    idx.add(Math.min(6, Math.floor((d - monday) / 864e5)));
+  }
+  const todayI = (now.getDay() + 6) % 7;
+  const dots = ["M", "T", "W", "T", "F", "S", "S"].map((l, i) => `<span class="wk-dot${idx.has(i) ? " on" : ""}${i === todayI ? " today" : ""}">${l}</span>`).join("");
+  return `<div class="cons-card"><div class="row-between"><b>${I("flame")} ${esc(con.title)}</b><small>${Math.round(con.progress)}/${con.target} this week</small></div><div class="wk-dots" role="img" aria-label="${idx.size} days trained this week">${dots}</div>${questRow(con)}</div>${rest.map(questRow).join("")}`;
 }
 export function latestAchievement(g) {
   const [id, at] = Object.entries(g.achievements || {}).sort((a, b) => b[1] - a[1])[0] || [];
@@ -63,13 +77,13 @@ export function playerProfile(id, badge, unit, fmtWeight) {
   <p class="caption">Everyone in your household can see everyone's training: full transparency.</p></div></div>`;
 }
 
-/** Sleep is a daily quest (7.78.0): log last night here; the backend estimate learns from claims and silence. */
-function sleepQuestCard() {
+/** Sleep is a daily quest (7.78.0): log last night here; the backend estimate learns from claims and silence. Lives on Home. */
+export function sleepQuestCard() {
   const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
   const nowD = new Date(), todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`; // local day, like the diary
   const est = N.sleepEstimate([...d.sleep, ...d.wearable.filter(w => w.sleepHours).map(w => ({ date: w.date, hours: w.sleepHours, source: "wearable" }))], target, todayStr);
   const claimedToday = d.sleep.some(s => s.date === todayStr);
   return `<section class="card form"><h3>${I("moon")} Sleep — daily quest</h3>
   <p class="caption">${est ? `Estimated sleep: about ${est.hours} h a night. ${esc(est.verdict)}` : `Get ${target} hours of sleep and log it here to claim the quest. Nights you don't claim count as probably short, so the estimate learns your real pattern.`}</p>
-  ${claimedToday ? `<p class="caption">Tonight's sleep is logged. If it hit ${target} h, claim the XP on the quest above.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="hours slept"> <button class="btn primary" data-act="sleepLog">Log last night's sleep</button></span>`}</section>`;
+  ${claimedToday ? `<p class="caption">Last night's sleep is logged. If it hit ${target} h, claim the XP under Quests.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="hours slept"> <button class="btn primary" data-act="sleepLog">Log last night's sleep</button></span>`}</section>`;
 }

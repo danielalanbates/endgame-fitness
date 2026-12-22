@@ -230,7 +230,7 @@ function todayCard(d, v, totals) {
   if (!t) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${v?.missing?.length ? `Add your ${v.missing.join(", ")} in setup or Settings so targets can be built for you.` : esc(v?.plan?.notes?.[0]?.text || "No calorie target is set for you right now. The diary still works.")}</p></section>`;
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
-  ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">Water lives on Home now: ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
+  ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g. It counts inside your calories.</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">${volume((d.daily?.[today()] || {}).waterMl || 0, s)} of ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
 }
 
 /** The block: what to pursue now, why, the markers behind it, and what comes next. */
@@ -261,11 +261,11 @@ function blockCard(d, v) {
 }
 
 const CHECKS = [["hunger", "Hunger"], ["energy", "Energy"], ["mood", "Mood"]];
-function checkinCard(d) {
+/** Today's check-in (steps, hunger, energy, mood). Lives on Home. */
+export function checkinCard(d = state()) {
   const tr = d.settings.trackers || {}, day = d.daily?.[today()] || {}, scales = CHECKS.filter(([k]) => tr[k]);
   if (!(tr.steps || scales.length)) return "";
-  return `<section class="card form nut-checkin"><h3>${I("check")} Check-in</h3>
-  <p class="caption">Water moved to Home: one cup, one place.</p>
+  return `<section class="card form nut-checkin"><h3>${I("check")} Check in today</h3>
   ${tr.steps ? `<label class="field">Steps today<input name="nutSteps" type="number" min="0" max="100000" value="${day.steps || ""}" data-change="nutSteps"></label>` : ""}
   ${scales.map(([k, label]) => `<div class="nut-scale"><span>${label}</span>${[1, 2, 3, 4, 5].map(n => `<button class="btn sm ${day[k] === n ? "primary" : ""}" data-act="nutScale" data-k="${k}" data-n="${n}" aria-label="${label} ${n} of 5" aria-pressed="${day[k] === n}">${n}</button>`).join("")}</div>`).join("")}</section>`;
 }
@@ -315,7 +315,6 @@ export function nutritionView() {
   ${todayCard(d, v, totals)}
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   ${blockCard(d, v)}
-  ${checkinCard(d)}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
   <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || 150}" min="1" max="5000" aria-label="Amount in grams"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
@@ -432,11 +431,13 @@ export function waterCard() {
   const day = d.daily?.[today()] || {}, have = day.waterMl || 0;
   const pct = Math.min(100, Math.round((have / t.waterMl) * 100));
   const ctx = waterContextFor(trainingContext().weekdays, v.kind, today());
-  const stepMl = s.volumeUnit === "floz" ? Math.round(8 * 29.5735) : 250; // one glass: 8 fl oz or 250 ml
+  const floz = s.volumeUnit === "floz", stepMl = floz ? Math.round(8 * 29.5735) : 250; // one glass: 8 fl oz or 250 ml
+  const quick = (floz ? [12, 16] : [350, 500]).map(oz => ({ ml: Math.round(oz * (floz ? 29.5735 : 1)), label: floz ? `${oz} fl oz` : `${oz} ml` }));
   return `<section class="card nut-water"><div class="row-between"><h3>Water</h3><small class="muted">${volume(t.waterMl, s)} today</small></div>
   <div class="cup-wrap"><div class="cup" role="img" aria-label="${volume(have, s)} of ${volume(t.waterMl, s)} drunk"><i style="height:${pct}%"></i></div>
   <div class="cup-side"><b>${volume(have, s)} / ${volume(t.waterMl, s)}</b><small class="muted">${pct}% · ${esc(waterWhy(ctx))}</small>
-  <span><button class="btn sm" data-act="nutWater" data-ml="-${stepMl}" aria-label="Remove ${volume(stepMl, s)}">−</button> <button class="btn sm" data-act="nutWater" data-ml="${stepMl}">+ ${volume(stepMl, s)}</button></span></div></div></section>`;
+  <span><button class="btn sm" data-act="nutWater" data-ml="-${stepMl}" aria-label="Remove ${volume(stepMl, s)}">−</button> <button class="btn sm" data-act="nutWater" data-ml="${stepMl}">+ ${volume(stepMl, s)}</button></span>
+  <span>${quick.map(q => `<button class="btn sm" data-act="nutWater" data-ml="${q.ml}">+ ${q.label}</button>`).join("")}</span></div></div></section>`;
 }
 
 /** Dashboard weight card: trend + log a weigh-in, in the player's unit. */
