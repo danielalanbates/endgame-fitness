@@ -126,3 +126,16 @@ test("two devices: each keeps what the other changed", () => {
   mergeRemote(b, [{ k: "log:" + day, v: [food("Oats")], t: 4000 }], false);
   assert.deepEqual(b.log[day].map(x => x.name), ["Oats", "Rice bowl"]);
 });
+
+test("someone avoiding gluten is never served ordinary oats, and may have the gluten-free kind", () => {
+  const s = { ...N.defaultNutritionSettings(), presetIds: ["gluten"] };
+  for (const name of ["Oats, dry", "Oatmeal, cooked", "Granola", "Oat flour", "Muesli"]) assert.equal(N.checkFood({ name }, s).ok, false, name);
+  for (const name of ["Gluten free oats", "Oats, dry, gluten free", "Gluten free rolled oats", "Gluten free granola", "Goat cheese", "Rice, white, cooked"]) assert.equal(N.checkFood({ name }, s).ok, true, name);
+  for (const mealsPerDay of [2, 3, 5]) for (const r of N.planDay({ kcal: 2200, proteinG: 150, fatG: 70, carbsG: 240 }, { ...s, mealsPerDay })) assert.equal(N.checkFood({ name: r.name }, s).ok, true, r.name);
+});
+test("every planned portion is big enough to put on a plate", () => {
+  for (const kcal of [1500, 1900, 2400, 3200]) for (const mealsPerDay of [2, 3, 4, 5]) for (const dietStyle of ["app", "keto", "lowCarb", "mediterranean"]) for (const presetIds of [[], ["vegan"], ["milk"]]) {
+    const plan = N.planDay({ kcal, proteinG: Math.round(kcal * 0.07), fatG: Math.round(kcal * (dietStyle === "keto" ? 0.08 : 0.032)), carbsG: dietStyle === "keto" ? 40 : Math.round(kcal * 0.11) }, { ...N.defaultNutritionSettings(), mealsPerDay, dietStyle, presetIds });
+    for (const r of plan) assert.ok(r.kcal >= 30 || r.grams >= 55, `${kcal} kcal, ${mealsPerDay} meals, ${dietStyle} ${presetIds}: ${r.grams} g ${r.name} (${Math.round(r.kcal)} kcal)`);
+  }
+});

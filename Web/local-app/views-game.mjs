@@ -86,13 +86,13 @@ export function playerProfile(id, badge, unit, fmtWeight) {
   <p class="caption">Everyone in your household can see each other's training.</p></div></div>`;
 }
 
-/** Sleep is a daily quest (7.78.0): log last night here; the backend estimate learns from claims and silence. Lives on Home. */
+/** Last night's sleep, which is also a daily quest. The estimate learns from what is logged and from silence. Lives on Home. */
 export function sleepQuestCard() {
   const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
   const nowD = new Date(), todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`; // local day, like the diary
   const est = N.sleepEstimate([...d.sleep, ...d.wearable.filter(w => w.sleepHours).map(w => ({ date: w.date, hours: w.sleepHours, source: "wearable" }))], target, todayStr);
   const claimedToday = d.sleep.some(s => s.date === todayStr);
-  return `<section class="card form"><h3>${I("moon")} Sleep — daily quest</h3>
-  <p class="caption">${est ? est.known === 0 ? esc(est.verdict) : `About ${est.hours} h a night. ${esc(est.verdict)}` : `Sleep ${target} hours and log it here to claim the quest.`}</p>
-  ${claimedToday ? `<p class="caption">Last night's sleep is logged. If it hit ${target} h, claim the XP under Quests.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="hours slept"> <button class="btn primary" data-act="sleepLog">Log last night's sleep</button></span>`}</section>`;
+  return `<section class="card form"><h3>${I("moon")} Sleep</h3>
+  <p class="caption">${est ? est.known === 0 ? esc(est.verdict) : `About ${est.hours} h a night. ${esc(est.verdict)}` : `Log last night here. ${target} hours claims today's quest.`}</p>
+  ${claimedToday ? `<p class="caption">Last night's sleep is logged. If it hit ${target} h, claim the XP under Quests.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="Hours" aria-label="Hours slept last night"><button class="btn primary" data-act="sleepLog">Log Sleep</button></span>`}</section>`;
 }

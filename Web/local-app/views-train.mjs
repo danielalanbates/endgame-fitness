@@ -398,7 +398,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint">Pause each rep</span>` : "";
   const limitChip = e.limiter && !timed && !isWarm ? `<span class="chip hint">Gave out: ${esc(e.limiter.charAt(0).toUpperCase() + e.limiter.slice(1))}</span>` : "";
   const sugChip = sug && !e.coachNote && !assisted ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
-  const assistChip = assisted ? `<span class="chip hint">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
+  const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
   const bandResisted = !assisted && e.implement === "band"; // bands as the load: the number is tension, not bar weight
   const tensionWord = `${u} tension`;
@@ -1013,7 +1013,7 @@ const MUSCLE_GROUP = PGX.MUSCLE_GROUP;
 function rateCard(sessions, u) {
   const rates = SCI.strengthRates(sessions).slice(0, 4);
   return { has: rates.length > 0, html: `<section class="card"><div class="row-between"><h3>Strength Rate</h3><small class="muted">e1RM change per 30 days</small></div>
-  ${rates.length ? `<ul class="list">${rates.map(r => `<li><span><b>${esc(r.name)}</b><small>${r.exposures} exposures · best ${disp(r.recent)} ${u}</small></span><b class="${r.pct30 >= 0 ? "green" : "error"}">${r.pct30 >= 0 ? "+" : ""}${r.pct30}%</b></li>`).join("")}</ul><p class="caption">Best estimated 1RM this month vs the two months before.</p>` : `<p class="muted">Log the same loaded lift across a month to see your rate of gain.</p>`}</section>` };
+  ${rates.length ? `<ul class="list">${rates.map(r => `<li><span><b>${esc(r.name)}</b><small>${r.exposures} workouts · best ${disp(r.recent)} ${u}</small></span><b class="${r.pct30 >= 0 ? "green" : "error"}">${r.pct30 >= 0 ? "+" : ""}${r.pct30}%</b></li>`).join("")}</ul><p class="caption">Best estimated 1RM this month vs the two months before.</p>` : `<p class="muted">Log the same loaded lift across a month to see your rate of gain.</p>`}</section>` };
 }
 /** Training consistency: share of the last 12 weeks with at least one session. Always has a value. */
 function consistencyCard(sessions) {

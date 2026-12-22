@@ -1311,30 +1311,30 @@ export function auditProgram(program) {
   const gw = g => (t[g].priority ? 2 : 1), gsum = groups.reduce((s, g) => s + gw(g), 0);
   scores.volume = gsum ? groups.reduce((s, g) => {
     let x = 1;
-    if (v[g] > t[g].mrv + 1e-9) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is over the recoverable maximum (${t[g].mrv}).`); x = 0; }
-    else if (v[g] < t[g].lo - 0.01) { deficiencies.push(`${g}: ${r1(v[g])} weekly sets is under the target floor (${t[g].lo}).`); x = clamp(v[g] / t[g].lo, 0, 1) ** (t[g].priority ? 2 : 1); }
+    if (v[g] > t[g].mrv + 1e-9) { deficiencies.push(`${g}: ${r1(v[g])} sets a week is more than you can recover from (${t[g].mrv}).`); x = 0; }
+    else if (v[g] < t[g].lo - 0.01) { deficiencies.push(v[g] > 0 ? `${g}: ${r1(v[g])} sets a week. Aim for at least ${t[g].lo}.` : `${g}: nothing this week. Aim for at least ${t[g].lo} sets.`); x = clamp(v[g] / t[g].lo, 0, 1) ** (t[g].priority ? 2 : 1); }
     return s + gw(g) * x;
   }, 0) / gsum : 1;
   const liftDays = program.days.filter(d => d.items.some(it => it.kind === "lift"));
   const need = Math.min(2, liftDays.length);
   scores.frequency = avg(SP.MAJOR_GROUPS.filter(g => t[g].lo > 0).map(g => {
     const f = liftDays.filter(d => d.items.some(it => it.kind === "lift" && (it.muscles[g] || 0) >= 0.5)).length;
-    if (f < need) deficiencies.push(`${g} trained ${f}× a week; ${need}× gets more from each set.`);
+    if (f && f < need) deficiencies.push(`${g}: trained once a week. Twice gets more from each set.`);
     return need ? Math.min(1, f / need) : 1;
   }));
   let push = 0, pull = 0;
   for (const d of program.days) for (const it of d.items) if (it.kind === "lift") { if (PUSH.has(it.pattern)) push += it.sets; if (PULL.has(it.pattern)) pull += it.sets; }
   const ratio = (x, y) => (x && y ? Math.min(x, y) / Math.max(x, y) : x || y ? 0 : 1);
   const pp = ratio(push, pull), qp = ratio(v.Quads, v.Hamstrings + v.Glutes * 0.5);
-  if (pp < 0.67) deficiencies.push(`Push:pull sets ${push}:${pull} is unbalanced.`);
-  if (qp < 0.5) deficiencies.push(`Quads:posterior chain ${r1(v.Quads)}:${r1(v.Hamstrings + v.Glutes * 0.5)} is unbalanced.`);
+  if (pp < 0.67) deficiencies.push(`${push > pull ? "Pushing gets more work than pulling" : "Pulling gets more work than pushing"}: ${Math.max(push, pull)} sets against ${Math.min(push, pull)}.`);
+  if (qp < 0.5) deficiencies.push(v.Quads < v.Hamstrings + v.Glutes * 0.5 ? "Hamstrings and glutes get much more work than quads." : "Quads get much more work than hamstrings and glutes.");
   scores.balance = (Math.min(1, pp / 0.67) + Math.min(1, qp / 0.5)) / 2;
   const inj = program.answers.injuries || [], lifts = program.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
   const unsafe = lifts.filter(it => injuryFlags(it.name).some(f => inj.includes(f)));
   unsafe.forEach(it => deficiencies.push(`${it.name} loads an injured area.`));
   deficiencies.push(...goalGaps(program));
   const breaches = J.repeatBreaches(program.days, jointOpts(program.config || {}));
-  breaches.forEach(b => deficiencies.push(b.name ? `${b.name} is programmed ${b.days} days a week; its joint stress allows ${b.limit}.` : `The ${b.pattern} pattern is programmed ${b.days} days a week; joint care allows ${b.limit}.`));
+  breaches.forEach(b => deficiencies.push(b.name ? `${b.name}: ${b.days} days a week. Your joints do better with ${b.limit}.` : `The same kind of lift comes up ${b.days} days a week. Your joints do better with ${b.limit}.`));
   scores.safety = (lifts.length ? 1 - unsafe.length / lifts.length : 1) * Math.max(0, 1 - 0.15 * breaches.length);
   let clash = 0;
   program.days.forEach((d, i) => {
@@ -1343,7 +1343,7 @@ export function auditProgram(program) {
     const gap = d.day != null && n.day != null ? (n.day - d.day + 7) % 7 : 1;
     if (gap === 1) clash++;
   });
-  if (clash) deficiencies.push(`${clash} back-to-back day${clash === 1 ? "" : "s"} load the same region hard.`);
+  if (clash) deficiencies.push(`${clash} back-to-back day${clash === 1 ? "" : "s"} work the same muscles hard.`);
   scores.recovery = Math.max(0, 1 - clash / Math.max(1, program.days.length)) * (program.meso?.deloadWeeks ? 1 : 0.7);
   const mobility = program.days.reduce((s, d) => s + d.items.filter(it => ["mobility", "balance", "stability"].includes(it.kind)).reduce((x, it) => x + it.minutes, 0), 0);
   const aerobic = program.days.reduce((s, d) => s + d.items.reduce((x, it) => x + (it.aerobic || 0), 0), 0);
@@ -1363,7 +1363,7 @@ export function auditProgram(program) {
   const top = program.answers.priorities.slice(0, 3);
   const tw = top.reduce((s, id) => s + w[id], 0);
   scores.priorityFit = top.reduce((s, id) => s + w[id] * has(id), 0) / (tw || 1);
-  program.answers.priorities.forEach((id, i) => { if (w[id] >= 0.08 && has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is ranked #${i + 1} but the week covers it lightly.`); });
+  program.answers.priorities.forEach((id, i) => { if (w[id] >= 0.08 && has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is your #${i + 1} priority, but this week has little of it.`); });
   const W8 = { volume: 0.3, frequency: 0.15, balance: 0.15, safety: 0.15, recovery: 0.1, priorityFit: 0.15 };
   const score = Math.round(100 * Object.entries(W8).reduce((s, [k, x]) => s + x * scores[k], 0));
   return { score, scores: Object.fromEntries(Object.entries(scores).map(([k, x]) => [k, Math.round(x * 100)])), deficiencies };

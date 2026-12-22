@@ -861,11 +861,12 @@ export function coachFlags(t, program) {
     if (!st) continue;
     const sore = PG.injuryFlags(base).filter(f => (program.answers?.injuries || []).includes(f));
     if (st.isStalled && sore.length) out.push({ kind: "pain", lift: base, areas: sore, text: `${base} loads your ${sore.join(" and ").toLowerCase()} and hasn't progressed lately. Go lighter on it and read your pain plan before pushing through.` });
-    else if (st.missedRepsTwice) out.push({ kind: "form", lift: base, text: `${base}: missed reps twice running. Take about 10% off the bar, hit every rep with the cues, then build back up.` });
+    else if (st.missedRepsTwice) out.push({ kind: "form", lift: base, text: missedText(base) });
     if (out.length >= 2) break;
   }
-  return out;
+  return out.length === 2 && out.every(x => x.kind === "form") ? [{ ...out[0], text: missedText(`${out[0].lift} and ${out[1].lift}`) }] : out;
 }
+const missedText = lifts => `${lifts}: reps missed two workouts in a row. Drop the weight about 10%, hit every rep, then build back up.`;
 /** "4 days a week" or "3 on / 1 off". */
 export const scheduleText = a => (a.scheduleMode === "rolling" ? `${a.daysOn} on / ${a.daysOff} off` : `${a.daysPerWeek} days a week`);
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

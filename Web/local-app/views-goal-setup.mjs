@@ -199,7 +199,7 @@ Object.assign(actions, {
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); render();
-    note("Saved. Your program now uses these.");
+    note("Saved. Your program uses these.");
     thinking("Updating your program");
     goalProgressCheck();
   },

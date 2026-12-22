@@ -328,7 +328,7 @@ function dashboardView() {
   ${streakCard(t, streakState)}
   <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
-  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${new Date(s.date).toLocaleString()}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
   </div><div class="dash-side">
   <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
     <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
@@ -342,6 +342,12 @@ function dashboardView() {
   <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
   </div></div>
   </div>`;
+}
+/** "Today, 3:47 PM", "Yesterday, 7:10 AM", then "Tue, Dec 15" (with the year once it is not this one). */
+export function whenText(date, now = new Date()) {
+  const d = new Date(date), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  if (days === 0 || days === 1) return `${days ? "Yesterday" : "Today"}, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 /** The streak and the week it is made of: Monday to Sunday, a tick for each day trained, a ring for the days still planned. */
 export function streakCard(t, { days, freezes }, now = new Date()) {

@@ -298,7 +298,13 @@ export function planDay(targets, settings, foods = FOODS, logged = []) {
       if (!next || next.out.miss > best.miss * 0.8) break;
       take(next.role, next.f); items = next.list; best = next.out;
     }
-    const kept = items.filter((f, i) => best.g[i] * f.kcal / 100 >= 15 || roles.get(f) === "protein"), amounts = size(kept).g;
+    // Nobody weighs out a spoonful of yogurt: drop portions too small to serve, smallest first, and share the rest out again.
+    let kept = items, amounts = best.g;
+    while (kept.length > 1) {
+      const small = kept.map((f, i) => ({ f, ratio: amounts[i] * f.kcal / 100 / 40, g: amounts[i] })).filter(x => x.ratio < 1 && x.g < 60).sort((a, b) => a.ratio - b.ratio)[0];
+      if (!small) break;
+      kept = kept.filter(f => f !== small.f); amounts = size(kept).g;
+    }
     kept.forEach((food, i) => {
       const step = PLAN_STEP[food.id] ?? (roles.get(food) === "fat" && food.kcal > 250 ? 5 : 10), g = Math.min(caps([food])[0], Math.round(amounts[i] / step) * step);
       if (!(g > 0)) return;

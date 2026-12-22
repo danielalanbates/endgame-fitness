@@ -361,7 +361,7 @@ test("coach escape hatch: missed reps flag form checks, stalled sore lifts flag 
   const grinding = [1, 4, 7, 10].map(d => ses(d, d < 7 ? 10 : 6, 1));
   const form = PM.coachFlags({ sessions: grinding }, prog());
   assert.equal(form.length, 1); assert.equal(form[0].kind, "form"); assert.equal(form[0].lift, "Barbell Bench Press");
-  assert.match(form[0].text, /Take about 10% off the bar/); assert.doesNotMatch(form[0].text, /coach|@/i);
+  assert.match(form[0].text, /Drop the weight about 10%/); assert.doesNotMatch(form[0].text, /coach|@/i);
   const stalled = [1, 4, 7, 10, 13].map(d => ses(d, 8, 2));
   const pain = PM.coachFlags({ sessions: stalled }, prog(["Shoulder"]));
   assert.equal(pain.length, 1); assert.equal(pain[0].kind, "pain"); assert.deepEqual(pain[0].areas, ["Shoulder"]); assert.match(pain[0].text, /pain plan/); assert.doesNotMatch(pain[0].text, /coach|@/i);
