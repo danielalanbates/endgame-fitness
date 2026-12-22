@@ -42,3 +42,13 @@ test("changing the reps left never finishes the set, and only the Done button do
   for (const e of [{ kind: "cardio", tracking: "timed", targetRir: 2 }, { kind: "mobility", tracking: "timed", targetRir: 2 }, { kind: "lift", tracking: "timed", targetRir: 2, protocol: "emom" }, { kind: "lift", tracking: "weighted" }])
     assert.equal(EF.targetText(e), "");
 });
+
+test("a ticked condition, a health answer and time off are all saved from the fields as drawn", async () => {
+  const src = readFileSync(new URL("views-nutrition.mjs", dir), "utf8");
+  // data-nut-condition is drawn without a value, so the browser reads it as "" and a plain truth test drops the tick.
+  assert.match(src, /ds\.nutCondition != null/);
+  // Every nutrition setting needs data-change, or nothing hears the edit.
+  const fields = [...src.matchAll(/<(?:input|select|textarea)\b[^>]*data-nut-setting=[^>]*>/g)].map(m => m[0]);
+  assert.ok(fields.length > 3);
+  assert.deepEqual(fields.filter(x => !x.includes("data-change=")), []);
+});
