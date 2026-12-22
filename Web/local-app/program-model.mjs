@@ -13,6 +13,7 @@ import { planFor, WEEKDAYS, normalizeName } from "./plan-text.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as MC from "./micro-cycle.mjs";
+import * as RH from "./rehab.mjs"; // staged rehab plans: review, easing, move lists
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
@@ -20,7 +21,7 @@ import { lastLimiter } from "./tools.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 21; // 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 22; // 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 
 // ---------- Answers ----------
@@ -145,8 +146,11 @@ export function refreshSkipVolume(t, now = Date.now()) {
  */
 export function releaseInjuries(t, now = Date.now()) {
   let any = false;
-  for (const area of PH.injuriesToRelease(t, now))
+  const planned = new Set(Object.keys(t.programming?.rehab || {}));
+  for (const area of PH.injuriesToRelease(t, now)) {
+    if (planned.has(area)) continue; // a staged plan graduates through review, not through the hold expiry
     any = clearInjury(t, area, now, `Your check-ins have said your ${area.toLowerCase()} feels fine, so the moves that load it are back. Tick it again under Build Your Program if it starts to hurt.`) || any;
+  }
   return any;
 }
 /** Un-ticks the injury and rebuilds around the remaining answers, keeping the mesocycle week. Pain logged within its hold still keeps its own moves out. */
@@ -158,6 +162,62 @@ export function clearInjury(t, area, now = Date.now(), text = `Your ${area.toLow
   t.prefs.log.unshift({ at: now, kind: "injury", text });
   t.prefs.log = t.prefs.log.slice(0, 20);
   t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  return true;
+}
+/**
+ * Moves each rehab plan on, back or off (rehab.mjs review) from the sessions done and every pain report since the stage
+ * began, then rebuilds with the mesocycle week kept. The usual lifts only come back at the start of a microcycle, like
+ * every other release. Returns what happened: [{ area, change: "up" | "back" | "done", stage }].
+ */
+export function refreshRehab(t, now = Date.now()) {
+  const a = t.programming, p = t.customProgram, plans = Object.entries(a?.rehab || {});
+  if (!plans.length || p?.source !== "generated" || t.active) return [];
+  const readings = PH.checkinReadings(t.sessions, Math.floor(now / 1000)), next = { ...a.rehab }, events = [];
+  const cycleStart = PH.cycleStartSec(t, now) * 1000, midCycle = (t.sessions || []).some(s => Date.parse(s.date) >= cycleStart);
+  let injuries = a.injuries;
+  for (const [area, plan] of plans) {
+    const reports = [...readings.filter(r => r.hurt[area] != null || r.clean).map(r => ({ at: r.at * 1000, n: r.hurt[area] ?? 0 })),
+      ...(t.pain || []).filter(e => e.area === area).map(e => ({ at: e.at * 1000, n: e.severity }))];
+    const r = RH.review(plan, { reports, sessions: t.sessions, area }, now);
+    if (!r.change || (r.change === "up" && r.plan.stage === 4 && midCycle)) continue;
+    if (r.change === "done") { delete next[area]; injuries = injuries.filter(x => x !== area); } else next[area] = r.plan;
+    events.push({ area, change: r.change, stage: r.plan.stage, seeClinician: r.seeClinician });
+  }
+  if (!events.length) return [];
+  buildFromAnswers(t, { ...a, rehab: next, injuries }, now, { continueMeso: true });
+  t.prefs ||= {}; t.prefs.log ||= [];
+  for (const e of events) t.prefs.log.unshift({ at: now, kind: "rehab", text: rehabNews(e) });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  return events;
+}
+export const rehabNews = e => {
+  const area = e.area, stage = RH.STAGES[e.stage - 1]?.name;
+  return e.change === "done" ? `${area} rehab finished. Your full program is back.`
+    : e.change === "up" ? (e.stage === 4 ? `${area} rehab: last stage. Your usual lifts are back at 60% and climb each week.` : `${area} rehab: on to ${stage}.`)
+    : `${area} rehab: back to ${stage}. It got too sore, so this week is easier.${e.seeClinician ? " Have a clinician look at it." : ""}`;
+};
+/** Starts, restarts or replaces the rehab plan of one joint, ticks it as an injury when it isn't, and rebuilds around it. */
+export function startRehab(t, area, intake, now = Date.now()) {
+  if (!RH.hasPlan(area) || !t.programming) return null;
+  const a = t.programming, plan = RH.startPlan(intake, now);
+  if (plan.flags?.length) return { ...plan, blocked: true }; // red flags: no plan, clinician first; nothing rebuilds
+  const rehab = { ...(a.rehab || {}), [area]: plan };
+  buildFromAnswers(t, { ...a, injuries: [...new Set([...(a.injuries || []), area])], rehab }, now, { continueMeso: t.customProgram?.source === "generated" });
+  return plan;
+}
+/** The player's 0 to 10 after rehab. Kept with the plan, so it syncs with the answers. */
+export function scoreRehab(t, area, n, now = Date.now()) {
+  const plan = t.programming?.rehab?.[area]; if (!plan) return [];
+  plan.scores = [...(plan.scores || []).filter(s => new Date(s.at).toDateString() !== new Date(now).toDateString()), { at: now, n }].slice(-20); // one a day: the latest answer counts
+  if (t.customProgram?.rehab?.[area]) t.customProgram.rehab[area].scores = plan.scores;
+  return refreshRehab(t, now);
+}
+/** Ends a rehab plan and unticks the joint, rebuilding around the remaining answers. */
+export function endRehab(t, area, now = Date.now()) {
+  const a = t.programming;
+  if (!a?.rehab?.[area]) return false;
+  const { [area]: _, ...rehab } = a.rehab;
+  buildFromAnswers(t, { ...a, rehab, injuries: a.injuries.filter(x => x !== area) }, now, { continueMeso: true });
   return true;
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
@@ -480,7 +540,21 @@ export function implementOf(name, program) {
   const own = program?.config ? SP.makeCtx(program.config).gear : m.gear;
   return m.gear.find(g => own.includes(g)) || m.gear[0] || null;
 }
+/** Prescribed sets, eased back in when a joint is in its last rehab stage: 60% of what the lift was at before the
+ *  return began, 10% more each week (rehab.mjs). Working from this week's lighter sets would shrink the weight again
+ *  every session, so the share applies to the pre-return loads. */
 export function prescribeSets(ex, program, pos, opts = {}) {
+  const ease = program?.rehab ? RH.easing(program.rehab, PG.injuryFlags(ex.baseName || ex.name), opts.now ?? Date.now()) : null;
+  const rx = prescribeSetsFull(ex, program, pos, ease ? { ...opts, sessions: (opts.sessions || []).filter(s => Date.parse(s.date) < ease.from) } : opts);
+  if (!ease) return rx;
+  const imp = ex.implement || implementOf(ex.baseName || ex.name, program);
+  return {
+    ...rx,
+    sets: rx.sets.map(s => (s.weight > 0 ? { ...s, weight: roundToLoadable(s.weight * ease.share, opts.unit || "lb", imp) } : s)),
+    note: `${rx.note || ""} Lighter on purpose: ${Math.round(ease.share * 100)}% while your ${ease.area.toLowerCase()} gets used to it.`.trim(),
+  };
+}
+function prescribeSetsFull(ex, program, pos, opts = {}) {
   const imp = ex.implement || implementOf(ex.baseName || ex.name, program), raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
   // Week-to-week regulation from this lift's last session (micro-cycle.mjs), before the load is snapped to owned weights.
   const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";

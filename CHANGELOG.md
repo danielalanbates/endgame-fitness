@@ -5,6 +5,16 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.98.0] - 2026-12-22: Guided rehab plans for sore joints
+
+### Added
+- A sore joint (shoulder, elbow, wrist, neck, low back, hip, knee or ankle) can now become a guided rehab plan: three questions, then four stages of gentle moves that open lifting days, with the usual lifts coming back lighter at the last stage. Start from Settings > Injury and pain guide, the pain plan sheet, or the Program page banner.
+- The Program page has a Rehab section per plan: today's moves with doses, what moves the plan on, a 0-to-10 soreness log after rehab, and ending the plan. Red flags stop the intake and say to see a clinician first; nothing rebuilds until a plan starts.
+
+### Changed
+- Skill drills carry exactly their LADDER blocked areas; word matching stays off drill names.
+- Saved programs rebuild once for the new training (model 22).
+
 ## [7.97.6] - 2026-12-22: Home tab, weekly check-in moves to Home, save-a-meal moves to Log food
 
 ### Changed

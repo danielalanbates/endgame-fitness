@@ -15,6 +15,7 @@ import * as RL from "./rolling.mjs";
 import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
+import { rehabSection } from "./views-rehab.mjs";
 import { checkinBanners } from "./views-checkin.mjs";
 import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
@@ -207,6 +208,7 @@ export function programView(title) {
   ${PM.coachFlags(t, program).map(f => f.kind === "pain"
     ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
     : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
+  ${rehabSection()}
   ${(t.prefs?.log || []).length ? `<section class="card"><h3>${I("brain")} What your program learned</h3>${t.prefs.log.slice(0, 6).map(l => `<p class="caption">${new Date(l.at).toLocaleDateString()} · ${esc(l.text)}</p>`).join("")}<p class="caption">The engine only keeps changes that stay inside your equipment, injuries and weekly limits. Rebuilding keeps learned swaps when they still fit.</p></section>` : ""}
   ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>We filled some answers in from your earlier setup. Review them and rebuild if anything is off.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
   ${prev ? `<section class="card banner"><div><b>${prev.name ? `Your program is now built from your answers (was: ${esc(prev.name)}).` : "Your program was rebuilt with the latest programming rules."}</b><small>Prebuilt and hand-made programs are gone: the engine builds one program from your answers. Your history, XP, records and streaks are kept.</small></div><button class="btn" data-act="dismissPrev">Got it</button></section>` : ""}
