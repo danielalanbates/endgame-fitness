@@ -5,6 +5,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import { actions, esc, note, persist, render, store, ui } from "./core.mjs";
 import { icon as I, iconizeHtml } from "./icons.mjs";
+import { NOT_A_PRO } from "./waiver.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as GL from "./goals.mjs";
@@ -194,12 +195,12 @@ const FEATURES = [
   ["book", `${EXERCISE_COUNT} exercises`, "Searchable by muscle and equipment, with step-by-step instructions."],
   ["person", "Animated demos", "The app's own figure shows how common moves are done."],
   ["swap", "Smart substitutions", "Machine taken? Get a same-pattern move for the gear you own."],
+  ["bandage", "Rehab for sore joints", "Eight joints, four stages, and a program that trains the rest of you meanwhile."],
   ["stopwatch", "Every timer", "Rest, Tabata and work timers that keep running while you lift."],
   ["scale", "Calculators", "Plates, one-rep max, energy needs and macros."],
   ["chart", "Progress you can see", "Records, weekly sets per muscle, strength rate and a 12-month calendar."],
   ["heart", "Live heart rate", "Pair a Bluetooth strap in Chrome, on a computer or Android."],
-  ["bolt", "Works with no signal", "Once opened, your program is saved on the device for the gym basement."],
-  ["home", "Installs like an app", "Add it to your home screen on iPhone or Android."],
+  ["bolt", "Works with no signal", "Add it to your home screen and train in the gym basement."],
   ["people", "Household players", "Share one device; each person gets a hero, with a PIN if wanted."],
   ["moon", "Dark or light", "Built to be read mid-set, in either look."],
   ["share", "Your data is yours", "Export your training log, or delete your account, whenever you like."],
@@ -210,7 +211,7 @@ const FAQ = [
   ["Does it work on my phone?", "It runs in the browser on iPhone, Android, Mac and Windows, can be added to your home screen, and works offline once opened."],
   ["I am a beginner. Is this for me?", "Yes. Every goal starts at level 1, setup asks how long you have trained, and the first weeks build the base."],
   ["What if I only have a little equipment, or none?", "Choose your gear. The program only uses moves you can do with it, including bodyweight only."],
-  ["What if I have an injury?", "Say so in setup and the program avoids moves that load that area. It is not medical advice: have new or lasting pain checked by a clinician."],
+  ["What if I have an injury?", "Say so in setup and pick the joint. You get a step by step rehab plan you can do on your own, and a program that trains everything else while it heals. Each step opens when the soreness stays low. It is built with AI and is not physical therapy: see a clinician about a new, severe or lasting injury."],
 ];
 
 // Captured from the app itself with demo data (scripts/app-screenshots notes in Docs/HOME_PAGE.md).
@@ -296,7 +297,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
     <button class="btn link" data-act="deviceOnly">Continue on this device without signing in</button>
     <p class="lp-share"><button class="btn link" data-act="lpShareSite">${I("share")} Know someone who would like this? Share it</button></p></div></section>
 
-  <footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="./goals/">All goals</a><a href="./privacy.html">Privacy and data</a><a href="${SOURCE_URL}" rel="noopener">Source on GitHub</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>General fitness guidance, not medical advice.</small></div></footer>
+  <footer class="lp-foot"><div class="lp-wrap"><p>© 2026 Daniel Bates / Bates LLC. All rights reserved.</p><nav aria-label="Footer"><a href="./goals/">All goals</a><a href="./terms.html">Terms of use</a><a href="./privacy.html">Privacy and data</a><a href="${SOURCE_URL}" rel="noopener">Source on GitHub</a><a href="mailto:help@batesai.org">help@batesai.org</a><a href="https://batesai.org" rel="noopener">batesai.org</a></nav><small>${NOT_A_PRO}</small></div></footer>
   </main>`;
 }
 

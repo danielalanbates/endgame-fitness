@@ -53,7 +53,7 @@ test("the page sells the goal, offers both ways in and keeps the small print", (
   for (const c of GOAL_TREE) assert.ok(html.includes(`data-v="${c.id}"`), `area ${c.id}`);
   assert.match(html, /Daniel Bates \/ Bates LLC\. All rights reserved\./);
   assert.match(html, /help@batesai\.org/);
-  assert.match(html, /not medical advice/);
+  assert.match(html, /not medical advice/i);
 });
 
 test("answers from the preview carry into setup, and nothing else does", () => {

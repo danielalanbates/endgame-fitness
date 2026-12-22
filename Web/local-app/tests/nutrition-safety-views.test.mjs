@@ -118,7 +118,7 @@ test("the Home weekly check-in takes a waist tape or photos, with full-screen ma
   assert.match(t, /Weekly check-in/);
   assert.match(html, /name="homeWaist"/);
   assert.match(t, /Front:/);
-  assert.match(t, /6 feet away/);
+  assert.match(t, /about 6 feet/);
   assert.match(t, /Side:/);
   assert.match(t, /90°/);
   assert.match(html, /nut-photo-full/);
@@ -149,7 +149,7 @@ test("the tab says Home and the dragon tab carries no active bar", () => {
   const app = read("app.mjs"), css = read("style.css");
   assert.ok(app.includes('["dashboard", "Home", "Home"'), "sidebar tab is Home");
   assert.ok(app.includes('`Welcome back, ${firstName}` : "Home"'), "untitled Home page says Home");
-  assert.ok(css.includes('.tabbar button[data-group="home"].on::before'), "dragon tab hides the active bar");
+  assert.match(css, /\.tabbar button\.on::before \{ display: none; \}/, "no tab carries a bar, the dragon included");
 });
 
 test("Sunday prompt is due from Sunday midnight until a waist or photo check-in lands that week", () => {
@@ -181,12 +181,12 @@ test("an unanswered Health check explains itself instead of hiding the check-in"
 
 test("extra trackers hide when Show me is calories-and-protein or no numbers", () => {
   player({ diary: { settings: { ...N.defaultNutritionSettings(), tracking: "simple" } } });
-  assert.doesNotMatch(text(V.nutritionSettingsCard()), /Extra things to track/);
-  assert.match(text(V.nutritionSettingsCard()), /calories and all macros/);
+  const track = () => V.nutritionSheets({ name: "nutSettings", g: "more" });
+  assert.doesNotMatch(track(), /data-nut-tracker="fiber"/);
   player({ diary: { settings: { ...N.defaultNutritionSettings(), tracking: "hidden" } } });
-  assert.doesNotMatch(text(V.nutritionSettingsCard()), /Extra things to track/);
+  assert.doesNotMatch(track(), /data-nut-tracker="fiber"/);
   player({ diary: { settings: { ...N.defaultNutritionSettings(), tracking: "full" } } });
-  assert.match(text(V.nutritionSettingsCard()), /Extra things to track/);
+  assert.match(track(), /data-nut-tracker="fiber"/);
 });
 
 test("calories-and-protein shows no fiber, limit or alcohol extras on the Today card", () => {
@@ -194,12 +194,12 @@ test("calories-and-protein shows no fiber, limit or alcohol extras on the Today 
   player({ diary: { settings, log: { [today]: [entry("Breakfast", "Oats", 420)] } } });
   const simple = text(V.nutritionView());
   assert.doesNotMatch(simple, /Fiber/);
-  assert.doesNotMatch(simple, /Added sugar/);
+  assert.doesNotMatch(simple, /Sugar/);
   assert.doesNotMatch(simple, /Alcohol today/);
   player({ diary: { settings: { ...settings, tracking: "full" } , log: { [today]: [entry("Breakfast", "Oats", 420)] } } });
   const full = text(V.nutritionView());
   assert.match(full, /Fiber/);
-  assert.match(full, /Added sugar/);
+  assert.match(full, /Sugar/);
   assert.match(full, /Alcohol today/);
 });
 
@@ -219,11 +219,9 @@ test("days before the diary began are hollow dots: never misses, never over targ
 
 test("the meal-plan toggles say preview versus automatic logging", () => {
   player({});
-  const t = text(V.nutritionSettingsCard());
-  assert.match(t, /Preview a planned day/);
-  assert.match(t, /Nothing is logged until you tap Log/);
-  assert.match(t, /Log the planned day automatically/);
-  assert.match(t, /Anything you already logged is never overwritten/);
+  const t = text(V.nutritionSheets({ name: "nutSettings", g: "meals" }));
+  assert.match(t, /Suggest meals each day/);
+  assert.match(t, /Log them for me each morning/);
 });
 
 // runDiet monitor fixtures (same shape as tests/diet.test.mjs).
@@ -250,4 +248,23 @@ test("a crash in the first days of a cut pauses the deficit at maintenance", () 
   assert.equal(d.health.paused?.since, today, "the pause is recorded on the health screen");
   assert.equal(out.kind, "maintain");
   assert.equal(out.safety.allow.deficit, false);
+});
+
+test("a clinician's review is asked for when it is needed, recorded once, and lets the gentlest cut start", () => {
+  const sheet = () => V.nutritionSheets({ name: "nutSettings", g: "health" }), input = checked => ({ name: "", type: "checkbox", checked, value: "on", dataset: { nutClinician: "reviewed" }, hasAttribute: () => false, closest: () => null });
+  player({ age: 34, weight: 190, diary: { health: clearHealth, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } });
+  assert.doesNotMatch(sheet(), /data-nut-clinician/, "nobody without a reason is asked");
+  player({ age: 34, weight: 260, diary: { health: { ...clearHealth, conditions: ["t2d"] }, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } });
+  const before = V.dietToday();
+  if (!before.safety.needs?.statement) { player({ age: 67, weight: 200, diary: { health: clearHealth, settings: { ...N.defaultNutritionSettings(), pursue: "lose", skipBaseline: true } } }); }
+  const kind = V.dietToday().safety.needs.statement;
+  assert.ok(kind, "this player needs a clinician first");
+  assert.match(sheet(), new RegExp(`data-nut-clinician="${kind}"`));
+  globalThis.__changes.nutSetting({ ...input(true), dataset: { nutClinician: kind } });
+  const after = V.dietToday();
+  assert.equal(after.safety.needs?.statement || null, null);
+  assert.ok(after.safety.reasons.some(r => r.code === "statementOk"));
+  assert.match(sheet(), /Recorded /);
+  globalThis.__changes.nutSetting({ ...input(false), dataset: { nutClinician: kind } });
+  assert.equal(V.dietToday().safety.needs.statement, kind, "taking it back asks again");
 });

@@ -38,7 +38,7 @@ export function recapCard(t = T()) {
   <div class="stats4 rc-tiles">${tile("Workouts", rc.workouts, rc.workouts.now)}${tile("Sets", rc.sets, rc.sets.now)}${tile("Volume", rc.volume, `${fmt(Math.round(X.toDisplay(rc.volume.now, u)))} ${u}`)}${tile("Minutes", rc.minutes, rc.minutes.now)}</div>
   <ul class="rc-lines">${rc.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>
   ${rc.records.length ? `<ul class="list pr-list">${rc.records.slice(0, 5).map(r => `<li><span>${I(r.kind === "max" ? "medal" : "star")}<span><b>${esc(r.name)}</b><small>${esc(recordText(r, u))}</small></span></span><small class="muted">${day(r.at)}</small></li>`).join("")}</ul>` : ""}
-  <p class="caption">${which === "this" ? "Compared with the same days of last week, so midweek is never measured against a whole week." : "Monday to Sunday, compared with the week before."}</p></section>`;
+  <p class="caption">${which === "this" ? "Compared with the same days last week." : "Monday to Sunday, compared with the week before."}</p></section>`;
 }
 
 /** Estimated 1-rep max chart for one lift, picked from a list. */
@@ -52,7 +52,7 @@ export function maxCard(t = T()) {
   return `<section class="card max-card"><div class="row-between"><h3>${I("chart")} Estimated 1-Rep Max</h3><label class="sr-only" for="progLift">Lift</label><select id="progLift" class="ch-pick" data-change="progLift">${choices.map(c => `<option value="${esc(c.key)}" ${c.key === key ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
   <div class="max-head"><div><small>Best</small><b>${fmt(disp(pick.best))} ${u}</b></div><div><small>Since ${day(pts[0].at)}</small><b class="${gain > 0 ? "rc-up" : ""}">${gain > 0 ? "+" : ""}${fmt(Math.round(gain * 10) / 10)} ${u}</b></div><div><small>Sessions</small><b>${pick.exposures}</b></div></div>
   ${CH.lineChart(points, { unit: u, yTitle: `Est. 1-rep max (${u})`, xTitle: pts.length < pick.exposures ? `Workout date (latest ${pts.length})` : "Workout date", aria: `Estimated 1-rep max for ${pick.name} over time`, fromZero: false, markLabel: "new record" })}
-  <p class="caption">Best set each workout, estimated with the Epley formula from completed sets of 1 to 12 reps. Ringed dots are new records.</p></section>`;
+  <p class="caption">Estimated from your best set each workout. Rings mark new records.</p></section>`;
 }
 
 /** Working sets per week for one muscle group, with its usual productive range shaded. */
@@ -72,7 +72,7 @@ export function recentRecordsCard(t = T()) {
   const u = unit(), recs = PG.recentRecords(t.sessions, { days: 90, limit: 8 });
   if (!recs.length) return "";
   return `<section class="card"><h3>${I("medal")} Recent Records</h3><ul class="list pr-list">${recs.map(r => `<li><span>${I(r.kind === "max" ? "medal" : "star")}<span><b>${esc(r.name)}</b><small>${esc(recordText(r, u))}</small></span></span><small class="muted">${day(r.at)}</small></li>`).join("")}</ul>
-  <p class="caption">Medal: a new best estimated max. Star: more weight at a rep count you've done before. The first time you log a lift sets its starting point.</p></section>`;
+  <p class="caption">Medal: best estimated max. Star: most weight at that rep count.</p></section>`;
 }
 
 /** The records panel on the Session Complete sheet. */

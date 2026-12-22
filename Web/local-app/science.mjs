@@ -280,10 +280,11 @@ export function strengthRates(sessions = [], { windowDays = 84, recentDays = 28,
     if (!recent.length || !older.length) continue;
     const spanDays = Math.max(1, Math.round((xs.at(-1).at - xs[0].at) / 864e5));
     if (spanDays < 14) continue;
-    const r = Math.max(...recent.map(x => x.e1rm)), o = Math.max(...older.map(x => x.e1rm));
+    const top = list => list.reduce((b, x) => (x.e1rm > b.e1rm ? x : b)), rBest = top(recent), oBest = top(older), r = rBest.e1rm, o = oBest.e1rm;
+    const between = Math.max(14, (rBest.at - oBest.at) / 864e5); // the gain happened between these two sessions, not over the whole history
     if (!(o > 0)) continue;
     out.push({ key, name: xs.at(-1).name, exposures: xs.length, spanDays,
-      older: +o.toFixed(1), recent: +r.toFixed(1), pct30: +(((r / o) - 1) * (30 / spanDays) * 100).toFixed(1) });
+      older: +o.toFixed(1), recent: +r.toFixed(1), pct30: +(((r / o) - 1) * (30 / between) * 100).toFixed(1) });
   }
   return out.sort((a, b) => b.exposures - a.exposures || b.spanDays - a.spanDays);
 }

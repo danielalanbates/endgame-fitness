@@ -20,6 +20,8 @@ export const LEGEND = Object.freeze([
 ]);
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** Local midnight `n` days later. Adding 24 hours drifts by an hour at a clock change; this never does. */
+export const addDays = (ms, n) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
 export const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const isWarmup = e => e?.kind === "warmup" || /^\s*warm-?up\s*:/i.test(String(e?.name || ""));
@@ -89,7 +91,7 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
   for (const x of sessions) { const k = dayKey(x.at); (byDay.get(k) || byDay.set(k, []).get(k)).push(x.s); }
   const skips = new Set([...(t?.rollSkips || []), ...(t?.workoutSkips || [])].map(x => dayKey(x.at))); // days-on/off skips and skips with a reason (skip-workout.mjs)
   const weekdays = t?.scheduleMode === "rolling" ? null : plannedWeekdays(t);
-  for (let d = dayStart(fromMs); d <= toMs && d <= today; d += DAY) {
+  for (let d = dayStart(fromMs); d <= toMs && d <= today; d = addDays(d, 1)) {
     const k = dayKey(d), list = byDay.get(k);
     if (list?.length) {
       const fills = list.map(sessionFill), planned = fills.reduce((n, f) => n + f.planned, 0), done = fills.reduce((n, f) => n + f.done, 0);

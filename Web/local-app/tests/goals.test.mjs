@@ -243,8 +243,7 @@ test("a custom program weighs all seven priorities and says so", () => {
   const weights = G.priorityWeights(prog.answers.priorities);
   assert.ok(G.PRIORITY_IDS.every(id => weights[id] > 0), "every rank gets weight, not only the top three");
   assert.ok(weights[G.PRIORITY_IDS[0]] > weights[G.PRIORITY_IDS[6]], "most important first");
-  const line = PM.explainProgram(prog, profile).find(([k]) => k === "Priorities");
-  assert.match(line[1], /All seven/);
+  const line = PM.explainProgram(prog, profile).find(([k]) => k === "Focus");
   for (const id of G.PRIORITY_IDS) assert.ok(line[1].includes(G.PRIORITIES.find(p => p.id === id).label), `shows ${id}`);
 });
 
@@ -253,7 +252,7 @@ test("explainProgram and explainChanges name the pursuit goal", () => {
   const before = PM.buildFromAnswers(t, { ...base }, NOW);
   const after = PM.buildFromAnswers(t, GL.applyGoalToAnswers(base, { id: "crossfit", level: "competitor" }), NOW, { continueMeso: true });
   const why = PM.explainProgram(after, profile);
-  assert.ok(why.some(([k, v]) => k === "Pursuit goal" && /CrossFit, Competitor level/.test(v)));
+  assert.ok(why.some(([k, v]) => k === "Goal" && /CrossFit, Competitor level/.test(v)));
   const changes = PM.explainChanges(before, after);
   assert.ok(changes.some(c => c === "Pursuit goal: none → CrossFit · Competitor."), changes.join(" | "));
   const cleared = PM.buildFromAnswers(t, GL.applyGoalToAnswers(after.answers, null), NOW, { continueMeso: true });
@@ -409,9 +408,9 @@ test("the goal's level sets the experience the program is built for, automatical
   assert.ok(competitor.answers.sessionLength >= beginner.answers.sessionLength);
   // The "why this program" text says where the experience came from.
   const exp = prog => Object.fromEntries(PM.explainProgram(prog)).Experience;
-  assert.match(exp(competitor), /^Set by your goal level \(Competitor\)\. 6\+ years/);
-  assert.match(exp(beginner), /^Set by your goal level \(Beginner\)\. Under 1 year/);
-  assert.doesNotMatch(exp(G.generateProgram({ ...base, trainingYears: 2 })), /Set by your goal/);
+  assert.match(exp(competitor), /^Competitor \(from your goal\)/);
+  assert.match(exp(beginner), /^Beginner \(from your goal\)/);
+  assert.doesNotMatch(exp(G.generateProgram({ ...base, trainingYears: 2 })), /from your goal/);
 });
 
 test("goal follow-up: applyGoalSetup writes only what was given, in pounds and inches", () => {

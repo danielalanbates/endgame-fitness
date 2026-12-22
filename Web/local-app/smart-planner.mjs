@@ -166,8 +166,8 @@ export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0
 export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
 
 // ---------- Context (SmartPlanner.Ctx) ----------
-export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "cable", "machine", "pullupBar", "band", "bodyweight"],
-  "Home Gym": ["barbell", "dumbbell", "kettlebell", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
+export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "landmine", "cable", "machine", "pullupBar", "band", "bodyweight"],
+  "Home Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
  *  (sort lower-risk variations first without filtering), extraFlags (name → injury flags for areas Swift has no tags for). */
@@ -208,6 +208,8 @@ export function makeCtx(config) {
     modalityDay: c.modalityDay || null, // cardio-modality.mjs daysAround(): the leg training around this day and its place in the week's cardio
   };
 }
+/** Ticked injuries plus the areas a pain log stops: what warm-ups, drills, cardio choice and intervals stay away from. */
+const heldOf = ctx => [...(ctx.injuries || []), ...(ctx.painAreas || [])];
 const flagsOf = (m, ctx) => [...m.flags, ...(ctx.extraFlags[m.name] || []), ...(ctx.flagsFor ? ctx.flagsFor(m.name) : [])]; // web: flagsFor adds the elbow rule (program-generator.mjs injuryFlags)
 /** Drills and warm-up drills: pool flags + the name-based extra flags + keyword rules (web; Swift filtered pool flags only). */
 const drillFlags = (d, ctx) => [...d.flags, ...(ctx.extraFlags[d.name] || []), ...(ctx.flagsFor ? ctx.flagsFor(d.name) : [])];
@@ -265,14 +267,23 @@ export function fallback(p) {
     default: return [];
   }
 }
+/** What a movement needs besides the weight itself. A dumbbell press without a bench is a floor press, so it is not offered. */
+const ALSO_NEEDS = {
+  "Back Squats": { barbell: ["rack"] }, "Barbell Box Squats": { barbell: ["rack"] }, "Front Squats": { barbell: ["rack"] }, "Barbell Bench Press": { barbell: ["bench", "rack"] },
+  "Barbell Hip Thrusts": { barbell: ["bench"] }, "Landmine Press": { barbell: ["landmine"] }, "Half-Kneeling Landmine Press": { barbell: ["landmine"] },
+  "Dumbbell Bench Press": { dumbbell: ["bench"] }, "Incline Dumbbell Press": { dumbbell: ["bench"] }, "Neutral-Grip Dumbbell Press": { dumbbell: ["bench"] }, "Dumbbell Flyes": { dumbbell: ["bench"] },
+  "Chest-Supported Rows": { dumbbell: ["bench"] }, "Hip Thrusts": { dumbbell: ["bench"] }, "Band-Assisted Pull-ups": { band: ["pullupBar"] }, "Weighted Dips": { machine: ["pullupBar"] },
+};
+/** The ways this player can do a movement with what they have: its gear, minus any that is missing its bench, rack or bar. Empty: they can't. */
+export const usableGear = (m, own) => m.gear.filter(g => own.includes(g) && (ALSO_NEEDS[m.name]?.[g] || []).every(n => own.includes(n)));
 export function gearRank(m, ctx) {
-  const g = m.gear.filter(x => ctx.gear.includes(x));
+  const g = usableGear(m, ctx.gear);
   if (g.some(x => x === "barbell" || x === "machine")) return 0;
   if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar", "landmine", "suspension", "medicineBall", "slamBall"].includes(x))) return 1;
   return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
-  let c = CATALOG.filter(m => m.pattern === q && !disjoint(m.gear, ctx.gear) && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
+  let c = CATALOG.filter(m => m.pattern === q && usableGear(m, ctx.gear).length && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
@@ -448,7 +459,7 @@ export const oneSet = scheme => String(scheme).replace(/^\s*\d+\s*x\s*/i, "1x");
  *  (7.39.0: "Thoracic Rotations 2 x 10" as a cooldown read as too much). Mobility and recovery days keep their 2 sets. */
 export function drills(minutes, balance, stability, offset, ctx, used, coreFirst = false, cooldown = false) {
   if (minutes < 2) return [];
-  const ok = d => disjoint(drillFlags(d, ctx), ctx.injuries) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
+  const ok = d => disjoint(drillFlags(d, ctx), heldOf(ctx)) && (d.gear ? !disjoint(d.gear, ctx.gear) : true);
   // ROM screen steering (WORLD_CLASS_GAPS Objective 4): restricted areas go first, stable order otherwise.
   const romFail = new Set(ctx.romAreas || []);
   const hit = d => (d.areas || []).some(x => romFail.has(x)) ? 0 : 1;
@@ -478,7 +489,7 @@ export function drills(minutes, balance, stability, offset, ctx, used, coreFirst
   return items;
 }
 // ---------- Cardio: one purposeful activity per block (cardio-modality.mjs), never a list to pick from ----------
-const modInput = (ctx, role, extra = {}) => ({ role, gear: ctx.gear, injuries: ctx.injuries, goalId: ctx.goalId, aim: ctx.goal, jointSafe: ctx.jointSafe, beginner: ctx.beginner, ...(ctx.modalityDay || {}), ...extra });
+const modInput = (ctx, role, extra = {}) => ({ role, gear: ctx.gear, injuries: heldOf(ctx), goalId: ctx.goalId, aim: ctx.goal, jointSafe: ctx.jointSafe, beginner: ctx.beginner, ...(ctx.modalityDay || {}), ...extra });
 /** The activity chosen for a block ("zone2", "long", "pulse", "finisher", "intervals"): { id, name, why }. */
 export const modalityFor = (ctx, role, extra) => CM.chooseModality(modInput(ctx, role, extra));
 const zone2Role = ctx => (ctx.longCardio ? "long" : "zone2");
@@ -538,7 +549,7 @@ export function strengthWarmup(len, ctx) {
     ramp: base.ramp,
   };
 }
-export const isLoadable = (it, ctx) => it.gear.filter(g => ctx.gear.includes(g)).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
+export const isLoadable = (it, ctx) => usableGear(it, ctx.gear).some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine"].includes(g));
 /** What the day's lifts train, from their movement patterns: "lower", "upper" or "full". */
 export function trainedOf(lifts = []) {
   const low = lifts.filter(it => ["squat", "lunge", "hinge"].includes(it.pattern)).length, up = lifts.filter(it => ["hPush", "vPush", "hPull", "vPull"].includes(it.pattern)).length;
@@ -548,7 +559,7 @@ export const pulseRaiseName = (ctx, trained) => `Warm-up: Easy Cardio (${modalit
 export function warmDrillItems(areasIn, count, ctx, exclude = new Set()) {
   const out = [], taken = new Set(exclude), areas = areasIn.length ? areasIn : [2, 0, 1];
   // Ticked injuries have always ruled drills out; pain-stop areas do too now — a stopped joint gets no warm-up drill either.
-  const heldOut = [...(ctx.injuries || []), ...(ctx.painAreas || [])];
+  const heldOut = heldOf(ctx);
   let k = 0;
   while (out.length < count && k < 40) {
     const a = areas[k % areas.length]; k++;
@@ -607,9 +618,8 @@ export function build(spec, ctx, avoid = new Set()) {
         const hurt = ctx.injuries.length + ctx.avoid.length > 0;
         const hasCardio = items.some(it => it.kind === "cardio" || it.kind === "intervals");
         if (hurt && !hasCardio && len - spent >= 10) {
-          const safe = { ...ctx, injuries: [...ctx.injuries, ...(ctx.painAreas || [])] };
           const z = Math.min(20, Math.floor((len - spent) / 5) * 5);
-          if (z >= 10) items.push(zone2(z, safe));
+          if (z >= 10) items.push(zone2(z, ctx));
         }
       }
       const shown = spec.intensity === "heavy" && !items.some(it => it.heavyLoad) ? "endurance" : spec.intensity;
@@ -655,7 +665,7 @@ export function build(spec, ctx, avoid = new Set()) {
       const block = n * (hard + easy), nDrills = short ? 2 : 3, raise = warm - nDrills;
       const vm = modalityFor(ctx, "intervals");
       const trial = `VO2max Intervals: ${hard} min hard / ${easy} min easy (${vm.name})`;
-      if ((ctx.flagsFor ? ctx.flagsFor(trial) : []).some(f => (ctx.injuries || []).includes(f))) {
+      if ((ctx.flagsFor ? ctx.flagsFor(trial) : []).some(f => heldOf(ctx).includes(f))) {
         // Hard intervals would load an injury (chest, abdomen): steady Zone 2 at the same length instead.
         const zw = 5, zc = 5;
         items = [item({ kind: "warmup", name: "Warm-up: Easy Walk, building to brisk", minutes: zw, aerobic: zw }), zone2(len - zw - zc, ctx),
@@ -673,6 +683,12 @@ export function build(spec, ctx, avoid = new Set()) {
       break;
     }
     case "gentleIntervals": {
+      if ((ctx.flagsFor ? ctx.flagsFor("Uphill Walk Intervals: 1 min brisk / 2 min easy") : []).some(f => heldOf(ctx).includes(f))) {
+        // Even walking intervals are too much for a hurt chest or abdomen: the same time, all of it easy.
+        items = [item({ kind: "warmup", name: "Warm-up: Easy Walk, building to brisk", minutes: 5, aerobic: 5 }), zone2(Math.max(10, len - 10), ctx), item({ kind: "cardio", name: "Easy Cool-down", minutes: 5, aerobic: 5 })];
+        label = "Zone 2 Cardio";
+        break;
+      }
       const short = len < 40, warm = short ? 5 : 8, cool = short ? 3 : 5, bal = ctx.goal === "Longevity" && !short ? 5 : 0;
       const n = Math.min(10, Math.max(4, Math.floor((len - warm - cool - bal) / 3))), block = n * 3, raise = warm - 2;
       items = [item({ kind: "warmup", name: "Warm-up: Easy Walk, building to brisk", minutes: raise, aerobic: raise })];

@@ -32,7 +32,7 @@ test("a programmed suspension row has every set at no added weight", () => {
   assert.equal(rx.sets.length, 3);
   assert.ok(rx.sets.every(s => s.weight === 0), "no weight on any set");
   assert.doesNotMatch(rx.note, /Estimated from your profile|pick a weight/);
-  assert.match(rx.note, /No weight needed: your own bodyweight is the load\. Aim for 10 clean reps/);
+  assert.match(rx.note, /Your bodyweight is the load\./);
 });
 
 test("the log treats these rows as bodyweight, so the weight box means added weight", () => {

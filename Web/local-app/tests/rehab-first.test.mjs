@@ -9,7 +9,7 @@ import * as L from "../local-game.mjs";
 
 const build = (t, a) => PM.buildFromAnswers(t, a, 1_800_000_000_000);
 const fresh = () => { const store = L.freshStore(), id = "hero"; return { store, id, t: L.training(store, id), answers: { ...PG.defaultAnswers(), daysPerWeek: 4, equipment: "Full Gym" } }; };
-const rehabOf = day => day.items.filter(i => (i.why || "").startsWith("Rehab first"));
+const rehabOf = day => day.items.filter(i => i.rehab);
 
 test("a Low back injury opens lifting days with gentle rehab, ahead of the lifts", () => {
   const { t, answers } = fresh();

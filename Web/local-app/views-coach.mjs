@@ -3,10 +3,12 @@
 // account before asking the model, and the tab shows the user exactly what the coach sees.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
+import { NOT_A_PRO } from "./waiver.mjs";
 import { ui, T, G, cur, esc, api, actions, render, persist, note, store, unit, libraryMatch, saveAnswersToAccount } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as SC from "./smart-coach.mjs";
 import * as AS from "./account-sync.mjs";
+import { dayKey } from "./engine.mjs";
 import { coachSummary, factCheckFlags } from "./coach-summary.mjs";
 
 const KEY = "endgamefitness.coach.v1";
@@ -31,7 +33,7 @@ export function inputFromTraining(t, g, nowSecs = Math.floor(Date.now() / 1000))
   const { answers } = PM.answersFor(t, g);
   const prof = t.profile || {};
   const sessions = PM.coachHistory(t.sessions || []).map(s => ({
-    date: s.date,
+    date: s.date, ...(s.deload ? { deload: true } : {}),
     exercises: (s.exercises || []).map(e => ({
       key: e.key || e.exerciseID || e.name,
       name: e.name,
@@ -75,7 +77,7 @@ function importSection() {
     return `<div style="margin:8px 0"><b>${esc(r.date)}${r.name ? ` · ${esc(r.name)}` : ""}</b><ul>${ex}</ul></div>`;
   }).join("");
   return `<details class="card"${rows.length || s.error ? " open" : ""}><summary><b>Import past training logs</b></summary>
-  <p class="caption">Paste old logs from another app, a spreadsheet or your notes — the AI reads the sets into a review below, and confirming adds them to this player's log. Future weights then build from your real history instead of population estimates. Strength sets only for now; nothing saves until you confirm. Imports never mint XP.</p>
+  <p class="caption">Paste a log from another app, a spreadsheet or your notes. You review it before anything is saved.</p>
   <label class="field">Past log<textarea name="importText" rows="5" maxlength="12000" placeholder="Dec 1: Bench Press 3x8 @ 135 lb, Rows 3x10 @ 90">${esc(s.text || "")}</textarea></label>
   <div class="row-end">${s.busy ? `<span class="muted">Reading…</span>` : `<button class="btn" data-act="importParse">Parse with AI</button>`}${rows.length && !s.busy ? ` <button class="btn primary" data-act="importConfirm">Add ${rows.length} workout${rows.length === 1 ? "" : "s"} (${totalSets} sets) to my log</button>` : ""}${(s.text || rows.length) && !s.busy ? ` <button class="btn" data-act="importClear">Clear</button>` : ""}</div>
   ${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}${s.done ? `<p><b>${esc(s.done)}</b></p>` : ""}${review}</details>`;
@@ -88,15 +90,15 @@ export function coachView() {
   const summaryText = s.serverSummary || preview;
   const summaryCaption = s.serverSummary
     ? "This is the exact summary the server sent to the coach with your last question."
-    : "Preview built from this device — the server rebuilds the same summary from your account before asking the coach.";
+    : "This is what the coach reads before it answers.";
   const notes = smartCoachNotes(t);
   const msgs = s.messages.map(m => `<div class="card ${m.role === "user" ? "soft" : ""}" style="margin:8px 0"><b>${m.role === "user" ? "You" : "Coach"}</b><p>${esc(m.text)}</p>`
     + (m.flags || []).map(f => `<p class="caption" style="color:var(--amber)">${I("warning")} ${esc(f)}</p>`).join("")
-    + (m.error ? `<p class="caption">The AI coach couldn't answer — the notes below are from SmartCoach, which runs on this device.</p>` : "") + `</div>`).join("");
+    + (m.error ? `<p class="caption">The AI coach is unavailable, so these notes are from your training log.</p>` : "") + `</div>`).join("");
   return `<div class="page">${`<h1 class="page-title">Coach</h1>`}
   <section class="card"><h3>${I("chat")} Ask your coach</h3>
-  <p class="muted">The coach reads your training and answers with recommendations only. It cannot change your program — if you want to act on something it says, change it yourself on the Program tab.</p>
-  <p class="caption">General fitness guidance only — not medical advice. If something hurts, or you have a health condition, talk to a clinician before training through it.</p></section>
+  <p class="muted">Ask about your training, recovery or food. The coach knows your log.</p>
+  <p class="caption">${NOT_A_PRO} If something hurts, see a clinician.</p></section>
   ${ui.user ? "" : `<section class="card banner"><div><b>Sign in to ask the coach</b><small>The coach reads your account's training log. On this device, SmartCoach can still tell you what it sees below.</small></div></section>`}
   <div class="coach-log">${msgs || `<p class="muted">No questions yet. Try: “Why has my bench stalled?” or “What should I do differently this week?”</p>`}</div>
   ${ui.user ? `<section class="card form"><label class="field">Your question<textarea name="coachMsg" rows="2" maxlength="1000" placeholder="Ask about your training…" ${s.busy ? "disabled" : ""}>${esc(s.draft || "")}</textarea></label>
@@ -127,7 +129,7 @@ Object.assign(actions, {
       s.messages.push({ role: "assistant", text: reply, flags });
       if (typeof data.summary === "string" && data.summary) s.serverSummary = data.summary;
     } catch (e) {
-      s.error = e.status === 503 ? "The AI coach isn't set up yet — ask Daniel to add the AI binding in Cloudflare." : e.status === 429 ? "Slow down — the coach allows 20 questions an hour." : "The coach couldn't answer right now.";
+      s.error = e.status === 503 ? "The AI coach is switched off right now. These notes come from your own training log." : e.status === 429 ? "Slow down — the coach allows 20 questions an hour." : "The coach couldn't answer right now.";
       s.messages.push({ role: "assistant", text: smartCoachNotes(T()).join(" "), error: true });
     } finally {
       s.busy = false;
@@ -150,12 +152,12 @@ Object.assign(actions, {
     if (!text) { render(); return; }
     s.busy = true; render();
     try {
-      const data = await api("log-import", "POST", { text }, 60000);
+      const data = await api("log-import", "POST", { text, today: dayKey() }, 60000);
       s.rows = Array.isArray(data.sessions) ? data.sessions : [];
       if (!s.rows.length) s.error = "No countable strength sets found in that text.";
     } catch (e) {
-      s.error = e.status === 503 ? "AI log import isn't set up yet — ask Daniel to add the AI binding in Cloudflare."
-        : e.status === 429 ? "Slow down — log imports allow 10 an hour."
+      s.error = e.status === 503 ? "Reading a pasted log is switched off right now. You can still add the workout by hand."
+        : e.status === 429 ? "That's 10 imports this hour. Try again later."
         : (e.message || "The import couldn't be read right now.");
     } finally { s.busy = false; render(); }
   },
@@ -165,7 +167,7 @@ Object.assign(actions, {
     const mapped = AS.mapImportSessions(s.rows, { unit: p.unit || unit(), resolve: n => libraryMatch(n) || null });
     const n = AS.importSessions(store, p.id, mapped);
     s.rows = []; s.text = ""; s.error = "";
-    s.done = n ? `${n} workout${n === 1 ? "" : "s"} added — future weights now build from your history.` : "Those workouts are already in your log.";
+    s.done = n ? `${n} workout${n === 1 ? "" : "s"} added. Your next weights build on them.` : "Those workouts are already in your log.";
     persist();
     saveAnswersToAccount({ edited: false, reason: "workouts" });
     render();

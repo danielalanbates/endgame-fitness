@@ -95,14 +95,18 @@ test("startRehab ticks the injury and opens lifting days with the staged moves",
   assert.ok(!t.customProgram.days.flatMap(d => d.items).some(i => PG.injuryFlags(i.name.replace(/^Warm-up:\s*/, "")).includes("Shoulder")), "nothing loads the sore joint");
 });
 
-test("a red-flag intake builds no plan and rebuilds nothing", () => {
+test("a red flag gives no rehab moves, says so, and keeps the joint out of the program", () => {
   const { t } = playerWith({ programming: { ...base } });
   PM.buildFromAnswers(t, { ...base }, NOW);
   const before = JSON.stringify(t.customProgram.days.map(d => d.items.map(i => i.name)));
   const plan = PM.startRehab(t, "Shoulder", { sore: "severe", since: "long", flags: ["nerve"] }, NOW);
   assert.equal(plan.blocked, true);
-  assert.deepEqual(t.programming.rehab || {}, {}, "no plan is saved");
-  assert.deepEqual(JSON.stringify(t.customProgram.days.map(d => d.items.map(i => i.name))), before, "the program is untouched");
+  assert.deepEqual(t.programming.rehab.Shoulder.flags, ["nerve"], "the answer is kept, so the Program page says see a clinician first");
+  const after = t.customProgram.days.flatMap(d => d.items);
+  assert.notEqual(JSON.stringify(t.customProgram.days.map(d => d.items.map(i => i.name))), before, "the program changes around it");
+  assert.ok(!after.some(i => RH.isRehab(i.name)), "no rehab moves until a clinician clears it");
+  assert.ok(!after.some(i => PG.injuryFlags(i.name.replace(/^Warm-up:\s*/, "")).includes("Shoulder")), "someone who can't use the joint is never told to load it");
+  assert.equal(PM.endRehab(t, "Shoulder", NOW), true, "and it can be ended once they are cleared");
 });
 
 test("quiet weeks move the stage on; the usual lifts come back lighter at stage 4", () => {
@@ -133,15 +137,47 @@ test("quiet weeks move the stage on; the usual lifts come back lighter at stage 
   }
 });
 
-test("the screens map moves to joints and every button has code behind it", async () => {
-  const VR = await import("../views-rehab.mjs");
-  const { actions } = await import("../core.mjs");
-  assert.equal(VR.areaOfMove("Pendulum Swings"), "Shoulder");
-  assert.equal(VR.areaOfMove("No Such Move"), null);
-  for (const n of ["rehabStart", "rehabArea", "rehabSore", "rehabSince", "rehabFlag", "rehabBegin", "rehabScore", "rehabSaveScore", "rehabEnd"])
-    assert.equal(typeof actions[n], "function", `${n} handles its button`);
-  assert.equal(typeof VR.rehabSection, "function");
-  assert.equal(typeof VR.rehabSheets, "function");
+test("rehab runs as a workout of its own, on the joint's own rhythm", () => {
+  const plan = { ...RH.startPlan({ sore: "moderate", since: "weeks" }, at(1)) }, rehab = { Knee: plan };
+  const s = RH.sessionFor(rehab, []);
+  assert.equal(s.workoutType, "Rehab");
+  assert.ok(s.exercises.length >= 3 && s.exercises.every(RH.isRehab), "only rehab moves");
+  assert.ok(s.estimatedDuration > 0 && s.estimatedDuration <= 30);
+  assert.equal(RH.sessionFor({ Knee: RH.startPlan({ flags: ["nerve"] }) }, []), null, "a red flag has nothing to start");
+  const yesterday = [rehabSession(1, [`${RH.PREFIX}Thigh Squeeze`])], today = [rehabSession(0, [`${RH.PREFIX}Thigh Squeeze`])];
+  assert.equal(RH.dueToday(plan, yesterday, "Knee", NOW), true, "daily while it settles");
+  assert.equal(RH.dueToday(plan, today, "Knee", NOW), false, "once a day");
+  assert.equal(RH.dueToday({ ...plan, stage: 2 }, yesterday, "Knee", NOW), false, "every other day once the moves load it");
+  assert.deepEqual(RH.areasIn(today[0], rehab), ["Knee"]);
+});
+
+test("the Program page shows the joint, its stage, its moves and the way on; a blocked plan shows only the clinician note", async () => {
+  const VR = await import("../views-rehab.mjs"), { actions, store } = await import("../core.mjs");
+  const p = L.addPlayer(store, { name: "Rehab" }, NOW); store.currentPlayerId = p.id;
+  const t = L.training(store, p.id);
+  PM.buildFromAnswers(t, { ...base, injuries: ["Knee"] }, Date.now());
+  assert.match(VR.rehabSection(), /data-act="rehabStart" data-area="Knee"/, "a ticked injury offers rehab");
+  PM.startRehab(t, "Knee", { sore: "moderate", since: "weeks", flags: [] }, Date.now());
+  const html = VR.rehabSection();
+  assert.match(html, /Stage 1 of 4 · Calm/); assert.match(html, /Thigh Squeeze/); assert.match(html, /3 more sessions/);
+  assert.match(html, /data-act="rehabToday"/, "rehab can be done any day");
+  assert.ok(html.includes(VR.REHAB_NOTE) && /not a physical therapist/.test(VR.REHAB_NOTE) && /not medical advice/.test(VR.REHAB_NOTE));
+  assert.match(VR.rehabTodayCard(t, ["Back Squats"]), /Knee rehab/, "Workouts offers it on a day without rehab");
+  assert.equal(VR.rehabTodayCard(t, [`${RH.PREFIX}Thigh Squeeze`]), "", "and not when today's workout opens with it");
+  t.programming.rehab.Knee.stageAt = Date.now() - 43 * DAY;
+  assert.match(VR.rehabSection(), /Have a clinician look at it/, "six weeks in one stage says so");
+  PM.startRehab(t, "Knee", { sore: "severe", since: "new", flags: ["trauma"] }, Date.now());
+  const blocked = VR.rehabSection();
+  assert.match(blocked, /see a clinician first/i); assert.doesNotMatch(blocked, /Thigh Squeeze|rehabToday/);
+  for (const n of ["rehabStart", "rehabArea", "rehabSore", "rehabSince", "rehabFlag", "rehabBegin", "rehabScore", "rehabPick", "rehabSaveScore", "rehabEnd", "rehabHow"]) assert.equal(typeof actions[n], "function", n);
+});
+
+test("every joint has moves at every stage, each with steps to follow", () => {
+  for (const area of RH.REHAB_AREAS) for (let stage = 1; stage <= 4; stage++) for (const gear of [[], ["band", "dumbbell"]]) {
+    const moves = RH.movesFor(area, { stage }, gear);
+    assert.ok(moves.length >= 2, `${area} stage ${stage} has moves`);
+    for (const m of moves) assert.ok(m.how.length >= 2 && m.minutes > 0, m.name);
+  }
 });
 
 test("Ankle ticks like any other injury: nothing loads it, and it clears the same way", () => {
@@ -153,4 +189,26 @@ test("Ankle ticks like any other injury: nothing loads it, and it clears the sam
   assert.deepEqual(bad, []);
   assert.ok(PM.clearInjury(t, "Ankle", NOW));
   assert.deepEqual(t.programming.injuries, []);
+});
+
+test("a joint rests from every lift that loads it in the first stage, and for as long as a danger sign is ticked", () => {
+  const base = { ...PG.defaultAnswers(), trainingYears: 2, daysPerWeek: 4, equipment: "Full Gym" };
+  const lifts = (area, intake, stage) => { const plan = { ...RH.startPlan(intake, Date.now()), ...(stage ? { stage } : {}) };
+    return PG.generateProgram({ ...base, injuries: [area], rehab: { [area]: plan } }).days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => i.name)); };
+  const squat = /squat|lunge|leg press|step-up|leg curl|leg extension/i, press = /press|push-up|fly|pec deck|pulldown|pull-up|raise(?!s?$)|lateral/i;
+  assert.deepEqual(lifts("Knee", { sore: "moderate", since: "weeks" }).filter(n => squat.test(n)), []);
+  const flag = RH.flagsFor("Knee")[0][0];
+  for (const stage of [1, 3]) assert.deepEqual(lifts("Knee", { sore: "mild", since: "weeks", flags: [flag] }, stage).filter(n => squat.test(n)), [], "danger sign, stage " + stage);
+  assert.deepEqual(lifts("Shoulder", { sore: "moderate", since: "weeks" }).filter(n => press.test(n) && !/calf/i.test(n) && !/leg press|pallof/i.test(n)), []);
+  assert.ok(lifts("Knee", { sore: "moderate", since: "weeks" }, 3).some(n => squat.test(n)), "joint-friendly leg work comes back in later stages");
+  assert.ok(lifts("Knee", { sore: "moderate", since: "weeks" }).length >= 8, "the rest of the body still trains");
+});
+
+test("severe pain that just started gets a clinician first, not exercises", () => {
+  const plan = RH.startPlan({ sore: "severe", since: "new" });
+  assert.ok(RH.isBlocked(plan)); assert.deepEqual(plan.flags, ["acute"]); assert.deepEqual(RH.movesFor("Knee", plan, []), []);
+  assert.match(RH.flagLabel("Knee", "acute"), /^Severe pain/);
+  assert.equal(RH.isBlocked(RH.normalizeRehab({ Knee: plan }, ["Knee"]).Knee), true, "it is still held after a save");
+  for (const [sore, since] of [["severe", "weeks"], ["moderate", "new"], ["mild", "new"]]) assert.equal(RH.isBlocked(RH.startPlan({ sore, since })), false, `${sore}, ${since}`);
+  assert.ok(!RH.flagsFor("Knee").some(([id]) => id === "acute"), "it follows from the answers, so it is not a box to tick");
 });

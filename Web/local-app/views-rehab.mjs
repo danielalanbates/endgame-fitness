@@ -1,81 +1,106 @@
-// views-rehab.mjs — guided rehab plans: intake, today's moves, scoring, and progress.
-// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-// A staged plan for one joint (rehab.mjs engine): four stages of gentle moves that open lifting
-// days, with the usual lifts coming back lighter at the last stage. General guidance only —
-// not medical advice, not a diagnosis. Red flags stop the intake and say to see a clinician.
+// views-rehab.mjs — guided rehab for a sore joint: the questions, today's moves, the soreness score and what comes next.
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
+//
+// rehab.mjs decides the stage and the moves; this file only shows them. The questions are asked in setup ("Coming back from an
+// injury?") or from the Program page, a pain plan or a ticked injury. Any warning sign means no moves and "see a clinician first".
 import { icon as I } from "./icons.mjs";
-import { ui, T, esc, actions, render, openSheet, closeSheet, persist, note } from "./core.mjs";
+import { ui, T, esc, actions, render, openSheet, closeSheet, persist, note, plural } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as RH from "./rehab.mjs";
 
-export const areaOfMove = move => RH.REHAB_AREAS.find(a => (RH.PLANS[a] || []).flat().some(([m]) => m === move || (RH.MOVES[m]?.alt === move))) || null;
+/** The line shown wherever the app gives rehab moves. */
+export const REHAB_NOTE = "Made by software, not a physical therapist, and not medical advice. Stop if it hurts more than 4 out of 10, and see a clinician if it isn't getting better.";
 
-/** Today's staged moves as built into the program, grouped per joint. */
-function programMoves(t) {
-  const seen = new Set(), out = [];
-  for (const d of t.customProgram?.days || []) {
-    for (const i of d.items || []) {
-      if (i.kind !== "mobility" || !RH.isRehab(i.name) || seen.has(i.name)) continue;
-      seen.add(i.name);
-      out.push({ name: i.name, move: RH.moveOf(i.name), dose: i.reps || "", area: areaOfMove(RH.moveOf(i.name)) });
-    }
-  }
-  return out;
-}
+const gearNow = t => (t.customProgram?.config ? PM.ownedGear(t.customProgram) : []);
+const active = t => Object.entries(t.programming?.rehab || {}).filter(([, p]) => !RH.isBlocked(p));
+const flagText = (area, flags) => (flags || []).map(f => RH.flagLabel(area, f));
 
 function reportsFor(t, area, now) {
   const readings = PH.checkinReadings(t.sessions, Math.floor(now / 1000));
   return [...readings.filter(r => r.hurt[area] != null || r.clean).map(r => ({ at: r.at * 1000, n: r.hurt[area] ?? 0 })),
     ...(t.pain || []).filter(e => e.area === area).map(e => ({ at: e.at * 1000, n: e.severity }))];
 }
+const startButton = (t, cls = "primary") => {
+  const s = RH.sessionFor(t.programming?.rehab, gearNow(t));
+  return s ? `<button class="btn ${cls}" data-act="rehabToday">Start Today's Rehab · ${s.estimatedDuration} min</button>` : "";
+};
 
-/** The Program page section: one card per joint with a plan. */
+// ---------- Program page ----------
+function jointBlock(t, area, plan, now) {
+  if (RH.isBlocked(plan)) return `<div class="rehab-joint"><p><b>${esc(area)}: see a clinician first</b></p><ul>${flagText(area, plan.flags).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="caption">Your program keeps moves that load it out. Start rehab here once a clinician says you can load it.</p>
+    <div class="row-end"><button class="btn sm" data-act="rehabStart" data-area="${esc(area)}">I've Been Cleared</button><button class="btn sm" data-act="rehabEnd" data-area="${esc(area)}">Remove</button></div></div>`;
+  const stage = RH.STAGES[plan.stage - 1], moves = RH.movesFor(area, plan, gearNow(t));
+  const r = RH.review(plan, { reports: reportsFor(t, area, now), sessions: t.sessions, area }, now);
+  return `<div class="rehab-joint"><div class="row-between"><b>${esc(area)}</b><small class="muted">Stage ${plan.stage} of 4 · ${esc(stage.name)}</small></div>
+    <div class="segbar" aria-hidden="true">${RH.STAGES.map((_, i) => `<span class="${i < plan.stage ? "on" : ""}"></span>`).join("")}</div>
+    <p>${esc(stage.goal)} ${plan.stage === 1 ? "Daily is fine." : "Every other day is enough."}</p>
+    ${r.seeClinician ? `<p class="safety-note">${I("warning")} This isn't settling the way it should. Have a clinician look at it before you push on.</p>` : ""}
+    <ul class="list rehab-moves">${moves.map(m => `<li><button class="btn link" data-act="rehabHow" data-name="${esc(m.name)}">${esc(m.move)}</button><small class="scheme-pill">${esc(doseText(m.dose))}</small></li>`).join("")}</ul>
+    ${r.need ? `<p class="caption">${esc(RH.needText(r.need, plan.stage)) || "On track."}</p>` : ""}
+    <div class="row-end"><button class="btn sm" data-act="rehabScore" data-area="${esc(area)}">Log Soreness</button><button class="btn sm" data-act="rehabEnd" data-area="${esc(area)}">End Rehab</button></div></div>`;
+}
+export const doseText = d => String(d).replace(/^(\d+)x(\d+)s$/, "$1 × $2 sec").replace(/^(\d+)x(\d+)$/, "$1 × $2");
+
+/** The Program page section: one block per joint with a plan, or an offer when an injury is ticked without one. */
 export function rehabSection() {
-  const t = T(), rehab = t.programming?.rehab || {}, areas = Object.keys(rehab);
-  if (!areas.length) {
-    const cand = (t.programming?.injuries || []).filter(a => RH.hasPlan(a));
-    if (!cand.length) return "";
-    return `<section class="card banner"><div><b>${I("bandage")} Turn ${esc(cand[0])} into a guided plan</b><small>Four stages of gentle moves that open your lifting days, with your usual lifts coming back lighter at the end. Answer three questions.</small></div><div class="row-end"><button class="btn primary" data-act="rehabStart" data-area="${esc(cand[0])}">Start a rehab plan</button></div></section>`;
-  }
-  const now = Date.now(), moves = programMoves(t);
-  return `<section class="card"><h3>${I("bandage")} Rehab</h3>${areas.map(area => {
-    const plan = rehab[area];
-    if (RH.isBlocked(plan)) return `<div><p><b>${esc(area)}: see a clinician first</b></p><p class="caption">You flagged ${esc((plan.flags || []).map(f => (RH.flagsFor(area).find(([id]) => id === f) || [])[1] || f).join("; "))}. A plan starts after a clinician clears you to load it. Your program keeps moves that load it out in the meantime.</p><div class="row-end"><button class="btn sm" data-act="rehabEnd" data-area="${esc(area)}">End this plan</button></div></div>`;
-    const mine = moves.filter(m => m.area === area), stage = RH.STAGES[(plan.stage || 1) - 1];
-    const r = RH.review(plan, { reports: reportsFor(t, area, now), sessions: t.sessions, area }, now);
-    const progress = r.change ? `${esc(PM.rehabNews({ area, change: r.change, stage: r.plan.stage }))} Applies at your next microcycle.`
-      : esc(RH.needText(r.need, plan.stage)) || "On track.";
-    return `<div><p><b>${esc(area)} · ${esc(stage?.name || "")}</b> <small class="muted">since ${esc(new Date(plan.startedAt).toLocaleDateString())}</small></p>
-    ${mine.length ? `<ul>${mine.map(m => `<li>${esc(m.name.replace(/^Rehab: /, ""))} · ${esc(m.dose)}</li>`).join("")}</ul>` : `<p class="caption">Do these first on lifting days, before today's training.</p>`}
-    <p class="caption">${progress}</p>
-    <div class="row-end"><button class="btn sm primary" data-act="rehabScore" data-area="${esc(area)}">Log soreness</button><button class="btn sm" data-act="rehabEnd" data-area="${esc(area)}">End plan</button></div></div>`;
-  }).join("")}</section>`;
+  const t = T(), rehab = t.programming?.rehab || {}, areas = Object.keys(rehab), now = Date.now();
+  const offer = (t.programming?.injuries || []).filter(a => RH.hasPlan(a) && !rehab[a]);
+  const offerHtml = offer.length ? `<div class="chips">${offer.map(a => `<button class="btn sm" data-act="rehabStart" data-area="${esc(a)}">Start ${esc(a.toLowerCase())} rehab</button>`).join("")}</div>` : "";
+  if (!areas.length) return offer.length ? `<section class="card rehab"><h3>${I("bandage")} Rehab your ${esc(offer[0].toLowerCase())}</h3><p>Gentle moves first, then strength, then your usual lifts again. A few minutes on training days.</p>${offerHtml}</section>` : "";
+  return `<section class="card rehab"><h3>${I("bandage")} Rehab</h3>${areas.map(a => jointBlock(t, a, rehab[a], now)).join("")}
+    ${startButton(t, "primary wide")}${offerHtml}<p class="caption">${REHAB_NOTE}</p></section>`;
 }
 
-/** Intake sheet: three questions. Red flags block the plan and say to see a clinician. */
+/** Workouts page: rehab on a day whose workout doesn't already open with it, when the joint is due. */
+export function rehabTodayCard(t, plannedNames = []) {
+  if (plannedNames.some(RH.isRehab)) return "";
+  const due = active(t).filter(([area, plan]) => RH.dueToday(plan, t.sessions, area));
+  if (!due.length) return "";
+  return `<section class="card rehab"><div class="row-between"><div><b>${I("bandage")} ${esc(due.map(([a]) => a).join(" and "))} rehab</b><small>${plural(RH.todaysMoves(t.programming.rehab, gearNow(t)).length, "gentle move")}</small></div>${startButton(t, "sm primary")}</div></section>`;
+}
+
+// ---------- The questions ----------
+/** The four questions, for the sheet and for setup. */
+function intake(d) {
+  const chip = (act, v, label, on) => `<button type="button" class="chip ${on ? "on" : ""}" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
+  const group = (label, html) => `<p><b>${label}</b></p><div class="chips" role="group" aria-label="${label}">${html}</div>`;
+  return `${group("Which joint?", RH.REHAB_AREAS.map(a => chip("rehabArea", a, a, d.area === a)).join(""))}
+  ${group("How sore is it?", RH.SORENESS.map(([v, l]) => chip("rehabSore", v, l, d.sore === v)).join(""))}
+  ${group("How long has it hurt?", RH.SINCE.map(([v, l]) => chip("rehabSince", v, l, d.since === v)).join(""))}
+  ${group("Is any of this true?", RH.flagsFor(d.area).map(([v, l]) => chip("rehabFlag", v, l, (d.flags || []).includes(v))).join(""))}
+  ${RH.warningsOf(d).length ? `<p class="safety-note">${I("warning")} See a clinician before you load it. ${(d.flags || []).includes("cauda") ? "Get care today. " : ""}Until then your program leaves this joint out.</p>` : ""}`;
+}
+export const newIntake = area => ({ area: RH.hasPlan(area) ? area : null, sore: "moderate", since: "new", flags: [] });
+const draft = () => (ui.sheet?.name === "rehabStart" ? ui.sheet : ui.onboarding?.injured || null);
+
+/** Setup: the switch on the goal step, and the step it adds. */
+export const setupChoice = o => `<section class="card soft rehab-choice"><div class="row-between"><div><b>${I("bandage")} Coming back from an injury?</b><small>${o.injured ? "Rehab comes first. A goal is optional for now." : "Start with rehab, and build from there."}</small></div><button class="btn sm ${o.injured ? "pill-on" : ""}" data-act="obRehab" aria-pressed="${!!o.injured}">${o.injured ? "Added" : "Add Rehab"}</button></div></section>`;
+export const setupStep = o => `<h2>${I("bandage")} What are you coming back from?</h2>${intake(o.injured)}<p class="caption">${REHAB_NOTE}</p>`;
+export const setupReady = o => !!o.injured?.area;
+
 function startSheet(s) {
-  const area = RH.hasPlan(s.area) ? s.area : RH.REHAB_AREAS[0];
-  const sore = s.sore || "moderate", since = s.since || "new", flags = s.flags || [];
-  const fl = RH.flagsFor(area);
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Rehab plan</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  ${s.blockedMsg ? `<p class="card soft"><b>${I("warning")} ${esc(s.blockedMsg)}</b></p>` : `<p class="caption">Four stages of gentle moves for one joint, built into your lifting days. General guidance, not medical advice.</p>`}
-  <p><b>Which joint?</b></p><div class="chips" role="group" aria-label="Joint">${RH.REHAB_AREAS.map(a => `<button type="button" class="chip ${area === a ? "on" : ""}" data-act="rehabArea" data-v="${esc(a)}" aria-pressed="${area === a}">${esc(a)}</button>`).join("")}</div>
-  <p><b>How sore is it?</b></p><div class="chips" role="group" aria-label="Soreness">${RH.SORENESS.map(([v, l]) => `<button type="button" class="chip ${sore === v ? "on" : ""}" data-act="rehabSore" data-v="${v}" aria-pressed="${sore === v}">${esc(l)}</button>`).join("")}</div>
-  <p><b>How long has it hurt?</b></p><div class="chips" role="group" aria-label="How long">${RH.SINCE.map(([v, l]) => `<button type="button" class="chip ${since === v ? "on" : ""}" data-act="rehabSince" data-v="${v}" aria-pressed="${since === v}">${esc(l)}</button>`).join("")}</div>
-  <p><b>Any of these? Tick all that apply.</b></p><div class="chips" role="group" aria-label="Warning signs">${fl.map(([v, l]) => `<button type="button" class="chip ${flags.includes(v) ? "on" : ""}" data-act="rehabFlag" data-v="${esc(v)}" aria-pressed="${flags.includes(v)}">${esc(l)}</button>`).join("")}</div>
-  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="rehabBegin">Start the plan</button></footer></div></div>`;
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Start rehab</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  ${intake(s)}<p class="caption">${REHAB_NOTE}</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="rehabBegin" ${s.area ? "" : "disabled"}>${RH.warningsOf(s).length ? "Save" : "Start Rehab"}</button></footer></div></div>`;
 }
 
-/** Score sheet: soreness after rehab, 0 to 10. One a day; the latest counts. */
+// ---------- The score ----------
 function scoreSheet(s) {
-  const t = T(), plan = t.programming?.rehab?.[s.area];
-  if (!plan) return "";
-  if (s.saved) return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(s.area)} rehab</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>${s.saved.map(x => `<p>${esc(x)}</p>`).join("")}<footer class="row-end"><button class="btn primary" data-act="closeSheet">Done</button></footer></div></div>`;
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(s.area)} rehab</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  <p class="caption">${esc(RH.STAGES[(plan.stage || 1) - 1]?.name || "")} stage. Score after your moves: 0 is nothing, 10 is the worst. It moves the plan on, back, or off.</p>
-  <label class="field">Soreness (0 to 10)<select name="rehabScore">${Array.from({ length: 11 }, (_, i) => `<option value="${i}" ${i === 2 ? "selected" : ""}>${i}</option>`).join("")}</select></label>
-  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="rehabSaveScore">Save</button></footer></div></div>`;
+  const plans = T().programming?.rehab || {}, areas = (s.areas || [s.area]).filter(a => plans[a]);
+  const head = `<div class="sheet-wrap"><div class="sheet small"><header><h2>${s.saved ? "Rehab" : "How sore is it now?"}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>`;
+  if (s.saved) return `${head}${s.saved.map(x => `<p>${esc(x)}</p>`).join("")}<footer class="row-end"><button class="btn primary" data-act="closeSheet">Done</button></footer></div></div>`;
+  if (!areas.length) return "";
+  const n = s.n || {};
+  return `${head}${areas.map(a => `<p><b>${esc(a)}</b></p><div class="rehab-scale" role="group" aria-label="${esc(a)} soreness, 0 to 10">${Array.from({ length: 11 }, (_, i) => `<button type="button" class="chip ${n[a] === i ? "on" : ""}" data-act="rehabPick" data-area="${esc(a)}" data-v="${i}" aria-pressed="${n[a] === i}">${i}</button>`).join("")}</div>`).join("")}
+  <p class="caption">0 is nothing, 10 is the worst you can imagine. Up to 3 is fine.</p>
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Not Now</button><button class="btn primary" data-act="rehabSaveScore" ${areas.some(a => n[a] != null) ? "" : "disabled"}>Save</button></footer></div></div>`;
+}
+/** After a workout with rehab in it: the joints still waiting for a score today. */
+export function scoreDue(session, now = Date.now()) {
+  const rehab = T().programming?.rehab || {}, today = new Date(now).toDateString();
+  return RH.areasIn(session, rehab).filter(a => !(rehab[a].scores || []).some(x => new Date(x.at).toDateString() === today));
 }
 
 export function rehabSheets(s) {
@@ -84,38 +109,41 @@ export function rehabSheets(s) {
   return "";
 }
 
+const pick = (key, v) => { const d = draft(); if (!d) return; d[key] = v; render(); };
 Object.assign(actions, {
-  rehabStart(el) { openSheet("rehabStart", { area: el.dataset.area || null, sore: "moderate", since: "new", flags: [] }); },
-  rehabArea(el) { if (ui.sheet?.name !== "rehabStart") return; ui.sheet.area = el.dataset.v; ui.sheet.flags = []; delete ui.sheet.blockedMsg; render(); },
-  rehabSore(el) { if (ui.sheet?.name !== "rehabStart") return; ui.sheet.sore = el.dataset.v; render(); },
-  rehabSince(el) { if (ui.sheet?.name !== "rehabStart") return; ui.sheet.since = el.dataset.v; render(); },
-  rehabFlag(el) {
-    if (ui.sheet?.name !== "rehabStart") return;
-    const v = el.dataset.v, f = new Set(ui.sheet.flags || []);
-    if (f.has(v)) f.delete(v); else f.add(v);
-    ui.sheet.flags = [...f]; delete ui.sheet.blockedMsg; render();
+  rehabStart(el) { openSheet("rehabStart", newIntake(el.dataset.area)); },
+  rehabArea(el) {
+    const d = draft(), o = ui.onboarding; if (!d) return;
+    if (o?.injured === d) o.injuries = [...new Set([...(o.injuries || []).filter(x => x !== d.area), el.dataset.v])]; // the injuries question later in setup shows it ticked
+    d.area = el.dataset.v; d.flags = []; render();
   },
+  rehabSore(el) { pick("sore", el.dataset.v); },
+  rehabSince(el) { pick("since", el.dataset.v); },
+  rehabFlag(el) { const d = draft(), v = el.dataset.v; if (d) pick("flags", (d.flags || []).includes(v) ? d.flags.filter(x => x !== v) : [...(d.flags || []), v]); },
   rehabBegin() {
-    const s = ui.sheet; if (s?.name !== "rehabStart") return;
-    const area = RH.hasPlan(s.area) ? s.area : RH.REHAB_AREAS[0];
-    const plan = PM.startRehab(T(), area, { sore: s.sore || "moderate", since: s.since || "new", flags: s.flags || [] }, Date.now());
-    if (!plan) { s.blockedMsg = "That joint has no guided plan."; render(); return; }
-    persist();
-    if (plan.blocked) { s.blockedMsg = `These need a clinician first, so no plan started and your program is untouched: ${plan.flags.map(f => (RH.flagsFor(area).find(([id]) => id === f) || [])[1] || f).join("; ")}. Come back after a clinician clears you to load it.`; render(); return; }
-    closeSheet(); note(`${area} rehab started: ${RH.STAGES[(plan.stage || 1) - 1]?.name || ""} stage. Your lifting days open with its moves.`); render();
+    const s = ui.sheet; if (s?.name !== "rehabStart" || !RH.hasPlan(s.area)) return;
+    const plan = PM.startRehab(T(), s.area, { sore: s.sore, since: s.since, flags: s.flags || [] }, Date.now());
+    if (!plan) return;
+    persist(); closeSheet(); ui.tab = "programs"; render();
+    note(plan.blocked ? "See a clinician first. Your program leaves this joint out until then." : `${s.area} rehab added to your program.`);
   },
-  rehabScore(el) { openSheet("rehabScore", { area: el.dataset.area }); },
-  rehabSaveScore(el) {
+  /** The step-by-step sheet for one rehab move. */
+  rehabHow(el) { openSheet("howTo", { ex: { name: el.dataset.name, baseName: el.dataset.name } }); },
+  rehabScore(el) { openSheet("rehabScore", { areas: [el.dataset.area], n: {} }); },
+  rehabPick(el) { const s = ui.sheet; if (s?.name !== "rehabScore") return; s.n = { ...(s.n || {}), [el.dataset.area]: Number(el.dataset.v) }; render(); },
+  rehabSaveScore() {
     const s = ui.sheet; if (s?.name !== "rehabScore") return;
-    const sel = el.closest(".sheet")?.querySelector('[name="rehabScore"]'), n = Math.max(0, Math.min(10, Number(sel?.value)));
-    if (!Number.isFinite(n)) return;
-    const events = PM.scoreRehab(T(), s.area, n, Date.now());
+    const t = T(), scored = Object.entries(s.n || {}).filter(([a, n]) => t.programming?.rehab?.[a] && n >= 0 && n <= 10);
+    if (!scored.length) return;
+    const events = scored.flatMap(([a, n]) => PM.scoreRehab(t, a, n, Date.now()));
     persist();
-    s.saved = events.length ? events.map(e => PM.rehabNews(e)) : ["Saved. Keep going: three sessions and a quiet week move the plan on."];
+    const high = scored.filter(([a, n]) => n >= 4 && !events.some(e => e.area === a)).map(([a]) => `Go easier on your ${a.toLowerCase()} next time: fewer reps or a smaller range.`);
+    s.saved = events.length || high.length ? [...events.map(e => PM.rehabNews(e)), ...high] : ["Saved. That's within the safe range."];
     render();
   },
   rehabEnd(el) {
-    if (!PM.endRehab(T(), el.dataset.area, Date.now())) return;
-    persist(); if (ui.sheet) closeSheet(); note("Rehab plan ended. The joint is unticked and your program is rebuilt."); render();
+    const area = el.dataset.area;
+    if (!PM.endRehab(T(), area, Date.now())) return;
+    persist(); if (ui.sheet) closeSheet(); render(); note(`${area} rehab ended. Moves that load it are back in your program.`);
   },
 });

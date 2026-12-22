@@ -88,3 +88,7 @@ available. A successful local build does not prove provider-console settings.
   migration. Do not reuse email as the permanent identity key.
 - Run full production Google and Apple callbacks with authorized accounts
   before claiming real-provider end-to-end validation.
+
+## Open: the web handoff does not check PKCE
+
+The website handoff (`path === "handoff"` in `Server/functions/api/endgame/[[path]].js`) redeems a one-time code by its hash and expiry only. A challenge sent with the request is not stored or compared. The code is short-lived, single-use and sent over HTTPS, so the risk is a leaked link used within its lifetime. Closing it needs a change on batesai.org first (store the challenge with the code), then here (compare it before redeeming). Changing only this side would break sign-in.

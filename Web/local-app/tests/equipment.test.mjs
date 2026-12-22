@@ -15,7 +15,8 @@ test("Equipment tab list limits the generated program to ticked gear (+ bodyweig
 });
 
 test("empty gear list falls back to the equipment preset; unknown ids are dropped", () => {
-  assert.deepEqual(PG.normalizeAnswers({ gear: ["dumbbell", "laser"] }).gear, ["dumbbell"]);
+  assert.deepEqual(PG.normalizeAnswers({ gear: ["dumbbell", "laser"], gearExact: true }).gear, ["dumbbell"]);
+  assert.deepEqual(PG.normalizeAnswers({ gear: ["dumbbell", "laser"] }).gear, ["dumbbell", "bench"], "a list from before the page asked about a bench is taken to have one");
   const p = PG.generateProgram({ ...PG.defaultAnswers(), equipment: "Full Gym", gear: [] });
   assert.ok(lifts(p).some(it => gearOf(it.name).includes("barbell") || gearOf(it.name).includes("machine")));
 });

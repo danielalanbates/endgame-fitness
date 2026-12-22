@@ -23,7 +23,7 @@ export const MODES = Object.freeze(["run", "walk", "bike", "airbike", "row", "sk
 
 /** Injury areas (program-generator INJURY_AREAS) that rule an activity out. */
 export const BLOCKED_BY = Object.freeze({
-  run: ["Knee", "Hip", "Chest"], stairs: ["Knee", "Hip", "Chest"], row: ["Low back", "Shoulder", "Chest"], ski: ["Low back", "Shoulder", "Chest"],
+  run: ["Knee", "Hip", "Ankle", "Chest"], stairs: ["Knee", "Hip", "Ankle", "Chest"], row: ["Low back", "Shoulder", "Chest"], ski: ["Low back", "Shoulder", "Chest"],
   swim: ["Shoulder", "Chest"], airbike: ["Shoulder", "Elbow", "Wrist", "Chest"], bike: ["Chest"], walk: [], elliptical: ["Chest"],
 });
 

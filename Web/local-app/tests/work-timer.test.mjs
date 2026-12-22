@@ -182,5 +182,5 @@ test("the timer is wired in: ship lists, screens, settings label, CSS and the Ta
   assert.match(work, /a\.workTimer = \{/, "the timer is saved with the workout");
   assert.match(css, /\.workbar\b/);
   assert.match(css, /\.timer-bars\b/);
-  assert.match(read("../app.mjs"), /Timer sounds \(rest, Tabata and exercise timers\)/);
+  assert.match(read("../app.mjs"), /"restSound", "Timer sounds"/);
 });

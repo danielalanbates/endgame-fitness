@@ -4,6 +4,7 @@
 // social feed, challenges, achievements and group raids reflect web training), and merges sessions
 // bidirectionally by id, clientRev, updatedAt and deletion tombstones.
 // Pure: no DOM, no fetch. Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { mergeProgress, progressAhead, progressOf } from "./progress-save.mjs";
 import * as L from "./local-game.mjs";
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
@@ -101,7 +102,7 @@ export function toServerSession(s, unit = "lb") {
     exercises.push({
       id: serverExerciseId(e),
       sets: completed.map(x => ({
-        weight: Math.min(2000, Math.max(0, Math.round((Number(x.weight) || 0) * factor * 10) / 10)),
+        weight: Math.min(2000, Math.max(0, Math.round((Number(x.weight) || 0) * factor * 100) / 100)),
         reps: Math.min(500, Math.max(0, Math.round(Number(x.reps) || 0))),
         rir: Number.isInteger(x.rir) ? Math.min(10, Math.max(0, x.rir)) : 2,
         angle: x.angle == null || !Number.isFinite(Number(x.angle)) ? null : Math.max(0, Math.min(90, Math.round(Number(x.angle)))),
@@ -180,11 +181,24 @@ export function mapLegacySessions(p) {
         reps: Math.max(0, Number(t.reps) || 0),
         weight: Math.round(Math.max(0, Number(t.weight) || 0) * lb * 10) / 10,
         rir: Number.isFinite(t.rir) ? t.rir : null,
+        ...(Number.isFinite(t.angle) ? { angle: t.angle } : {}),
         completed: true,
       }));
-      return { id: crypto.randomUUID(), name, key: String(e.id || name), exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: "weight",
+      // The key is what ties a set to its history. It used to stay the account's own id ("web:squat:Belt Squats"), which no lift in the
+      // app has, so after a restore every lift looked brand new: no previous sets, no records, starting weights all over again.
+      return { id: crypto.randomUUID(), name, key: normalizeName(name), restored: true, exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: inferTracking(name, null),
         targetSets: null, targetRepMin: e.low ?? null, targetRepMax: e.high ?? null, targetSeconds: null, targetLoadLb: null, sets };
     }).filter(e => e.sets.length);
+    if (Array.isArray(meta?.lifts)) meta.lifts.forEach((m, i) => { // how each lift was planned, so its progression carries on (exportAnswers)
+      const e = exercises[i];
+      if (!e || !isObj(m) || (m.n && normalizeName(m.n) !== e.key && !/^exercise$/i.test(e.name))) return;
+      if (m.n) Object.assign(e, { name: String(m.n).slice(0, 120), key: normalizeName(m.n), tracking: inferTracking(m.n, null) });
+      if (Number(m.lo) > 0) Object.assign(e, { targetRepMin: Number(m.lo), targetRepMax: Number(m.hi) || Number(m.lo) });
+      if (Number(m.p) > 0) e.plannedSets = Number(m.p);
+      if (Array.isArray(m.u)) for (const k of m.u) if (e.sets[k]) e.sets[k].rir = null; // reps left was never answered: the account format needs a number, so the gap is listed
+      if (m.x === "myo" || m.x === "restpause") Object.assign(e, { protocol: m.x, activation: Number(m.a) || null });
+      if (isObj(m.w) && Number(m.w.tm) > 0 && Array.isArray(m.w.reps)) e.wave = { tm: Number(m.w.tm), week: Number(m.w.week) || 0, reps: m.w.reps.map(Number).filter(r => r > 0) };
+    });
     if (Array.isArray(meta?.timed)) {
       for (const te of meta.timed) if (isObj(te) && te.name && Array.isArray(te.sets)) exercises.push(te);
     }
@@ -197,6 +211,7 @@ export function mapLegacySessions(p) {
       notes: meta?.notes ?? undefined,
       ...(Number.isInteger(meta?.dayIndex) && meta.dayIndex >= 0 && meta.dayIndex < 50 ? { dayIndex: meta.dayIndex } : {}),
       ...(Number.isInteger(meta?.rollDay) && meta.rollDay >= 1 && meta.rollDay <= 14 ? { rollDay: meta.rollDay } : {}),
+      ...(meta?.deload === true ? { deload: true } : {}),
       ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
       duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
@@ -209,6 +224,30 @@ export function mapLegacySessions(p) {
   return out;
 }
 
+/**
+ * Gives workouts restored from the account their exercise back once the library is loaded: the library id the app keys history by,
+ * and the muscles the weekly charts count. Also repairs workouts restored before 8.0.0. Returns how many exercises it changed.
+ */
+export function relinkRestored(sessions, match, records = null) {
+  let n = 0;
+  const moved = new Map();
+  for (const s of sessions || []) for (const e of s.exercises || []) {
+    const old = /^(web|catalog):/.test(String(e.key || ""));
+    if (!old && !e.restored) continue;
+    const name = old && parseServerExerciseId(e.key).name !== e.key ? e.name || parseServerExerciseId(e.key).name : e.name, entry = match(name) || null;
+    const was = e.key;
+    Object.assign(e, { key: entry?.id || normalizeName(name), exerciseID: entry?.id || null, category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || e.primaryMuscles || [], tracking: inferTracking(name, entry) });
+    if (was !== e.key) moved.set(was, e.key);
+    delete e.restored; n++;
+  }
+  // The records to beat were counted under the old key: they follow the lift, or the next workout would miss every record.
+  if (records) for (const [from, to] of moved) if (records[from]) {
+    const best = records[to] ||= {};
+    for (const [reps, w] of Object.entries(records[from])) best[reps] = Math.max(best[reps] || 0, w);
+    delete records[from];
+  }
+  return n;
+}
 /** Writes mapped answers into a port player and marks them onboarded. Never overwrites an onboarded player. */
 export function applyMapped(store, playerId, mapped) {
   const g = L.game(store, playerId), t = L.training(store, playerId);
@@ -232,6 +271,7 @@ export function applyMapped(store, playerId, mapped) {
   if (restoredSkips.length) t.workoutSkips = restoredSkips;
   if (restoredRoll.length) t.rollSkips = restoredRoll;
   importSessions(store, playerId, mapped.sessions);
+  mergeProgress(g, mapped.portMeta?.progress);
   return true;
 }
 
@@ -328,15 +368,16 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
     }
   }
   t.sessions.sort((a, b) => new Date(a.date) - new Date(b.date));
+  const progress = mergeProgress(g, cloudPlayer.port?.progress);
 
-  const needsPush = t.sessions.some(s => s.completed !== false && !cloudIds.has(s.id) && toServerSession(s, g.units || "lb"))
+  const needsPush = progressAhead(g, cloudPlayer.port?.progress) || t.sessions.some(s => s.completed !== false && !cloudIds.has(s.id) && toServerSession(s, g.units || "lb"))
     || t.sessions.some(s => {
       const cs = cloudSessions.find(x => x.id === s.id);
       return cs && ((s.clientRev || 1) > (cs.clientRev || 1) || Date.parse(s.updatedAt || s.date) > Date.parse(cs.updatedAt || cs.date) + 1000);
     })
     || [...localDeleted].some(id => !cloudDeleted.has(id));
 
-  return { added, updated, deleted, needsPush };
+  return { added, updated, deleted, progress, needsPush };
 }
 
 /** Adds mapped legacy sessions to the training log and replays them through the game (XP, streak, records). */
@@ -462,14 +503,25 @@ export function migrateLegacy(store, storage, now = Date.now()) {
   return n;
 }
 
+/** Which sent sets have no reps-left answer, as { u: [positions] }. Same filter and order as toServerSession. */
+const unknownRir = e => {
+  const u = (e.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0).slice(0, 30).flatMap((x, i) => (Number.isInteger(x.rir) ? [] : [i]));
+  return u.length ? { u } : {};
+};
 /** The port's answers, profile and sync metadata for one player, as stored in the cloud save (`players[0].port`). */
 export function exportAnswers(store, playerId) {
   const t = L.training(store, playerId), g = L.game(store, playerId);
   if (!g.onboarded || !t.profile) return null;
   const pick = ["trainingGoal", "experienceLevel", "equipmentLevel", "bodyWeight", "heightInches", "units", "bio", "title", "cosmetic", "avatar", "isPublic"];
   const sessionsMeta = {};
-  for (const s of (t.sessions || []).slice(-400)) {
+  const all = t.sessions || [], detailFrom = all.length - 400;
+  for (const [at, s] of all.entries()) {
     const timed = (s.exercises || []).filter(e => e.tracking === "timed" && (e.sets || []).some(x => x.completed !== false)).slice(0, 15);
+    // How each lift was planned, in the order toServerSession sends them: rep range, sets, myo/rest-pause, the 5/3/1 training max.
+    const lifts = at < detailFrom ? [] : (s.exercises || []).filter(e => e.tracking !== "timed" && (e.sets || []).some(x => x && x.completed !== false && Number(x.reps) > 0)).slice(0, 50)
+      .map(e => ({ n: String(e.name || "").slice(0, 120), ...(e.targetRepMin > 0 ? { lo: e.targetRepMin, hi: e.targetRepMax ?? e.targetRepMin } : {}), ...(e.plannedSets > 0 ? { p: e.plannedSets } : {}),
+        ...(e.protocol === "myo" || e.protocol === "restpause" ? { x: e.protocol, a: e.activation ?? null } : {}), ...unknownRir(e),
+        ...(e.wave?.tm > 0 ? { w: { tm: Math.round(e.wave.tm * 10) / 10, week: e.wave.week, reps: (e.wave.reps || []).slice(0, 10) } } : {}) }));
     sessionsMeta[s.id] = {
       clientRev: s.clientRev || 1,
       updatedAt: s.updatedAt || s.date,
@@ -478,6 +530,8 @@ export function exportAnswers(store, playerId) {
       // which program day it was, so another device (or this one after its storage is cleared) can still place it after a rebuild renames the days
       ...(Number.isInteger(s.dayIndex) ? { dayIndex: s.dayIndex } : {}),
       ...(Number.isInteger(s.rollDay) ? { rollDay: s.rollDay } : {}),
+      ...(s.deload ? { deload: true } : {}), // a lighter week on purpose, so progress is not judged by it
+      ...(lifts.length ? { lifts } : {}),
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
       ...(CK.normalizeCheckin(s.checkin) ? { checkin: CK.normalizeCheckin(s.checkin) } : {}),
       ...(timed.length ? { timed } : {}),
@@ -492,6 +546,7 @@ export function exportAnswers(store, playerId) {
     needsReview: t.programmingReview === "pending",
     updatedAt: Number.isSafeInteger(t.answersAt) && t.answersAt > 0 ? t.answersAt : 0,
     game: Object.fromEntries(pick.filter(k => g[k] != null).map(k => [k, g[k]])),
+    progress: progressOf(g),
     ...(t.prefs ? { prefs: t.prefs } : {}),
     ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
     ...(deletedSessions.length ? { deletedSessions } : {}),
@@ -516,9 +571,10 @@ export function cleanWeighins(list) {
   for (const w of Array.isArray(list) ? list : []) {
     const d = String(w?.d || w?.date || ""), lb = Math.round(Number(w?.lb ?? w?.weight) * 10) / 10;
     const at = Number.isSafeInteger(w?.at) ? w.at : 0;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(lb >= 50 && lb <= 1500)) continue;
+    const gone = w?.x === 1; // removed by the player: kept as a marker so another device does not bring it back
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !(gone || lb >= 50 && lb <= 1500)) continue;
     const cur = byDate.get(d);
-    if (!cur || at >= cur.at) byDate.set(d, { d, lb, at });
+    if (!cur || at >= cur.at) byDate.set(d, gone ? { d, lb: 0, at, x: 1 } : { d, lb, at });
   }
   return [...byDate.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-365);
 }

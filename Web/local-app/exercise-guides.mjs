@@ -1,6 +1,7 @@
 // exercise-guides.mjs — form cues, step-by-step instructions, safety notes and easier/harder options
 // ported from App/Sources/EndgameFitness/ExerciseGuide.swift (173 curated guides + library merge).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { isRehab, moveOf, MOVES } from "./rehab.mjs";
 import { normalizeName, parseTarget } from "./plan-text.mjs";
 
 export const EFFORT_NOTE = "How hard: stop each working set with 2-3 good reps still left in you (RPE 7-8, also called 2-3 reps in reserve). The last reps should feel slow and hard, but look exactly like the first one. If your form changes, the set is over, even if you could grind out more.";
@@ -97,6 +98,8 @@ function shortCue(step) {
 /** Resolves rich directions for an exercise name or object, combining curated guide + library steps. */
 export function directionsFor(nameOrEx, libraryEntry = null) {
   const raw = typeof nameOrEx === "string" ? nameOrEx : (nameOrEx?.name || "");
+  const rehab = isRehab(raw) ? MOVES[moveOf(raw)] : null;
+  if (rehab) return { name: moveOf(raw), kind: "drill", cue: rehab.how[0].replace(/\.$/, ""), steps: rehab.how, quickSteps: [], safety: "Up to 3 out of 10 sore is fine. Stop if it goes past 4 or feels sharp.", easier: null, harder: null, effortNote: null };
   const base = typeof nameOrEx === "object" ? nameOrEx?.baseName : null;
   const display = parseTarget(raw).name;
   const guide = findGuide(raw) || (base ? findGuide(base) : null) || findGuide(display.replace(IMPL_PREFIX, ""));

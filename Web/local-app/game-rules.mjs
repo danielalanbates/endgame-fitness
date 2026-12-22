@@ -159,8 +159,8 @@ export function board(userID, t) {
   const dk = dayKey(t), wk = weekKey(t);
   return [
     ...pickDeterministic(DAILY_QUESTS, 3, `${userID}|daily|${dk}`).map(def => ({ def, kind: "daily", period: dk, id: `${userID}:daily:${dk}:${def.key}`, expiresAt: dayEnd(t) })),
-    // Sleep is a daily quest every day (7.78.0): claim it by logging last night's sleep under Quests.
-    { def: { key: "sleep_8h", title: "Sleep 8 Hours", desc: "Get 8 hours of sleep and log it under Quests", metric: "sleep", target: 1, xp: 40 }, kind: "daily", period: dk, id: `${userID}:daily:${dk}:sleep_8h`, expiresAt: dayEnd(t) },
+    // Sleep is a daily quest every day (7.78.0): claim it by logging last night's sleep on Home.
+    { def: { key: "sleep_8h", title: "Sleep 8 Hours", desc: "Get 8 hours of sleep and log it on Home", metric: "sleep", target: 1, xp: 40 }, kind: "daily", period: dk, id: `${userID}:daily:${dk}:sleep_8h`, expiresAt: dayEnd(t) },
     ...pickDeterministic(WEEKLY_QUESTS, 2, `${userID}|weekly|${wk}`).map(def => ({ def, kind: "weekly", period: wk, id: `${userID}:weekly:${wk}:${def.key}`, expiresAt: weekEnd(t) })),
   ];
 }
@@ -204,9 +204,9 @@ const TIERS = [
 const GOAL_BRANCHES = [["running", "Running"], ["strength", "Strength"], ["physique", "Muscle & physique"], ["bodycomp", "Fat loss"], ["functional", "CrossFit & functional"], ["endurance", "Endurance"], ["combat", "Combat sports"], ["sports", "Team sports"], ["outdoors", "Outdoor & adventure"], ["mobility", "Mobility"], ["health", "Longevity"], ["tactical", "Tactical"]];
 const GOAL_TIERS = [["Contender", 2, "Reach Intermediate", "rare", 200], ["Challenger", 3, "Reach Advanced", "epic", 500], ["Master", 4, "Reach Competitor", "legendary", 1000]];
 export const ACHIEVEMENTS = [
-  ...TIERS.map(([id, title, desc, rarity, xp, stat, goal, retired = false]) => ({ id, title, desc, rarity, xp, rule: s => (s[stat] || 0) >= goal, retired })),
+  ...TIERS.map(([id, title, desc, rarity, xp, stat, goal, retired = false]) => ({ id, title, desc, rarity, xp, stat, goal, rule: s => (s[stat] || 0) >= goal, retired })),
   ...GOAL_BRANCHES.flatMap(([branch, name]) => GOAL_TIERS.map(([tier, level, verb, rarity, xp]) => ({
-    id: `goal_${branch}_${level}`, title: `${name} ${tier}`, desc: `${verb} in a ${name} goal`, rarity, xp,
+    id: `goal_${branch}_${level}`, title: `${name} ${tier}`, desc: `${verb} in ${name}`, rarity, xp,
     rule: s => (s.goalBests?.[branch] || 0) >= level,
   }))),
 ];

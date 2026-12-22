@@ -29,7 +29,7 @@ test("planner never plans a blocked food and log totals add up", () => {
 });
 
 test("weight trend gives kg per week; sleep advice uses the 8 h default", () => {
-  const tr = N.weightTrend([{ date: "2026-01-01", kg: 82 }, { date: "2026-01-15", kg: 81 }]);
+  const tr = N.weightTrend([{ date: "2026-01-01", kg: 82 }, { date: "2026-01-08", kg: 81.5 }, { date: "2026-01-15", kg: 81 }]);
   assert.equal(tr.kgPerWeek, -0.5);
   assert.match(N.sleepAdvice(6.5), /short/);
   assert.match(N.sleepAdvice(null), /8 hours/);
@@ -156,7 +156,8 @@ test("7.93.0: breakfast seeds exist and servings are the default amount", () => 
   const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
   assert.deepEqual(N.servingOf(kirkland), { label: "1 bar", grams: 60 });
   assert.deepEqual(N.scaleFood(kirkland, 60), { kcal: 190, protein: 21, fat: 7, carbs: 16, fiber: 10, sugar: 2 });
-  assert.equal(N.defaultAmount(kirkland, 150), 60); // serving wins over the grams box
+  assert.equal(N.defaultAmount(kirkland), 60); // one serving, unless an amount is typed
+  assert.equal(N.defaultAmount(kirkland, 150), 150);
   const chicken = N.FOODS.find(f => f.id === "chicken-breast");
   assert.equal(N.servingOf(chicken), null);
   assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
@@ -201,7 +202,7 @@ test("7.93.7: psyllium husk ranks first and the spell-checker only fills after",
   assert.equal(searchFoods("psyllium husk", {})[0].food.id, "psyllium-husk");
   const seed = searchFoods("psyllium husk", {})[0].food;
   assert.deepEqual(scaleFood(seed, 9), { kcal: 17, protein: 0, fat: 0, carbs: 8, fiber: 7 });
-  assert.equal(defaultAmount(seed, 150), 9);
+  assert.equal(defaultAmount(seed), 9);
   const { preferTyped } = await import("../diet-food-search.mjs");
   assert.deepEqual(preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
   assert.deepEqual(preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");
@@ -215,7 +216,10 @@ test("miss streak counts days missing any named meal, ending yesterday", () => {
   };
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"]);
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-21"), [], "a full day breaks the run");
-  assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23"), [], "no log yet: no streak (a new diary does not start with a year of misses)");
+  // 8.0.0: nobody misses a day before they start. A new diary used to open on a 365-day miss streak.
+  assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23"), [], "an empty diary has missed nothing");
+  assert.deepEqual(N.missRun({ "2026-12-21": [{ meal: "Lunch", kcal: 1 }] }, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"], "starts at the first day with food");
+  assert.equal(N.missRun({ "2024-01-01": [{ meal: "Lunch", kcal: 1 }] }, N.defaultNutritionSettings(), "2026-12-23").length, 365, "capped, never infinite");
 });
 
 test("planner diagnostics name the rules blocking the most foods", () => {
@@ -274,7 +278,7 @@ test("settings save themselves: no dropdowns, no save button", () => {
   assert.doesNotMatch(src, /nutSaveSettings|nutSaveHealth|nutSaveBody/, "no save actions left");
   assert.doesNotMatch(src, />Save nutrition settings|>Save health answers|>Use it</, "no save buttons left");
   assert.match(src, /data-change="nutSetting"/, "controls write through one auto-save handler");
-  assert.match(src, /seg\("Amounts shown as", "measures"/, "grams/servings preference is a button pair");
+  assert.match(src, /seg\("Amounts", "measures"/, "grams/servings preference is a button pair");
 });
 
 test("water defaults to ounces; each macro has its own color", async () => {

@@ -113,6 +113,7 @@ export function injuriesToRelease(t, nowMs = Date.now()) {
   const nowSec = Math.floor(nowMs / 1000), holdDays = holdDaysFor(t.programming || {}), boundary = cycleStartSec(t, nowMs);
   const from = boundary - holdDays * DAY, readings = checkinReadings(t.sessions, nowSec).filter(r => r.at > from && r.at <= boundary);
   return (t.programming?.injuries || []).filter(area => {
+    if (t.programming.rehab?.[area]) return false; // its rehab plan decides (rehab.mjs review)
     const since = Math.floor((t.injurySince?.[area] || nowMs) / 1000);
     if (boundary - since < holdDays * DAY) return false;
     if (readings.some(r => r.hurt[area])) return false;

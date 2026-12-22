@@ -10,11 +10,12 @@ Each lift's next prescription is adjusted from its last session (within 14 days)
 |---|---|---|
 | Every set reached the top of the rep range, nothing missed | +1 (capped at the program's base sets + 1) | up one loadable step, from the heaviest weight used |
 | A set missed (fewer sets done than planned) | −1 (never below 2) | held at last time's heaviest, never above it |
-| A set below the bottom of the rep range | unchanged | held at last time's heaviest |
+| Every set beat the top of the range by 2 or more reps | +1 (same cap) | up two steps |
+| A set below the bottom of the rep range | unchanged | down one loadable step |
 | Pain flagged on the lift (watch or stop) | −1 (never below 2) | held at last time's heaviest |
 | Otherwise | unchanged | unchanged |
 
-Deload weeks, metcon, timed and intensifier protocols (myo, rest-pause) are not touched. A lift with no session in the last 14 days is not touched.
+Deload weeks, metcon, timed and intensifier protocols (myo, rest-pause) are not touched. 5/3/1 waves change only for pain. A session at another rep range, or in a deload week, is skipped when looking for "last session". A lift with no session in the last 14 days is not touched.
 
 Every change is written into the exercise's coach note, e.g. "Last time every set reached 12 reps: one more set and load up."
 

@@ -31,7 +31,12 @@ export const RED_FLAGS = Object.freeze([
 /** Extra ones for the back: these need care today. */
 export const BACK_FLAGS = Object.freeze([["cauda", "Numbness around the groin, or new bladder or bowel trouble"]]);
 export const flagsFor = area => (area === "Low back" ? [...BACK_FLAGS, ...RED_FLAGS] : RED_FLAGS);
-const FLAG_IDS = new Set([...RED_FLAGS, ...BACK_FLAGS].map(f => f[0]));
+/** Not a question of its own: it follows from "severe" and "under 2 weeks". */
+export const ACUTE_FLAG = Object.freeze(["acute", "Severe pain that started in the last 2 weeks"]);
+const FLAG_IDS = new Set([...RED_FLAGS, ...BACK_FLAGS, ACUTE_FLAG].map(f => f[0]));
+/** The danger signs in an intake: the ones ticked, and severe new pain. */
+export const warningsOf = d => [...(d?.sore === "severe" && d?.since === "new" ? [ACUTE_FLAG[0]] : []), ...new Set((d?.flags || []).filter(f => f !== ACUTE_FLAG[0] && FLAG_IDS.has(f)))];
+export const flagLabel = (area, id) => [ACUTE_FLAG, ...flagsFor(area)].find(([f]) => f === id)?.[1] || id;
 
 export const SORENESS = Object.freeze([["none", "Not sore now"], ["mild", "Mild: I notice it"], ["moderate", "Moderate: it gets in the way"], ["severe", "Severe: it stops me"]]);
 export const SINCE = Object.freeze([["new", "Under 2 weeks"], ["weeks", "2 to 12 weeks"], ["long", "Over 3 months"]]);
@@ -48,15 +53,15 @@ export const MOVES = Object.freeze({
   "Band Pull-Apart": { gear: "band", alt: "Wall Slides", how: ["Hold a light band in front of you, arms nearly straight.", "Pull your hands apart until the band touches your chest.", "Return slowly."] },
   "Wall Push-up": { how: ["Stand an arm's length from a wall, hands at chest height.", "Lower your chest toward the wall, then push back.", "Step further away when it feels easy."] },
   "Counter Push-up": { how: ["Put your hands on a sturdy counter or bench.", "Lower with your body in one line, elbows about 45° from your sides.", "Go only as low as feels comfortable."] },
-  "Light Raise in Front": { how: ["Hold a light weight, or nothing, thumb up.", "Raise your arm forward and slightly out to shoulder height.", "Lower for 3 seconds."] },
+  "Light Raise in Front": { load: true, how: ["Hold a light weight, or nothing, thumb up.", "Raise your arm forward and slightly out to shoulder height.", "Lower for 3 seconds."] },
   "Slow Push-up": { how: ["Hands under your shoulders, body in one line.", "Take 3 seconds down, then push up.", "Drop to your knees or a bench if it gets sore."] },
 
   "Wrist Hold": { how: ["Rest your forearm on a table, palm down, hand over the edge.", "Hold your wrist level against light pressure from your other hand.", "Keep it steady. Nothing should move."] },
   "Soft Grip Squeeze": { how: ["Hold a rolled towel or soft ball.", "Squeeze gently for 5 seconds.", "Open your hand fully between squeezes."] },
   "Forearm Stretch": { how: ["Straighten your arm in front of you, palm down.", "Use your other hand to bend the wrist down until you feel a light stretch.", "Never push into pain."] },
-  "Slow Wrist Lowering": { how: ["Rest your forearm on a table, palm down, holding a light weight.", "Use your other hand to help lift it.", "Lower on your own for 4 seconds."] },
-  "Slow Wrist Curl": { how: ["Rest your forearm on a table, palm up, holding a light weight.", "Curl the wrist up.", "Lower for 4 seconds."] },
-  "Forearm Turns": { how: ["Elbow bent 90° at your side, holding a light hammer or bottle by one end.", "Turn your palm up, then down, slowly.", "Keep the elbow still."] },
+  "Slow Wrist Lowering": { load: true, how: ["Rest your forearm on a table, palm down, holding a light weight.", "Use your other hand to help lift it.", "Lower on your own for 4 seconds."] },
+  "Slow Wrist Curl": { load: true, how: ["Rest your forearm on a table, palm up, holding a light weight.", "Curl the wrist up.", "Lower for 4 seconds."] },
+  "Forearm Turns": { load: true, how: ["Elbow bent 90° at your side, holding a light hammer or bottle by one end.", "Turn your palm up, then down, slowly.", "Keep the elbow still."] },
   "Farmer Hold": { how: ["Stand tall with a weight in each hand.", "Hold with a firm, even grip.", "Pick a weight you could hold for twice as long."] },
   "Wrist Circles": { how: ["Make slow circles with your hand, both ways.", "Stay in the range that feels easy."] },
   "Hand Weight Shifts": { how: ["Kneel with your hands on the floor under your shoulders.", "Rock forward a little so your hands take more weight, then back.", "Use a counter instead if the floor is sore."] },
@@ -65,7 +70,7 @@ export const MOVES = Object.freeze({
   "Slow Neck Turns": { how: ["Turn your head slowly to one side, as far as feels easy.", "Pause, then go to the other side.", "Stop short of pain. If you feel dizzy, stop."] },
   "Neck Press Hold": { how: ["Put your palm on your forehead.", "Press your head gently into your hand without moving.", "Repeat with your hand on each side and the back."] },
   "Lying Chin Tuck Lift": { how: ["Lie on your back and tuck your chin.", "Lift your head an inch off the floor and hold.", "Keep the chin tucked. Lower slowly."] },
-  "Light Shrug": { how: ["Stand tall with a light weight in each hand, or none.", "Lift your shoulders toward your ears.", "Lower slowly."] },
+  "Light Shrug": { load: true, how: ["Stand tall with a light weight in each hand, or none.", "Lift your shoulders toward your ears.", "Lower slowly."] },
 
   "Easy Walk": { how: ["Walk at a pace where you can talk.", "Shorten it if you get sore, and split it in two if that helps."] },
   "Cat-Cow Rocks": { how: ["Start on your hands and knees.", "Round your back, then let it dip, moving slowly with your breath.", "Stay in the range that feels easy."] },
@@ -75,10 +80,10 @@ export const MOVES = Object.freeze({
   "Side Plank on Knees": { how: ["Lie on your side, propped on your forearm, knees bent.", "Lift your hips so your body is straight from knees to shoulders.", "Hold and breathe."] },
   "Side Plank Hold": { how: ["Prop yourself on your forearm, legs straight.", "Lift your hips so your body makes one line.", "Drop to your knees if your form slips."] },
   "Hip Hinge with a Stick": { how: ["Hold a stick along your back, touching your head, upper back and tailbone.", "Push your hips back with soft knees, keeping all three points touching.", "Stand up by squeezing your glutes."] },
-  "Light Suitcase Deadlift": { gear: "dumbbell", alt: "Hip Hinge with a Stick", how: ["Stand next to a light weight.", "Push your hips back, grip it and stand up tall.", "Lower it the same way. Switch sides."] },
+  "Light Suitcase Deadlift": { load: true, gear: "dumbbell", alt: "Hip Hinge with a Stick", how: ["Stand next to a light weight.", "Push your hips back, grip it and stand up tall.", "Lower it the same way. Switch sides."] },
   "Light Suitcase Carry": { gear: "dumbbell", alt: "Slow Bird Dog", how: ["Hold a light weight in one hand.", "Walk slowly without leaning.", "Switch hands."] },
 
-  "Rehab Glute Bridge": { how: ["Lie on your back, knees bent, feet flat.", "Squeeze your glutes and lift your hips.", "Hold for 2 seconds, then lower slowly."] },
+  "Easy Glute Bridge": { how: ["Lie on your back, knees bent, feet flat.", "Squeeze your glutes and lift your hips.", "Hold for 2 seconds, then lower slowly."] },
   "One-Leg Glute Bridge": { how: ["Set up for a glute bridge and straighten one leg.", "Lift your hips with the other leg, keeping them level.", "Lower slowly."] },
   "Side Hip Press Hold": { how: ["Stand side-on to a wall with the near knee bent up against it.", "Press that knee into the wall at about half effort.", "Stand tall and hold."] },
   "Clamshell": { how: ["Lie on your side, knees bent, feet together.", "Lift the top knee without rolling your hips back.", "Lower slowly."] },
@@ -137,19 +142,19 @@ export const PLANS = Object.freeze({
     [["Lying Chin Tuck Lift", "2x15s"], ["Light Shrug", "3x12"], ["Band Row", "3x12"]],
   ],
   "Low back": [
-    [["Easy Walk", "10 min"], ["Cat-Cow Rocks", "2x10"], ["Pelvic Tilt", "2x10"], ["Rehab Glute Bridge", "2x10"]],
-    [["Slow Bird Dog", "3x8"], ["Slow Dead Bug", "3x8"], ["Side Plank on Knees", "3x20s"], ["Rehab Glute Bridge", "3x12"]],
+    [["Easy Walk", "10 min"], ["Cat-Cow Rocks", "2x10"], ["Pelvic Tilt", "2x10"], ["Easy Glute Bridge", "2x10"]],
+    [["Slow Bird Dog", "3x8"], ["Slow Dead Bug", "3x8"], ["Side Plank on Knees", "3x20s"], ["Easy Glute Bridge", "3x12"]],
     [["Hip Hinge with a Stick", "3x10"], ["Slow Bird Dog", "3x10"], ["Side Plank Hold", "3x20s"], ["One-Leg Glute Bridge", "3x8"]],
     [["Light Suitcase Deadlift", "3x10"], ["Side Plank Hold", "3x30s"], ["Light Suitcase Carry", "3x30s"]],
   ],
   Hip: [
-    [["Side Hip Press Hold", "4x30s"], ["Rehab Glute Bridge", "3x10"], ["Easy Walk", "10 min"]],
-    [["Rehab Glute Bridge", "3x12"], ["Clamshell", "3x12"], ["Sit to Stand", "3x8"]],
+    [["Side Hip Press Hold", "4x30s"], ["Easy Glute Bridge", "3x10"], ["Easy Walk", "10 min"]],
+    [["Easy Glute Bridge", "3x12"], ["Clamshell", "3x12"], ["Sit to Stand", "3x8"]],
     [["Side-Lying Leg Raise", "3x12"], ["One-Leg Glute Bridge", "3x8"], ["Low Step-up", "3x8"], ["Band Side Steps", "3x12"]],
     [["Short Split Squat", "3x8"], ["One-Leg Reach", "3x8"], ["Band Side Steps", "3x12"]],
   ],
   Knee: [
-    [["Thigh Squeeze", "3x10"], ["Straight Leg Raise", "3x10"], ["Heel Slides", "2x10"], ["Rehab Glute Bridge", "3x10"]],
+    [["Thigh Squeeze", "3x10"], ["Straight Leg Raise", "3x10"], ["Heel Slides", "2x10"], ["Easy Glute Bridge", "3x10"]],
     [["High Wall Sit", "4x30s"], ["Side-Lying Leg Raise", "3x12"], ["Low Step-up", "3x8"], ["Two-Leg Heel Raise", "3x12"]],
     [["Slow Step-down", "3x8"], ["Short Split Squat", "3x8"], ["Side-Lying Leg Raise", "3x15"], ["One-Leg Heel Raise", "3x10"]],
     [["Slow Bodyweight Squat", "3x10"], ["Reverse Lunge", "3x8"], ["Balance Reaches", "2x6"], ["Small Hops", "3x8"]],
@@ -165,6 +170,8 @@ export const PLANS = Object.freeze({
 export const PREFIX = "Rehab: ";
 export const isRehab = name => String(name || "").startsWith(PREFIX);
 export const moveOf = name => String(name || "").slice(PREFIX.length).replace(/\s+\d+(x\d+s?| min)$/i, "");
+/** Moves done with a small weight. The rest only ask for reps or time. */
+export const usesWeight = name => !!MOVES[moveOf(name)]?.load;
 /** Minutes a dose takes, rest included. */
 export const doseMinutes = dose => {
   const min = /^(\d+) min$/.exec(dose); if (min) return Number(min[1]);
@@ -177,7 +184,7 @@ export const doseMinutes = dose => {
 export const startStage = ({ sore = "moderate", since = "new" } = {}) => (sore === "severe" || sore === "moderate" || since === "new" ? 1 : sore === "mild" ? 2 : 3);
 /** A new plan from the three questions, or a blocked one when a red flag is ticked or the pain is severe and new. */
 export function startPlan({ sore, since, flags = [] } = {}, now = Date.now()) {
-  const ticked = [...new Set(flags)].filter(f => FLAG_IDS.has(f));
+  const ticked = warningsOf({ sore, since, flags });
   const plan = { sore, since, startedAt: now, stage: startStage({ sore, since }), stageAt: now, back: 0, scores: [] };
   return ticked.length ? { ...plan, flags: ticked } : plan;
 }
@@ -201,6 +208,31 @@ export const isBlocked = plan => !!plan?.flags?.length;
 /** Areas whose usual lifts are back (stage 4): they are no longer kept out, only lighter. */
 export const returningAreas = rehab => Object.entries(rehab || {}).filter(([, p]) => !isBlocked(p) && p.stage === 4).map(([a]) => a);
 
+/**
+ * What a joint rests from completely, by movement pattern: while it calms down (stage 1), and for as long as a danger sign is ticked.
+ * Later stages bring back the joint-friendly versions of these lifts; stage 4 brings back all of them, lighter.
+ */
+const RESTS = {
+  Shoulder: ["hPush", "vPush", "vPull", "lateral", "rearDelt", "chestIso"], Elbow: ["hPush", "vPush", "hPull", "vPull", "biceps", "triceps"],
+  Wrist: ["hPush", "vPush", "hPull", "vPull", "biceps", "triceps", "carry"], Neck: ["vPush", "carry"], "Low back": ["hinge", "carry"],
+  Hip: ["squat", "lunge", "hinge", "glute"], Knee: ["squat", "lunge", "quadIso", "hamIso"], Ankle: ["squat", "lunge", "calf", "carry"],
+};
+const RESTS_ALSO = {
+  Shoulder: ["Overhead Dumbbell Extensions", "Skull Crushers", "Diamond Push-ups", "Ab Wheel Rollouts", "Hanging Knee Raises", "Toes-to-Bar", "L-Sit Hold"],
+  Elbow: ["Farmer's Carry", "Suitcase Carry", "Hanging Knee Raises", "Toes-to-Bar", "L-Sit Hold"],
+  Wrist: ["Deadlifts", "Hanging Knee Raises", "Toes-to-Bar", "Kettlebell Swings"],
+  Neck: ["Deadlifts", "Front Squats", "Barbell Rows", "Lateral Raises"],
+  "Low back": ["Goblet Squats", "Pistol Squats", "Walking Lunges", "Toes-to-Bar", "Hanging Knee Raises", "L-Sit Hold", "Ab Wheel Rollouts", "Stability Ball Rollouts", "Barbell Hip Thrusts", "Overhead Press"],
+  Hip: ["Toes-to-Bar", "Hanging Knee Raises", "L-Sit Hold"], Knee: ["Kettlebell Swings"], Ankle: ["Kettlebell Swings", "Single-Leg Hip Hinges"],
+};
+/** Names of the catalog lifts that stay out while a joint rests. `catalog`: [{ name, pattern }]. */
+export const restingMoves = (rehab, catalog) => {
+  const out = new Set();
+  for (const [area, plan] of Object.entries(rehab || {})) if (RESTS[area] && (isBlocked(plan) || plan.stage === 1))
+    for (const m of catalog) if (RESTS[area].includes(m.pattern) || RESTS_ALSO[area].includes(m.name)) out.add(m.name);
+  return [...out];
+};
+
 // ---------- What to do ----------
 /** The moves for a plan's stage, with what the player owns: [{ name, move, dose, how, minutes }]. `gear` is a list of owned gear ids. */
 export function movesFor(area, plan, gear = []) {
@@ -221,6 +253,22 @@ export function todaysMoves(rehab, gear = [], max = 6) {
   for (let i = 0; out.length < max && lists.some(l => i < l.length); i++)
     for (const l of lists) if (l[i] && out.length < max && !seen.has(l[i].move)) { seen.add(l[i].move); out.push(l[i]); }
   return out;
+}
+
+/** The name a rehab-only session is saved under. */
+export const SESSION = "Rehab";
+/** Today's rehab as a workout of its own, for rest days or for when rehab is all you do. Null when nothing is planned. */
+export function sessionFor(rehab, gear = []) {
+  const moves = todaysMoves(rehab, gear);
+  return moves.length ? { workoutType: SESSION, exercises: moves.map(m => `${m.name} ${m.dose}`), estimatedDuration: Math.round(moves.reduce((n, m) => n + m.minutes, 0)) } : null;
+}
+/** The planned areas a finished session worked on. */
+export const areasIn = (session, rehab) => Object.keys(rehab || {}).filter(a => !isBlocked(rehab[a]) && rehabDays([session], a, 0) > 0);
+/** Is rehab for this joint worth doing today? Daily while it settles; every other day once the moves load it. */
+export function dueToday(plan, sessions, area, now = Date.now()) {
+  if (!plan || isBlocked(plan)) return false;
+  const d = new Date(now); d.setHours(0, 0, 0, 0); if (plan.stage > 1) d.setDate(d.getDate() - 1);
+  return rehabDays(sessions, area, d.getTime()) === 0;
 }
 
 // ---------- Moving on ----------

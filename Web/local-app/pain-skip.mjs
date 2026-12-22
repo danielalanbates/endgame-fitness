@@ -10,7 +10,7 @@
 // An exercise "loads the joint" when the program's injury tags for it include the joint, or its joint-stress score for it is high.
 
 /** The areas that name one joint. "Other" and "Not sure" name none, so they only affect the exercise the pain was logged on. */
-export const JOINT_AREAS = Object.freeze(["Shoulder", "Elbow", "Wrist", "Knee", "Hip", "Low back", "Neck", "Head"]); // Head: the moves that can set a headache off (heavy straining, upside down, jarring)
+export const JOINT_AREAS = Object.freeze(["Shoulder", "Elbow", "Wrist", "Knee", "Hip", "Low back", "Neck", "Ankle", "Head"]); // Head: the moves that can set a headache off (heavy straining, upside down, jarring)
 export const STRESS_LIMIT = 1.5;
 const isWarm = e => e?.kind === "warmup" || /^\s*warm-?up\s*:/i.test(String(e?.name || ""));
 const doneCount = e => (e?.sets || []).filter(s => s.completed).length;
@@ -51,13 +51,19 @@ export function planPainChanges(exercises, ei, area, h = {}) {
  * or a ticked injury the stale day plan still contains. The workout screen already says these are held out
  * (the "Pain: removed from your program" chip, the Program page banner), so showing them with live inputs
  * next to that message is what confused him. Returns [{ ei, reason: "pain"|"injury" }] in workout order.
- * Metcon blocks keep their own flow (the move is swapped, the block is not folded), and ramp-up lines follow
+ * A circuit is folded when one of its moves loads a held area (undo it to swap that move instead), and ramp-up lines follow
  * their lift in a second pass. Callers mark the exercises skipped + closed; every entry is undoable.
  */
 export function planStartSkips(exercises, { levelsOf = () => null, injuries = [], flagsOf = () => [] } = {}) {
   const out = [], skip = new Set();
   exercises.forEach((e, ei) => {
-    if (!e || e.skipped || e.closed || e.kind === "metcon" || e.protocol || e.ramp) return;
+    if (!e || e.skipped || e.closed || e.ramp) return;
+    if (e.movements?.length) { // a circuit: one move that loads a held area puts the whole block aside (the card still offers Swap a Move)
+      const hit = e.movements.find(m => levelsOf(m.name) === "stop" || flagsOf(m.name).some(f => injuries.includes(f)));
+      if (hit) { out.push({ ei, reason: levelsOf(hit.name) === "stop" ? "pain" : "injury" }); skip.add(ei); }
+      return;
+    }
+    if (e.kind === "metcon") return;
     const name = e.baseName || e.name;
     if (levelsOf(name) === "stop") { out.push({ ei, reason: "pain" }); skip.add(ei); return; }
     if (flagsOf(name).some(f => injuries.includes(f))) { out.push({ ei, reason: "injury" }); skip.add(ei); }

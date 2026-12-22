@@ -16,6 +16,21 @@ function clean(weights) {
 }
 
 /**
+ * Weigh-ins without the typing mistakes: a reading more than 10% away from the ones just before and after it, while those agree
+ * with each other, or a newest reading more than 15% from the one before it within two weeks (kept once a second reading agrees).
+ */
+export function plausible(weights) {
+  const rows = clean(weights), out = [];
+  const off = (a, b) => Math.abs(a - b) / b;
+  rows.forEach((w, i) => {
+    const prev = out.at(-1), next = rows[i + 1];
+    if (prev && diffDays(prev.date, w.date) <= 14 && off(w.kg, prev.kg) > (next ? 0.1 : 0.15) && (!next || off(w.kg, next.kg) > 0.1 && off(next.kg, prev.kg) < 0.06)) return;
+    out.push(w);
+  });
+  return out;
+}
+
+/**
  * The smoothed series, one point per weigh-in: [{ date, kg, trend }].
  * Exponentially weighted moving average, seeded with the running mean of the
  * first seven readings. Days without a weigh-in carry the trend forward
@@ -29,7 +44,7 @@ function clean(weights) {
  * @science B1 B3 J32
  */
 export function trendSeries(weights, { alpha = TREND.ALPHA, anchors = null } = {}) {
-  const rows = clean(weights);
+  const rows = plausible(weights);
   const at = new Map();
   for (const a of Array.isArray(anchors) ? anchors : []) {
     if (a && typeof a.date === 'string' && Number.isFinite(a.kg) && a.kg > 0) at.set(a.date, a.kg);

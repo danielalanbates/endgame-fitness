@@ -5,6 +5,34 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0] - 2026-12-22: New look, rehab you can run yourself, smarter programs
+
+### Added
+- Rehab: pick a sore joint, answer four questions, and get a four-stage plan with its own short sessions. Your program trains everything else and brings your lifts back as the joint settles. Severe new pain or a danger sign means "see a clinician first", with no exercises.
+- New terms, in plain words: Endgame is built with AI. It is not a coach, doctor, physical therapist or nutritionist, and you train at your own risk. Everyone is asked to agree again.
+- Recent weigh-ins, with a way to remove a mistyped one, and a question before a weigh-in that is far off your last.
+- A place to record that a clinician reviewed your eating plan, when a calorie cut needs one.
+- "None of these yet" for bodyweight skills, and one save bar on Equipment that appears only when you changed something.
+
+### Changed
+- A redesign of every page. The tabs and menus are where they were.
+- Screens say less, in plainer words.
+- Weights move at a steady pace. Finishing every set no longer leads to repeated 10% cuts, and short-rest sets add reps before weight.
+- Max time and All-out programs fill the time you give them.
+- Your calorie target moves in small steps, at most 250 calories at a weekly review, and long diets get planned breaks.
+- The meal planner hits your targets on every eating style and leaves out portions too small to serve.
+- Your age moves on by itself each year.
+
+### Fixed
+- Programs only use a bench, rack, landmine or pull-up bar you have.
+- Warm-ups match the lifts in the session, big lifts come first, and nothing is listed twice.
+- Schedules such as 2 days on, 1 off stay inside weekly limits.
+- Ordinary oats are kept out when you avoid gluten. Gluten-free oats are fine.
+- Food logged on two devices on the same day is kept from both.
+- Hero progress, talents and the household PIN are saved with your account. Imported workouts earn no XP. People you blocked, or who blocked you, no longer see each other.
+- Clock changes no longer shift rest days, mark days as missed or skip a deload.
+- "62,5" is read as 62.5, and times over an hour are read correctly.
+
 ## [7.101.0] - 2026-12-22: Swap any food
 
 ### Added

@@ -47,7 +47,7 @@ test("water offers 12 and 16 fl oz (350 and 500 ml)", () => {
 
 test("the check-in card lives on Home, not Nutrition, with no water note", () => {
   player({ trackers: { steps: true, hunger: true, water: true } });
-  assert.match(text(V.checkinCard()), /Check in today/);
+  assert.match(text(V.checkinCard()), /Check-in/);
   assert.doesNotMatch(V.checkinCard(), /Water moved|Water lives/);
   assert.doesNotMatch(V.nutritionView(), /nut-checkin/);
   assert.match(read("app.mjs"), /dash-checkin/);

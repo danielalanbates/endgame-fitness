@@ -11,12 +11,12 @@ import * as GL from "../goals.mjs";
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const app = read("app.mjs"), prog = read("views-programming.mjs"), css = read("style.css");
 
-test("every onboarding step has a title and a why-we-ask line, shown as Step N of M", () => {
+test("every onboarding step has a title and a line saying what it is for, shown as Step N of M", () => {
   const ids = /const stepIds = o => \[([^\]]+)\]/.exec(app)[1].match(/"(\w+)"/g).map(s => s.slice(1, -1));
   const info = /const STEP_INFO = \{([\s\S]*?)\n\};/.exec(app)[1];
   for (const id of ids) assert.match(info, new RegExp(`\\b${id}: \\["[^"]+", "[^"]+"\\]`), `${id} has no step info`);
   assert.match(app, /Step \$\{o\.step \+ 1\} of \$\{ids\.length\} · /);
-  assert.match(app, /Why we ask: /);
+  assert.match(app, /class="ob-why">\$\{esc\(why\)\}/);
   for (const cls of [".ob-head", ".ob-step", ".ob-why", ".ob-skip"]) assert.ok(css.includes(cls), `${cls} is styled`);
   assert.doesNotMatch(css.slice(css.indexOf("/* Guided first-run setup")), /#[0-9a-f]{3,8}\b|rgb\(/i, "setup styles use theme tokens only");
 });

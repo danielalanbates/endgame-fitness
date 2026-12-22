@@ -26,7 +26,7 @@ export function painSheets(s) {
     <h4>What to do now</h4><ul><li><b>Avoid:</b> ${esc(plan.avoid)}</li><li><b>Still fine:</b> ${esc(plan.train)}</li><li><b>Gentle care:</b> ${esc(plan.care)}</li></ul>
     <h4>Coming back</h4><ol>${plan.comeBack.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
     <h4>Stop and get medical care if</h4><ul class="safety-note">${plan.redFlags.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-    ${plan.area && RH.hasPlan(plan.area) && !T().programming?.rehab?.[plan.area] ? `<p><button class="btn primary" data-act="rehabStart" data-area="${esc(plan.area)}">Start a guided rehab plan for this joint</button></p><p class="caption">Four stages of gentle moves, built into your lifting days. Three questions, about a minute.</p>` : ""}
+    ${plan.area && RH.hasPlan(plan.area) && !T().programming?.rehab?.[plan.area] ? `<p><button class="btn primary" data-act="rehabStart" data-area="${esc(plan.area)}">Start ${esc(plan.area.toLowerCase())} rehab</button></p><p class="caption">Gentle moves first, then strength, then your usual lifts again.</p>` : ""}
     <footer class="row-end">${plan.exercise ? `<button class="btn" data-act="painPlanLog">Log how it feels</button>` : ""}<button class="btn primary" data-act="closeSheet">Done</button></footer></div></div>`;
 }
 

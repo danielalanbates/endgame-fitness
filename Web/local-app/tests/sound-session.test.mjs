@@ -77,8 +77,7 @@ test("the screens pass the player's settings to every timer sound, and Settings 
   assert.match(read("../views-tabata.mjs"), /playTones\(c\.tones, s\)/);
   assert.match(read("../views-train.mjs"), /playTones\(al\.tones, s\)/);
   const app = read("../app.mjs");
-  assert.match(app, /"beepOnSilent", "Beep even with the silent switch on/);
-  assert.match(app, /iPhone does not let a web app restart another app's audio/);
+  assert.match(app, /"beepOnSilent", "Beep on silent \(pauses your music\)"/);
 });
 
 test("the session is taken when a beep plays and handed back a moment after it ends", () => {

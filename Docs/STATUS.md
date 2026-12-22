@@ -3,7 +3,22 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://endgamefitness.app/ · Support: help@batesai.org
 
-Updated December 18, 2026.
+Updated December 22, 2026.
+
+## 2026-12-22: Redesign, rehab, and a full proof of the calculations (8.0.0)
+
+- Daniel: "proof all of the algorymths and behind the scenes code. make sure everything looks legit. it needs to be a world class app. that means world class design as well... i just want to keep the tabs and menus general layout the way it is", "Someone should be able to come in with an injury, get a custom workout plan based on their injury, and rehab it themselves", and "overall it sounds like a chat log that an ai made with itself while editing the web site".
+- Four audits ran the real code against made-up players: programming (18 findings), workout sessions and loads (23), nutrition (28), accounts and social (23). One is open: the sign-in handoff ignores the PKCE challenge (`Docs/BATESAI_LOGIN.md`).
+- Rehab: `rehab.mjs`, `views-rehab.mjs`, `Docs/REHAB.md`. No clinician has reviewed it.
+- Terms: `waiver.mjs`, `terms.html`. Raising `TERMS_VERSION` asks everyone again. No lawyer has reviewed them.
+- Programs (`MODEL_VERSION` 23, so saved programs rebuild once): `usableGear` in `smart-planner.mjs`; `gearList`, `volumeTargets` (`want`), `lapTargets` and `tidyDays` in `program-generator.mjs`. `gearExact` marks an equipment list made since the bench and rack counted; lists without it are taken to have them.
+- Loads: progression is per lift and rep range (`trackOf` in `smart-coach.mjs`); short-rest sets climb `CLUSTER_REPS` before the weight does.
+- Calories: `REVIEW` limits, `roomToCut`, `data.plan.energy` in `diet.mjs`; two-device merge with a stored base in `nutrition-sync.mjs`; planner `portionOut` and `planDay` in `nutrition.mjs`.
+- Accounts: `progress-save.mjs`; saves above 1.4 MB are gzipped (`Server/functions/_lib/state-store.mjs`).
+- `build/web/_headers` sends a Content-Security-Policy: only this site's scripts run. An inline script or a new outside script needs a change in `scripts/build-web.mjs`.
+- Guard tests: `tests/plain-words.test.mjs` (no change-log talk on screens), `tests/programming-proof.test.mjs`, `tests/nutrition-engine.test.mjs`, `tests/live-controls.test.mjs`.
+- Not tested: a real phone, Safari, a signed-in save on the live site. The checks used Chromium at 360, 390, 820 and 1440 px.
+- Next: a clinician's look at `Docs/REHAB.md`; the hands-on list in `Docs/REAL_DEVICE_CHECK.md`; figures for the rehab moves.
 
 ## 2026-12-21: Food swaps, one goal card, wider food rules (7.101.0)
 

@@ -1,6 +1,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 // D1 handlers for /api/endgame/social/*.
 // Scores are always recomputed from stored workout logs, never trusted from clients.
+import { unpackState } from "./state-store.mjs";
 import { byId } from "./endgame-engine.mjs";
 import { publicName } from "./names.mjs";
 import {
@@ -39,7 +40,7 @@ async function blockedByIds(db, user) {
   const { results } = await q(db, "SELECT blocker AS id FROM ef_blocks WHERE blocked=?", user).all();
   return new Set(results.map((r) => r.id));
 }
-async function blockedPair(db, a, b) {
+export async function blockedPair(db, a, b) {
   return !!(await q(db, "SELECT 1 AS x FROM ef_blocks WHERE (blocker=? AND blocked=?) OR (blocker=? AND blocked=?)", a, b, b, a).first());
 }
 /** Abuse-flagged accounts: reported by 3+ distinct players (accounts at least MIN_REPORTER_AGE_DAYS old) in the last 30 days. Quarantined from feeds and boards. */
@@ -66,6 +67,7 @@ export async function reportUser(db, user, body, epoch) {
   if (!REPORT_REASONS.includes(reason)) fail("report: pick a reason.");
   const target = String(body.targetId || "") || null, eventId = String(body.eventId || "") || null;
   if (!target && !eventId) fail("report: nothing to report.");
+  if (eventId && (eventId.length > 200 || !/^[^:]+:.+$/.test(eventId))) fail("report: unknown post.");
   if (target && (target === user || !(await accountExists(db, target)))) fail("report: unknown player.");
   const detail = String(body.detail || "").slice(0, 500);
   const day = await q(db, "SELECT count(*) AS n FROM ef_reports WHERE reporter=? AND created_at>?", user, epoch - 86400).first();
@@ -87,7 +89,7 @@ async function loadPeople(db, ids) {
     WHERE a.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(ids)])).all();
   for (const r of results) {
     let player = null;
-    try { player = JSON.parse(r.data || "null")?.players?.[0] || null; } catch {}
+    try { player = (await unpackState(r.data))?.players?.[0] || null; } catch {}
     out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id), player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
   }
   return out;

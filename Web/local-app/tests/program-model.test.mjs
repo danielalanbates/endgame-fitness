@@ -177,7 +177,7 @@ test("prescriptions: 5RM seed, then SmartCoach from history, deload week lighter
   const seeded = PM.prescribeSets(ex, p, pos, { profile: { benchPress5RM: 225 }, now: NOW });
   assert.equal(seeded.sets.length, 4); assert.ok(seeded.sets[0].weight > 150); assert.match(seeded.note, /5-rep max/);
   const blank = PM.prescribeSets(ex, p, pos, { profile: {}, now: NOW });
-  assert.ok(blank.sets[0].weight > 0); assert.match(blank.note, /Estimated/);
+  assert.ok(blank.sets[0].weight > 0); assert.match(blank.note, /estimate to start with/);
   assert.ok(PM.estimateLoad("Cable Lateral Raise", {}, { trainingYears: 2 }, 12, 2) > 0, "any added lift gets an estimate");
   assert.equal(PM.estimateLoad("Pull-ups", {}, {}, 8, 2), null);
   const sessions = [{ id: "a", date: new Date(NOW - 3 * DAY).toISOString(), exercises: [{ key: "barbell bench press", name: "Barbell Bench Press", sets: [6, 6, 6, 6].map(r => ({ reps: r, weight: 200, rir: 2, completed: true })) }] }];
@@ -206,8 +206,8 @@ test("engine-approved swaps: same pattern, available gear, injury-safe, capped; 
 });
 test("plain-words reasons cover every answer, and a rebuild lists what changed", () => {
   const p = PG.generateProgram({ ...base, injuries: ["Knee"] }), why = PM.explainProgram(p, { benchPress5RM: 200 });
-  for (const k of ["Priorities", "Age", "Sex", "Experience", "Schedule", "Equipment", "Injuries", "Starting weights", "Mesocycle"]) assert.ok(why.some(([x]) => x === k), k);
-  assert.match(why.find(([k]) => k === "Injuries")[1], /Knee/);
+  for (const k of ["Focus", "Experience", "Schedule", "Equipment", "Working around"]) assert.ok(why.some(([x]) => x === k), k);
+  assert.match(why.find(([k]) => k === "Working around")[1], /Knee/);
   const q = PG.generateProgram({ ...base, priorities: ["conditioning", "fatloss"], daysPerWeek: 5 });
   const changes = PM.explainChanges(p, q).join("\n");
   assert.match(changes, /Priorities: Build muscle > Get stronger > Longevity & healthspan → Conditioning/);
@@ -361,7 +361,7 @@ test("coach escape hatch: missed reps flag form checks, stalled sore lifts flag 
   const grinding = [1, 4, 7, 10].map(d => ses(d, d < 7 ? 10 : 6, 1));
   const form = PM.coachFlags({ sessions: grinding }, prog());
   assert.equal(form.length, 1); assert.equal(form[0].kind, "form"); assert.equal(form[0].lift, "Barbell Bench Press");
-  assert.match(form[0].text, /Take about 10% off the bar/); assert.doesNotMatch(form[0].text, /coach|@/i);
+  assert.match(form[0].text, /Drop the weight about 10%/); assert.doesNotMatch(form[0].text, /coach|@/i);
   const stalled = [1, 4, 7, 10, 13].map(d => ses(d, 8, 2));
   const pain = PM.coachFlags({ sessions: stalled }, prog(["Shoulder"]));
   assert.equal(pain.length, 1); assert.equal(pain[0].kind, "pain"); assert.deepEqual(pain[0].areas, ["Shoulder"]); assert.match(pain[0].text, /pain plan/); assert.doesNotMatch(pain[0].text, /coach|@/i);
@@ -420,12 +420,12 @@ test("audit: makeExercise preserves plan kind so kind-gated logger paths fire", 
   assert.equal(amrap.tracking, "timed");
   const arx = PM.prescribeSets(amrap, null, {}, {});
   assert.deepEqual(arx.sets, []);
-  assert.match(arx.note, /rounds as possible/);
+  assert.match(arx.note, /As many rounds as you can/);
   const emom = makeExercise({ kind: "metcon", protocol: "emom", name: "EMOM 10: Pushups 8", sets: 10, reps: "", minutes: 10, seconds: 60, restSecs: 60, rounds: 10, movements: [{ name: "Pushups", reps: 8 }] });
   assert.equal(emom.kind, "metcon");
   const erx = PM.prescribeSets(emom, null, {}, {});
   assert.equal(erx.sets.length, 10);
-  assert.match(erx.note, /minute on the minute/);
+  assert.match(erx.note, /every minute/);
   const z2 = makeExercise({ kind: "cardio", name: "Zone 2: Bike", sets: 30, minutes: 30, seconds: 1800 });
   assert.equal(z2.kind, "cardio");
   assert.ok(z2.tracking === "timed" && ["cardio", "intervals", "metcon"].includes(z2.kind), "RPE picker gate inputs present");

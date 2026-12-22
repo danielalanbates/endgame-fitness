@@ -97,14 +97,16 @@ test("no generated program, for any goal, equipment or injury, tells the user to
   assert.deepEqual(found.slice(0, 5), []);
 });
 
-test("the reason reaches the workout plan so the card can show it", () => {
+test("a cardio day names its activity, and the card shows how to do it, never why the program picked it", () => {
   const t = { sessions: [], pain: [] };
   PM.buildFromAnswers(t, GL.applyGoalToAnswers({ daysPerWeek: 4, sessionsPerDay: 1, equipment: "Full Gym" }, { id: "marathon", level: "intermediate", goalTimeSecs: 12600 }), 1_800_000_000_000);
   const p = t.customProgram;
   const di = p.days.findIndex(d => d.items.some(it => /^Zone 2 Cardio/.test(it.name)));
   assert.ok(di >= 0);
   const plan = PM.dayPlan(p, di, 1).find(x => /^Zone 2 Cardio/.test(x.name));
-  assert.ok(plan.why && /easy|aerobic|running|bike|walk|legs/i.test(plan.why), "the reason and the how-to travel with the plan");
+  const item = p.days[di].items.find(it => /^Zone 2 Cardio/.test(it.name));
+  assert.match(plan.name, /\(.+\)/, "the activity is in the name");
+  assert.equal(plan.why, item.how || undefined, "only how to do it travels with the plan");
 });
 
 test("the how-to guides send you to the activity on your card, and every chosen warm-up name still finds its guide", () => {

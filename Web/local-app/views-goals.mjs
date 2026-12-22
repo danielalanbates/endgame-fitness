@@ -29,7 +29,7 @@ function fmtValue(b, v) {
 function statusChip(b) {
   return b.informational ? `<span class="tag">Guide only</span>`
     : b.status === "met" ? `<span class="tag green">${I("check")} Met</span>`
-    : b.status === "progress" ? `<span class="tag">In progress</span>` : `<span class="tag">Not measured yet</span>`;
+    : b.status === "progress" ? `<span class="tag">In progress</span>` : `<span class="tag" title="Not measured yet">Not yet</span>`;
 }
 function assessmentHtml(a) {
   if (!a) return "";
@@ -41,7 +41,7 @@ function assessmentHtml(a) {
   </tbody></table></div></section>
   <section class="card"><h3>${I("map")} The path</h3>
   ${a.milestones.map(m => `<p>${I(m.done ? "check" : "circle")} <b>${esc(m.name)}</b> — ${esc(m.blurb)}${!m.done && m.next ? `<br><small class="muted">${m.more} more to go, closest first: ${esc(m.next)}</small>` : ""}</p>`).join("")}
-  <p class="caption">Milestones re-measure every time you log training. Hit a benchmark and the next one lights up; the program keeps adapting as you do.</p></section>`;
+  </section>`;
 }
 
 // ---------- The tree: breadcrumb, branch cards, level cards ----------
@@ -94,8 +94,8 @@ function pickPanel(t, goal, level) {
   <p class="muted">${esc(goal.blurb)}</p>
   ${race ? raceField(goal, time) : ""}
   ${assessmentHtml(a)}
-  <p class="card soft caption"><b>What starting this changes:</b> ${customMode ? "tracking only measures you against its benchmarks and levels — your priorities keep ruling the program." : `your program leads with ${top.map(esc).join(" > ")} and the mesocycle follows that direction.`} Your schedule, equipment and injuries stay as they are. The mesocycle week is kept — the new direction applies from today.</p>
-  ${customMode ? `<button class="btn primary wide" data-act="goalTrack" data-id="${goal.id}" data-level="${level}">Track for benchmarks</button><p class="caption">Your priorities keep ruling the program; this goal only measures you. Want it to set the order instead? <button class="btn link" data-act="goalPick" data-id="${goal.id}" data-level="${level}">Follow it</button></p>` : `<button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button>`}</section>`;
+  ${customMode ? "" : `<p class="caption">Your program will focus on ${top.map(esc).join(", ")}. You keep your place in it.</p>`}
+  ${customMode ? `<button class="btn primary wide" data-act="goalTrack" data-id="${goal.id}" data-level="${level}">Track for benchmarks</button><p class="caption">Tracking only. Your own priorities set the program. <button class="btn link" data-act="goalPick" data-id="${goal.id}" data-level="${level}">Follow it</button></p>` : `<button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button>`}</section>`;
 }
 function browseHtml(t, current) {
   const nodes = pathNodes(), last = nodes[nodes.length - 1];
@@ -108,10 +108,10 @@ function browseHtml(t, current) {
 function currentCard(goal, pos, mode) {
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
   const where = GL.pathTo(goal.id).slice(0, -1).map(n => esc(n.name)).join(" › ");
-  return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}${mode === "tracked" ? "Tracked for benchmarks — your priorities set the program" : "Your pursuit goal"}${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.weeks}` : ""}</small></div></div>
+  return `<section class="card"><div class="row-between"><div><h2>${esc(g.icon)} ${esc(g.name)} · ${esc(lvl.name)}</h2><small class="muted">${where ? `${where} · ` : ""}${mode === "tracked" ? "Tracking only" : "Your goal"}${goal.goalTimeSecs ? ` · goal time ${GL.formatGoalTime(goal.goalTimeSecs)}` : ""}${pos ? ` · mesocycle week ${pos.week} of ${pos.total}` : ""}</small></div></div>
   <p class="muted">${esc(g.blurb)}</p>${g.levelNotes?.[goal.level] ? `<p class="caption">${esc(g.levelNotes[goal.level])}</p>` : ""}
-  <p class="caption"><b>Level ${GL.LEVEL_IDS.indexOf(goal.level) + 1} of ${GL.LEVELS.length}.</b> ${goal.level === "competitor" ? "That's the top level." : "Meet every benchmark below and you level up, with a celebration."}${goal.programLevel ? ` Your program steps up to ${esc(lvl.name)} when this mesocycle ends.` : ""}</p>
-  ${g.time ? `<p class="caption">Set a race date in Build Your Program and the mesocycle adds a peak week for it.</p>` : ""}
+  <p class="caption"><b>Level ${GL.LEVEL_IDS.indexOf(goal.level) + 1} of ${GL.LEVELS.length}.</b> ${goal.level === "competitor" ? "That's the top level." : "Meet every benchmark below to level up."}${goal.programLevel ? ` Your program steps up to ${esc(lvl.name)} when this mesocycle ends.` : ""}</p>
+  ${g.time ? `<p class="caption">Set a race date in Build Your Program to add a peak week.</p>` : ""}
   <div class="row-end"><button class="btn" data-act="goalSetupOpen">Review my details</button><button class="btn" data-act="goalBrowse" data-mode="all">Pick a different goal</button><button class="btn danger" data-act="goalClear">Clear goal</button></div></section>`;
 }
 /** `top` is extra html shown above the current goal (the "finish setting up" card from views-goal-setup.mjs). */
@@ -121,24 +121,23 @@ function customNote(t) {
   if (a.priorityMode !== "custom") return "";
   if (a.trackedGoal && GL.goalById(a.trackedGoal.id)) {
     const g = GL.goalById(a.trackedGoal.id);
-    return `<section class="card banner"><div><b>${I("grip")} Tracking ${esc(g.icon)} ${esc(g.name)} for benchmarks</b><small>Your priorities still set the program; the goal only measures you — benchmarks and level-ups included.</small></div><div class="row-end"><button class="btn" data-act="goalStopTrack">Stop tracking</button></div></section>`;
+    return `<section class="card banner"><div><b>${I("grip")} Tracking ${esc(g.icon)} ${esc(g.name)} for benchmarks</b><small>Tracking only. Your own priorities set the program.</small></div><div class="row-end"><button class="btn" data-act="goalStopTrack">Stop tracking</button></div></section>`;
   }
   const parked = a.parkedGoal && GL.goalById(a.parkedGoal.id);
-  return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Your program follows your own ranking, not a goal. Track a goal below for benchmarks and levels${parked ? `, or switch back to ${esc(parked.name)},` : ""} — the goal never sets the order unless you follow it.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
+  return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Track a goal below to see its benchmarks and levels.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
 }
 export function goalsView(top = "") {
   const t = T(), goal = currentGoal(t), mode = goalMode(t);
   const pos = PM.mesoPosition(t);
   const browse = !goal || ui.goalBrowse;
   return `<div class="page">${title("Goals")}
-  <p class="muted">Pick a goal to pursue, at your level. The app measures where you are now against what it demands, then trains you toward it — the program and mesocycle re-derive automatically, and re-measure as you log training.</p>
-  <p class="caption">${esc(GL.GOAL_HONESTY)}</p>
+  ${goal && !browse ? "" : `<p class="muted">Pick what you want to be able to do.</p>`}
   ${customNote(t)}
   ${goal && !browse ? `${currentCard(goal, pos, mode)}${top}
   ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
-  <section class="card"><h3>${I("compass")} What your goal changed</h3><p>${esc(GL.goalDirectionText(goal))}</p></section>`
+`
   : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
-  </div>`;
+  <p class="caption">${esc(GL.GOAL_HONESTY)}</p></div>`;
 }
 function applyGoal(t, goal) {
   const before = t.customProgram;

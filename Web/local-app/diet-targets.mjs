@@ -81,7 +81,7 @@ export function lossRate(profile, kg, safety, chosen = null) {
   if (!profile.resistanceTraining && !(bmi !== null && bmi >= 30) && max > RATE.NO_RT_CAP_PCT) {
     max = RATE.NO_RT_CAP_PCT;
     because.push('C4');
-    notes.push({ rule: 'C4', text: 'Without strength training more of the weight lost is muscle, so the fastest rate offered is 0.5% a week. Two strength sessions a week unlock a wider range.' });
+    notes.push({ rule: 'C4', text: 'Two strength sessions a week protect muscle and allow a faster pace. Until then the limit is 0.5% a week.' });
   }
   const limits = (safety && safety.limits) || {};
   if (Number.isFinite(limits.maxRatePct) && limits.maxRatePct < max) { max = limits.maxRatePct; because.push('S6'); }
@@ -197,7 +197,7 @@ export function proteinTarget({ profile, kg, today, phaseKind, inDeficit, safety
   g = Math.max(g, PROTEIN.GENERAL[1] * basisKg);
 
   const grams = Math.max(0, roundTo(g, 5));
-  if (basisKg < kg - 0.5) notes.push({ rule: 'E6', text: 'Protein is set from an adjusted weight, not your full body weight, because extra body fat does not raise protein needs much.' });
+  if (basisKg < kg - 0.5) notes.push({ rule: 'E6', text: 'Protein is based on your lean size.' });
   return {
     g: grams, perKg: round1(grams / basisKg), basisKg: round1(basisKg),
     min: Math.min(roundTo(min * perUnit, 5), ceiling === null ? Infinity : roundTo(ceiling, 5)),
@@ -254,7 +254,7 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
   if (SURPLUS_PHASES.includes(kind) && allow.surplus === false) kind = 'maintenance';
   if (kind === 'gain' && !profile.resistanceTraining) {
     kind = 'maintenance';
-    notes.push({ rule: 'C5', text: 'Extra calories build muscle only alongside strength training. Until you train, the app holds you at maintenance.' });
+    notes.push({ rule: 'C5', text: 'Extra calories build muscle only with strength training. Until then, eat at maintenance.' });
   }
   // C5: no surplus at BMI 30 or over unless measured body fat is under the recomposition thresholds.
   if (kind === 'gain' && bmi !== null && bmi >= 30) {
@@ -262,11 +262,11 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
     const leanEnough = Number.isFinite(bf) && bf < (profile.sex === 'female' ? RATE.RECOMP_BF_FEMALE : RATE.RECOMP_BF_MALE);
     if (!leanEnough) {
       kind = 'maintenance';
-      notes.push({ rule: 'C5', text: 'At your current body size a calorie surplus mostly adds fat. Strength training at maintenance builds muscle from here; the app holds you there.' });
+      notes.push({ rule: 'C5', text: 'From here, strength training at maintenance builds muscle without adding fat.' });
     }
   }
   if (kind === 'recomp' && !recompEligible(profile, kg).eligible) {
-    notes.push({ rule: 'C6', text: 'Losing fat and gaining muscle at once works best for people new to lifting or carrying more body fat. A loss phase or a gain phase will serve you better.' });
+    notes.push({ rule: 'C6', text: 'A fat-loss phase or a muscle phase will get you further than doing both at once.' });
   }
 
   let wanted = 0;      // signed kcal/day relative to TDEE (negative = deficit)
@@ -322,15 +322,15 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
     kcal = floor.kcal;
     floorApplied = true;
     because.push(...floor.rules);
-    notes.push({ rule: 'D1', text: `The plan would call for less than ${floor.kcal} kcal a day, and the app never sets a target below that. Your loss will be a little slower, and safer.` });
+    notes.push({ rule: 'D1', text: `Your target never goes below ${floor.kcal} kcal a day, so loss will be a little slower and safer.` });
   }
   kcal = roundTo(kcal, 10);
   const realDelta = kcal - tdeeKcal;
   const expectedRatePct = kg > 0 ? Math.round(((realDelta * 700) / (kg * (realDelta > 0 ? ENERGY.RHO_GAIN : rho))) * 100) / 100 : null;
   if (capped === 'extraCare' || (capped === 'clinician' && safety && safety.mode === 'guarded')) {
     const cut = capped === 'extraCare' ? roundTo(limits.extraCareShare * tdeeKcal, 10) : limits.deficitCapKcal;
-    notes.push({ rule: 'S9a', text: `Extra care is on, so the daily cut stays at ${cut} kcal below what you use (a fifth of it, so it fits your size) and the loss runs slower than the pace you picked. Answering the 2-minute health check in Settings → Nutrition lifts this when it shows no concerns.` });
-  } else if (capped) notes.push({ rule: 'C2', text: 'The deficit is capped so the plan stays sustainable; the expected rate is a little under the one you chose.' });
+    notes.push({ rule: 'S9a', text: `Your cut stays at ${cut} kcal a day until you answer the health check.` });
+  } else if (capped) notes.push({ rule: 'C2', text: 'Your pace is a little slower than you chose, so you can keep it up.' });
   const advisory = (kind === 'loss' || kind === 'miniCut' || kind === 'recomp') ? lowTargetAdvisory(profile.sex, kcal) : null;
   if (advisory) notes.push({ rule: 'D1', text: advisory });
 
@@ -359,7 +359,7 @@ export function macroSplit({ kcal, proteinG, basisKg, profile, inDeficit, diet, 
   if ((pattern === 'lowCarb' || pattern === 'keto') && allow.lowCarb === false) {
     pattern = 'balanced';
     because.push('D7');
-    notes.push({ rule: 'D7', text: 'A low-carbohydrate plan is not offered with your health details, so the app uses a balanced split.' });
+    notes.push({ rule: 'D7', text: 'Low-carb is off because of your health check. You have a balanced split.' });
   }
   const trainedDeficit = !!profile.resistanceTraining && inDeficit;
   const shareMin = trainedDeficit ? MACROS.FAT_SHARE_MIN_TRAINED_DEFICIT : MACROS.FAT_SHARE_MIN;
@@ -372,12 +372,18 @@ export function macroSplit({ kcal, proteinG, basisKg, profile, inDeficit, diet, 
     carbsG = Math.min(MACROS.KETO_MAX_G, (MACROS.KETO_MAX_SHARE * kcal) / 4);
     fatG = Math.max(fatFloorG, (afterProtein - carbsG * 4) / 9);
     because.push('F5');
-    notes.push({ rule: 'F5', text: 'On a ketogenic pattern the scale drops fast in week one from water, not fat, and LDL cholesterol can rise; worth a check with your doctor if you stay on it.' });
+    notes.push({ rule: 'F5', text: 'On keto, week one is mostly water. LDL cholesterol can rise, so check with your doctor if you stay on it.' });
   } else if (pattern === 'lowCarb') {
     const mid = (MACROS.LOW_CARB_G[0] + MACROS.LOW_CARB_G[1]) / 2;
     carbsG = clamp(Math.min(mid, (afterProtein - fatFloorG * 9) / 4), 0, MACROS.LOW_CARB_G[1]);
     fatG = Math.max(fatFloorG, (afterProtein - carbsG * 4) / 9);
     because.push('F5');
+  } else if (pattern === 'custom' && diet && Number.isFinite(diet.carbPct)) {
+    // Your own carb share, as long as protein and the fat minimum fit. Never low-carb when the health check rules that out.
+    const share = Math.max(diet.carbPct, allow.lowCarb === false ? 45 : 0) / 100;
+    carbsG = clamp((share * kcal) / 4, 0, Math.max(0, (afterProtein - fatFloorG * 9) / 4));
+    fatG = (afterProtein - carbsG * 4) / 9;
+    because.push('F2');
   } else {
     let share = pattern === 'mediterranean' ? MACROS.FAT_SHARE_MAX : MACROS.FAT_SHARE;
     if (pattern === 'custom' && Number.isFinite(chosenFatPct)) share = clamp(chosenFatPct / 100, shareMin, MACROS.FAT_SHARE_MAX);
@@ -390,7 +396,7 @@ export function macroSplit({ kcal, proteinG, basisKg, profile, inDeficit, diet, 
       const want = Math.min(MACROS.CARB_SOFT_MIN_G, (afterProtein - fatFloorG * 9) / 4);
       if (want > carbsG) { carbsG = want; fatG = (afterProtein - carbsG * 4) / 9; because.push('F3'); }
     }
-    if (carbsG < MACROS.CARB_SOFT_MIN_G) notes.push({ rule: 'F3', text: 'At this calorie level carbs come in under 130 g a day once protein and the minimum fat are covered. That is workable; favor fruit, vegetables and whole grains for the carbs you do eat.' });
+    if (carbsG < MACROS.CARB_SOFT_MIN_G) notes.push({ rule: 'F3', text: 'Carbs are under 130 g a day. Get them from fruit, vegetables and whole grains.' });
     because.push('F2');
   }
   // Round to 5 g. The side the pattern defines is rounded first and the other takes the remainder,
@@ -492,7 +498,7 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
 
   const why = safety && safety.reasons.length ? safety.reasons.map((r) => ({ rule: r.rule, text: r.message })) : [];
   // No numbers at all for this person (under 18, ED-safe mode): not even hand-entered ones.
-  if (allow.manualTargets === false) return none(why.length ? why : [{ rule: 'S4', text: 'Targets are switched off. The food diary still works.' }]);
+  if (allow.manualTargets === false) return none(why.length ? why : [{ rule: 'S4', text: 'Targets are off. You can still log your food.' }]);
 
   // Manual plan: the user's own numbers (or their clinician's). The calorie floor always applies.
   if (plan.mode === 'manual' && plan.manualTargets && Number.isFinite(plan.manualTargets.kcal)) {
@@ -508,23 +514,27 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
     const md = allow.manualDeficit === undefined ? (allow.deficit === false ? false : 'self') : allow.manualDeficit;
     const mayGoUnder = md === 'self' || (md === 'clinician' && !!plan.manualClinician);
     if (!mayGoUnder) {
-      if (!(tdeeKcal > 0)) return none(why.length ? why : [{ rule: 'S4', text: 'The app cannot check a target against your energy use yet, so it shows none.' }]);
-      if (kcal < tdeeKcal) {
-        kcal = tdeeKcal;
+      if (!(tdeeKcal > 0)) return none(why.length ? why : [{ rule: 'S4', text: 'Log food and weight for a few days to check your target.' }]);
+      const need = tdeeKcal + ((safety && safety.limits && safety.limits.maintenanceBonusKcal) || 0); // breastfeeding needs more than energy use
+      if (kcal < need) {
+        kcal = need;
         notes.push({ rule: 'S4', text: md === 'clinician'
           ? 'The app is not running a deficit for you, so your own target is held at your estimated energy use. If your care team gave you these numbers, say so below and they will be used.'
           : 'The app is not running a deficit for you at the moment, so your own target is held at your estimated energy use.' });
       }
+    } else if (safety && safety.limits && safety.limits.maintenanceBonusKcal > 0 && tdeeKcal > 0 && !plan.manualClinician && kcal < tdeeKcal + safety.limits.maintenanceBonusKcal) {
+      kcal = tdeeKcal + safety.limits.maintenanceBonusKcal;
+      notes.push({ rule: 'D4', text: 'Your target covers the extra energy breastfeeding uses.' });
     } else if (md === 'self' && tdeeKcal > 0 && kg > 0) {
       const lowest = tdeeKcal - deficitCap({ tdeeKcal, kg, profile, limits: (safety && safety.limits) || {} });
       if (kcal < lowest) {
         kcal = lowest;
-        notes.push({ rule: 'S5', text: `Your own target is held at ${roundTo(lowest, 10)} kcal: a larger gap below your energy use takes muscle with the fat, and the app does not go beyond its limit.` });
+        notes.push({ rule: 'S5', text: `Your target is held at ${roundTo(lowest, 10)} kcal to protect muscle.` });
       }
     }
     if (kcal < floor.kcal) {
       kcal = floor.kcal;
-      notes.push({ rule: 'D1', text: `The app does not use a target under ${floor.kcal} kcal a day. Lower intakes are for programs supervised by a clinician.` });
+      notes.push({ rule: 'D1', text: `The lowest target is ${floor.kcal} kcal a day. Lower needs a clinician's supervision.` });
     }
     // S12: hand-entered protein above the ceiling for this user stands only when a clinician set it.
     const limits = (safety && safety.limits) || {};
@@ -532,10 +542,10 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
     let proteinG = Number.isFinite(m.proteinG) ? m.proteinG : null;
     if (proteinG !== null && basis && Number.isFinite(limits.proteinMaxPerKg) && proteinG > limits.proteinMaxPerKg * basis + 2.5) {
       if (plan.manualClinician) {
-        notes.push({ rule: 'S12', text: 'Your protein target is above what the app would set with your health details. It is kept because you recorded that a clinician set these numbers.' });
+        notes.push({ rule: 'S12', text: 'Your protein target is higher than usual for your health check. It stays because a clinician set it.' });
       } else {
         proteinG = roundTo(limits.proteinMaxPerKg * basis, 5);
-        notes.push({ rule: 'S12', text: `With your health details the app keeps protein at or under ${proteinG} g a day. If a clinician gave you a higher figure, say so in Settings → Nutrition and it will be used.` });
+        notes.push({ rule: 'S12', text: `Protein is held at ${proteinG} g a day because of your health check.` });
       }
     }
     const targets = {
@@ -556,14 +566,14 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
 
   // No engine targets (not screened yet, pregnancy, very low weight, after surgery, on dialysis …).
   if (allow.targets === false || allow.autoTargets === false) {
-    return none(why.length ? why : [{ rule: 'S4', text: 'The app does not generate targets for you. Enter the targets from your care team in Settings → Nutrition.' }]);
+    return none(why.length ? why : [{ rule: 'S4', text: 'Enter the targets from your care team.' }]);
   }
   const missing = [];
   if (!(kg > 0)) missing.push('weight');
   if (!(profile.heightCm > 0)) missing.push('height');
   if (!Number.isFinite(profile.birthYear)) missing.push('birthYear');
   if (!(tdeeKcal > 0)) missing.push('tdee');
-  if (!(kg > 0) || !(tdeeKcal > 0)) return none([{ rule: 'A', text: 'Add your weight, height and year of birth so the app can work out your targets.' }], missing);
+  if (!(kg > 0) || !(tdeeKcal > 0)) return none([{ rule: 'A', text: 'Add your weight, height and year of birth to get targets.' }], missing);
 
   const kind = phaseKind || 'maintenance';
   const wantsDeficit = DEFICIT_PHASES.includes(kind);

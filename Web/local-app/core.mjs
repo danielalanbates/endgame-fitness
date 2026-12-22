@@ -95,7 +95,7 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
     // Take what is newer there first, so a late upload never puts old answers, corrected workouts or deleted ones back.
     if (!known && cloud.state?.players?.[0]) {
       const theirs = cloud.state.players[0];
-      AS.mergeCloudSessions(store, p.id, theirs);
+      AS.mergeCloudSessions(store, p.id, theirs); relinkHistory();
       if (AS.syncDecision(store, p.id, theirs) === "pull" && AS.adoptAnswers(store, p.id, AS.mapLegacyPlayer(theirs))) {
         const t = L.training(store, p.id);
         if (t.active) t.programModel = 0; // rebuilt once the workout in progress is finished
@@ -129,6 +129,13 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
   ui.cloudStatus = pendingText(reason);
   render();
   return false;
+}
+let soon = null;
+/** Quest claims, season rewards and talents reach the account a moment after the last tap, as one save. */
+export function saveSoon(ms = 2500) {
+  if (!ui.user) return;
+  markSyncPending(true); // closing the app before the save goes out is fine: the next launch sends it
+  clearTimeout(soon); soon = setTimeout(() => saveAnswersToAccount({ edited: false, reason: "answers" }), ms);
 }
 // ---------- Sync later (7.58.0) ----------
 // Everything is saved on the phone first (localStorage), so a workout logged with no signal is never lost. What can be
@@ -218,11 +225,19 @@ export const ACTIVITIES = [
   activity("Cycling, Outdoor", "Log the time you were riding, and the distance if you know it."),
   activity("Swimming", "Log your swimming time, and the distance if you know it."),
 ];
+/** Workouts that came back from the account get their exercise ids and muscles (account-sync.mjs relinkRestored). Needs the library. */
+export function relinkHistory() {
+  if (!ui.library?.length) return;
+  let n = 0;
+  for (const [id, t] of Object.entries(store.training || {})) n += AS.relinkRestored(t.sessions, libraryMatch, store.games?.[id]?.records);
+  if (n) persist();
+}
 export function setLibrary(library) {
   const names = new Set(library.map(e => e.name)), list = [...library, ...ACTIVITIES.filter(a => !names.has(a.name))];
   ui.library = list;
   ui.libraryById = new Map(list.map(e => [e.id, e]));
   ui.libraryByName = new Map(list.map(e => [normalizeName(e.name), e]));
+  relinkHistory();
 }
 export function libraryMatch(name) {
   const base = normalizeName(parseTarget(name).name);
@@ -233,7 +248,7 @@ export function makeExercise(nameOrPlan) {
   const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
   // Skill drills are bodyweight practice: reps plus an optional added weight, never a barbell estimate.
-  const tracking = plan.seconds != null ? "timed" : String(plan.name).startsWith("Skill:") ? "bodyweight" : inferTracking(plan.name, entry);
+  const tracking = plan.seconds != null ? "timed" : /^(Skill|Rehab):/.test(plan.name) ? "bodyweight" : inferTracking(plan.name, entry);
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     kind: plan.kind ?? null,
