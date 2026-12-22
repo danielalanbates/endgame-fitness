@@ -262,11 +262,17 @@ export function planDay(targets, settings, foods = FOODS) {
 export function missRun(log, settings, todayKey) {
   const names = mealNames(settings);
   const covered = rows => names.every(n => (rows || []).some(e => e.meal === n));
+  // The streak only counts days since logging began: with no log at all there is no
+  // streak, and a new diary's first partial day is a 1-day streak, not a year of misses.
+  const days = Object.keys(log || {}).filter(k => (log[k] || []).length).sort();
+  if (!days.length) return [];
+  const first = days[0];
   const out = [];
   const d = new Date(todayKey + "T12:00:00");
   d.setDate(d.getDate() - 1);
   for (let i = 0; i < 365; i++) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    if (key < first) break;
     if (covered((log || {})[key])) break;
     out.push(key);
     d.setDate(d.getDate() - 1);

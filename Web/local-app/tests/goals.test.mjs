@@ -235,6 +235,19 @@ test("goal pick keeps the mesocycle week; a restart does not", () => {
   assert.equal(PM.mesoPosition(t, NOW).week, 1);
 });
 
+test("a custom program weighs all seven priorities and says so", () => {
+  const t = { sessions: [], programming: { ...base }, prefs: {}, pain: [] };
+  const prog = PM.buildFromAnswers(t, { ...base, priorityMode: "custom", priorities: [...G.PRIORITY_IDS] }, NOW);
+  assert.equal(prog.answers.priorityMode, "custom");
+  assert.deepEqual(prog.answers.priorities, G.PRIORITY_IDS);
+  const weights = G.priorityWeights(prog.answers.priorities);
+  assert.ok(G.PRIORITY_IDS.every(id => weights[id] > 0), "every rank gets weight, not only the top three");
+  assert.ok(weights[G.PRIORITY_IDS[0]] > weights[G.PRIORITY_IDS[6]], "most important first");
+  const line = PM.explainProgram(prog, profile).find(([k]) => k === "Priorities");
+  assert.match(line[1], /All seven/);
+  for (const id of G.PRIORITY_IDS) assert.ok(line[1].includes(G.PRIORITIES.find(p => p.id === id).label), `shows ${id}`);
+});
+
 test("explainProgram and explainChanges name the pursuit goal", () => {
   const t = { sessions: [], programming: { ...base }, prefs: {}, pain: [] };
   const before = PM.buildFromAnswers(t, { ...base }, NOW);

@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.3] - 2026-12-21: Safety modes hide numbers everywhere; photo check-in rebuilt
+
+### Fixed
+- People whose health answers turn numbers off (an eating-disorder history, or under 18) still saw calories in the food diary table, search results and day totals, a photo check-in that saved a body-fat estimate, and a weigh-in card on the dashboard. Every number, the photo check-in, body measurements and weigh-ins now follow the safety verdict on every screen, including the Weight Trend tool. Adults outside those modes keep the full screens.
+- The in-use safety monitors never ran: logging far below the calorie floor all week, losing weight too fast, and a crash in the first days of a cut now warn or pause the deficit at maintenance for at least 14 days, then lift on their own when the trigger clears.
+- The gluten (and wheat) food filter let ordinary wheat foods through because their names never say "wheat": white bread, bagels, pizza, pasta and beer now match. Gluten-free foods still pass.
+- A brand-new food diary showed a "365-day miss streak". The streak now counts only back to the first day logged.
+- Waist measurements entered in Nutrition settings are saved as dated check-ins, so the waist trend has a history.
+
+### Changed
+- The photo check-in moved to the bottom of the Nutrition page, with specific instructions for the front and side photos (framing, distance, clothing, posture). Marking opens full screen so taps land where you mean them, with Undo and Start over.
+- From Sunday midnight, the dashboard shows a weekly check-in card asking for a waist measurement or a photo check-in (photos every 3 weeks). Logging either one that week clears the card; it returns the next Sunday.
+
+- Opening one Nutrition settings group now closes the other at once. Two groups could stay open until the next save, and that save collapsed one and threw the page to a different spot.
+- Tapping a settings control keeps it under your finger: the redraw no longer lets the page jump after a save (Eating pattern, extra trackers, drinks unit and the rest).
+- A custom program shows all seven of your priorities, most important first, everywhere the program is described (Settings summary, Program page, Why this program, dashboard). The builder already weighted all seven; only the top-three display was wrong.
+- The two meal-plan toggles now say what they do: Preview shows a suggested day without logging anything, Log automatically fills empty days at sign-in.
+- "Show me" calories-and-protein or no-numbers hides the extra-things-to-track list, and the Today card shows no fiber, limit or alcohol extras then.
 ## [7.97.2] - 2026-12-21: The Health check saves every answer
 
 ### Fixed

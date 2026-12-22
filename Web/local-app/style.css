@@ -1097,6 +1097,15 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-mark { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
 .nut-mark b { font-size: .75rem; }
 .nut-est { font-size: .95rem; }
+/* Photo marking full screen: the photo fills the screen so taps land where the finger is. */
+.nut-photo-full { position: fixed; inset: 0; z-index: 120; background: color-mix(in srgb, var(--bg) 94%, transparent); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; color: var(--text); }
+.nut-photo-full-top { margin: 0; text-align: center; font-size: 1rem; max-width: 560px; }
+.nut-mark-wrap.full { max-width: min(94vw, 520px); width: 100%; }
+.nut-mark-wrap.full img { max-height: calc(100dvh - 190px); width: 100%; object-fit: contain; touch-action: manipulation; }
+.nut-photo-full .nut-mark { width: 32px; height: 32px; margin: -16px 0 0 -16px; }
+.nut-photo-full-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.nut-photo-full .btn { background: var(--text); color: var(--bg); border-color: var(--text); }
+.nut-photo-full .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 /* Home water cup: fills as the day's goal fills. */
 .cup-wrap { display: flex; gap: 14px; align-items: center; margin-top: 6px; }
 .cup { width: 64px; height: 96px; border: 3px solid var(--accent); border-top: 0; border-radius: 0 0 18px 18px; position: relative; overflow: hidden; background: color-mix(in srgb, var(--accent) 8%, transparent); flex: none; }
@@ -1167,6 +1176,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .dash .streak-hero { order: 1; } .dash .dash-comm { order: 2; } .dash .dash-ach { order: 3; } .dash .dash-quests { order: 4; }
 .dash .dash-weight { order: 5; } .dash .stats3 { order: 6; } .dash .dash-recent { order: 7; }
 .dash-weight > .card, .dash-fuel > .card { margin: 0; }
+.dash-weight > .card + .card { margin-top: 12px; }
 .dash .dash-fuel { order: 3; } .dash-fuel:empty { display: none; }
 .lvl-row { display: flex; align-items: center; gap: 16px; }
 .lvl-ring { flex: none; display: grid; place-items: center; width: 78px; height: 78px; border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 76%, transparent 78%), conic-gradient(var(--accent) calc(var(--p) * 1%), var(--panel-3) 0); }
