@@ -29,7 +29,7 @@ const num = v => (Math.round(v * 10) / 10).toLocaleString("en-US");
 const clean = s => String(s ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 120);
 const uniq = a => [...new Set(a)];
 
-// ---------- Stall and effort signals, shared with smart-coach.mjs (7.98.0) ----------
+// ---------- Stall and effort signals, shared with smart-coach.mjs (8.0.0) ----------
 // Points are one lift's working sessions, oldest first: { topWeight, topReps, meanReps, e1RM, rir }. Deload weeks are left out.
 /**
  * No progress in the last three sessions: not more weight, not more reps at the heaviest weight, not a better estimated max.

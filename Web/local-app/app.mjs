@@ -142,7 +142,7 @@ function picker() {
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "", ft: "", inch: "", cm: "", pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
 // A goal picked on the home page is already chosen: setup goes straight to programming it (7.88.0).
 // Height and weight start empty: a filled-in 150 lb and 5 ft 4 were being saved as real answers, and picking Metric turned them
-// into 150 kg (7.98.0). `metric` picks which height boxes count. 0 means not answered yet.
+// into 150 kg (8.0.0). `metric` picks which height boxes count. 0 means not answered yet.
 const obHeight = o => (o.units === "metric" ? (Number(o.cm) || 0) / 2.54 : Number(o.ft) > 0 ? Number(o.ft) * 12 + (Number(o.inch) || 0) : 0);
 function convertBody(o, metric) {
   if (Number(o.weight) > 0) o.weight = String(Math.round(Number(o.weight) * (metric ? 1 / 2.20462 : 2.20462) * 10) / 10);
@@ -175,7 +175,7 @@ function canContinue(o) {
 function onboarding() {
   const o = ob(), metric = o.units === "metric", ids = stepIds(o), id = ids[o.step];
   const [stepTitle, why] = STEP_INFO[id] || ["", ""];
-  const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div><div class="ob-head"><span class="ob-step">Step ${o.step + 1} of ${ids.length} · ${esc(stepTitle)}</span>${why ? `<small class="ob-why">Why we ask: ${esc(why)}</small>` : ""}</div>`;
+  const bar = `<div class="segbar">${ids.map((_, i) => `<span class="${i <= o.step ? "on" : ""}"></span>`).join("")}</div><div class="ob-head"><span class="ob-step">Step ${o.step + 1} of ${ids.length} · ${esc(stepTitle)}</span>${why ? `<small class="ob-why">${esc(why)}</small>` : ""}</div>`;
   const canSkip = o.waiver && o.step > 0 && id !== "profile"; // the waiver always comes first and can't be skipped
   const chosen = goalChosen(o) && GL.goalById(o.pursuit.id);
   const chosenHtml = chosen ? `<p class="ob-goal">${I("target")}<span>Programming for <b>${esc(chosen.name)}</b>, level 1</span>${o.step > 0 ? `<button class="btn link" data-act="obChangeGoal">Change</button>` : ""}</p>` : "";
@@ -219,7 +219,7 @@ function finishOnboarding({ skipped = false } = {}) {
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
   const reveal = !!o.fromLanding || !!o.injured?.area; // they came for a program or for rehab: show it
   clearLandingPlan(); ui.onboarding = null; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; persist(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = reveal ? "programs" : "dashboard"; route(); handleDeepLinks(); // strips old links once onboarding ends
-  thinking("Building your program");
+  thinking("Building your program"); window.scrollTo(0, 0); // the last step is long: open the first page at its top
 }
 
 // ---------- Shell ----------

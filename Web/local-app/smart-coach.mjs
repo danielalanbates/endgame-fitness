@@ -90,7 +90,7 @@ export function exposures(key, history, excluding = null) {
       e1RM: best, workingSets: working, allSets: sets, wave, track: mine.map(trackOf).find(Boolean) || null, deload: !!session.deload,
       averageRIR: rirs.length ? rirs.reduce((a, b) => a + b, 0) / rirs.length : null });
   }
-  // Workouts saved before 7.98.0 do not say they were a deload week: half the sets at about 90% of the session before is one.
+  // Workouts saved before 8.0.0 do not say they were a deload week: half the sets at about 90% of the session before is one.
   for (let i = 1; i < out.length; i++) {
     const a = out[i - 1], b = out[i], ratio = a.topWeight > 0 ? b.topWeight / a.topWeight : 1;
     if (!a.deload && a.workingSets.length > 1 && b.workingSets.length <= a.workingSets.length * 0.6 && ratio >= 0.85 && ratio <= 0.95) b.deload = true;

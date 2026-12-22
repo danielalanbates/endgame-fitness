@@ -226,7 +226,7 @@ export function mapLegacySessions(p) {
 
 /**
  * Gives workouts restored from the account their exercise back once the library is loaded: the library id the app keys history by,
- * and the muscles the weekly charts count. Also repairs workouts restored before 7.98.0. Returns how many exercises it changed.
+ * and the muscles the weekly charts count. Also repairs workouts restored before 8.0.0. Returns how many exercises it changed.
  */
 export function relinkRestored(sessions, match, records = null) {
   let n = 0;

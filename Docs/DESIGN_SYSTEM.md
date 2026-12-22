@@ -94,6 +94,16 @@ App icons and launch screens (7.58.0): `scripts/make-app-icons.py` draws them fr
 
 The Forge layer is the block "===== Forge design system (7.56.0) =====" near the end of `style.css`, followed by small fixes. It restyles, without new markup: cards (panel with a 1 px line), buttons (primary = ember gradient with `--on-accent` uppercase label; default = panel), fields, chips and tags, the sidebar (uppercase labels, ember left bar on the active page), the bottom tab bar and sub-tabs, hero cards, stat tiles, the level ring, bars, the workout set rows and effort boxes, menus, notices, the XP bubble (`.joy-xp`; star sparks are a CSS clip-path, no markup) and the update bar. The Mac blocks from 7.49.0 to 7.54.0 still come last for desktop sizes.
 
+## Voice
+
+Daniel, Dec 21, 2026: the site read like "a chat log that an ai made with itself while editing the web site". `tests/plain-words.test.mjs` guards this.
+
+- Talk to the player about their training, food or recovery. Never about the app: no version numbers, no "now", "used to" or "moved", no reasons for a design choice.
+- One fact, once per page. If a card needs a paragraph, it is two cards or none.
+- Everyday words: "sets a week", not "weekly volume"; "nothing this week", not "0 below floor". RIR, RPE and deload are fine where the player uses them.
+- Say what to do: "Drop the weight about 10%", not "fatigue detected".
+- Reasons belong in `Docs/` and code comments.
+
 ## Appearance setting (`theme.mjs`)
 
 Settings > Appearance: **Dark** (default), **Light**, **Match my device**. Stored on the device in `localStorage["ef-theme"]`, applied as `<html data-theme="dark|light">` by `initTheme()` at boot; "Match my device" follows `prefers-color-scheme` live. Not synced to the account.

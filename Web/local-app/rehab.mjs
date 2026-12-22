@@ -31,7 +31,12 @@ export const RED_FLAGS = Object.freeze([
 /** Extra ones for the back: these need care today. */
 export const BACK_FLAGS = Object.freeze([["cauda", "Numbness around the groin, or new bladder or bowel trouble"]]);
 export const flagsFor = area => (area === "Low back" ? [...BACK_FLAGS, ...RED_FLAGS] : RED_FLAGS);
-const FLAG_IDS = new Set([...RED_FLAGS, ...BACK_FLAGS].map(f => f[0]));
+/** Not a question of its own: it follows from "severe" and "under 2 weeks". */
+export const ACUTE_FLAG = Object.freeze(["acute", "Severe pain that started in the last 2 weeks"]);
+const FLAG_IDS = new Set([...RED_FLAGS, ...BACK_FLAGS, ACUTE_FLAG].map(f => f[0]));
+/** The danger signs in an intake: the ones ticked, and severe new pain. */
+export const warningsOf = d => [...(d?.sore === "severe" && d?.since === "new" ? [ACUTE_FLAG[0]] : []), ...new Set((d?.flags || []).filter(f => f !== ACUTE_FLAG[0] && FLAG_IDS.has(f)))];
+export const flagLabel = (area, id) => [ACUTE_FLAG, ...flagsFor(area)].find(([f]) => f === id)?.[1] || id;
 
 export const SORENESS = Object.freeze([["none", "Not sore now"], ["mild", "Mild: I notice it"], ["moderate", "Moderate: it gets in the way"], ["severe", "Severe: it stops me"]]);
 export const SINCE = Object.freeze([["new", "Under 2 weeks"], ["weeks", "2 to 12 weeks"], ["long", "Over 3 months"]]);
@@ -179,7 +184,7 @@ export const doseMinutes = dose => {
 export const startStage = ({ sore = "moderate", since = "new" } = {}) => (sore === "severe" || sore === "moderate" || since === "new" ? 1 : sore === "mild" ? 2 : 3);
 /** A new plan from the three questions, or a blocked one when a red flag is ticked or the pain is severe and new. */
 export function startPlan({ sore, since, flags = [] } = {}, now = Date.now()) {
-  const ticked = [...new Set(flags)].filter(f => FLAG_IDS.has(f));
+  const ticked = warningsOf({ sore, since, flags });
   const plan = { sore, since, startedAt: now, stage: startStage({ sore, since }), stageAt: now, back: 0, scores: [] };
   return ticked.length ? { ...plan, flags: ticked } : plan;
 }

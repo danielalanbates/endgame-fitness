@@ -398,7 +398,7 @@ const answersNow = t => t.programming || PM.answersFor(t, {}).answers;
 export function equipmentView(title) {
   const t = T(), a = answersNow(t), saved = savedEquip(a);
   if (ui.gearDraft && !ui.gearDraft.gear) ui.gearDraft = null; // drafts from the first Equipment build were plain arrays
-  const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved) || !saved.skillsAnswered, u = d.unit;
+  const d = ui.gearDraft || saved, dirty = !sameEquip(d, saved), u = d.unit;
   const groups = [...new Set(PG.GEAR_ITEMS.map(g => g[3]))];
   const PRESETS = [["Full Gym", "rack", "Full gym"], ["Home Gym", "home", "Home gym"], ["Minimal", "dumbbell", "Dumbbells & bands"], ["Bodyweight", "mobility", "Bodyweight only"]];
   const sameAs = name => name === d.preset || (!d.preset && [...presetGear({ equipment: name })].sort().join() === [...d.gear].sort().join());
@@ -406,23 +406,21 @@ export function equipmentView(title) {
   return `<div class="page">${title("Equipment")}
   <section class="card equip-quick"><h3>Where are you training?</h3>
   <div class="cards2 equip-presets" role="group" aria-label="Quick equipment setups">${PRESETS.map(([name, icon, label]) => `<button type="button" class="goal ${current?.[0] === name ? "on" : ""}" style="--c:var(--cyan)" data-act="gearPreset" data-p="${name}" aria-pressed="${current?.[0] === name}"><span>${I(icon)}</span><b>${label}</b></button>`).join("")}</div>
-  <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}${dirty && t.customProgram ? " Not saved yet." : ""}</p>
-  ${dirty && t.customProgram ? `<button class="btn primary wide" data-act="gearSaveTop">Save and rebuild my program</button><button class="btn wide" data-act="gearUndoTop">Undo changes</button>` : ""}</section>
+  <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}</p></section>
   <section class="card"><p class="muted">Tick what you have. Bodyweight is always included.</p>
   ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${icon}</span><span>${esc(name)}</span></label>
     ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
   <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
   <div class="weights skills" role="group" aria-label="Bodyweight skills">${GY.SKILLS.map(([id, name]) => `<button type="button" class="wchip ${d.skills.includes(id) ? "on" : ""}" data-act="skillToggle" data-id="${id}" aria-pressed="${d.skills.includes(id)}">${esc(name)}</button>`).join("")}</div>
-  <p class="caption">Your program builds toward the next one.</p>
+  <p class="caption">Your program builds toward the next one.</p>${d.skillsAnswered ? "" : `<button class="btn sm" data-act="skillsNone">None of these yet</button>`}
   <ul class="gear-list"><li><label class="gear-row muted"><input type="checkbox" checked disabled><span class="gear-ic" aria-hidden="true">${I("mobility")}</span><span>Bodyweight (always)</span></label></li></ul>
-  <div class="row2 sticky-save"><button class="btn primary" data-act="gearSave" ${dirty && t.customProgram ? "" : "disabled"}>Save and rebuild my program</button>${dirty ? `<button class="btn" data-act="gearReset">Undo changes</button>` : ""}</div>
-  ${t.customProgram ? `<p class="caption">Your history and place in the program are kept.</p>` : `<p class="caption">Build your program first on the Program tab.</p>`}</section></div>`;
+  ${t.customProgram ? `<p class="caption">Your history and place in the program are kept.</p>` : `<p class="caption">Build your program first on the Program tab.</p>`}</section>
+  ${dirty && t.customProgram ? `<div class="save-bar" role="group" aria-label="Unsaved equipment changes"><button class="btn" data-act="gearReset">Undo</button><button class="btn primary" data-act="gearSave">Save and rebuild</button></div>` : ""}</div>`;
 }
 const draft = () => (ui.gearDraft ||= structuredClone(savedEquip(answersNow(T()))));
 Object.assign(actions, {
   gearReset() { ui.gearDraft = null; render(); },
-  gearUndoTop() { actions.gearReset(); },
-  gearSaveTop() { actions.gearSave(); }, // the same save, offered right under the quick setups so a phone never has to scroll for it
+  skillsNone() { const d = draft(); d.skills = []; d.skillsAnswered = true; render(); },
   gearPreset(el) {
     const d = draft(), name = el.dataset.p, u = d.unit;
     d.gear = PG.GEAR_IDS.filter(g => presetGear({ equipment: name }).includes(g));

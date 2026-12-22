@@ -670,7 +670,7 @@ function sportFinisher(a, gear, room, held = heldAreas(a)) {
 }
 /**
  * Everywhere the player must not be loaded right now: the injuries they ticked and the areas a pain log stops (pain-rules.mjs
- * stopAreas). Every picker below reads this one list. Until 7.98.0 the metcon, power, skill, Olympic and strongman pickers read the
+ * stopAreas). Every picker below reads this one list. Until 8.0.0 the metcon, power, skill, Olympic and strongman pickers read the
  * ticked injuries only, so a severe knee pain logged an hour ago still got box jumps and lunge circuits.
  */
 /** painKey()s of the lifts a resting joint keeps out of the program and of every swap list. */
@@ -1482,7 +1482,7 @@ const KEYWORD_FLAGS = [
   [/deadlift|good morning|barbell row|bent.over|clean/i, ["Low back"]], [/back squat|^squats?$|front squat/i, ["Knee", "Low back"]],
   [/lunge|jump|pistol|leg extension|split squat/i, ["Knee"]], [/skull|close.grip|tricep extension/i, ["Elbow"]],
   [/^(?!neutral-wrist)(?!.*forearm plank).*(push.?up|handstand|burpee|plank|mountain climbers?)/i, ["Wrist"]],
-  // Conditioning and event work (7.98.0): these names are not lifts in the catalog, so what they load is said here.
+  // Conditioning and event work (8.0.0): these names are not lifts in the catalog, so what they load is said here.
   [/sprint/i, ["Knee", "Hip", "Low back", "Abdomen", "Chest"]], [/\bjump(s|ing)?\b/i, ["Hip"]], [/dead hang/i, ["Shoulder", "Elbow", "Wrist"]], [/farmer/i, ["Low back", "Chest"]], [/wrist curl|grip trainer/i, ["Wrist"]],
   [/sit.?ups?\b|flutter kicks?|\bsuperman\b/i, ["Low back"]], [/chest pass|(ball|chest) throw/i, ["Shoulder", "Elbow", "Wrist", "Chest", "Abdomen"]], [/\bhard\b.*\beasy\b|tabata|amrap|emom|chipper/i, ["Abdomen", "Chest"]],
   [/shrug/i, ["Neck"]], [/hip thrust|sumo/i, ["Hip"]],

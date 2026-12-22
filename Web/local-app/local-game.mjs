@@ -301,7 +301,7 @@ export function calculateStreak(sessions, today = new Date()) {
   return n;
 }
 /**
- * The streak to show, everywhere (7.98.0). The game's own streak counts, with banked freezes and talent shields, but it is only
+ * The streak to show, everywhere (8.0.0). The game's own streak counts, with banked freezes and talent shields, but it is only
  * stored when a workout is logged, so it has to be read as of today or a streak that ended last week still shows. Imported
  * history has no game streak; there the plain day count is used. Returns { days, freezes }.
  */

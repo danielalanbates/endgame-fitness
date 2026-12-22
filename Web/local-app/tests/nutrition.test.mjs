@@ -216,7 +216,7 @@ test("miss streak counts days missing any named meal, ending yesterday", () => {
   };
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"]);
   assert.deepEqual(N.missRun(log, N.defaultNutritionSettings(), "2026-12-21"), [], "a full day breaks the run");
-  // 7.98.0: nobody misses a day before they start. A new diary used to open on a 365-day miss streak.
+  // 8.0.0: nobody misses a day before they start. A new diary used to open on a 365-day miss streak.
   assert.deepEqual(N.missRun({}, N.defaultNutritionSettings(), "2026-12-23"), [], "an empty diary has missed nothing");
   assert.deepEqual(N.missRun({ "2026-12-21": [{ meal: "Lunch", kcal: 1 }] }, N.defaultNutritionSettings(), "2026-12-23"), ["2026-12-22", "2026-12-21"], "starts at the first day with food");
   assert.equal(N.missRun({ "2024-01-01": [{ meal: "Lunch", kcal: 1 }] }, N.defaultNutritionSettings(), "2026-12-23").length, 365, "capped, never infinite");

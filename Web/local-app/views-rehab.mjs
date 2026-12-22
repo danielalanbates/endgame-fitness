@@ -14,7 +14,7 @@ export const REHAB_NOTE = "Made by software, not a physical therapist, and not m
 
 const gearNow = t => (t.customProgram?.config ? PM.ownedGear(t.customProgram) : []);
 const active = t => Object.entries(t.programming?.rehab || {}).filter(([, p]) => !RH.isBlocked(p));
-const flagText = (area, flags) => (flags || []).map(f => RH.flagsFor(area).find(([id]) => id === f)?.[1] || f);
+const flagText = (area, flags) => (flags || []).map(f => RH.flagLabel(area, f));
 
 function reportsFor(t, area, now) {
   const readings = PH.checkinReadings(t.sessions, Math.floor(now / 1000));
@@ -70,7 +70,7 @@ function intake(d) {
   ${group("How sore is it?", RH.SORENESS.map(([v, l]) => chip("rehabSore", v, l, d.sore === v)).join(""))}
   ${group("How long has it hurt?", RH.SINCE.map(([v, l]) => chip("rehabSince", v, l, d.since === v)).join(""))}
   ${group("Is any of this true?", RH.flagsFor(d.area).map(([v, l]) => chip("rehabFlag", v, l, (d.flags || []).includes(v))).join(""))}
-  ${(d.flags || []).length ? `<p class="safety-note">${I("warning")} See a clinician before you load it. ${d.flags.includes("cauda") ? "Get care today. " : ""}Until then your program leaves this joint out.</p>` : ""}`;
+  ${RH.warningsOf(d).length ? `<p class="safety-note">${I("warning")} See a clinician before you load it. ${(d.flags || []).includes("cauda") ? "Get care today. " : ""}Until then your program leaves this joint out.</p>` : ""}`;
 }
 export const newIntake = area => ({ area: RH.hasPlan(area) ? area : null, sore: "moderate", since: "new", flags: [] });
 const draft = () => (ui.sheet?.name === "rehabStart" ? ui.sheet : ui.onboarding?.injured || null);
@@ -83,7 +83,7 @@ export const setupReady = o => !!o.injured?.area;
 function startSheet(s) {
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Start rehab</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   ${intake(s)}<p class="caption">${REHAB_NOTE}</p>
-  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="rehabBegin" ${s.area ? "" : "disabled"}>${(s.flags || []).length ? "Save" : "Start Rehab"}</button></footer></div></div>`;
+  <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="rehabBegin" ${s.area ? "" : "disabled"}>${RH.warningsOf(s).length ? "Save" : "Start Rehab"}</button></footer></div></div>`;
 }
 
 // ---------- The score ----------

@@ -203,3 +203,12 @@ test("a joint rests from every lift that loads it in the first stage, and for as
   assert.ok(lifts("Knee", { sore: "moderate", since: "weeks" }, 3).some(n => squat.test(n)), "joint-friendly leg work comes back in later stages");
   assert.ok(lifts("Knee", { sore: "moderate", since: "weeks" }).length >= 8, "the rest of the body still trains");
 });
+
+test("severe pain that just started gets a clinician first, not exercises", () => {
+  const plan = RH.startPlan({ sore: "severe", since: "new" });
+  assert.ok(RH.isBlocked(plan)); assert.deepEqual(plan.flags, ["acute"]); assert.deepEqual(RH.movesFor("Knee", plan, []), []);
+  assert.match(RH.flagLabel("Knee", "acute"), /^Severe pain/);
+  assert.equal(RH.isBlocked(RH.normalizeRehab({ Knee: plan }, ["Knee"]).Knee), true, "it is still held after a save");
+  for (const [sore, since] of [["severe", "weeks"], ["moderate", "new"], ["mild", "new"]]) assert.equal(RH.isBlocked(RH.startPlan({ sore, since })), false, `${sore}, ${since}`);
+  assert.ok(!RH.flagsFor("Knee").some(([id]) => id === "acute"), "it follows from the answers, so it is not a box to tick");
+});

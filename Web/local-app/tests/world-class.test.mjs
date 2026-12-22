@@ -1,4 +1,4 @@
-// world-class.test.mjs — 7.98.0: one streak number, honest starting loads, no made-up body numbers, readable colours.
+// world-class.test.mjs — 8.0.0: one streak number, honest starting loads, no made-up body numbers, readable colours.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import test from "node:test";
 import assert from "node:assert/strict";

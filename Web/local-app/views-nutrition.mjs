@@ -97,7 +97,7 @@ export function syncLine() {
 const dispWeight = kg => kg == null ? "" : unit() === "kg" ? `${Math.round(kg * 10) / 10} kg` : `${Math.round(kg * 2.20462 * 10) / 10} lb`;
 export function nutritionProfile() {
   const t = T(), g = G(), p = t.profile || {};
-  // Numbers a skipped setup made up are not this person's: they count as missing, so the page asks for them (7.98.0).
+  // Numbers a skipped setup made up are not this person's: they count as missing, so the page asks for them (8.0.0).
   const guess = k => !!p.assumed?.includes(k);
   const lb = guess("weight") ? 0 : Number(p.weight || p.initialWeight || g.bodyWeight) || 0;
   const out = {
