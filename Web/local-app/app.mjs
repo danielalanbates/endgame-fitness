@@ -2,7 +2,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
 import { thinking } from "./thinking.mjs";
-import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog, retryPendingSync, syncPending } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, syncSocialProfile, syncPainLog, retryPendingSync, syncPending, markSyncPending, isLinked, linkedName, linkAccountTo } from "./core.mjs";
 import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
@@ -259,6 +259,10 @@ function sheets() {
   const s = ui.sheet;
   if (!s) return "";
   if (s.name === "account") return accountSheet();
+  if (s.name === "deleteAccount") return `<div class="sheet-wrap"><div class="sheet small form"><header><h2>Delete your account?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+    <p>This deletes your saved workouts, answers, food diary, friends and groups from your Endgame account, on every device you sign in on. It can't be undone.</p><p class="caption">What is on this device stays here. Your BatesAI membership is not deleted.</p>
+    <label class="field">Type DELETE to confirm<input name="delConfirm" autocomplete="off" autocapitalize="characters"></label>
+    <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="deleteAccount">Delete My Account</button></footer></div></div>`;
   if (s.name === "talents") return talentsSheet();
   if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>${I("confetti")} LEVEL UP!</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
@@ -466,7 +470,8 @@ function accountSheet() {
   return `<div class="sheet-wrap"><div class="sheet"><header><h2>Player</h2><button class="btn primary sm" data-act="closeSheet">Done</button></header>
   <section class="form"><h3>Player</h3><div class="row-between">${badge(p, 48)}<b>${esc(p?.name)}</b><button class="btn sm" data-act="editPlayer" data-id="${p?.id}">Edit</button></div>
   <button class="btn" data-act="switchPlayer">Switch player</button>
-  ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
+  ${ui.user && cur() && !isLinked() ? `<p class="caption">Your account saves <b>${esc(linkedName())}</b>. ${esc(p?.name)} is saved on this device only.</p><button class="btn" data-act="linkAccount">Use My Account for ${esc(p?.name)}</button>` : ""}
+  ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button><button class="btn" data-act="deleteAccountOpen">Delete My Endgame Account</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
   <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Takes your program, training log and food diary with you.</p><div class="row"><button class="btn" data-act="shortcuts">Keyboard shortcuts…</button></div><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">Saves this player's whole history. Import it on any device.</p></section>
   <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
   <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
@@ -541,7 +546,6 @@ function route() {
 }
 export function selectPlayer(id) {
   store.currentPlayerId = id;
-  if (ui.user) store.membershipLinks[ui.user.membership_user_id || ui.user.id] = id;
   persist(); ui.sheet = null; route(); handleDeepLinks();
 }
 // Replacing the DOM blurs a focused input, and a changed number box fires "change" on blur: that handler's render must
@@ -723,6 +727,18 @@ Object.assign(actions, {
       note(`Move file downloaded (${Object.keys(keys).length} saved items). Open the new address and import it there.`);
     } catch { note("Export failed."); }
   },
+  linkAccount() {
+    const p = cur(); if (!p || !confirm(`Use your account for ${p.name}?\n\nIt stops saving ${linkedName()}. The workouts already in the account are added to ${p.name}.`)) return;
+    if (linkAccountTo(p.id)) saveAnswersToAccount({ edited: false, reason: "workouts" }).finally(render);
+  },
+  deleteAccountOpen() { openSheet("deleteAccount", {}); },
+  async deleteAccount() {
+    if (val("delConfirm").trim().toUpperCase() !== "DELETE") return note("Type DELETE to confirm.");
+    try { await api("account", "DELETE", { confirm: "DELETE" }); }
+    catch { return note("Couldn't delete it. Check your connection and try again."); }
+    ui.user = null; ui.cloud = null; ui.cloudStatus = ""; ui.srv = {}; ui.social = null; markSyncPending(false); closeSheet(); render();
+    note("Your Endgame account is deleted. This device still has its own copy.");
+  },
   async signOut() { try { await api("logout", "POST", {}); } catch {} try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
     const box = el.closest(".stepper"), input = box.querySelector("input"), out = box.querySelector("output");
@@ -742,7 +758,7 @@ const changes = {
     if (el.name === "bgAlerts" && el.checked) askForAlerts(); // the phone's own permission question, from this tap (7.58.0)
     if (el.name === "keepAwake") render();
   },
-  isPublic(el) { G().isPublic = el.checked; persist(); },
+  isPublic(el) { G().isPublic = el.checked; saveAnswersToAccount(); }, // the board reads it from the account, so it has to get there
   avColor(el) { if (G().avatar) { G().avatar.skinColor = el.value; G().avatar = AV.evolved(G().avatar, G().level, G().totalVolume); persist(); render(); } },
   async importWorkouts(el) {
     const text = await el.files[0]?.text(); if (!text) return;
@@ -822,9 +838,11 @@ async function doCheckAuth() {
     if (!id || !store.players.some(p => p.id === id)) {
       const legacy = store.players.find(p => p.legacyAccountId === ui.user.id);
       if (legacy) id = legacy.id;
-      else if (!Object.keys(store.membershipLinks).length && store.currentPlayerId) id = store.currentPlayerId;
-      else if (!store.currentPlayerId) id = L.addPlayer(store, { name: L.validatePlayerName(store, ui.user.display_name) ? ui.user.display_name + " 2" : ui.user.display_name }).id;
-      else id = store.currentPlayerId;
+      else if (store.currentPlayerId && !Object.values(store.membershipLinks).includes(store.currentPlayerId)) id = store.currentPlayerId;
+      else { // nobody here yet, or the player on screen belongs to someone else's account: this account gets its own player
+        id = L.addPlayer(store, { name: L.validatePlayerName(store, ui.user.display_name) ? ui.user.display_name + " 2" : ui.user.display_name }).id;
+        store.currentPlayerId = id;
+      }
       store.membershipLinks[key] = id; persist();
     }
     if (!store.currentPlayerId) store.currentPlayerId = id;

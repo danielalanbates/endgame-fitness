@@ -83,7 +83,8 @@ test("leaderboards are bodyweight-normalized and exclude cheats", async () => {
   const board = (await call(DB, a, "social/leaderboard?scope=friends&metric=relVolume")).body;
   assert.deepEqual(board.entries.map((e) => e.name), ["Ada", "Bea", "Cy"]);
   assert.equal(board.entries[2].value, 0);
-  assert.equal(board.entries[2].scores.flagged, 1);
+  assert.deepEqual(board.entries[2].scores, { prs: 0 }, "others see the score and the records, never why a workout did not count");
+  assert.equal((await call(DB, c, "social/leaderboard?scope=friends&metric=relVolume")).body.entries.find((e) => e.me).scores.flagged, 1);
   assert.equal((await call(DB, a, "social/leaderboard?scope=group&metric=dots")).body.inGroup, false);
   assert.equal((await call(DB, a, "social/leaderboard?scope=world")).status, 400);
 });

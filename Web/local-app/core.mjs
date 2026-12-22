@@ -29,12 +29,22 @@ export async function loadCloud() {
   catch (e) { ui.cloud = null; ui.cloudError = e.status === 401 ? false : true; }
   return ui.cloud;
 }
+const accountKey = () => (ui.user ? ui.user.membership_user_id || ui.user.id : null);
+/**
+ * Is this the player the signed-in account belongs to? On a shared device only that player's answers and workouts go to the
+ * account; everyone else's stay on the device. True when signed out or not linked yet, so nothing else has to ask first.
+ */
+export const isLinked = (id = store.currentPlayerId) => { const k = accountKey(); return !k || !store.membershipLinks?.[k] || store.membershipLinks[k] === id; };
+/** Name of the player the account belongs to, or "" when it isn't linked. */
+export const linkedName = () => store.players.find(p => p.id === store.membershipLinks?.[accountKey()])?.name || "";
+/** The player chose to make this the account's player (Settings). Never done by just switching players. */
+export function linkAccountTo(id) { const k = accountKey(); if (!k || !store.players.some(p => p.id === id)) return false; store.membershipLinks[k] = id; ui.cloud = null; ui.lastSocialProfileSig = null; persist(); return true; }
 /**
  * Pain log sync (signed in): pushes this device's unsynced entries and deletions, then adds entries the account has
  * that this device lacks. Entries are never edited, so the id is the whole merge key.
  */
 export async function syncPainLog(playerId = store.currentPlayerId) {
-  if (!ui.user || !playerId) return false;
+  if (!ui.user || !playerId || !isLinked(playerId)) return false;
   const t = L.training(store, playerId);
   try {
     for (const e of (t.pain || []).filter(x => !x.synced)) {
@@ -56,7 +66,7 @@ export async function syncPainLog(playerId = store.currentPlayerId) {
 }
 export async function syncSocialProfile() {
   const p = cur(), t = T();
-  if (!ui.user || !p || !(t.profile?.weight > 0)) return false;
+  if (!ui.user || !p || !isLinked(p.id) || !(t.profile?.weight > 0)) return false;
   const kg = Math.min(300, Math.max(30, Math.round(Number(t.profile.weight) * 0.45359237 * 10) / 10));
   const sex = t.programming?.sex === "female" ? "f" : "m";
   const sig = `${kg}:${sex}`;
@@ -77,12 +87,20 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
   const p = cur();
   if (!p) return false;
   if (edited) { L.training(store, p.id).answersAt = Date.now(); persist(); }
-  if (!ui.user) return false;
+  if (!ui.user || !isLinked(p.id)) return false; // someone else on this device: theirs stays here
   markSyncPending(true); // cleared below once the account has it; a phone with no signal keeps it and retries (7.58.0)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
-    if (attempt > 0 && cloud.state?.players?.[0]) {
-      AS.mergeCloudSessions(store, p.id, cloud.state.players[0]); relinkHistory();
+    const known = !!ui.cloud, cloud = ui.cloud || (await loadCloud()) || { state: null, revision: 0 };
+    // A copy just read from the account can be newer than this device: another phone or laptop saved while this one was away.
+    // Take what is newer there first, so a late upload never puts old answers, corrected workouts or deleted ones back.
+    if (!known && cloud.state?.players?.[0]) {
+      const theirs = cloud.state.players[0];
+      AS.mergeCloudSessions(store, p.id, theirs); relinkHistory();
+      if (AS.syncDecision(store, p.id, theirs) === "pull" && AS.adoptAnswers(store, p.id, AS.mapLegacyPlayer(theirs))) {
+        const t = L.training(store, p.id);
+        if (t.active) t.programModel = 0; // rebuilt once the workout in progress is finished
+        else PM.buildFromAnswers(t, t.programming, Date.now(), { continueMeso: true });
+      }
       persist();
     }
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
@@ -237,6 +255,7 @@ export function makeExercise(nameOrPlan) {
 
 /** Sign-in status line: truthful, never "Offline" when the browser is online. */
 export function statusText() {
+  if (ui.user && cur() && !isLinked()) return `Saved on this device only. Your account saves ${linkedName()}.`;
   if (ui.user) return `Signed in as ${ui.user.display_name}` + (ui.cloudStatus ? ` · ${ui.cloudStatus}` : "");
   return "Saved on this device";
 }

@@ -16,7 +16,10 @@ import {
   byId,
 } from "../../_lib/endgame-engine.mjs";
 import { coachSummary } from "../../_lib/coach-summary.mjs";
-const ORIGIN = "https://batesai.org";
+import { publicName } from "../../_lib/names.mjs";
+// Every address the app is served from. A save from an address missing here is refused, so a new domain must be added
+// before the app moves to it.
+export const ORIGINS = new Set(["https://endgamefitness.app", "https://www.endgamefitness.app", "https://batesai.org"]);
 const now = () => Math.floor(Date.now() / 1000);
 const random = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
@@ -58,7 +61,7 @@ async function session(request, env) {
   const token = authToken(request);
   if (!token) return null;
   const identity = await env.DB.prepare(
-    "SELECT u.id AS membership_user_id, COALESCE(NULLIF(u.name,''),u.email) AS display_name,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+    "SELECT u.id AS membership_user_id, u.name AS name,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
   )
     .bind(await hash(token), now())
     .first();
@@ -71,7 +74,7 @@ async function session(request, env) {
     .first();
   if (!link) {
     const id = crypto.randomUUID();
-    const displayName = String(identity.display_name || "BatesAI member").trim().slice(0, 80) || "BatesAI member";
+    const displayName = publicName(identity.name, id);
     const memberKey = `batesai:${identity.membership_user_id}`;
     await env.DB.prepare(
       "INSERT INTO ef_accounts(id,facebook_id,display_name,friend_code,created_at) VALUES(?,?,?,?,?) ON CONFLICT(facebook_id) DO NOTHING",
@@ -94,7 +97,7 @@ async function session(request, env) {
       .bind(identity.membership_user_id)
       .first();
   }
-  const displayName = String(identity.display_name || link.display_name || "BatesAI member").trim().slice(0, 80) || "BatesAI member";
+  const displayName = publicName(identity.name || link.display_name, link.id);
   if (link.display_name !== displayName) {
     await env.DB.prepare("UPDATE ef_accounts SET display_name=? WHERE id=?")
       .bind(displayName, link.id)
@@ -123,7 +126,7 @@ export async function accountPicture(db, membershipUserId) {
 }
 export function validMutation(request) {
   return (
-    request.headers.get("Origin") === ORIGIN &&
+    ORIGINS.has(request.headers.get("Origin")) &&
     request.headers.get("Content-Type")?.startsWith("application/json")
   );
 }
@@ -482,7 +485,7 @@ export async function onRequest({ request, env, params }) {
         if (!row.accepted) {
           (row.recipient === user.id ? incoming : outgoing).push({
             id: row.id,
-            name: row.display_name,
+            name: publicName(row.display_name, row.id),
           });
           continue;
         }
@@ -494,7 +497,7 @@ export async function onRequest({ request, env, params }) {
         const week = p ? weeklySessions(p) : [];
         friends.push({
           id: row.id,
-          name: row.display_name,
+          name: publicName(row.display_name, row.id),
           ...s,
           weeklyDays: new Set(week.map((s) => s.day)).size,
           weeklySets: week.reduce((n, s) => n + completedSets(s).length, 0),
