@@ -335,13 +335,16 @@ export function nutritionView() {
  *  Missed days count as over target for fat and carbs — the strip is the accountability. */
 function missLine(d, s, v) {
   if (v?.safety?.allow?.streaks === false) return "";
-  const tk = today(), names = N.mealNames(s);
+  const tk = today(), names = N.mealNames(s), first = N.logStart(d.log);
   const full = rows => names.every(n => (rows || []).some(e => e.meal === n));
   const keyOf = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
   const dots = [];
   for (let i = 6; i >= 0; i--) {
     const dt = new Date(tk + "T12:00:00"); dt.setDate(dt.getDate() - i);
-    const key = keyOf(dt), done = full(d.log[key]);
+    const key = keyOf(dt);
+    // Before the diary began there is nothing to miss: hollow dots, never counted.
+    if (first && key < first) { dots.push(`<i class="pre" title="${key}: before you started logging"></i>`); continue; }
+    const done = full(d.log[key]);
     const st = done ? "on" : i === 0 ? "today" : "miss";
     const words = done ? "fully logged" : i === 0 ? "today, in progress" : "missed — counted as over target";
     dots.push(`<i class="${st}" title="${key}: ${words}"></i>`);

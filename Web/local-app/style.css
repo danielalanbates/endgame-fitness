@@ -1088,6 +1088,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-week i.on { background: var(--green); }
 .nut-week i.miss { background: var(--red); }
 .nut-week i.today { background: transparent; outline: 2px solid var(--accent); outline-offset: 1px; }
+.nut-week i.pre { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .nut-week small { margin-left: auto; color: var(--muted); }
 .nut-miss { font-size: .87rem; }
 /* Photo check-in: previews are shown once for marking and never stored. */

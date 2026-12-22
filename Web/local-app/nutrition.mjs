@@ -259,14 +259,19 @@ export function planDay(targets, settings, foods = FOODS) {
 /** Days ending yesterday that were never fully logged, newest first. A day counts when every named
  *  meal has at least one entry — a day missing a meal counts as missed, and missed days are treated
  *  as over target for fat and carbs. Pure. */
+/** The first day with any food logged, or null for a diary that has never logged. Days
+ *  before this are before the diary began: never misses, never over target. */
+export function logStart(log) {
+  const days = Object.keys(log || {}).filter(k => (log[k] || []).length).sort();
+  return days.length ? days[0] : null;
+}
 export function missRun(log, settings, todayKey) {
   const names = mealNames(settings);
   const covered = rows => names.every(n => (rows || []).some(e => e.meal === n));
   // The streak only counts days since logging began: with no log at all there is no
   // streak, and a new diary's first partial day is a 1-day streak, not a year of misses.
-  const days = Object.keys(log || {}).filter(k => (log[k] || []).length).sort();
-  if (!days.length) return [];
-  const first = days[0];
+  const first = logStart(log);
+  if (!first) return [];
   const out = [];
   const d = new Date(todayKey + "T12:00:00");
   d.setDate(d.getDate() - 1);

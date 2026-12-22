@@ -5,6 +5,12 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.97.5] - 2026-12-21: Days before the diary began are never misses
+
+### Fixed
+- The 7-day strip showed red miss dots for days before the user ever logged, and a new diary could read as over target. Days before the first logged day are hollow dots now: never a miss, never counted as over target.
+- The Terms page is included in the web build (it returned a 404 because the build allowlist did not ship it).
+
 ## [7.97.4] - 2026-12-21: Terms of use with the AI and no-liability clauses
 
 ### Added
