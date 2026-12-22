@@ -61,9 +61,9 @@ test("sleep logging lives on Home with claim-under-Quests copy", () => {
 
 test("no-goal food is chosen by the app, naming priorities and body fat", () => {
   const rec = D.recommend({ kind: "muscle", goalName: null, markers: { band: "elevated", bodyFat: 24, bmi: 27 }, profile: { resistanceTraining: true, trainingYears: 3 }, kg: 82, safety: { allow: {} }, choice: "auto", priorities: ["muscle", "strength"] });
-  assert.match(rec.why[0], /Chosen by the app/);
-  assert.match(rec.why[0], /muscle|building muscle/i);
-  assert.match(rec.why[0], /24%/);
+  assert.match(rec.why[0], /You train for .*building muscle/i);
+  assert.match(rec.why.join(" "), /24%/);
+  assert.equal(rec.why.join(" ").match(/24%/g).length, 1, "the body figure is said once");
   assert.doesNotMatch(rec.why.join(" "), /No goal picked yet/);
   assert.match(read("diet.mjs"), /Chosen by the app \(recommended\)/);
 });

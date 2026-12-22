@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.101.0] - 2026-12-22: Swap any food
+
+### Added
+- Swap, next to every food in your meal plan and your food diary. Pick protein, carbs or fat; the foods people usually eat at that meal come first, then the ones you log there yourself. The amount is worked out for you, in eggs, slices and cups where that makes sense.
+
+### Changed
+- One nutrition goal card in place of two, and "How this was worked out" says each thing once.
+
+### Fixed
+- Food rules now catch foods whose name does not say what is in them. With a milk allergy: mozzarella, parmesan, queso, alfredo and pizza. Also more fish and shellfish for vegetarian and vegan, flour for gluten, and dishes such as pancakes (egg), paella (shellfish) and Snickers (peanut, milk). Always read the label.
+
 ## [7.100.2] - 2026-12-22: Your account saves again
 
 ### Fixed

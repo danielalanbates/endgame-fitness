@@ -5,6 +5,15 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 18, 2026.
 
+## 2026-12-21: Food swaps, one goal card, wider food rules (7.101.0)
+
+- Daniel: "the how this worked out section has duplicative info. and i want the ability to press swap next to any item that the meal planner placed in my diary, even after i placed it. i should easily be able to swap proteins / carbs / fats. and each meal should sort them by relevance."
+- `food-swaps.mjs` (pure): `STAPLES` (44 foods, values copied from `foods-usda.json`), `FIT` (role, then food, then four digits: breakfast, lunch, dinner, snack, 0 to 3), `swapOptions` (order: how usual at that meal, what the player logs at that meal in the last 60 days, how close the calories land), `swapAmount` (a protein for a protein keeps the protein and stops at 25% more calories, everything else keeps the calories; counted foods land on whole or half units), `swapRow`. To add a food: a row in `STAPLE_ROWS` and its four digits in `FIT`.
+- `views-nutrition.mjs`: `swapButton` in `mealsTable` and `planTable`, sheet `nutSwap`. Diary rows the planner writes now carry `role` and `foodId`; older rows are matched by name. `swapPlanRow` (one blind swap) is gone.
+- `goalCard` holds what the goal card and the block card both said. `facts` removes repeats.
+- `diet-rules.mjs`: longer term lists, plus `usually` (dishes normally made with an allergen) and `free` (claims that settle it). `usually` is skipped when the food has an ingredient list. Checked against all 12,881 names in the food table: the milk, egg, shellfish and vegan lists miss none of the names a keyword sweep finds.
+- Not tested: a real phone, Safari. The meal ratings in `FIT` are judgment, not data.
+
 ## 2026-12-21: Account saves and privacy (7.100.2)
 
 - **Every write from endgamefitness.app was refused with 403 since the domain move (7.86.0)**: `validMutation` compared `Origin` with batesai.org only. It now uses the exact list `ORIGINS` in `Server/functions/api/endgame/[[path]].js`. Add a new domain there before the app moves to it. The dev server rewrites `Origin`, which is why local runs never showed it; `Server/tests/account-devices.test.mjs` sends every origin to the real handler.

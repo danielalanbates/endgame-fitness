@@ -1344,3 +1344,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
   .workout .sets.rated.angled > :is(.sethead, .setrow), .workout.condensed .sets.rated.angled > :is(.sethead, .setrow) { grid-template-columns: 40px 120px minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) var(--ctl) 40px; }
   .workout .setrow .rpe-pick.rir-step { grid-template-columns: 48px minmax(0, 1fr) 48px; gap: 6px; }
 }
+
+/* Swap a food in the diary or the plan */
+.nut-swap { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; margin-left: 8px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--accent-text); font-size: .78rem; font-weight: 600; white-space: nowrap; vertical-align: middle; cursor: pointer; }
+.nut-swap:hover { border-color: var(--accent); }
+.nut-swap svg { width: 14px; height: 14px; }
+.nut-swap-list { display: grid; gap: 6px; margin: 10px 0; }
+.nut-swap-list .row-btn { min-height: 52px; }
+.nut-swap-list small { display: block; color: var(--muted); }
+.nut-goal details { margin-top: 10px; }
+@container nutmain (max-width: 600px) { .nut-table .food small { display: inline-block; margin-right: 8px; } .nut-table .food span { display: block; } .nut-swap { margin: 4px 0 2px; } }
+.nut-goal > .btn { margin: 4px 0; }
