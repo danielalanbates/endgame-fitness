@@ -223,17 +223,24 @@ const bar = (label, have, want, unitName, color = null) => {
 export const MACRO_COLORS = Object.freeze({ protein: "var(--blue)", fat: "var(--orange)", carbs: "var(--green)", fiber: "var(--cyan)" });
 const LIMITS = { sugar: ["Added sugar", "sugar", kcal => kcal * 0.1 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
 
-/** Your nutrition goal: its own goal, not your training goal. Train for strength while cutting, or any mix. */
+/** Your nutrition goal: its own goal, not your training goal. Train for strength while cutting, or any mix.
+ *  One goal only: the block your food is set for. When the app's fresh pick disagrees, it is offered
+ *  as a switch, never shown as a second goal. */
 function goalCard(d, v) {
   const s = d.settings;
   if (!v || v.missing?.length) return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3></div><p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
-  const auto = (s.pursue || "auto") === "auto", rec = v.rec;
-  const name = auto ? `App's pick: ${rec.headline}` : D.PURSUE.find(([id]) => id === s.pursue)?.[1] || s.pursue;
+  const auto = (s.pursue || "auto") === "auto", rec = v.rec, base = v.kind === "baseline";
+  const name = base ? "Baseline: measuring what you burn" : `${D.BLOCK_NAMES[v.kind]}${v.block.weeks ? ` · week ${v.weeksIn} of ${v.block.weeks}` : ""}`;
+  const agrees = rec.kind === v.kind || base;
+  const reason = !auto ? `${D.PURSUE.find(([id]) => id === s.pursue)?.[1] || s.pursue}: your choice.`
+    : base ? `Then: ${rec.headline}.`
+    : agrees ? rec.why[0] || ""
+    : `${rec.headline} would suit you better now. ${rec.why[1] || rec.why[0] || ""}`;
   const next = (v.roadmap || []).find(r => !r.now);
-  return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3><button class="btn sm" data-act="nutGoalOpen">Change</button></div>
+  return `<section class="card nut-goal"><div class="row-between"><h3>${I("target")} Your nutrition goal</h3><span class="inline"><button class="btn sm" data-act="nutGoalOpen">Change</button>${auto && !agrees ? ` <button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button>` : ""}</span></div>
   <p class="nut-headline">${esc(name)}</p>
-  <p class="caption">${esc(rec.why[0] || "")}</p>
-  ${next ? `<p class="caption">After this: ${esc(next.name)}${next.weeks ? ` · ${next.weeks} wk` : ""}.</p>` : ""}</section>`;
+  <p class="caption">${esc(reason)}</p>
+  ${next && !base ? `<p class="caption">After this: ${esc(next.name)}${next.weeks ? ` · ${next.weeks} wk` : ""}.</p>` : ""}</section>`;
 }
 const GOAL_BLURBS = {
   auto: "The app picks from your training, priorities and body figures, and says why.",
@@ -713,6 +720,7 @@ Object.assign(actions, {
   nutGoalOpen() { openSheet("nutGoal"); },
   nutGoalPick(el) {
     state().settings.pursue = el.dataset.v || "auto";
+    ui.nutritionPlan = [];
     commit(); closeSheet(); note("Nutrition goal updated.");
   },
   nutMealFocus(el) {

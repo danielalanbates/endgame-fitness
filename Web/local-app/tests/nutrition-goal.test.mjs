@@ -62,13 +62,45 @@ test("the plan skips eaten meals and sizes the rest to what is left", () => {
   assert.deepEqual(N.planDay(T, SET, N.FOODS, allEaten), [], "a fully eaten day plans nothing");
 });
 
-test("the goal card shows the app pick or the chosen goal, separate from training", () => {
+test("the goal card shows one goal: the block the food is set for", () => {
   player({ pursue: "auto" });
-  const v = V.dietToday();
   assert.match(text(V.nutritionView()), /Your nutrition goal/);
-  assert.match(text(V.nutritionView()), /App's pick/);
+  assert.match(text(V.nutritionView()), /Baseline: measuring what you burn/);
+  assert.doesNotMatch(text(V.nutritionView()), /App's pick: /);
   player({ pursue: "lose" });
   assert.match(text(V.nutritionView()), /Lose fat/);
+  assert.match(text(V.nutritionView()), /your choice/);
+});
+
+test("a fresh block that matches the pick shows no switch; one that disagrees offers it", () => {
+  const withBlock = kind => {
+    player({ pursue: "auto" });
+    const key = "endgamefitness.nutrition.v1.p1", doc = JSON.parse(mem.get(key));
+    doc.plan = { block: { kind, start: today, weeks: kind === "lose" ? 12 : 4, key: "muscle|auto" } };
+    mem.set(key, JSON.stringify(doc));
+    ui.nutrition = null;
+  };
+  withBlock("gain"); // this profile's pick is a slow gain, so they agree
+  assert.doesNotMatch(text(V.nutritionView()), /Switch to/);
+  withBlock("maintain"); // holding weight while the app leans gain: offered as a switch
+  const html = text(V.nutritionView());
+  assert.match(html, /Maintenance/);
+  assert.match(html, /Switch to Lean gain/);
+  assert.match(html, /would suit you better now/);
+});
+
+test("the Switch button's handler swaps the block to the fresh pick", () => {
+  player({ pursue: "auto", bodyFatPct: 12 }); // lean: a surplus is allowed
+  const key = "endgamefitness.nutrition.v1.p1";
+  const before = JSON.parse(mem.get(key));
+  before.plan = { block: { kind: "maintain", start: today, weeks: 4, key: "muscle|auto" } };
+  mem.set(key, JSON.stringify(before));
+  ui.nutrition = null;
+  actions.nutPursue({ dataset: { v: "gain" } });
+  V.dietToday(); // the rebuild the thinking overlay triggers in the browser
+  const saved = JSON.parse(mem.get(key));
+  assert.equal(saved.settings.pursue, "gain");
+  assert.equal(saved.plan.block.kind, "gain", "a fresh block starts for the pick");
 });
 
 test("picking a goal in the sheet saves it as the nutrition goal", () => {

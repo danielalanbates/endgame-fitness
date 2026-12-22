@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.100.1] - 2026-12-22: One nutrition goal, not two
+
+### Fixed
+- The goal card shows the block your food is actually set for. When the app's fresh pick disagrees, it is offered as a switch with its reason, never as a second headline.
+
 ## [7.100.0] - 2026-12-22: Your nutrition goal, off-plan flags, plans that work around eating
 
 ### Added
