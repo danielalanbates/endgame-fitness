@@ -22,7 +22,7 @@ import { dayKey } from "./diet-dates.mjs";
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 23; // 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 24; // 24: weekly minimums come first — when a week still leaves a muscle a set short, the day's unused minutes go to it, then lifts above their own minimum, low-ranked add-ons and spare accessories make room; Minimum and Light keep every group's own floor; the audit counts core drills as core work (program-generator.mjs fitVolume/reclaim/generateCore); 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); }; // calendar days: a clock change is not 24 hours
 
@@ -391,9 +391,9 @@ export function fatigueFlagged(t) {
   return out;
 }
 /** Weekly sets per muscle group for every week of the mesocycle (what the Program page table shows). */
-export function mesoTable(program) {
-  return program.meso.weeks.map(wk => {
-    const days = PG.weekForMeso(program, wk.week);
+export function mesoTable(program, { hold = null } = {}) {
+  return program.meso.weeks.map(base => {
+    const wk = PG.heldWeek(program.meso, base, hold), days = PG.weekForMeso(program, wk.week, { hold });
     const sets = Object.fromEntries(Object.entries(PG.weeklySets({ days })).map(([g, n]) => [g, n / PG.lapShare(program.answers)])); // a days-on, days-off lap is not a week
     return { ...wk, phase: phaseFor(program.meso, wk.week)?.name || "", sets };
   });
@@ -443,8 +443,21 @@ export function setImplement(program, dayIndex, itemIndex, implement) {
   it.implement = implement;
   return p;
 }
-export function dayPlan(program, dayIndex, week) {
-  const d = PG.dayForWeek(program, dayIndex, week), base = program.days[dayIndex];
+/** How long a note from the Nutrition tab about a calorie deficit stays in force without being renewed. */
+export const ENERGY_DAYS = 10;
+/**
+ * The share of the mesocycle's added sets that still runs while food is in a deficit, or null when training runs as
+ * planned. The Nutrition tab leaves the note (t.energy = { state, ramp, day }) while the player is logging or weighing
+ * in during a cut; it lapses on its own after ENERGY_DAYS, so a diary that goes quiet stops steering the training.
+ */
+export function energyHold(t, now = Date.now()) {
+  const e = t?.energy;
+  if (!e || typeof e.day !== "string" || !(e.ramp >= 0 && e.ramp < 1)) return null;
+  const age = (now - Date.parse(e.day + "T12:00:00")) / 864e5;
+  return age > -2 && age <= ENERGY_DAYS ? e.ramp : null;
+}
+export function dayPlan(program, dayIndex, week, { hold = null } = {}) {
+  const d = PG.dayForWeek(program, dayIndex, week, { hold }), base = program.days[dayIndex];
   return d.items.map((it, i) => {
     const pm = it.kind === "warmup" && /^Warm-up: Practice Set of (.+?) \(/.exec(it.name || "");
     if (pm) {
@@ -473,7 +486,7 @@ export function dayPlan(program, dayIndex, week) {
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
 export function workoutPlan(t, dayIndex, now = Date.now()) {
   const pos = mesoPosition(t, now);
-  return dayPlan(t.customProgram, dayIndex, pos?.week || 1);
+  return dayPlan(t.customProgram, dayIndex, pos?.week || 1, { hold: energyHold(t, now) });
 }
 
 /** Starting-load seeds from the onboarding 5-rep maxes: [which 5RM, fraction of that lift's e1RM, equipment for rounding]. */

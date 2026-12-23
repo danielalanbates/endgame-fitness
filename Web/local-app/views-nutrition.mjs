@@ -9,6 +9,7 @@ import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
 import * as D from "./diet.mjs";
+import { AIMS, aimLabel, normalizeAims, normalizeThen } from "./diet-goals.mjs";
 import * as W from "./wearable.mjs";
 import * as NS from "./nutrition-sync.mjs";
 import { CONDITIONS, SCOFF_ITEMS } from "./diet-safety.mjs";
@@ -122,7 +123,7 @@ export function trainingContext() {
   const days = has ? a.daysPerWeek || 3 : 3;
   return {
     goalId: has ? a.pursuitGoal?.id || a.trackedGoal?.id || null : null, priorities: has ? a.priorities : [],
-    daysPerWeek: days, hoursPerWeek: days * (Number(a.sessionLength) || 60) / 60, trainingYears: has ? Number(a.trainingYears) || 0 : 0,
+    daysPerWeek: days, hoursPerWeek: days * (Number(a.sessionLength) || 60) / 60, trainingYears: has ? Number(a.trainingYears) || 0 : 0, intensity: has ? a.intensity : null,
     meso: pos ? { week: pos.week, total: pos.total, deload: pos.deload } : null,
     weekdays: has ? (trainingDays(a) || []).map(n => names.indexOf(n)).filter(n => n >= 0) : [1, 3, 5],
   };
@@ -145,7 +146,17 @@ export function dietToday() {
   const out = D.runDiet(docArg, { body: nutritionProfile(), training: trainingContext() }, today());
   if (docArg.health !== d.health) d.health = docArg.health; // a safety pause recorded on a fresh health screen
   if (out.changed) commit();
+  markEnergy(d, out);
   return out;
+}
+/** Tells training what food is doing this week (program-model.mjs energyHold): written while a cut is being followed, cleared when it is not. */
+function markEnergy(d, v) {
+  if (!cur()) return;
+  const t = T(), e = d.settings.trainWithFood !== false && !v.missing?.length ? v.energy : null, has = t.energy || null;
+  const want = e ? { state: e.state, ramp: e.ramp, day: today() } : null;
+  if (!want && !has || want && has && has.state === want.state && has.ramp === want.ramp && has.day === want.day) return;
+  if (want) t.energy = want; else delete t.energy;
+  persist(); saveSoon();
 }
 /** Targets to plan and hint against, or null when there are none to show. */
 const goalsOf = v => (v && !v.missing.length && v.targets.kcal > 0 ? v.targets : null);
@@ -252,14 +263,16 @@ function goalCard(d, v) {
   const rate = pace >= 0.1 && !slow ? ` · ${v.kind} about ${pace}% a week` : "";
   const urgent = off ? [] : [...new Set((v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message))];
   const screen = !!v.safety.needs?.screen, seen = new Set(urgent); // each fact once: the health check has its own line below
-  const facts = [...rec.why, ...(off ? [] : [`You burn about ${energy(v.tdee.kcal, s)} ${eu(s)} a day, ${v.tdee.source === "formula" ? "estimated from your body figures. Two or three weeks of logging makes it more accurate" : `measured from your food and weight over ${v.tdee.loggedDays} logged days`}.`]),
+  const also = v.aims || { aims: [], notes: [], tensions: [] };
+  const facts = [...rec.why, ...also.tensions.slice(1).map(x => x.text), ...also.notes.map(x => x.text), ...(off ? [] : [`You burn about ${energy(v.tdee.kcal, s)} ${eu(s)} a day, ${v.tdee.source === "formula" ? "estimated from your body figures. Two or three weeks of logging makes it more accurate" : `measured from your food and weight over ${v.tdee.loggedDays} logged days`}.`]),
     ...(v.safety.reasons || []).filter(r => !(screen && r.code === "unscreened")).map(r => r.message), ...(off ? [] : (v.plan.notes || []).filter(n => !(screen && UNSCREENED.test(n.text))).map(n => n.text))]
     .filter(x => x && !seen.has(x) && seen.add(x));
   const marks = v.markers.list.filter(m => !facts.some(f => f.includes(`${m.label} ${m.value}`))); // a figure already in the text is not listed again
   return `<section class="card nut-goal">${head(`<span class="inline">${auto && !base && rec.kind !== v.kind && rec.kind !== b.kind ? `<button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button> ` : ""}<button class="btn sm" data-act="nutGoalOpen">Change</button></span>`)}
   <p class="nut-headline">${esc(title)}</p>
   <p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>
-  ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<p>${esc(m)}</p>`).join("")}
+  ${also.aims.length ? `<p class="caption">Also: ${esc(also.aims.map(aimLabel).join(", "))}</p>` : ""}
+  ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<p>${esc(m)}</p>`).join("")}${also.tensions[0] ? `<p>${esc(also.tensions[0].text)}</p>` : ""}
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
   <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
   ${base ? `<button class="btn sm" data-act="nutSkipBaseline">Skip and start now</button>` : ""}
@@ -281,8 +294,10 @@ function nutGoalSheet() {
   const s = state().settings, cur = s.pursue || "auto";
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Nutrition goal</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   <p class="caption">Separate from your training goal: you can train for strength while eating to cut, or any mix. The app's pick follows your training, priorities and body figures.</p>
-  ${D.PURSUE.map(([id, label]) => `<button class="row-btn${cur === id ? " on" : ""}" data-act="nutGoalPick" data-v="${id}" aria-pressed="${cur === id}"><div><b>${esc(label)}</b><small>${esc(GOAL_BLURBS[id] || "")}</small></div></button>`).join("")}</div></div>`;
+  ${D.PURSUE.map(([id, label]) => `<button class="row-btn${cur === id ? " on" : ""}" data-act="nutGoalPick" data-v="${id}" aria-pressed="${cur === id}"><div><b>${esc(label)}</b><small>${esc(GOAL_BLURBS[id] || "")}</small></div></button>`).join("")}
+  <button class="btn" data-act="nutSheet" data-g="goal">Other aims, pace and what comes next</button></div></div>`;
 }
+function aimsChanged() { ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); render(); }
 /** The rows being swapped in: today's diary, or the plan on screen. */
 const swapRows = from => (from === "log" ? state().log[today()] || [] : ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || []);
 const SWAPS_SHOWN = 6;
@@ -559,7 +574,7 @@ const hintOf = (list, id) => { const h = list.find(x => x.id === id)?.hint; retu
 /** What each row in Settings says right now, and which sheet it opens. */
 const listed = names => names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
 const NUT_ROWS = [
-  ["goal", "Goal", ({ s }) => (s.pursue || "auto") === "auto" ? "Matches my training" : D.PURSUE.find(([v]) => v === s.pursue)?.[1] || ""],
+  ["goal", "Goal", ({ s }) => ((s.pursue || "auto") === "auto" ? "Matches my training" : D.PURSUE.find(([v]) => v === s.pursue)?.[1] || "") + (normalizeAims(s.aims).length ? ` + ${normalizeAims(s.aims).length} more` : "")],
   ["targets", "Daily targets", ({ s }) => s.targetMode === "manual" ? "My own numbers" : "Automatic"],
   ["meals", "Meals", ({ s }) => `${s.mealsPerDay} a day`],
   ["foods", "Foods to avoid", ({ s }) => {
@@ -579,10 +594,18 @@ export function nutritionSettingsCard() {
 const SHEET_BODY = {
   goal({ s, metric }) {
     const goalW = s.goalWeightKg ? Math.round((metric ? s.goalWeightKg : s.goalWeightKg * 2.20462) * 10) / 10 : "";
+    const mine = normalizeAims(s.aims), rest = AIMS.filter(a => !mine.includes(a.id)), then = normalizeThen(s.then, s.pursue) || "";
     return `${pick("Work toward", "pursue", D.PURSUE, s.pursue || "auto")}
     <label class="field">Goal weight (${unit()}, optional)<input type="number" name="nut_goalW" data-change="nutSetting" data-nut-weight value="${goalW}" step="0.5" min="30" max="700"></label>
+    ${s.pursue === "lose" ? `${pick("When I reach my goal weight", "then", [["", "Hold it"], ["gain", "Build muscle"], ["recomp", "Recomposition"]], then)}${then && !s.goalWeightKg ? `<p class="caption">Add a goal weight above and the switch happens by itself.</p>` : ""}` : ""}
+    <h4>Also matters to me</h4>
+    <p class="caption">Separate from your training goal. Add what matters, most important first. Each one adjusts your targets, and your goal card says how.</p>
+    ${mine.length ? `<ol class="rank-list" aria-label="Your other aims, most important first">${mine.map((id, i) => `<li class="rank-item ${i === 0 ? "top" : ""}"><span class="rank-n">${i + 1}</span><b>${esc(aimLabel(id))}</b>
+      <span class="rank-btns"><button type="button" class="btn sm" data-act="nutAimMove" data-v="${id}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(aimLabel(id))} up">${I("chevup")}</button><button type="button" class="btn sm" data-act="nutAimMove" data-v="${id}" data-d="1" ${i === mine.length - 1 ? "disabled" : ""} aria-label="Move ${esc(aimLabel(id))} down">${I("chevdown")}</button><button type="button" class="btn sm" data-act="nutAimDrop" data-v="${id}" aria-label="Remove ${esc(aimLabel(id))}">${I("close")}</button></span></li>`).join("")}</ol>` : ""}
+    ${rest.map(a => `<button type="button" class="row-btn" data-act="nutAimAdd" data-v="${a.id}" aria-label="Add ${esc(a.label)}"><div><b>${esc(a.label)}</b><small>${esc(a.blurb)}</small></div>${I("plus")}</button>`).join("")}
     ${group("pace", "Pace and breaks", `
       ${numField("Pace, % of bodyweight a week", "ratePct", s.ratePct, `step="0.05" min="0.1" max="1" placeholder="Automatic"`)}
+      ${toggle("Hold training sets steady while I eat in a deficit", `data-nut-setting="trainWithFood"`, s.trainWithFood !== false)}
       ${toggle("Eat at maintenance on deload weeks", `data-nut-setting="dietBreaks"`, s.dietBreaks !== false)}
       ${toggle("Skip the two-week baseline", `data-nut-setting="skipBaseline"`, s.skipBaseline)}
       <div class="row2"><label class="field">Time off from<input type="date" name="nut_hs" data-change="nutSetting" data-nut-setting="holidayStart" value="${esc(s.holidayStart)}"></label><label class="field">to<input type="date" name="nut_he" data-change="nutSetting" data-nut-setting="holidayEnd" value="${esc(s.holidayEnd)}"></label></div>
@@ -744,6 +767,20 @@ Object.assign(actions, {
   /** "None of these apply": the health check counts as answered with nothing ticked. */
   nutHealthNone() { const d = state(); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false }; commit(); note("Health check saved."); closeSheet(); },
   nutGoalOpen() { openSheet("nutGoal"); },
+  nutAimAdd(el) {
+    const s = state().settings, id = el.dataset.v;
+    s.aims = normalizeAims([...(s.aims || []), id]);
+    // Fuel my training puts more of the week's food on training days, unless the week already has a shape of its own.
+    if (id === "perform" && (s.weekShape || "even") === "even") { s.weekShape = "training"; note("More of the week's food now lands on training days. Change it under Targets."); }
+    aimsChanged();
+  },
+  nutAimDrop(el) { const s = state().settings; s.aims = normalizeAims(s.aims).filter(id => id !== el.dataset.v); aimsChanged(); },
+  nutAimMove(el) {
+    const s = state().settings, list = normalizeAims(s.aims), i = list.indexOf(el.dataset.v), j = i + Number(el.dataset.d);
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    s.aims = list; aimsChanged();
+  },
   nutGoalPick(el) {
     state().settings.pursue = el.dataset.v || "auto";
     ui.nutritionPlan = [];

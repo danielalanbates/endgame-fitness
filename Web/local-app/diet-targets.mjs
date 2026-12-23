@@ -580,12 +580,18 @@ export function computeTargets({ state, today, kg, tdeeKcal, phaseKind, safety, 
   let rate = null;
   if (kind === 'loss' || kind === 'miniCut') rate = lossRate(profile, kg, safety, state.goal ? state.goal.ratePctPerWeek : null);
   else if (kind === 'gain') rate = gainRate(profile, state.goal ? state.goal.ratePctPerWeek : null);
+  // The player's other aims (diet-goals.mjs) can only slow a pace, never quicken it.
+  const paceCap = state.goal ? (kind === 'gain' ? state.goal.gainCapPct : state.goal.rateCapPct) : null;
+  if (rate && Number.isFinite(paceCap) && paceCap > 0 && rate.pct > paceCap) rate = { ...rate, pct: Math.max(0.1, paceCap), because: [...(rate.because || []), 'aims'] };
 
   const energy = calorieTarget({ tdeeKcal, phaseKind: kind, rate, rho, kg, profile, safety, plannedExerciseKcal, kcalOverride });
   const inDeficit = wantsDeficit && energy.deltaKcal < 0;
-  const protein = proteinTarget({ profile, kg, today, phaseKind: energy.effectiveKind, inDeficit, safety, chosenPerKg: custom.proteinPerKg, dietStyle: diet.style });
+  let protein = proteinTarget({ profile, kg, today, phaseKind: energy.effectiveKind, inDeficit, safety, chosenPerKg: custom.proteinPerKg, dietStyle: diet.style });
+  // A floor from the player's aims lifts the app's own figure, inside the same safety band; a figure the player typed in stands.
+  if (!Number.isFinite(custom.proteinPerKg) && Number.isFinite(custom.proteinFloorPerKg) && Number.isFinite(protein.perKg) && protein.perKg < custom.proteinFloorPerKg)
+    protein = proteinTarget({ profile, kg, today, phaseKind: energy.effectiveKind, inDeficit, safety, chosenPerKg: custom.proteinFloorPerKg, dietStyle: diet.style });
   const split = macroSplit({ kcal: energy.kcal, proteinG: protein.g, basisKg: protein.basisKg, profile, inDeficit, diet, safety, chosenFatPct: custom.fatPct });
-  const fiberG = fiberTarget(energy.kcal);
+  const fiberG = Math.max(fiberTarget(energy.kcal), Number.isFinite(custom.fibreFloorG) ? custom.fibreFloorG : 0);
   const waterMl = allow.waterGoal === false ? null : waterTarget(profile, custom.waterMl, waterContext);
 
   const notes = [

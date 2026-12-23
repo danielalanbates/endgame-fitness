@@ -47,15 +47,20 @@ export async function syncPainLog(playerId = store.currentPlayerId) {
   if (!ui.user || !playerId || !isLinked(playerId)) return false;
   const t = L.training(store, playerId);
   try {
+    // One entry the server will not take must not hold up the rest: it is tried again next time, and the others go through.
     for (const e of (t.pain || []).filter(x => !x.synced)) {
-      await api("pain", "POST", { event: { id: e.id, exercise: e.exercise, severity: e.severity, timing: e.timing, area: e.area, note: e.note, at: e.at } });
-      e.synced = true;
+      try { await api("pain", "POST", { event: { id: e.id, exercise: e.exercise, severity: e.severity, timing: e.timing, area: e.area, note: e.note, at: e.at } }); e.synced = true; }
+      catch (err) { if (!/Invalid pain event/.test(err?.message || "")) throw err; }
     }
     for (const id of t.painDeleted || []) await api("pain/delete", "POST", { id });
     t.painDeleted = [];
     const { events } = await api("pain");
-    const have = new Set((t.pain || []).map(e => e.id));
-    let fresh = 0;
+    const have = new Set((t.pain || []).map(e => e.id)), kept = new Set(events.map(e => e.id));
+    // An entry deleted on another device goes here too. Only when the server sent its whole list (under its 300 limit), and
+    // only for entries it had confirmed and would still be listing (inside the last year).
+    const yearAgo = Math.floor(Date.now() / 1000) - 364 * 86400, before = (t.pain || []).length;
+    if (events.length < 300) t.pain = (t.pain || []).filter(e => !e.synced || kept.has(e.id) || !(e.at > yearAgo));
+    let fresh = before - (t.pain || []).length;
     for (const e of events) if (!have.has(e.id)) { (t.pain ||= []).push({ ...e, synced: true }); fresh++; }
     // Pain that arrived from another device accommodates the program the same way a local entry does.
     // The program itself is derived (answers + pain + sessions), so no account push is needed for it.

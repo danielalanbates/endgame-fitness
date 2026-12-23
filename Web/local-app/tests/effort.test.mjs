@@ -104,3 +104,10 @@ test("a set rated RPE reads RPE, never RIR (cardio, distance, calories)", () => 
   assert.equal(EF.rpeText(7.4), "RPE 7");
   assert.equal(EF.rpeText(null), "");
 });
+
+test("the first set still to do in every exercise can have its reps in reserve changed before it is logged", () => {
+  // With a warm-up left undone, set 1 of every lift must still show − and +, not Done alone.
+  assert.match(trainSrc, /isOpen = si === e\.sets\.findIndex\(x => !x\.completed\)/, "each card opens its own first undone set");
+  assert.match(trainSrc, /if \(!next && !open && !s\.completedAt\) return finish\("rir-quick", "Done"\)/, "only the sets after it get the quiet button");
+  assert.match(trainSrc, /e\.targetRir, isNext \|\| isOpen\)/);
+});

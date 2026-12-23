@@ -3,7 +3,7 @@
 // The choice lives on this device only (localStorage), like the other display settings, and is applied as <html data-theme="dark|light">.
 export const THEMES = Object.freeze([["dark", "Dark"], ["light", "Light"], ["auto", "Match my device"]]);
 const KEY = "ef-theme";
-const COLORS = { dark: "#0C0D10", light: "#EEECE8" };
+const COLORS = { dark: "#0A0C0B", light: "#F1F3EE" }; // the page colour (--bg) of each look, for the browser bar
 export function getTheme(store = globalThis.localStorage) {
   try { const v = store?.getItem(KEY); return THEMES.some(([id]) => id === v) ? v : "dark"; } catch { return "dark"; }
 }

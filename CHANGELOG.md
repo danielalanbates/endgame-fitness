@@ -5,6 +5,29 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.0] - 2026-12-22: Weekly minimums first, nutrition aims, a safer Community
+
+### Added
+- Nutrition: rank other aims beside your main goal (fuel my training, heart health, steady energy, easier digestion, healthy ageing). Each one adjusts your targets and your goal card says how.
+- When food and training pull in different directions, such as cutting while training to build muscle, the goal card says so and how it was settled.
+- Name what comes after a cut. It takes over by itself when you reach your goal weight.
+- While you are logging a cut, your training holds its sets steady instead of adding more. Weights stay heavy. You can turn this off under Nutrition settings, Goal.
+- Group owners can remove a member and make a new invite code. Open groups can be reported.
+
+### Changed
+- Programs put every muscle's weekly minimum first. A week that would leave one short is rebuilt, using the day's spare minutes before anything is cut.
+- All-out and Max time sessions use the whole day you give them when you train twice a day.
+- Colours were checked for contrast in light and dark, and the ones that were hard to read were fixed.
+
+### Fixed
+- Ticking a set no longer sends the page back up to an exercise you left undone.
+- You can change reps in reserve on the first set of every exercise.
+- Only you see the weight you moved in a workout. Friends see sets and records.
+- A workout dated in the future no longer sits at the top of the feed, and one person can no longer fill it.
+- A week's leaderboard score counts at most seven days.
+- The AI coach limit holds however the request is routed.
+- A full food diary can still be trimmed, and a refused pain entry no longer blocks the ones after it.
+
 ## [8.0.0] - 2026-12-22: New look, rehab you can run yourself, smarter programs
 
 ### Added

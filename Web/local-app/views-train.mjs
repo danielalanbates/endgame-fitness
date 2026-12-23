@@ -362,14 +362,15 @@ function setupRow(e, ei) {
 }
 /** The one control that finishes a set: a single box with a drop-down menu — RIR numbers on rep-based lifts and
  *  power work, RPE 5–10 everywhere else (Daniel, 2026-12-18); stretches and holds just get Done, never a rating; once finished, a pill. */
-function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false, target = null) {
+function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false, target = null, open = next) {
   const at = `data-ei="${ei}" data-si="${si}"`, shown = EF.displayRating(s);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished, ${shown.aria}. Tap to take it back" title="Tap to take this set back">${shown.text}</button>`;
   if (stretch) return `<button type="button" class="btn sm" data-act="toggleSet" ${at} aria-label="Finish set ${si + 1}">Done</button>`;
   if (rir) {
     const v = EF.startRir(s.rir, target), finish = (cls, text) => `<button type="button" class="btn sm ${cls}" data-act="finishRir" ${at} aria-label="Finish set ${si + 1} with ${v} rep${v === 1 ? "" : "s"} left">${text}</button>`;
-    // Only the set you are on is open. The ones after it show one quiet button, so a long exercise stays short on a phone.
-    if (!next && !s.completedAt) return finish("rir-quick", "Done");
+    // The first set still to do in every exercise is open, so its number can be changed before it is logged, whichever
+    // exercise the player starts with. The sets after it show one quiet button, so a long exercise stays short on a phone.
+    if (!next && !open && !s.completedAt) return finish("rir-quick", "Done");
     return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="Reps left in set ${si + 1}"><button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left" ${v <= 0 ? "disabled" : ""}>−</button>${finish("primary rir-done", `Done · ${v} RIR`)}<button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left" ${v >= 5 ? "disabled" : ""}>+</button></div>`;
   }
   return `<div class="rpe-pick ${next ? "next" : ""} ${mini ? "mini" : ""}">${next && !mini ? `<span class="rpe-lead"><span class="rpe-hand" aria-hidden="true">${I("chevdown")}</span> Finished? Pick how hard it was (RPE)</span>` : ""}<select data-change="setRpe" ${at} aria-label="Finish set ${si + 1}: pick how hard it was, RPE 5 easy to 10 all-out"><option value="" selected>How hard was it? (RPE)</option>${EF.optionsFor(rir).map(o => `<option value="${o.rpe}">${o.label}</option>`).join("")}</select></div>`;
@@ -423,10 +424,10 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
       <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `<span class="effort-pick">RPE <select data-change="exEffort" data-ei="${ei}" aria-label="Effort, 1 easy to 10 maximal"><option value="">–</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(r => `<option value="${r}" ${e.effort === r ? "selected" : ""}>${r}</option>`).join("")}</select></span>` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${rehab ? "" : setupRow(e, ei)}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed || noLoad ? "timed" : "rated"}${metric ? " cardio" : ""}${angled ? " angled" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : noLoad ? "<span>REPS</span>" : `<span>${unitHead}</span><span>REPS</span>${angled ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${EF.isRirExercise(e) ? "RIR" : rated && !stretch ? "RPE" : "DONE"}</span><span></span></div>
-      ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`; return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
+      ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`, isOpen = si === e.sets.findIndex(x => !x.completed); return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${metric ? metricInput(s, si) : ""}`
         : `${noLoad ? "" : weightCell(s, si)}<span class="rep-spin-wrap"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><span class="rep-spin" role="group" aria-label="Adjust reps"><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="1" aria-label="One more rep">▲</button><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="-1" aria-label="One fewer rep">▼</button></span></span>${angled ? `<input inputmode="decimal" value="${s.angle ?? ""}" placeholder="°" data-change="setAngle" data-ei="${ei}" data-si="${si}" aria-label="Angle in degrees (optional)">` : ""}`}
-        ${effortCell(s, ei, si, isNext, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch, e.targetRir)}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
+        ${effortCell(s, ei, si, isNext, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch, e.targetRir, isNext || isOpen)}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">×</button></div>`; }).join("")}</div>
       ${metric ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Log time plus ${CL.metricLabel(metric).toLowerCase()} — that one variable is what future programming reads.`)}</p>` : ""}
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
@@ -502,16 +503,19 @@ function afterSetRest(a, ei, quiet = false) {
 }
 // A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
 ui.afterTabata = (a, ei) => { afterSetRest(a, ei, true); autoFinishCheck(); };
-/** After a set is ticked, bring the next box on screen when it sits in another exercise (superset rounds especially). */
+/** After a set is ticked, bring the next box on screen when it sits in another exercise: the superset partner, or the
+ *  exercise below once this one is done. The page never moves up to an exercise that was left undone (rest-timer.mjs nextStop). */
 function scrollToNextBox(a, ei) {
-  const next = nextTick(a); if (!next) return;
-  const ni = Number(next.split(":")[0]); if (!Number.isInteger(ni) || ni === ei) return;
+  const ni = RT.nextStop(a.exercises, ei); if (ni == null || ni === ei) return;
   const card = document.getElementById(`excard-${a.exercises[ni]?.id}`);
   if (!card) return;
   try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
 }
-/** The next box to tap: the first set not yet ticked in the first unfinished exercise (folded cards still count). */
+/** The next box to tap: it follows the exercise last worked on, and otherwise is the first set not yet ticked in the
+ *  first unfinished exercise (folded cards still count). */
 function nextTick(a) {
+  const at = ui.workAt?.at === a.startedAt ? RT.nextStop(a.exercises, ui.workAt.ei) : null;
+  if (at != null) { const si = a.exercises[at].sets.findIndex(s => !s.completed); if (si >= 0) return `${at}:${si}`; }
   for (let i = 0; i < a.exercises.length; i++) {
     const x = a.exercises[i]; if (x.skipped || x.kind === "metcon") continue;
     const si = x.sets.findIndex(s => !s.completed); if (si >= 0) return `${i}:${si}`;
@@ -748,6 +752,7 @@ Object.assign(actions, {
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
+    if (s.completed) ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; // the Next mark follows where the player is working
     persist(); render();
     if (s.completed) {
       autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei));

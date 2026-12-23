@@ -12,7 +12,13 @@ Support: help@batesai.org
 | Quarantine | `flaggedIds()` in `social-api.mjs` | 3 distinct reporters within 30 days, each reporter's account ≥ 7 days old. |
 | What quarantine does | feed, leaderboards, kudos, duels | Hidden from other players' feeds and boards. Kudos on its workouts refused. No new duels to or from it; a pending duel can't be accepted. |
 | What the account holder sees | Community banner, `social/profile` `quarantined: true` | Only its own holder sees the flag. Other players never learn it. Its own workouts still show to it. |
-| Kudos limit | `social/kudos` | 200 per account per day. |
+| Kudos limit | `social/kudos` | 200 per account per day. Only workouts the feed shows can be reacted to. |
+| Report an open group | `social/report` with `eventId: "group:<id>"` | Same limits as any report. Open groups are listed by name and motto, which nobody reviews first. |
+| Group owner controls | `group/kick`, `group/rotate` | The owner removes a member and replaces the invite code. A removed member can rejoin with a code they still hold, so rotate it. |
+| Open group list | `group/status` | Groups whose owner is quarantined, or in a block with the viewer, are left out. A quarantined account cannot create an open group. |
+| Feed share | `feedEvents` in `social.mjs` | 20 posts per person; workouts dated ahead of the clock are left out. |
+| Board scores | `auditSessions` in `social.mjs` | A week counts 7 days, 3 workouts a day, 80 sets and 60,000 kg a workout. Beyond that is flagged and not scored. |
+| AI calls | `aiLimit`, table `ef_ai_usage` | Coach 20 and log import 10 per account per hour; 1,500 a day across all accounts. |
 | Duel limit | `social/challenges` | 10 new duels per account per week. |
 
 Reports are **kept, not acted on automatically**. Nothing emails anyone and no admin screen exists.

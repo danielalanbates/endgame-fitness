@@ -60,7 +60,9 @@ await check("app files", async () => {
   }
   const { status, body } = await settled(`${APP_PATH}/version.json`);
   report(status === 200 && expected(body?.commit), "app is the expected commit", `live ${body?.commit?.slice(0, 10) ?? "HTTP " + status}`);
-  const files = Object.entries(body?.files ?? {});
+  // Cloudflare Pages reads these as settings and never serves them; the app page check below proves _headers took effect.
+  const SETTINGS = new Set(["_headers", "_redirects", "_routes.json"]);
+  const files = Object.entries(body?.files ?? {}).filter(([name]) => !SETTINGS.has(name.split("/").pop()));
   const bad = [];
   for (let i = 0; i < files.length; i += 8) {
     await Promise.all(files.slice(i, i + 8).map(async ([name, hash]) => {
@@ -82,6 +84,8 @@ await check("app page", async () => {
     return;
   }
   report(response.status === 200 && (await response.text()).includes("app.mjs"), "app page loads", "HTTP " + response.status);
+  const csp = response.headers.get("content-security-policy") || "";
+  report(/script-src 'self'/.test(csp) && response.headers.get("x-content-type-options") === "nosniff", "app page carries its security headers", csp ? csp.slice(0, 60) : "no Content-Security-Policy");
 });
 await check("api version", async () => {
   const { status, body } = await settled("/api/endgame/version");

@@ -56,15 +56,23 @@ export const SANITY = Object.freeze({
 export const MAX_REPS_PER_SET = 100;
 export const MAX_JUMP = 1.25; // e1RM may not leap >25% over the lifter's prior best
 export const JUMP_FLOOR_KG = 40; // ...once that best is meaningful
+// What one workout, one day and one week can add to a score. Each sits well above what a full-time lifter logs, so an
+// honest log is never trimmed; a made-up one stops here instead of at the size of the save.
+export const MAX_SCORED_SETS = 80; // per workout
+export const MAX_SCORED_KG = 60000; // per workout, tonnage
+export const MAX_SCORED_WORKOUTS_PER_DAY = 3;
+export const CLOCK_SLACK_MS = 600000; // a workout may finish this far ahead of our clock (a phone running fast)
+/** The estimate the limits are checked against: reps count up to 30, so a heavy weight for 100 reps does not pass as a 12-rep set. */
+const limitEstimate = (weight, reps) => weight * (1 + Math.min(30, Math.max(0, Math.floor(reps))) / 30);
 
 /** Check one set. weightKg already converted. Returns null or a reason string. */
 export function sanityCheckSet({ pattern = "", weightKg, reps }, bodyweightKg = null, priorBestKg = 0) {
   if (!Number.isFinite(weightKg) || weightKg < 0 || !Number.isInteger(reps) || reps < 0) return "invalid";
   if (reps > MAX_REPS_PER_SET) return "reps";
   const lim = SANITY[pattern] || SANITY[""];
-  const est = e1rm(weightKg, reps);
-  if (est > lim.abs) return "absolute";
-  if (bodyweightKg && est > lim.ratio * Math.max(40, bodyweightKg)) return "relative";
+  const est = e1rm(weightKg, reps), top = limitEstimate(weightKg, reps);
+  if (top > lim.abs) return "absolute";
+  if (bodyweightKg && top > lim.ratio * Math.max(40, bodyweightKg)) return "relative";
   if (priorBestKg >= JUMP_FLOOR_KG && est > priorBestKg * MAX_JUMP) return "jump";
   return null;
 }
@@ -73,27 +81,37 @@ export function sanityCheckSet({ pattern = "", weightKg, reps }, bodyweightKg = 
  * Walk a player's sessions chronologically and split sets into clean and
  * flagged. Flagged sets never reach leaderboards or scores.
  * A flagged set does not raise the lifter's prior best.
+ * With `nowMs`, a workout that finishes later than our clock allows is left out altogether: it has not happened yet.
+ * A workout scores its first MAX_SCORED_SETS clean sets up to MAX_SCORED_KG, and a UTC day its first
+ * MAX_SCORED_WORKOUTS_PER_DAY workouts with clean sets.
  */
-export function auditSessions(player, { bodyweightKg = null, patternOf = () => "" } = {}) {
+export function auditSessions(player, { bodyweightKg = null, patternOf = () => "", nowMs = null } = {}) {
   const toKg = player?.unit === "lb" ? LB_TO_KG : 1;
-  const best = new Map(), out = [], flags = [];
-  const sessions = [...(player?.sessions || [])].filter((s) => Number.isFinite(s.finished)).sort((a, b) => a.finished - b.finished);
+  const best = new Map(), out = [], flags = [], perDay = new Map();
+  const sessions = [...(player?.sessions || [])].filter((s) => s && Number.isFinite(s.finished) && (nowMs == null || s.finished <= nowMs + CLOCK_SLACK_MS)).sort((a, b) => a.finished - b.finished);
   for (const s of sessions) {
     const sets = [], prs = [];
+    const date = new Date(s.finished).toISOString().slice(0, 10);
     const valid = s.finished >= s.started && s.finished - s.started <= 6 * 3600 * 1000;
+    let kg = 0;
     for (const e of s.exercises || []) {
-      const pattern = patternOf(e.id) || "";
-      for (const t of e.sets || []) {
-        if (!t.done || !(t.reps > 0)) continue;
+      const pattern = patternOf(e?.id) || "";
+      for (const t of e?.sets || []) {
+        if (!t?.done || !(t.reps > 0)) continue;
         const weightKg = t.weight * toKg, prior = best.get(e.id) || 0;
-        const reason = valid ? sanityCheckSet({ pattern, weightKg, reps: t.reps }, bodyweightKg, prior) : "duration";
+        const load = (weightKg > 0 ? weightKg : (bodyweightKg || DEFAULT_BODYWEIGHT_KG) * 0.65) * t.reps;
+        const reason = !valid ? "duration" : (perDay.get(date) || 0) >= MAX_SCORED_WORKOUTS_PER_DAY ? "day"
+          : sets.length >= MAX_SCORED_SETS || kg + load > MAX_SCORED_KG ? "volume"
+          : sanityCheckSet({ pattern, weightKg, reps: t.reps }, bodyweightKg, prior);
         if (reason) { flags.push({ session: s.id, exercise: e.id, weightKg, reps: t.reps, reason }); continue; }
+        kg += load;
         const est = e1rm(weightKg, t.reps);
         if (est > prior) { if (prior > 0) prs.push({ exercise: e.id, e1rm: est }); best.set(e.id, est); }
         sets.push({ exercise: e.id, pattern, weightKg, reps: t.reps, e1rm: est });
       }
     }
-    out.push({ id: s.id, name: s.name, day: s.day, finished: s.finished, sets, prs });
+    if (sets.length) perDay.set(date, (perDay.get(date) || 0) + 1);
+    out.push({ id: s.id, name: s.name, day: s.day, date, finished: s.finished, sets, prs });
   }
   return { sessions: out, flags, best };
 }
@@ -106,11 +124,11 @@ const loadOf = (set, bw) => set.weightKg > 0 ? set.weightKg : (bw || DEFAULT_BOD
  * the default is used and `normalized` is false so the UI can say so.
  *  - dots: sum of the 3 best clean e1RMs from distinct exercises x DOTS coefficient
  *  - relVolume: clean tonnage (kg) / bodyweight
- *  - days: distinct training days
+ *  - days: distinct training days, by the UTC date each workout finished (the week is a UTC week, so at most 7)
  */
 export function weeklyScores(player, profile = {}, epochSec = Date.now() / 1000, patternOf) {
   const bw = Number(profile.bodyweightKg) || null;
-  const audit = auditSessions(player, { bodyweightKg: bw, patternOf });
+  const audit = auditSessions(player, { bodyweightKg: bw, patternOf, nowMs: epochSec * 1000 });
   const start = weekStart(epochSec) * 1000, end = start + WEEK_SECS * 1000;
   const inWeek = audit.sessions.filter((s) => s.finished >= start && s.finished < end);
   const week = inWeek.filter((s) => s.sets.length); // fully-flagged sessions earn nothing
@@ -126,7 +144,7 @@ export function weeklyScores(player, profile = {}, epochSec = Date.now() / 1000,
   }
   const top3 = [...bestByExercise.values()].sort((a, b) => b - a).slice(0, 3).reduce((x, y) => x + y, 0);
   const bodyweight = bw || DEFAULT_BODYWEIGHT_KG;
-  const days = new Set(week.map((s) => s.day || new Date(s.finished).toISOString().slice(0, 10))).size;
+  const days = Math.min(7, new Set(week.map((s) => s.date)).size);
   const flagged = audit.flags.filter((f) => inWeek.some((s) => s.id === f.session)).length;
   return {
     week: weekStart(epochSec), normalized: Boolean(bw),
@@ -158,10 +176,14 @@ export function resolveChallenge(challengerScores, opponentScores, metric) {
 }
 
 // ---------------------------------------------------------------- feed
-/** Feed events for one player's recent clean sessions. Ids are stable so kudos stick. */
-export function feedEvents(userId, name, player, { sinceMs, patternOf, bodyweightKg = null } = {}) {
-  const audit = auditSessions(player, { bodyweightKg, patternOf });
-  return audit.sessions.filter((s) => s.finished >= (sinceMs || 0) && s.sets.length).map((s) => ({
+/**
+ * Feed events for one player's recent clean sessions, newest first. Ids are stable so kudos stick.
+ * `max` keeps one player from filling everyone's feed; `nowMs` leaves out workouts dated ahead of our clock.
+ */
+export const FEED_PER_PERSON = 20;
+export function feedEvents(userId, name, player, { sinceMs, patternOf, bodyweightKg = null, nowMs = null, max = FEED_PER_PERSON } = {}) {
+  const audit = auditSessions(player, { bodyweightKg, patternOf, nowMs });
+  return audit.sessions.filter((s) => s.finished >= (sinceMs || 0) && s.sets.length).sort((a, b) => b.finished - a.finished).slice(0, max).map((s) => ({
     id: `${userId}:${s.id}`, user: userId, name, kind: s.prs.length ? "pr" : "workout",
     title: s.name, at: s.finished, sets: s.sets.length,
     volumeKg: Math.round(s.sets.reduce((n, t) => n + loadOf(t, bodyweightKg) * t.reps, 0)),

@@ -127,9 +127,11 @@ test("quiet weeks move the stage on; the usual lifts come back lighter at stage 
   const stage4 = { ...t.programming.rehab.Shoulder, stage: 4, stageAt: at(3) };
   t.programming.rehab.Shoulder = stage4;
   PM.buildFromAnswers(t, t.programming, NOW, { continueMeso: true }); // stage 4 lets the usual lifts back in, lighter
-  const ex = t.customProgram.days.flatMap(d => d.items).find(i => i.kind === "lift" && PG.injuryFlags(i.baseName || i.name).includes("Shoulder"));
-  assert.ok(ex, "a shoulder-loading lift exists to ease");
-  const plain = PM.prescribeSets({ ...ex, baseName: ex.baseName || ex.name }, { ...t.customProgram, rehab: undefined }, { week: 1, dayIndex: 0 }, { sessions: [], profile: { bodyWeight: 180 }, unit: "lb", now: NOW });
+  // A weighted one: a bodyweight lift has no load to take 40% off, and is eased by stopping short instead.
+  const plainOf = i => PM.prescribeSets({ ...i, baseName: i.baseName || i.name }, { ...t.customProgram, rehab: undefined }, { week: 1, dayIndex: 0 }, { sessions: [], profile: { bodyWeight: 180 }, unit: "lb", now: NOW });
+  const ex = t.customProgram.days.flatMap(d => d.items).find(i => i.kind === "lift" && PG.injuryFlags(i.baseName || i.name).includes("Shoulder") && plainOf(i).sets.some(s => s.weight > 0));
+  assert.ok(ex, "a weighted shoulder-loading lift exists to ease");
+  const plain = plainOf(ex);
   const eased = PM.prescribeSets({ ...ex, baseName: ex.baseName || ex.name }, t.customProgram, { week: 1, dayIndex: 0 }, { sessions: [], profile: { bodyWeight: 180 }, unit: "lb", now: NOW });
   assert.match(eased.note || "", /Lighter on purpose: 60%/);
   for (let i = 0; i < eased.sets.length; i++) {

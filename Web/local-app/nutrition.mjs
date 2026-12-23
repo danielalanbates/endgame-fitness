@@ -71,6 +71,7 @@ export const TRACKERS = [["water", "Water"], ["fiber", "Fiber"], ["sugar", "Suga
 export const defaultNutritionSettings = () => ({
   // goal and pace
   pursue: "auto", goalWeightKg: 0, ratePct: 0, why: "", skipBaseline: false, dietBreaks: true,
+  aims: [], then: "", trainWithFood: true, // other aims in order, the block after a cut, and whether a cut holds training sets (diet-goals.mjs)
   holidayStart: "", holidayEnd: "",
   // body
   bodyFatPct: 0, bodyFatFrom: "", waistCm: 0, activity: "light", cycle: false,

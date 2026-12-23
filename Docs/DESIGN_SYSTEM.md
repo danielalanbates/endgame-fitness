@@ -25,24 +25,32 @@ Dark graphite panels, ember orange accent, condensed uppercase headings, square 
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `--accent` | #FF6A1A | #FF6A1A | Buttons, active nav, rings, bars |
-| `--accent-2` | #FFB238 | #F59E0B | Second stop of the ember gradient, focus ring |
-| `--accent-rgb` | 255 106 26 | 255 106 26 | Tints: `rgb(var(--accent-rgb) / .14)` |
-| `--on-accent` | #1A0B02 | #1A0B02 | Text on an ember fill (6.7:1) |
-| `--accent-text` | #FFB238 | #B93D0B | Accent coloured text on the page (links, "See all") |
-| `--chip-text` | #FFC79E | #9A3412 | Text in tinted chips |
-| `--hero` | ember gradient | same | Primary buttons and hero cards |
-| `--bg` | #0C0D10 | #EEECE8 | Page |
-| `--panel`, `--panel-2`, `--panel-3` | #16181D, #1D2027, #262932 | #FFFFFF, #F7F6F3, #ECEAE5 | Cards, raised rows, pressed states |
-| `--field` | dark | #FFFFFF | Inputs |
-| `--nav-bg`, `--nav-line`, `--nav-text`, `--nav-icon` | | | Sidebar and bottom bar |
-| `--text`, `--muted` | #F3F1ED, #9B9DA6 | #17181C, #5E6069 | Text |
-| `--line`, `--line-2` | #272A33 | #DDDAD3 | Borders |
-| `--icon-tone` | ember | ember | Fill of an icon's accent area (`.ico .f`) |
+| `--accent` | #FF6A1A | #E45F17 | Ember: buttons, active nav, rings, bars. Light is darker so marks reach 3:1 on white |
+| `--accent-2` | #FF9A57 | #C4470A | Focus rings |
+| `--accent-rgb` | 255 106 26 | 228 95 23 | Tints: `rgb(var(--accent-rgb) / .14)` |
+| `--on-accent` | #1A0B02 | #1A0B02 | Text on an ember fill (6.7:1 dark, 5.4:1 light) |
+| `--accent-text` | #FF9A57 | #B03E07 | Ember-coloured text on the page (links, "See all") |
+| `--chip-text` | #FFC3A0 | #8F330A | Text in tinted chips |
+| `--hero` | = `--accent` | = `--accent` | Primary buttons and hero cards |
+| `--scale`, `--on-scale`, `--scale-text`, `--scale-rgb` | #62C554, #06170A, #7FD672 | #35852C, #FFFFFF, #256B1E | Done: green fills, their label, green text |
+| `--gold`, `--on-gold`, `--gold-text`, `--gold-rgb` | #F2C14E, #1F1602, #F2C14E | #D9A017, #1F1602, #7D5800 | Earned: XP, levels, records |
+| `--ice`, `--on-ice`, `--ice-text`, `--ice-rgb` | #7CC4F5, #04121F, #9AD2F8 | #327AAC, #FFFFFF, #1C669B | Rest and deload |
+| `--bg` | #0A0C0B | #F1F3EE | Page |
+| `--panel`, `--panel-2`, `--panel-3` | #131614, #1A1E1B, #252B27 | #FFFFFF, #F5F7F2, #E6EAE2 | Cards, raised rows, tracks and pressed states |
+| `--field` | #0A0C0B | #FFFFFF | Inputs |
+| `--field-line` | #6E7470 | #81877F | The edge of inputs, selects, steppers and tick boxes (at least 3:1) |
+| `--nav-bg`, `--nav-line`, `--nav-text`, `--nav-icon` | #070908, #191D1A, #C3C9C4, #8B948D | #FBFCFA, #DFE4DB, #333A35, #667069 | Sidebar and bottom bar |
+| `--text`, `--muted` | #F2F4F0, #9DA69F | #131714, #57605A | Text |
+| `--line`, `--line-2` | #232925, #333B36 | #DFE4DB, #C7CFC3 | Hairlines on cards and labelled buttons (decorative, under 3:1 on purpose) |
+| `--timer-work`, `--timer-steady`, `--timer-rest`, `--timer-done`, `--timer-plenty`, `--timer-low` | #D92D20, #0F7F74, #2877C4, #1C8463, #15803D, #F59E0B | same | Timer boxes: one fill per phase, label `--white` (or `--on-gold` on amber) |
+| `--white`, `--black` | #FFFFFF, #000000 | same | Constants: a label on a coloured fill, shadows, scrims |
+| `--icon-tone` | = `--accent` | = `--accent` | Fill of an icon's accent area (`.ico .f`) |
 | `--purple` | = `--accent` | = `--accent` | Legacy alias so older rules pick up Forge |
-| `--green`, `--red`, `--amber`, `--ok` | | | Status only |
+| `--blue`, `--green`, `--orange`, `--yellow`, `--amber`, `--red`, `--cyan`, `--ok` | #7CC4F5, #62C554, #FF9A57, #F2C14E, #F2C14E, #FF6B5E, #56BEEA, #3E9A34 | #1C669B, #2B7A23, #B03E07, #7D5800, #7D5800, #C62A1D, #3E89A8, #2B7A23 | Status and legacy text colours |
 
-`index.html` and `manifest.webmanifest` use #0C0D10 as theme colour; `theme.mjs` switches the theme-color meta to #EEECE8 in light.
+Contrast held by the stylesheet (measured 2026-12-22, static): text and labels at least 4.5:1, marks that carry meaning and control edges at least 3:1, in both looks. Still under 3:1 by choice: light gold marks (1.9 to 2.3, each has its number beside it), bar tracks and empty marks, hairlines on labelled buttons, the chosen segment's fill (it is also bold). A state is never shown by red against green alone: a missed day is a ring, a partly done day a half disc.
+
+`index.html`, `manifest.webmanifest` and the goal pages use the dark page colour #0A0C0B as theme colour; `theme.mjs` switches the theme-color meta to #F1F3EE in light.
 
 ## Type
 

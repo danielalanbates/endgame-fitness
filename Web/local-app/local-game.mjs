@@ -11,6 +11,8 @@ export const STORE_KEY = "endgamefitness.mac-port.v1";
 /** Avatar symbols are names of the app's own icons (icons.mjs). Older saves hold emoji; icon() maps those. */
 export const SYMBOLS = ["barbell", "run", "zen", "mobility", "dumbbell", "flame", "bolt", "star", "heart", "leaf", "crown", "rocket", "shield", "paw", "sun"];
 export const COLORS = ["#9466ED", "#FF9966", "#66DEAB", "#54ABED", "#FFDE66", "#FF6FB5", "#30B0C7", "#FF453A"];
+/** Avatar colours pale enough that the symbol on them is drawn dark, not white (mint and yellow). */
+export const PALE_COLORS = new Set([2, 4]);
 const newId = () => crypto.randomUUID();
 
 export function freshGame() {

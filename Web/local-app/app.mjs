@@ -80,7 +80,8 @@ const badge = (p, size = 84) => {
   const own = p.avatarImg && L.SAFE_PICTURE.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : I(p.avatarEmoji || L.SYMBOLS[p.symbol % 15], { fallback: L.SYMBOLS[p.symbol % 15] || "person" });
   const g = L.googlePictureFor(store, p, ui.user);
   const pic = g && !ui.failedPictures?.has(g) ? `<img src="${esc(g)}" alt="" class="badge-img gpic" referrerpolicy="no-referrer" loading="lazy">` : "";
-  return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
+  const pale = L.PALE_COLORS.has(p.colorIndex % 8) ? "color:var(--on-accent);" : ""; // a white symbol disappears on mint and yellow
+  return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};${pale}width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
 };
 export { badge };
 export const dragon = (size = 30) => `<span class="logo" style="width:${size}px;height:${size}px"><img src="./dragon-logo.webp" alt="" width="${size}" height="${size}"></span>`;

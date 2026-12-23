@@ -65,6 +65,27 @@ export function supersetPartner(exercises, i) {
   return null;
 }
 
+/**
+ * Where the page goes after a set is ticked on exercise `i`: the index of the exercise holding the next box, or null when
+ * nothing further down is left. Inside a superset that is the partner, then the first of the group with sets left;
+ * otherwise this exercise while it has sets left, then the next one further down the page. An exercise left undone
+ * higher up is never the answer: the player chose to work lower down, and the page stays with them.
+ */
+export function nextStop(exercises, i) {
+  const e = exercises[i];
+  if (!e) return null;
+  const open = x => x && !x.skipped && x.kind !== "metcon" && x.sets.some(s => !s.completed);
+  if (e.superset) {
+    const partner = supersetPartner(exercises, i);
+    if (partner != null) return partner;
+    const group = supersetGroup(exercises, i), j = group.length > 1 ? group.find(k => open(exercises[k])) : undefined;
+    if (j !== undefined) return j;
+  }
+  if (open(e)) return i;
+  for (let j = i + 1; j < exercises.length; j++) if (open(exercises[j])) return j;
+  return null;
+}
+
 /** The next exercise with sets still to do, after `i` first, then any earlier one. Null when the workout is finished.
  *  A folded-away card still counts: collapsing is not finishing (only a skip is). */
 export function nextOpen(exercises, i) {

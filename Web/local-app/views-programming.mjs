@@ -122,7 +122,7 @@ export function applyAnswers(t, answers) { return PM.buildFromAnswers(t, answers
 const kindIcon = { strength: "barbell", mixed: "dumbbell", zone2: "heart", intervals: "run", gentleIntervals: "walk", mobility: "mobility", recovery: "walk" };
 function restText(s) { return s >= 120 ? `${s / 60} min` : `${s}s`; }
 function dayCard(t, program, di, week, today, pos) {
-  const d = program.days[di], plan = PM.dayPlan(program, di, week);
+  const d = program.days[di], plan = PM.dayPlan(program, di, week, { hold: PM.energyHold(t) });
   // Days on / days off: "done" means done in the current cycle of days (rolling.mjs), not in a calendar week.
   const roll = RL.rollingState(t), weekStartMs = roll?.lapStartMs ?? pos?.weekStartMs ?? PM.weekStart(Date.now());
   const doneDay = (label, weekday, idx) => PM.dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx });
@@ -156,7 +156,7 @@ function phaseRuns(rows) {
   return out;
 }
 function mesoCard(t, program, pos) {
-  const rows = PM.mesoTable(program), groups = SP.MUSCLE_GROUPS.filter(g => rows.some(r => r.sets[g] > 0));
+  const hold = PM.energyHold(t), rows = PM.mesoTable(program, { hold }), held = rows.some(r => r.held), groups = SP.MUSCLE_GROUPS.filter(g => rows.some(r => r.sets[g] > 0));
   const cell = (r, inner, head = false) => `<${head ? "th" : "td"} class="${r.deload ? "deload" : ""} ${pos && r.week === pos.week ? "now" : ""}">${inner}</${head ? "th" : "td"}>`;
   const total = r => Math.round(Object.values(r.sets).reduce((a, b) => a + b, 0));
   return `<section class="card" id="meso"><div class="row-between"><h3>${I("calendar")} Mesocycle</h3>${pos ? `<small class="muted">Cycle ${pos.cycle}</small>` : ""}</div>
@@ -168,7 +168,7 @@ function mesoCard(t, program, pos) {
   <tr><th scope="row">Volume</th>${rows.map(r => cell(r, `${Math.round(r.volumeFactor * 100)}%`)).join("")}</tr>
   ${groups.map(g => `<tr><th scope="row">${g}</th>${rows.map(r => cell(r, Math.round(r.sets[g] * 10) / 10)).join("")}</tr>`).join("")}
   <tr class="sum"><th scope="row">Total</th>${rows.map(r => cell(r, total(r))).join("")}</tr></tbody></table></div>
-  <p class="caption">Sets per muscle each week. DL is your lighter deload week.</p>
+  <p class="caption">Sets per muscle each week. DL is your lighter deload week.${held ? " The later weeks hold their sets while you eat in a deficit; weights stay heavy." : ""}</p>
   <div class="row-end"><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
 }
 /** Banners for a program built around a goal: preferences the goal overrode, and what safety limits keep out of it. */

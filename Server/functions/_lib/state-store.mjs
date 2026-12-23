@@ -1,16 +1,19 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 // How an account save is kept in ef_state.data. D1 refuses a value over 2,000,000 bytes, which plain JSON reaches at about 750
 // workouts, so a big save is gzipped ("gz1:" + base64) and a small one stays readable JSON. Every read goes through unpackState.
-const MARK = "gz1:", PACK_OVER = 1_400_000;
+const MARK = "gz1:", PACK_OVER = 1_400_000, MAX_STORED = 1_900_000;
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
-export async function packState(state, over = PACK_OVER) {
-  const text = JSON.stringify(state);
-  if (text.length <= over) return text;
-  const z = await through(new TextEncoder().encode(text), new CompressionStream("gzip"));
+/** Sizes are bytes, not characters: text outside ASCII takes two to four bytes a character. A save that is still too big once packed is refused here, with a reason, instead of by the database without one. */
+export async function packState(state, over = PACK_OVER, max = MAX_STORED) {
+  const text = JSON.stringify(state), bytes = new TextEncoder().encode(text);
+  if (bytes.length <= over) return text;
+  const z = await through(bytes, new CompressionStream("gzip"));
   let bin = "";
   for (let i = 0; i < z.length; i += 32768) bin += String.fromCharCode(...z.subarray(i, i + 32768));
-  return MARK + btoa(bin);
+  const packed = MARK + btoa(bin);
+  if (packed.length > max) throw Error("Payload too large: this save is bigger than the account can hold.");
+  return packed;
 }
 /** The saved state, or null when there is none or it cannot be read. */
 export async function unpackState(data) {
