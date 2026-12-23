@@ -25,9 +25,12 @@ export async function friendIds(db, user) {
   const { results } = await q(db, "SELECT CASE WHEN requester=? THEN recipient ELSE requester END AS id FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)", user, user, user).all();
   return results.map((r) => r.id);
 }
-/** Every account with synced training state: the pool for the public board. */
-async function publicIds(db) {
-  const { results } = await q(db, "SELECT user_id AS id FROM ef_state").all();
+/**
+ * The pool for the public board: accounts that saved since the week began. A score this week needs a save this week, so
+ * nobody with a score is left out, and the board reads this week's active accounts instead of every account there is.
+ */
+async function publicIds(db, epoch) {
+  const { results } = await q(db, "SELECT user_id AS id FROM ef_state WHERE updated_at>=?", weekStart(epoch)).all();
   return results.map((r) => r.id);
 }
 /** Accounts this user blocked. */
@@ -124,7 +127,11 @@ export async function feed(db, user, epoch) {
     if (!p.player) continue;
     // Your own posts always show; blocked (either direction) and quarantined accounts never do.
     if (p.id !== user && (blocked.has(p.id) || blockers.has(p.id) || flagged.has(p.id))) continue;
-    events.push(...feedEvents(p.id, p.name, p.player, { sinceMs: since, patternOf, bodyweightKg: p.profile.bodyweightKg }));
+    const mine = feedEvents(p.id, p.name, p.player, { sinceMs: since, patternOf, bodyweightKg: p.profile.bodyweightKg, nowMs: epoch * 1000 });
+    // Only your own posts carry their weight moved: a board value is that weight divided by bodyweight, so the two
+    // together would hand a friend's or groupmate's bodyweight to anyone who can see both.
+    if (p.id !== user) for (const e of mine) delete e.volumeKg;
+    events.push(...mine);
   }
   events.sort((a, b) => b.at - a.at);
   const top = events.slice(0, 100);
@@ -146,12 +153,15 @@ export async function kudos(db, user, body, epoch) {
   if (owner === user) fail("event: you cannot react to your own workout.");
   const flagged = await flaggedIds(db, epoch);
   if (flagged.has(user)) fail("reaction: social actions are paused on your account while reports are reviewed.");
-  if (flagged.has(owner)) fail("event: this workout is no longer available.");
+  // A quarantined owner reads exactly like a block or a stranger: nobody learns which it is.
+  if (flagged.has(owner)) fail("event: only friends and groupmates can react.");
   const allowed = new Set([...(await friendIds(db, user)), ...(await groupIds(db, user))]);
   if (!allowed.has(owner)) fail("event: only friends and groupmates can react.");
   if (await blockedPair(db, user, owner)) fail("event: only friends and groupmates can react.");
+  // Only a workout the feed shows can be reacted to: recent, already finished, with sets that passed the checks.
   const person = (await loadPeople(db, [owner])).get(owner);
-  if (!person?.player?.sessions?.some((s) => s.id === sessionId)) fail("event: workout not found.");
+  const shown = person?.player ? feedEvents(owner, person.name, person.player, { sinceMs: (epoch - FEED_DAYS * 86400) * 1000, patternOf, bodyweightKg: person.profile.bodyweightKg, nowMs: epoch * 1000 }) : [];
+  if (!shown.some((e) => e.id === `${owner}:${sessionId}`)) fail("event: workout not found.");
   const existing = await q(db, "SELECT emoji FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).first();
   if (existing?.emoji === emoji) {
     await q(db, "DELETE FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).run();
@@ -167,19 +177,21 @@ export async function kudos(db, user, body, epoch) {
 }
 
 // ------------------------------------------------------------ leaderboards
+/** Listed to strangers only when the save says so or says nothing; any other value (false, "false", 0) keeps the player off. */
+const isPublic = (player) => { const v = player?.port?.game?.isPublic; return v === undefined || v === null || v === true; };
 /** The public board shows the week's top 50 accounts, plus the viewer wherever they rank. */
 export const PUBLIC_BOARD_SIZE = 50;
 export async function leaderboard(db, user, scope, metric, epoch) {
   if (!["friends", "group", "public"].includes(scope)) fail("leaderboard scope.");
   if (!BOARD_METRICS.includes(metric)) fail("leaderboard metric.");
-  const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : scope === "group" ? await groupIds(db, user) : await publicIds(db);
+  const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : scope === "group" ? await groupIds(db, user) : [user, ...(await publicIds(db, epoch))];
   if (scope === "group" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGroup: false };
   const people = await loadPeople(db, ids);
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const entries = [...people.values()]
     .filter((p) => p.id === user || (!blocked.has(p.id) && !blockers.has(p.id) && !flagged.has(p.id)))
     // "Public profile" off: friends and groupmates still see you, strangers don't.
-    .filter((p) => scope !== "public" || p.id === user || p.player?.port?.game?.isPublic !== false)
+    .filter((p) => scope !== "public" || p.id === user || isPublic(p.player))
     .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
   // Others get the ranked number and the record count only. Volume next to volume per bodyweight would give away a bodyweight.
   let board = rankBoard(entries, metric).map((e) => (e.me ? e : { ...e, scores: { prs: e.scores.prs } }));
@@ -211,8 +223,9 @@ async function settleChallenges(db, user, epoch) {
 }
 
 // ------------------------------------------------------------ achievements + quests
-export function lifetimeFacts(player, profile) {
-  const audit = auditSessions(player, { bodyweightKg: profile.bodyweightKg || null, patternOf });
+const CLOSED_TO_NEW = new Set(ACHIEVEMENTS.filter((a) => a.retired && a.key === "bestDots").map((a) => a.id));
+export function lifetimeFacts(player, profile, nowMs = null) {
+  const audit = auditSessions(player, { bodyweightKg: profile.bodyweightKg || null, patternOf, nowMs });
   const coeff = dotsCoefficient(profile.bodyweightKg || DEFAULT_BODYWEIGHT_KG, profile.sex);
   const weeks = new Map();
   let volumeKg = 0, prs = 0, sessions = 0;
@@ -233,7 +246,7 @@ export function lifetimeFacts(player, profile) {
 }
 export async function achievements(db, user, epoch) {
   const person = (await loadPeople(db, [user])).get(user);
-  const base = person?.player ? lifetimeFacts(person.player, person.profile) : { sessions: 0, volumeKg: 0, prs: 0, bestDots: 0, weeksTrained: 0 };
+  const base = person?.player ? lifetimeFacts(person.player, person.profile, epoch * 1000) : { sessions: 0, volumeKg: 0, prs: 0, bestDots: 0, weeksTrained: 0 };
   const week = weekStart(epoch);
   const c = await q(db, `SELECT
     (SELECT count(*) FROM ef_kudos WHERE user_id=?) AS kudosGiven,
@@ -246,12 +259,14 @@ export async function achievements(db, user, epoch) {
   const facts = { ...base, friends: (await friendIds(db, user)).length, inGroup: c.inGroup ? 1 : 0,
     kudosGiven: c.kudosGiven, kudosReceived: c.kudosReceived, challengesWon: c.challengesWon, raidKills: c.raidKills };
   const list = achievementProgress(facts);
-  const newly = list.filter((a) => a.unlocked).map((a) => a.id);
+  // A retired achievement is not handed out afresh from a number that can still grow (the DOTS ones); duel and raid
+  // records are closed, so whoever earned those before they were retired still gets the badge.
+  const newly = list.filter((a) => a.unlocked && !CLOSED_TO_NEW.has(a.id)).map((a) => a.id);
   if (newly.length) await db.batch(newly.map((id) => q(db, "INSERT OR IGNORE INTO ef_achievements(user_id,achievement,unlocked_at) VALUES(?,?,?)", user, id, epoch)));
   const { results } = await q(db, "SELECT achievement,unlocked_at FROM ef_achievements WHERE user_id=?", user).all();
   const at = new Map(results.map((r) => [(r.achievement === "guilded" ? "grouped" : r.achievement), r.unlocked_at]));
   // Once unlocked, always unlocked (even if a friend is later removed).
-  for (const a of list) if (at.has(a.id)) { a.unlocked = true; a.progress = a.goal; a.unlockedAt = at.get(a.id); }
+  for (const a of list) { if (at.has(a.id)) { a.unlocked = true; a.progress = a.goal; a.unlockedAt = at.get(a.id); } else if (CLOSED_TO_NEW.has(a.id)) a.unlocked = false; }
   // Duel and raid achievements were retired in 7.60.0: they stay (and keep their XP) for players who earned them.
   const shown = list.filter((a) => !a.retired || a.unlocked);
   const ws = person ? scoresFor(person, epoch) : { days: 0, prs: 0, relVolume: 0 };

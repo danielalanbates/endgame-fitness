@@ -35,7 +35,7 @@ const call = async (DB, who, path, method = "GET", body) => {
 const friends = (DB, a, b) => DB.raw.prepare("INSERT INTO ef_friendships(requester,recipient,accepted,created_at) VALUES(?,?,1,0)").run(a.id, b.id);
 function saveState(DB, who, sessions, unit = "kg") {
   const player = { id: who.id, name: "P", unit, sessions };
-  DB.raw.prepare("INSERT OR REPLACE INTO ef_state(user_id,data,revision,updated_at) VALUES(?,?,1,0)").run(who.id, JSON.stringify({ version: 1, players: [player], selected: who.id, rivals: [] }));
+  DB.raw.prepare("INSERT OR REPLACE INTO ef_state(user_id,data,revision,updated_at) VALUES(?,?,1,?)").run(who.id, JSON.stringify({ version: 1, players: [player], selected: who.id, rivals: [] }), Math.floor(Date.now() / 1000));
 }
 const now = Date.now();
 const S = (id, sets, ago = 0) => ({ id, name: "Leg day", day: new Date(now - ago).toISOString().slice(0, 10), started: now - ago - 3600000, finished: now - ago,

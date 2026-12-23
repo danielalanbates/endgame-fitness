@@ -20,7 +20,15 @@ export async function listPain(db, user, now) {
 
 /** Stores one entry. The client's id makes retries idempotent (a repeated id is ignored). */
 export async function logPain(db, user, body, now) {
-  const ev = validatePainEvent(body?.event, now);
+  let input = body?.event;
+  const at = Number(input?.at);
+  // An entry from a phone whose clock runs fast is filed at our time. One older than the history keeps is checked like any
+  // other and then let go: it would never be listed, and refusing it would stop that phone's later entries from syncing.
+  if (input && typeof input === "object" && Number.isSafeInteger(at)) {
+    if (at > now + 300 && at <= now + DAY) input = { ...input, at: now };
+    else if (at < now - 365 * DAY) { validatePainEvent({ ...input, at: now }, now); return { ok: true, kept: false, ...(await history(db, user, now)) }; }
+  }
+  const ev = validatePainEvent(input, now);
   const today = await q(db, "SELECT count(*) AS n FROM ef_pain_events WHERE user_id=? AND created_at>=?", user, now - DAY).first();
   if (today.n >= MAX_PER_DAY) throw Error("Invalid pain event: too many entries today.");
   await q(db,

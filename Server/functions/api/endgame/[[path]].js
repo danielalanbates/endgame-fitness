@@ -136,10 +136,15 @@ export function validMutation(request) {
 // Raid rewards are a side feature: a missing/broken raid table must never stop a returning player's save from loading
 // (2026-12-02: migrations 0003/0004 were never applied, every signed-in GET/PUT state 500'd and phones re-onboarded).
 const stateRewards = (db, id) => raidRewards(db, id).catch(e => { console.error("raidRewards failed", e?.message || e); return []; });
+/** The request body as a plain JSON object. Anything else (null, a list, a number) is a bad request, not a crash later on. */
 async function boundedJSON(request, max = 3000000) {
+  // A body that says up front it is too big is refused before it is read into memory.
+  if (Number(request.headers.get("Content-Length")) > max * 4) throw Error("Payload too large");
   const text = await request.text();
   if (text.length > max) throw Error("Payload too large");
-  return JSON.parse(text);
+  const body = JSON.parse(text);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw Error("Invalid request body");
+  return body;
 }
 
 // ---------- Chat-only AI coach (POST /api/endgame/coach) ----------
@@ -151,20 +156,30 @@ async function boundedJSON(request, max = 3000000) {
 // absent the endpoint answers 503 and the tab falls back to SmartCoach notes — never a fake answer.
 const COACH_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
 const COACH_SYSTEM = "You are Endgame Fitness Coach, a chat-only training coach. Recommend only — you cannot change the user's program, and never claim you did. If asked to change the program, explain how to do it on the Program tab. General fitness guidance only: no medical diagnosis, and if the user mentions pain or an injury, advise seeing a clinician and avoiding loading that area. Base every claim on the training summary; if the summary does not support it, say so. Keep answers short and specific, in plain words.";
-const coachRate = new Map(); // user id → [unix seconds of recent turns]; best-effort, per isolate
-function coachRateLimited(id) {
-  const t = now(), list = (coachRate.get(id) || []).filter(x => t - x < 3600);
-  if (list.length >= 20) { coachRate.set(id, list); return true; }
-  list.push(t); coachRate.set(id, list);
-  return false;
+// AI calls are counted in D1 (ef_ai_usage), so every isolate sees the same numbers: each account has an hourly limit, and
+// all accounts together have a daily ceiling that keeps the shared model allowance from being spent by a few of them.
+// A log import reads up to 12,000 characters, so it weighs five coach questions against the ceiling.
+export const AI_HOURLY = { coach: 20, import: 10 }, AI_WEIGHT = { coach: 1, import: 5 }, AI_DAILY_CEILING = 1500;
+const aiMemory = new Map(); // only used when the table cannot be reached: per isolate, best effort
+/** null when the call may go ahead, "hour" when this account is over its hourly limit, "day" when all accounts are over the ceiling. */
+export async function aiLimit(db, id, kind, t = now()) {
+  const hour = Math.floor(t / 3600), day = Math.floor(t / 86400) * 24;
+  try {
+    const mine = await db.prepare("INSERT INTO ef_ai_usage(user_id,kind,bucket,n) VALUES(?,?,?,1) ON CONFLICT(user_id,kind,bucket) DO UPDATE SET n=n+1 RETURNING n").bind(id, kind, hour).first();
+    if (mine.n > AI_HOURLY[kind]) return "hour";
+    const all = await db.prepare("SELECT COALESCE(SUM(MIN(n,?) * CASE kind WHEN 'import' THEN ? ELSE ? END),0) AS n FROM ef_ai_usage WHERE bucket>=?").bind(Math.max(AI_HOURLY.coach, AI_HOURLY.import), AI_WEIGHT.import, AI_WEIGHT.coach, day).first();
+    if (all.n > AI_DAILY_CEILING) return "day";
+    if (mine.n === 1) await db.prepare("DELETE FROM ef_ai_usage WHERE user_id=? AND bucket<?").bind(id, hour - 48).run();
+    return null;
+  } catch (e) {
+    console.error("ai usage count failed", e?.message || e);
+    const key = id + ":" + kind, list = (aiMemory.get(key) || []).filter(x => t - x < 3600);
+    if (list.length >= AI_HOURLY[kind]) { aiMemory.set(key, list); return "hour"; }
+    list.push(t); aiMemory.set(key, list);
+    return null;
+  }
 }
-const importRate = new Map(); // user id → [unix seconds of recent imports]; best-effort, per isolate
-function importRateLimited(id) {
-  const t = now(), list = (importRate.get(id) || []).filter(x => t - x < 3600);
-  if (list.length >= 10) { importRate.set(id, list); return true; }
-  list.push(t); importRate.set(id, list);
-  return false;
-}
+const AI_BUSY = "The coach has answered as many questions as it can for everyone today. It opens again at midnight UTC.";
 // ---------- Log import (POST /api/endgame/log-import) ----------
 // Pasted training logs become structured rows the player reviews before anything is saved: the endpoint never writes,
 // never touches the account's state, and never trusts client-supplied summaries (there are none — the model only sees
@@ -238,7 +253,7 @@ function enginePlayerToCoachInput(player) {
     }).filter(e => e.sets.length),
   })).filter(s => s.date > 0 && s.exercises.length);
   return {
-    goals: prof.primaryGoals?.length ? prof.primaryGoals : (player?.goal ? [GOAL_LABEL[player.goal] || "General Fitness"] : []),
+    goals: Array.isArray(prof.primaryGoals) && prof.primaryGoals.some(g => typeof g === "string") ? prof.primaryGoals.filter(g => typeof g === "string").slice(0, 7) : (player?.goal ? [GOAL_LABEL[player.goal] || "General Fitness"] : []),
     priorities: Array.isArray(prog.priorities) ? prog.priorities : [],
     age: Number(prof.age) || Number(prog.age) || null,
     sex: prog.sex || "unspecified",
@@ -338,7 +353,9 @@ export async function onRequest({ request, env, params }) {
       const b = await boundedJSON(request, 10000000);
       if (!Number.isSafeInteger(b.revision) || b.revision < 0)
         return reply({ error: "Invalid revision" }, 400);
-      const v = validateState(b.state);
+      let v;
+      // A save with the wrong shape inside (a null where a workout belongs) is a bad request, whatever error it trips.
+      try { v = validateState(b.state); } catch (e) { if (e instanceof TypeError) return reply({ error: "Invalid state" }, 400); throw e; }
       if (
         v.players.length !== 1 ||
         v.players[0].id !== user.id ||
@@ -373,8 +390,8 @@ export async function onRequest({ request, env, params }) {
       const history = Array.isArray(b.history) ? b.history.slice(-4)
         .filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.text === "string" && h.text.length <= 2000)
         .map(h => ({ role: h.role, content: h.text.slice(0, 2000) })) : [];
-      if (coachRateLimited(user.id))
-        return reply({ error: "The coach allows 20 questions an hour. Try again later." }, 429);
+      const over = await aiLimit(env.DB, user.id, "coach");
+      if (over) return reply({ error: over === "hour" ? "The coach allows 20 questions an hour. Try again later." : AI_BUSY }, 429);
       // The summary is built server-side from this account's saved state; a client-supplied summary is never trusted.
       const row = await env.DB.prepare("SELECT data FROM ef_state WHERE user_id=?").bind(user.id).first();
       let player = null;
@@ -393,8 +410,8 @@ export async function onRequest({ request, env, params }) {
       const raw = await boundedJSON(request);
       const parsed = parseImportLog(typeof raw.text === "string" ? raw.text : "");
       if (parsed.error) return reply({ error: parsed.error }, parsed.status);
-      if (importRateLimited(user.id))
-        return reply({ error: "Log imports allow 10 an hour. Try again later." }, 429);
+      const over = await aiLimit(env.DB, user.id, "import");
+      if (over) return reply({ error: over === "hour" ? "Log imports allow 10 an hour. Try again later." : "Log imports are used up for everyone today. They open again at midnight UTC." }, 429);
       if (!env.AI?.run) return reply({ error: "AI log import is not configured" }, 503);
       const today = localToday(raw.today, now());
       let out;
@@ -423,9 +440,9 @@ export async function onRequest({ request, env, params }) {
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "group/status" && request.method === "GET")
-      return reply(await groupAction(env.DB,user.id,"status",{}));
-    if (["group/create","group/join","group/leave"].includes(path) && request.method === "POST")
-      return reply(await groupAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request)));
+      return reply(await groupAction(env.DB,user.id,"status",{},now()));
+    if (["group/create","group/join","group/leave","group/kick","group/rotate"].includes(path) && request.method === "POST")
+      return reply(await groupAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request),now()));
     if (path === "friends" && request.method === "POST") {
       const b = await boundedJSON(request),
         code = String(b.code || "")
@@ -486,7 +503,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === "social" && request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,s.data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
+        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,CASE WHEN f.accepted=1 THEN s.data END AS data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
       )
         .bind(user.id, user.id, user.id)
         .all();
@@ -506,12 +523,14 @@ export async function onRequest({ request, env, params }) {
           p = (await unpackState(row.data))?.players?.[0];
         } catch {}
         const s = p ? { ...stats(p), ...heroLevel(p) } : { xp: 0, level: 1, sessions: 0, sets: 0 };
+        // The number a friend sees is bounded whichever way it was worked out.
+        s.xp = Math.min(1e8, Math.max(0, Number(s.xp) || 0));
         const week = p ? weeklySessions(p) : [];
         friends.push({
           id: row.id,
           name: publicName(row.display_name, row.id),
           ...s,
-          weeklyDays: new Set(week.map((s) => s.day)).size,
+          weeklyDays: Math.min(7, new Set(week.map((s) => s.day)).size),
           weeklySets: week.reduce((n, s) => n + completedSets(s).length, 0),
         });
       }
