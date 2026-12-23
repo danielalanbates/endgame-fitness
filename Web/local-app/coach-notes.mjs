@@ -189,6 +189,12 @@ export function dayCoach(t, w, { at = Date.now(), next = false, plan = [], restr
     const last = skips.filter(s => s.reason === "hard").at(-1);
     add(6, `Fewer sets for now${last ? `, building back up from about ${shortDate(last.at + SR.RULES.volumeWindowDays * DAY, locale)}` : ""}.`);
   }
+  // 6: food in a deficit holds the sets this week would have added
+  const hold = PM.energyHold(t, now);
+  if (pos && liftDay && hold != null && PG.heldWeek(p.meso, p.meso.weeks[pos.week - 1], hold)?.held) {
+    add(6, hold > 0 ? "Fewer added sets this week while you eat for recomposition. Weights stay heavy." : "Sets hold steady this week while you eat to lose fat. Weights stay heavy.");
+    extra.push("Recovery is lower in a calorie deficit, so the extra sets wait. Turn this off in Nutrition settings, under Goal.");
+  }
   const cut = recentSkip("dailyMinutes", 21);
   if (cut && t.programming?.dailyMinutes) add(5, `Kept to about ${t.programming.dailyMinutes} minutes a day.`);
 

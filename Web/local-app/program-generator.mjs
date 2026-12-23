@@ -1354,12 +1354,23 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   return { loadingWeeks: loading, deloadWeeks: 1, peakWeeks, totalWeeks: loading + 1 + peakWeeks, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
 }
 /**
+ * A loading week with its added sets held back. `hold` is the share of the ramp above the base week that still runs:
+ * 0 keeps every week at or under the base week's sets, 0.5 lets half the extra through, null changes nothing. Deload and
+ * peak weeks are never touched, and a week is never raised. Used when food is in a deficit (diet-goals.mjs energyFor).
+ */
+export function heldWeek(meso, wk, hold) {
+  if (hold == null || !wk || wk.deload || wk.peak) return wk;
+  const top = Math.max(1, ...meso.weeks.filter(w => !w.deload && !w.peak).map(w => w.volumeFactor));
+  const cap = r1(1 + (top - 1) * clamp(Number(hold) || 0, 0, 1));
+  return wk.volumeFactor > cap ? { ...wk, volumeFactor: cap, held: true } : wk;
+}
+/**
  * The whole week as prescribed in mesocycle week `week` (1-based). Each lift's sets are scaled by the week's volume factor
  * and the rounding is shared out across the week (largest remainder), so a 10% ramp really adds ~10% of the sets even when
  * every lift has only 2-3 of them. No muscle ever goes past its weekly cap; every lift keeps at least one set.
  */
-export function weekForMeso(program, week) {
-  const wk = program.meso.weeks[(week - 1) % program.meso.weeks.length], t = program.targets;
+export function weekForMeso(program, week, { hold = null } = {}) {
+  const wk = heldWeek(program.meso, program.meso.weeks[(week - 1) % program.meso.weeks.length], hold), t = program.targets;
   const days = program.days.map(d => ({ ...d, items: d.items.map(it => (it.kind === "lift" ? { ...it, rir: wk.rir } : { ...it })), week: wk }));
   const lifts = days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
   const exact = lifts.map(x => x.it.sets * wk.volumeFactor);
@@ -1398,8 +1409,8 @@ export function weekForMeso(program, week) {
   return days;
 }
 /** A day as prescribed in mesocycle week `week` (1-based): sets scaled by the volume factor, RIR target attached. */
-export function dayForWeek(program, dayIndex, week) {
-  return weekForMeso(program, week)[dayIndex];
+export function dayForWeek(program, dayIndex, week, opts) {
+  return weekForMeso(program, week, opts)[dayIndex];
 }
 /** Next-session targets via SmartCoach.prescribe with the mesocycle week as the coach context. */
 export function nextTargets(program, exercise, history, { week = 1, unit = "lb", now } = {}) {

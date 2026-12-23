@@ -391,9 +391,9 @@ export function fatigueFlagged(t) {
   return out;
 }
 /** Weekly sets per muscle group for every week of the mesocycle (what the Program page table shows). */
-export function mesoTable(program) {
-  return program.meso.weeks.map(wk => {
-    const days = PG.weekForMeso(program, wk.week);
+export function mesoTable(program, { hold = null } = {}) {
+  return program.meso.weeks.map(base => {
+    const wk = PG.heldWeek(program.meso, base, hold), days = PG.weekForMeso(program, wk.week, { hold });
     const sets = Object.fromEntries(Object.entries(PG.weeklySets({ days })).map(([g, n]) => [g, n / PG.lapShare(program.answers)])); // a days-on, days-off lap is not a week
     return { ...wk, phase: phaseFor(program.meso, wk.week)?.name || "", sets };
   });
@@ -443,8 +443,21 @@ export function setImplement(program, dayIndex, itemIndex, implement) {
   it.implement = implement;
   return p;
 }
-export function dayPlan(program, dayIndex, week) {
-  const d = PG.dayForWeek(program, dayIndex, week), base = program.days[dayIndex];
+/** How long a note from the Nutrition tab about a calorie deficit stays in force without being renewed. */
+export const ENERGY_DAYS = 10;
+/**
+ * The share of the mesocycle's added sets that still runs while food is in a deficit, or null when training runs as
+ * planned. The Nutrition tab leaves the note (t.energy = { state, ramp, day }) while the player is logging or weighing
+ * in during a cut; it lapses on its own after ENERGY_DAYS, so a diary that goes quiet stops steering the training.
+ */
+export function energyHold(t, now = Date.now()) {
+  const e = t?.energy;
+  if (!e || typeof e.day !== "string" || !(e.ramp >= 0 && e.ramp < 1)) return null;
+  const age = (now - Date.parse(e.day + "T12:00:00")) / 864e5;
+  return age > -2 && age <= ENERGY_DAYS ? e.ramp : null;
+}
+export function dayPlan(program, dayIndex, week, { hold = null } = {}) {
+  const d = PG.dayForWeek(program, dayIndex, week, { hold }), base = program.days[dayIndex];
   return d.items.map((it, i) => {
     const pm = it.kind === "warmup" && /^Warm-up: Practice Set of (.+?) \(/.exec(it.name || "");
     if (pm) {
@@ -473,7 +486,7 @@ export function dayPlan(program, dayIndex, week) {
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
 export function workoutPlan(t, dayIndex, now = Date.now()) {
   const pos = mesoPosition(t, now);
-  return dayPlan(t.customProgram, dayIndex, pos?.week || 1);
+  return dayPlan(t.customProgram, dayIndex, pos?.week || 1, { hold: energyHold(t, now) });
 }
 
 /** Starting-load seeds from the onboarding 5-rep maxes: [which 5RM, fraction of that lift's e1RM, equipment for rounding]. */

@@ -17,6 +17,7 @@ import { waistToHeight, bodyFatRange } from "./diet-body.mjs";
 import { weekShape, shapedTargets, isHighDay } from "./diet-week.mjs";
 import { ENERGY, LOGGING, PHASE, RATE, REVIEW, SAFETY } from "./diet-constants.mjs";
 import { goalById, pathTo } from "./goals.mjs";
+import { resolveAims, normalizeThen, energyFor } from "./diet-goals.mjs";
 
 export const PURSUE = [["auto", "Chosen by the app (recommended)"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
 export const BLOCK_NAMES = { baseline: "Baseline", lose: "Fat loss", gain: "Lean gain", recomp: "Recomposition", maintain: "Maintenance", habits: "Habits", break: "Diet break", holiday: "Time off" };
@@ -236,7 +237,11 @@ export function runDiet(data, { body, training }, today) {
   const markers = bodyMarkers({ sex: profile.sex, heightCm: profile.heightCm, weightKg: kg, bodyFatPct: s.bodyFatPct, waistCm: s.waistCm, bodyFatFrom: s.bodyFatFrom });
   if (missing.length) return { missing, markers, want, changed: false };
 
-  const choice = s.pursue || "auto";
+  // A cut that has reached its goal weight hands over to the block the player named next (diet-goals.mjs), and stays handed
+  // over while the trend is within 2% of that weight.
+  const then = normalizeThen(s.then, s.pursue), cutTo = num(s.goalWeightKg);
+  const handover = !!then && s.pursue === "lose" && !!cutTo && kg <= cutTo * (data.plan?.reached === cutTo ? 1.02 : 1);
+  const choice = handover ? then : s.pursue || "auto";
   const goalType = { lose: "lose", gain: "gain", recomp: "recomp", maintain: "maintain", habits: "habits" };
   const state = { profile, goal: { type: goalType[choice] || "maintain", ratePctPerWeek: num(s.ratePct), targetWeightKg: num(s.goalWeightKg) }, weights: data.weights || [], plan: {} };
   // The safety screen needs to know whether weight loss is the aim, which the recommendation decides: check once, recommend, check again.
@@ -250,9 +255,10 @@ export function runDiet(data, { body, training }, today) {
   }
   // Once the trend touches the goal it stays reached until it is 2% above again: day-to-day water must not restart the cut.
   const goalKg = num(s.goalWeightKg), wasReached = goalKg && data.plan?.reached === goalKg;
-  const goalReached = rec.kind === "lose" && !!goalKg && kg <= goalKg * (wasReached ? 1.02 : 1);
+  const goalReached = (rec.kind === "lose" || handover) && !!goalKg && kg <= goalKg * (wasReached ? 1.02 : 1);
   if (data.plan && (goalReached ? goalKg : null) !== (data.plan.reached ?? null)) data.plan.reached = goalReached ? goalKg : null;
-  if (goalReached) rec = { ...rec, kind: "maintain", headline: "Goal weight reached: hold it", why: [`Your trend weight is at your goal. Holding it now is the next job.`], others: [] };
+  if (goalReached && handover) rec = { ...rec, why: [`Your trend weight reached your goal, so ${BLOCK_NAMES[rec.kind].toLowerCase()} takes over, as you asked.`, ...rec.why.filter(w => !/^You chose /.test(w))] };
+  else if (goalReached) rec = { ...rec, kind: "maintain", headline: "Goal weight reached: hold it", why: [`Your trend weight is at your goal. Holding it now is the next job.`], others: [] };
 
   const key = `${training.goalId || want}|${choice}${goalReached ? "|reached" : ""}`;
   if (goalReached) (data.plan ||= {}).reached = goalKg;
@@ -329,6 +335,11 @@ export function runDiet(data, { body, training }, today) {
   };
   state.prefs = { diet: { style: s.dietStyle || "balanced", ...(s.dietStyle === "custom" ? { carbPct: num(s.carbPct), fatPct: num(s.fatPct) } : {}) } };
   state.goal.type = block.kind === "baseline" ? rec.kind : block.kind;
+  // The player's other aims, and where food and training pull apart: caps on the pace, floors under protein and fibre.
+  const aims = resolveAims({ pursue: s.pursue, aims: s.aims, then: s.then }, { direction: kind, trainingKind: want, intensity: training.intensity, hoursPerWeek: training.hoursPerWeek, age: num(body.age), weekShape: s.weekShape, kcal: data.plan.committed?.kcal });
+  Object.assign(state.goal, { rateCapPct: aims.rateCapPct, gainCapPct: aims.gainCapPct });
+  Object.assign(state.plan.custom, { proteinFloorPerKg: aims.proteinFloorPerKg, fibreFloorG: aims.fibreFloorG });
+  const aimsSig = [aims.rateCapPct, aims.gainCapPct, aims.proteinFloorPerKg, aims.fibreFloorG].some(x => x != null) ? [aims.rateCapPct, aims.gainCapPct, aims.proteinFloorPerKg, aims.fibreFloorG] : [];
   const waterContext = waterContextFor(training.weekdays, kind, today);
   const held = data.plan.committed;
   const args = { state, today, kg, tdeeKcal: tdee.kcal, phaseKind, safety, rho, waterContext };
@@ -341,7 +352,7 @@ export function runDiet(data, { body, training }, today) {
   let plan = withNotes(computeTargets(args));
 
   // Weekly review: calories hold still between reviews unless something you control changes.
-  const signature = JSON.stringify([key, kind, block.start, s.ratePct, s.dietStyle, s.carbPct, s.fatPct, s.proteinPerKg, s.activity, s.bodyFatPct, s.targetMode, safety.level, profile.sex, profile.heightCm, body.age]);
+  const signature = JSON.stringify([key, kind, block.start, s.ratePct, s.dietStyle, s.carbPct, s.fatPct, s.proteinPerKg, s.activity, s.bodyFatPct, s.targetMode, safety.level, profile.sex, profile.heightCm, body.age, ...aimsSig]);
   const reviewDue = !held || held.signature !== signature || diffDays(held.date, today) >= 7 || (weekdayOf(today) === Number(s.reviewDay ?? 1) && held.date !== today);
   let updated = changed || monitorChanged, review = null;
   if (plan.mode === "auto" && Number.isFinite(plan.targets.kcal)) {
@@ -357,6 +368,11 @@ export function runDiet(data, { body, training }, today) {
     } else plan = withNotes(computeTargets({ ...args, tdeeKcal: held.tdee || tdee.kcal, kcalOverride: held.kcal }));
   }
 
+  // Training hears about a deficit only from a diary that is in use: food logged on three of the last fourteen days, or
+  // two weigh-ins in them. A block nobody is eating to changes nothing in the gym.
+  const recent = lastDays(today, 14);
+  const following = recent.filter(date => logged(data.log?.[date])).length >= 3 || (data.weights || []).filter(w => w?.date >= recent[0] && w.date <= today).length >= 2;
+
   // Shape of the week.
   let targets = plan.targets, shape = null;
   if (s.weekShape && s.weekShape !== "even" && Number.isFinite(targets.kcal)) {
@@ -369,7 +385,7 @@ export function runDiet(data, { body, training }, today) {
     if (shape) targets = shapedTargets(targets, shape, weekdayOf(today));
   }
   return {
-    missing: [], changed: updated, rapid, monitors, rec, markers, want, safety, block, kind, plan, targets, weekTargets: plan.targets, shape, highDay: isHighDay(shape, weekdayOf(today)),
+    missing: [], changed: updated, rapid, monitors, rec, markers, want, safety, block, kind, aims, energy: following ? energyFor(kind) : null, plan, targets, weekTargets: plan.targets, shape, highDay: isHighDay(shape, weekdayOf(today)),
     weeksIn: Math.floor(diffDays(block.start, today) / 7) + 1, roadmap: roadmap(block, rec, markers, want, meso), meso,
     tdee: { kcal: tdee.kcal, source: tdee.source, formula: formula?.kcal ?? null, loggedDays: observed.loggedDays }, kg,
     trend: weeklyRate(series, today), rate: plan.rate, pace: plan.energy?.expectedRatePct ?? null, held: kind === "gain" && plan.effectiveKind === "maintenance", review: data.plan.committed?.change && diffDays(data.plan.committed.date, today) < 4 ? data.plan.committed.change : null,
