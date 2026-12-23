@@ -8,9 +8,9 @@ const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
 
 async function history(db, user, now) {
   const { results } = await q(db,
-    "SELECT id,exercise,exercise_key,area,severity,timing,note,occurred_at FROM ef_pain_events WHERE user_id=? AND occurred_at>=? ORDER BY occurred_at DESC LIMIT ?",
+    "SELECT id,exercise,exercise_key,area,severity,timing,note,occurred_at,kind,set_no FROM ef_pain_events WHERE user_id=? AND occurred_at>=? ORDER BY occurred_at DESC LIMIT ?",
     user, now - 365 * DAY, HISTORY_LIMIT).all();
-  const events = results.map((r) => ({ id: r.id, exercise: r.exercise, key: r.exercise_key, area: r.area, severity: r.severity, timing: r.timing, note: r.note, at: r.occurred_at }));
+  const events = results.map((r) => ({ id: r.id, exercise: r.exercise, key: r.exercise_key, area: r.area, severity: r.severity, timing: r.timing, note: r.note, at: r.occurred_at, kind: r.kind ?? null, set: r.set_no ?? null }));
   return { events, restrictions: restrictionsByKey(events, now) };
 }
 
@@ -32,8 +32,8 @@ export async function logPain(db, user, body, now) {
   const today = await q(db, "SELECT count(*) AS n FROM ef_pain_events WHERE user_id=? AND created_at>=?", user, now - DAY).first();
   if (today.n >= MAX_PER_DAY) throw Error("Invalid pain event: too many entries today.");
   await q(db,
-    "INSERT OR IGNORE INTO ef_pain_events(id,user_id,exercise,exercise_key,area,severity,timing,note,occurred_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-    ev.id, user, ev.exercise, ev.key, ev.area, ev.severity, ev.timing, ev.note, ev.at, now).run();
+    "INSERT OR IGNORE INTO ef_pain_events(id,user_id,exercise,exercise_key,area,severity,timing,note,occurred_at,created_at,kind,set_no) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+    ev.id, user, ev.exercise, ev.key, ev.area, ev.severity, ev.timing, ev.note, ev.at, now, ev.kind, ev.set).run();
   return { ok: true, ...(await history(db, user, now)) };
 }
 

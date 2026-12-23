@@ -50,6 +50,7 @@ export function planCounts(exercises) {
   let sets = 0, done = 0;
   for (const e of exercises || []) {
     if (!e?.planned || isWarmup(e)) continue;
+    if (e.skipped && e.autoSkip) continue; // folded away by the app before the first set (a pain stop, a ticked injury): never asked for
     const want = Number.isFinite(e.sets0) ? e.sets0 : (e.sets || []).length || (e.protocol === "amrap" ? 1 : 0);
     if (want <= 0) continue;
     sets += want; done += Math.min(want, (e.sets || []).filter(x => x.completed).length);
@@ -58,6 +59,71 @@ export function planCounts(exercises) {
 }
 /** "done" or "partly" for one finished workout. */
 export const sessionStatus = s => { const f = sessionFill(s); return f.planned > 0 && f.done < f.planned ? STATUS.partly : STATUS.done; };
+
+/**
+ * Sessions as workouts, oldest first: one { id, planned, done } each. A session that picked up what an earlier one left carries that
+ * session's id in `continues` and is not counted as a workout of its own. It was asked for everything still open, so what it left
+ * open is what the workout has left: finishing all of it finishes the workout, even when the plan had eased a set in between.
+ */
+export function workFills(sessions) {
+  const byId = new Map(), out = [];
+  const list = (sessions || []).filter(Boolean).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+  for (const s of list) {
+    const f = sessionFill(s), root = s.continues ? byId.get(s.continues) : null;
+    if (root) { root.done = Math.min(root.planned, Math.max(root.done, root.planned - Math.max(0, f.planned - f.done))); if (s.id) byId.set(s.id, root); continue; }
+    const mine = { id: s.id ?? null, planned: f.planned, done: f.done };
+    out.push(mine); if (s.id) byId.set(s.id, mine);
+  }
+  return out;
+}
+/**
+ * How one planned workout stands after `sessions` (the ones trained from it): null when there are none, else
+ * { status: "done" | "partly", planned, done, left, rootId }. One pass that finished every planned set makes it done.
+ */
+export function workStatus(sessions) {
+  const fills = workFills(sessions);
+  if (!fills.length) return null;
+  const full = fills.find(f => !(f.planned > 0) || f.done >= f.planned);
+  if (full) return { status: STATUS.done, planned: full.planned, done: full.done, left: 0, rootId: full.id };
+  const best = fills.reduce((a, b) => (b.done / b.planned > a.done / a.planned ? b : a));
+  return { status: STATUS.partly, planned: best.planned, done: best.done, left: best.planned - best.done, rootId: best.id };
+}
+/** "Partly done · 9 of 14 sets" for a saved workout whose plan was not finished, counting a later session that picked up the rest; else "". */
+export function partlyText(s, sessions) {
+  const root = s?.continues || s?.id;
+  const st = workStatus((sessions || []).filter(x => x && (x === s || (root && (x.id === root || x.continues === root)))));
+  return st?.status === STATUS.partly ? `Partly done · ${st.done} of ${st.planned} sets` : "";
+}
+const nameKey = x => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+/**
+ * What is left of a workout that was partly done: the freshly built exercises with the sets already logged in `earlier` (the sessions
+ * trained from the same planned workout today) taken off. An exercise with every set done is dropped with its ramp-up line, one that
+ * was started keeps the sets still to do, and a substitute counts for the exercise it stood in for. Warm-ups stay.
+ * Returns { exercises, dropped } and changes the exercises it keeps.
+ */
+export function restOf(exercises, earlier) {
+  const pool = [];
+  for (const s of earlier || []) for (const e of s?.exercises || []) {
+    const n = (e.sets || []).filter(x => x.completed !== false).length;
+    if (n && !isWarmup(e)) pool.push({ key: nameKey(e.swappedFrom || e.baseName || e.name), alt: nameKey(e.name), left: n });
+  }
+  const kept = [], dropped = [], gone = new Set();
+  for (const ex of exercises || []) {
+    const want = (ex?.sets || []).length || (ex?.protocol === "amrap" ? 1 : 0);
+    if (!ex || isWarmup(ex) || !want) { kept.push(ex); continue; }
+    const key = nameKey(ex.baseName || ex.name), alt = nameKey(ex.name);
+    let got = 0;
+    for (const d of pool) {
+      if (got >= want) break;
+      if (d.left > 0 && (d.key === key || d.alt === alt)) { const n = Math.min(d.left, want - got); d.left -= n; got += n; }
+    }
+    if (got >= want) { dropped.push(ex.name); gone.add(key); gone.add(alt); continue; }
+    if (got > 0) { ex.sets = ex.sets.slice(got); ex.sets0 = ex.sets.length; }
+    kept.push(ex);
+  }
+  const rampFor = ex => /ramp-up sets for (.+?)(?: \(|$)/i.exec(String(ex?.name || ""))?.[1];
+  return { exercises: kept.filter(ex => { const r = rampFor(ex); return !r || !gone.has(nameKey(r)); }), dropped };
+}
 
 /** When the player's program began (the first day a workout could be missed), or null when they have no program. */
 export function programStart(t) {
@@ -94,8 +160,8 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
   for (let d = dayStart(fromMs); d <= toMs && d <= today; d = addDays(d, 1)) {
     const k = dayKey(d), list = byDay.get(k);
     if (list?.length) {
-      const fills = list.map(sessionFill), planned = fills.reduce((n, f) => n + f.planned, 0), done = fills.reduce((n, f) => n + f.done, 0);
-      out.set(k, { status: list.some(s => sessionStatus(s) === STATUS.partly) ? STATUS.partly : STATUS.done, sets: planned ? `${done} of ${planned} sets` : "", count: list.length });
+      const fills = workFills(list), planned = fills.reduce((n, f) => n + f.planned, 0), done = fills.reduce((n, f) => n + f.done, 0); // a session that finished the rest of an earlier one counts with it
+      out.set(k, { status: fills.some(f => f.planned > 0 && f.done < f.planned) ? STATUS.partly : STATUS.done, sets: planned ? `${done} of ${planned} sets` : "", count: list.length });
       continue;
     }
     if (start == null || d < start || d >= today) { if (skips.has(k)) out.set(k, { status: STATUS.missed, skipped: true }); continue; } // today is not over; before the program there was nothing to miss

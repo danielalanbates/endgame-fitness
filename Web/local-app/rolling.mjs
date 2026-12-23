@@ -67,6 +67,12 @@ export function matchesScheduledDay(s, label, dayIndex, todayStr) {
 }
 
 
+/** The finished sessions of training day `k` in the current cycle of a days-on / days-off program (`roll` = rollingState). */
+export function lapSessions(t, k, roll) {
+  const mains = mainDays(t); if (!mains || !roll) return [];
+  return (t.sessions || []).filter(s => dayOfSession(s, mains) === k && new Date(s?.date).getTime() >= roll.lapStartMs);
+}
+
 /**
  * Writes the day number (rollDay) onto every finished session that does not have one yet, read against the schedule the
  * player has now. Run it BEFORE a rebuild replaces the schedule (program-model.mjs installProgram) and on every launch,

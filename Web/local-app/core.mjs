@@ -49,7 +49,7 @@ export async function syncPainLog(playerId = store.currentPlayerId) {
   try {
     // One entry the server will not take must not hold up the rest: it is tried again next time, and the others go through.
     for (const e of (t.pain || []).filter(x => !x.synced)) {
-      try { await api("pain", "POST", { event: { id: e.id, exercise: e.exercise, severity: e.severity, timing: e.timing, area: e.area, note: e.note, at: e.at } }); e.synced = true; }
+      try { await api("pain", "POST", { event: { id: e.id, exercise: e.exercise, severity: e.severity, timing: e.timing, area: e.area, note: e.note, at: e.at, kind: e.kind ?? null, set: e.set ?? null } }); e.synced = true; }
       catch (err) { if (!/Invalid pain event/.test(err?.message || "")) throw err; }
     }
     for (const id of t.painDeleted || []) await api("pain/delete", "POST", { id });

@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.0] - 2026-12-22: Done, partly done and not done; pain by kind and by set
+
+### Added
+- A workout saved with planned sets left is partly done, with the count ("Partly done · 9 of 14 sets"), on Workouts, Program, Home, the calendar and History.
+- "Finish the Rest" on a workout partly done today loads only the sets still to do. Finishing them makes the workout done.
+- Pain entries can say what kind of pain it was (muscle, joint, bone, nerve) and which set it came on. The pain plan adds a paragraph for the kind.
+- "Ribs or chest wall" is its own pain area, apart from "Chest (pressure or tightness)".
+
+### Changed
+- Finish with planned sets still open asks first and says the workout will be saved as partly done. Keep going is one tap.
+- The summary says "Saved as partly done" instead of "Workout complete" when sets were left.
+- Logging pain in a workout no longer skips anything unless you say so. You choose: keep going, stop this exercise here, or stop it and swap or skip what loads the same area. A twinge starts on keep going; severe pain and chest pressure start on stop.
+
+### Fixed
+- Every screen except the calendar showed a workout as Done when it was finished early.
+- The pain sheet opened on "Chest" for pressing lifts, which gave the stop-everything advice for a sore chest muscle or rib.
+- An exercise the app folded away for a pain stop no longer makes the workout read as partly done.
+- Pain logged on an exercise with a very long name now shows under that exercise.
+
 ## [8.1.0] - 2026-12-22: Weekly minimums first, nutrition aims, a safer Community
 
 ### Added

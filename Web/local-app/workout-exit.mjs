@@ -12,6 +12,7 @@
 export const setsDone = a => (a?.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
 
 import { dayCheckin } from "./checkins.mjs";
+import { planCounts } from "./calendar.mjs";
 /** Sets still open, not counting exercises that were skipped on purpose. */
 export const setsOpen = a => (a?.exercises || []).reduce((n, e) => n + (e.skipped ? 0 : (e.sets || []).filter(s => !s.completed).length), 0);
 
@@ -21,7 +22,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
  * What the "End this workout?" choice shows. `from` is the button that opened it: "close" or "finish".
  * Returns { done, title, text, choices: [{ act, label, kind }] } with the first choice the one to press.
  */
-export function exitChoices(a, from = "close") {
+export function exitChoices(a, from = "close", { canFinishLater = true } = {}) {
   const done = setsDone(a);
   const save = { act: "endWorkoutSave", label: `Finish and save ${plural(done, "set")}`, kind: "primary" };
   const drop = { act: "endWorkoutDiscard", label: done ? `End without saving (deletes ${plural(done, "set")})` : "End workout", kind: done ? "danger" : "primary" };
@@ -30,6 +31,13 @@ export function exitChoices(a, from = "close") {
     done, title: "End this workout?",
     text: "Nothing is logged yet, so there is nothing to save. Ending it clears the workout in progress. Your saved workouts and your place in the program stay as they are.",
     choices: [drop, keep],
+  };
+  // Planned sets still open: saving now is saving a workout that is partly done, and the choice says so before it is made.
+  const plan = planCounts(a?.exercises), open = setsOpen(a);
+  if (plan && open > 0 && plan.done < plan.sets) return {
+    done, partly: true, title: from === "finish" ? "Finish with sets left?" : "End this workout?",
+    text: `${plan.done} of ${plan.sets} planned sets are logged. Saving now marks this workout partly done${canFinishLater ? ", and you can finish the rest later today from Workouts" : ""}.${from === "finish" ? "" : ' "Keep it for later" leaves it open so you can come back.'}`,
+    choices: [{ ...save, label: `Save as partly done (${plan.done} of ${plan.sets} sets)` }, from === "finish" ? { act: "closeSheet", label: "Keep going", kind: "" } : keep, drop],
   };
   return {
     done, title: "End this workout?",

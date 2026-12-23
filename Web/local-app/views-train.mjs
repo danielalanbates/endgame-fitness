@@ -40,6 +40,7 @@ import * as WX from "./workout-exit.mjs"; // Close and Finish: save, end without
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
 import * as MC from "./manual-credit.mjs";
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
+import * as PP from "./pain-plan.mjs"; // area and pain-kind names for the pain sheet
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
 import * as SP from "./smart-planner.mjs";
 import * as CN from "./coach-notes.mjs"; // one plain line on why the day looks the way it does (coach-notes.mjs, 7.59.0)
@@ -105,20 +106,30 @@ export function workoutsView() {
   const live = t.active ? t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0) : 0;
   const todayStr = new Date().toDateString();
   const weekdayOf = w => String(w.dayOfWeek || "").split("·")[0].trim() || null;
-  const doneToday = (label, w) => t.sessions.some(s => {
+  const trainedToday = (s, label, w) => {
     if (!RL.matchesScheduledDay(s, label, w?.dayIndex, todayStr)) return false;
     const di = w?.dayIndex, wd = weekdayOf(w || {});
     if (Number.isInteger(s.dayIndex) && Number.isInteger(di)) return s.dayIndex === di;
     if (!wd || /^Day \d+$/i.test(wd)) return true;
     return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(s.date).getDay()] === wd;
-  });
+  };
   // What today's manual workouts already cover (manual-credit.mjs). Settling also removes a day mark that the work does not earn.
   if (ui.library?.length && MC.settle(t, creditCtx())) persist();
   const credit = !ahead && ui.library?.length ? MC.todayCredit(t, creditCtx()) : null;
   const covered = w => credit?.entries.find(e => e.w === w) || null;
   // Days on / days off: a day is ticked when it was done in this cycle (not just today); other programs still tick "done today".
   const roll = RL.rollingState(t);
-  const doneMark = (label, w) => { if (ahead) return false; const k = roll && RL.dayNumberOf(t, w); return (k ? roll.lapDone.has(k) : doneToday(label, w)) || !!covered(w)?.done; };
+  // Each planned workout is not done (null), partly done or done (calendar.mjs workStatus): finishing early is not the same as finishing.
+  const stateOf = (label, w) => {
+    if (ahead) return null;
+    const k = roll && RL.dayNumberOf(t, w);
+    const st = CAL.workStatus(k ? RL.lapSessions(t, k, roll) : t.sessions.filter(s => trainedToday(s, label, w)));
+    if (st) return { ...st, today: t.sessions.some(s => s.id === st.rootId && new Date(s.date).toDateString() === todayStr) };
+    const c = covered(w);
+    return (k && roll.lapDone.has(k)) || (c?.done && !c.recorded) ? { status: CAL.STATUS.done, planned: 0, done: 0, left: 0 } : null;
+  };
+  const doneMark = (label, w) => stateOf(label, w)?.status === CAL.STATUS.done;
+  const markTag = st => st?.status === CAL.STATUS.done ? ` <span class="tag green">${I("check")} Done</span>` : st?.status === CAL.STATUS.partly ? ` <span class="tag part">${I("half")} Partly done · ${st.done} of ${st.planned} sets</span>` : "";
   const dayName = ms => new Date(ms).toLocaleDateString(undefined, { weekday: "long" });
   const missedCard = roll && !t.active && roll.missed >= 1 && roll.entry ? `<section class="card banner wk-missed"><div><b>Picking up at Day ${roll.k}: ${esc(roll.entry.workoutType)}</b><small>You last trained ${dayName(roll.last.day)}${roll.last.skipped ? " (you skipped that day)" : ""}. Your plan waited for you, so nothing was dropped.${AW.layoffTrim(AW.daysAway(t.sessions)) ? " Loads start a little lighter today." : ""} Not up for it? Skip it and move on.</small></div><button class="btn sm" data-act="rollSkip">Skip Day ${roll.k}</button></section>` : "";
   // After the last day of a cycle the page shows the next cycle's Day 1 (auto-finish.mjs). Its tick from the cycle just finished
@@ -137,9 +148,9 @@ export function workoutsView() {
   const dayPills = pages.length > 1 ? `<div class="wk-day-strip" role="tablist" aria-label="Schedule days">${pages.map((p, idx) => {
     const rawDay = p.key || `Day ${idx + 1}`;
     const shortDay = /^Day\s+\d+/i.test(rawDay) ? rawDay : rawDay.slice(0, 3);
-    const isTod = !ahead && isTodayPage(p), isCur = idx === i, isDone = doneMark(p.w.workoutType, p.w);
+    const isTod = !ahead && isTodayPage(p), isCur = idx === i, mark = stateOf(p.w.workoutType, p.w)?.status, isDone = mark === CAL.STATUS.done;
     const names = p.entries.map(e => e.w.workoutType).join(" + ");
-    return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}" title="${esc(`${rawDay}: ${names}`)}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}${isDone ? ` ${I("check", { cls: "ico-sm" })}` : ""}</button>`;
+    return `<button type="button" class="wk-day-pill ${isCur ? "on" : ""} ${isTod ? "today" : ""}" data-act="jumpPage" data-i="${idx}" role="tab" aria-selected="${isCur}" title="${esc(`${rawDay}: ${names}`)}">${isTod ? `<i class="dot"></i>` : ""}${esc(shortDay)}${isDone ? ` ${I("check", { cls: "ico-sm" })}` : mark === CAL.STATUS.partly ? ` ${I("half", { cls: "ico-sm", label: "partly done" })}` : ""}</button>`;
   }).join("")}</div>` : "";
   // The day's sessions, each with its exercises and its own Start button, under the one day header. The first session not done yet
   // gets the primary button; the main session keeps "Start This Workout", a second session says "Start Session 2".
@@ -150,14 +161,15 @@ export function workoutsView() {
   const coaches = new Map(page ? page.entries.map(e => [e.w, CN.dayCoach(t, e.w, { at, next: coachNext, plan: plans.get(e.w), restrictions })]) : []);
   const dayCoach = CN.mergeCoach([...coaches.values()]);
   const sessionBlock = (e, n) => {
-    const plan = plans.get(e.w), done = doneMark(e.w.workoutType, e.w), main = e.w === page.w, coach = coaches.get(e.w);
+    const plan = plans.get(e.w), st = stateOf(e.w.workoutType, e.w), done = st?.status === CAL.STATUS.done, main = e.w === page.w, coach = coaches.get(e.w);
+    const rest = st?.status === CAL.STATUS.partly && st.today; // partly done today: the button loads only what is left
     // The opening drills read as one line; the numbered list starts at the first real exercise.
     const WARM = /^warm-?up:\s*/i, first = plan.findIndex(p => !WARM.test(p.name)), warm = plan.slice(0, first < 0 ? plan.length : first);
     const warmMin = Math.max(1, Math.round(warm.reduce((m, p) => m + (Number(p.durationSecs) || (/(\d+)\s*min/.exec(P.schemeText(p))?.[1] || 1) * 60), 0) / 60));
     const meta = [plural(plan.length - (warm.length > 1 ? warm.length : 0), "exercise"), e.w.estimatedDuration ? `~${Math.round(e.w.estimatedDuration)} min` : ""].filter(Boolean).join(" · ");
-    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done && (page.entries.length > 1 || covered(e.w)) ? ` <span class="tag green">${I("check")} Done</span>` : ""}</h4><small class="muted">${meta}</small></div>
+    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>
       <ul class="list wk-plan-list">${warm.length > 1 ? `<li class="wk-warm"><details><summary><span>Warm-up</span><small>${warm.length} drills · ${warmMin} min</small></summary><ul class="list">${warm.map(p => `<li><span>${esc(p.name.replace(WARM, ""))}</span><small class="scheme-pill">${esc(P.schemeText(p))}</small></li>`).join("")}</ul></details></li>` : ""}${plan.map((p, idx) => warm.length > 1 && idx < warm.length ? "" : `<li class="${covered(e.w)?.items.find(i => i.pi === idx)?.done ? "wk-did" : ""}"><span>${covered(e.w)?.items.find(i => i.pi === idx)?.done ? `${I("check", { cls: "ico-sm" })} ` : ""}${condensed ? `<em class="ex-idx">${idx + 1 - warm.length}.</em> ` : ""}${esc(p.name)}${CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
-      ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${main ? "Start This Workout" : `Start Session ${n + 1}`}</button>` : ""}</div>`;
+      ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>` : ""}</div>`;
   };
   const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(e.w.estimatedDuration) || 0), 0)) : 0;
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top">${title("Workouts")}<button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout" aria-label="Layout: ${condensed ? "condensed" : "detailed"}">${I(condensed ? "list" : "menu")}<span class="wk-lay"> ${condensed ? "Condensed" : "Detailed"}</span></button></div>
@@ -168,7 +180,7 @@ export function workoutsView() {
   ${VRH.rehabTodayCard(t, today ? plansFor(t, today, Date.now()).map(p => p.name) : [])}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions to build your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : doneMark(page.w.workoutType, page.w) ? ` <span class="tag green">${I("check")} Done</span>` : ""}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
+    : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : markTag(stateOf(page.w.workoutType, page.w))}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
       ${dayCoach?.line ? coachNoteHtml(dayCoach) : !condensed && pos && page.w.dayIndex != null ? `<p class="caption center">Mesocycle week ${pos.week} of ${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} reps in reserve</p>` : ""}
       <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
       ${startable(page) ? "" : `<p class="caption center wk-preview-note">A look ahead: ${esc(RL.cycleLabel(cyc).toLowerCase())}, planned for mesocycle week ${pos?.week ?? "–"}. It opens once this microcycle is done.</p>`}
@@ -215,7 +227,12 @@ export function startScheduled(w) {
     // Today's manual work comes off the plan: covered blocks and lifts are left out, part-done lifts load the sets left.
     const done = w ? MC.todayCredit(t, creditCtx())?.entries.find(e => e.w === w || (Number.isInteger(w.dayIndex) && e.w.dayIndex === w.dayIndex)) : null; // the Program tab passes a copy of the entry
     const left = MC.remaining(plansFor(t, w), done);
-    const exercises = left.plan.map(p => {
+    // Partly done earlier today: this start is the rest of it (calendar.mjs restOf), saved as part of that workout.
+    const todayStr = new Date().toDateString();
+    const earlier = w ? t.sessions.filter(s => !MC.isManual(s) && new Date(s.date).toDateString() === todayStr && RL.sameWorkout(s.programName, w.workoutType)
+      && (!Number.isInteger(s.dayIndex) || !Number.isInteger(w.dayIndex) || s.dayIndex === w.dayIndex)) : [];
+    const before = CAL.workStatus(earlier);
+    const built = left.plan.map(p => {
       const ex = makeExercise(p);
       const lastSets = X.lastPerformance(ex.key, t.sessions)?.sets || [];
       if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
@@ -232,6 +249,9 @@ export function startScheduled(w) {
       SU.applySetup(ex, t.setupMemory, setupCtx(ex)); // box height, help on assisted lifts, the note from last time (setup.mjs)
       return ex;
     });
+    const picked = before?.status === CAL.STATUS.partly ? CAL.restOf(built, earlier) : null;
+    const resumed = !!picked && picked.exercises.some(e => e.planned && !/^\s*(warm-?up|ramp-up)/i.test(e.name) && (e.sets.length || e.protocol === "amrap"));
+    const exercises = resumed ? picked.exercises : built;
     // What the player told us changes today's loads before they lift anything. Every number can still be edited.
     //  • a break of 8+ days: start lighter, one more rep in reserve (away.mjs);
     //  • what they asked for after the last workout: easier, harder, or "brutal" (checkins.mjs nextAdvice), used once.
@@ -256,7 +276,7 @@ export function startScheduled(w) {
     }
     RP.placeRamps(exercises, { unit: unit() }); // "Ramp-up Sets for X" become sets with weights, right above X (ramp.mjs); after the trims so they follow today's loads
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
+      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: before.rootId } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}) };
     // Pain stops and ticked injuries fold stale exercises away before the first set (pain-skip.mjs planStartSkips,
     // Daniel 2026-12-18): the chip already says they are out, so they render as skipped — no inputs — instead of
     // live inputs next to a "removed from your program" note. Every skip is undoable from the card.
@@ -265,7 +285,7 @@ export function startScheduled(w) {
       const held = [...new Set([...(program.answers?.injuries || []), ...(t.programming?.injuries || []), ...PM.holdPainAreas(t)])]; // ticked injuries and the areas a pain log stops
       for (const s of PS.planStartSkips(t.active.exercises, { levelsOf: n => restrictions[PR.painKey(n)]?.level ?? null, injuries: held, flagsOf: n => PG.injuryFlags(n) })) {
         const e = t.active.exercises[s.ei];
-        e.skipped = true; e.skipReason = s.reason; e.closed = true;
+        e.skipped = true; e.skipReason = s.reason; e.closed = true; e.autoSkip = true; // not counted as planned unless the skip is undone (calendar.mjs planCounts)
       }
     }
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
@@ -592,7 +612,7 @@ function finishSession(a) {
   for (const e of a.exercises) rememberSetup(e); // the box height, the help and the note to start from next time (setup.mjs)
   const skipped = a.exercises.filter(e => e.skipped).map(e => e.name);
   const plan = CAL.planCounts(a.exercises); // how much of the plan was done, so the calendar can tell "partly done" from "done" (calendar.mjs)
-  const session = { id: a.id, date: new Date(a.startedAt).toISOString(), programName: a.programName || a.name, dayIndex: Number.isInteger(a.dayIndex) ? a.dayIndex : null, ...(Number.isInteger(a.rollDay) ? { rollDay: a.rollDay } : {}), ...(a.deload ? { deload: true } : {}), ...(plan ? { plan } : {}), ...(skipped.length ? { skipped } : {}), exercises, duration, completed: true, clientRev: 1, updatedAt: new Date().toISOString() };
+  const session = { id: a.id, date: new Date(a.startedAt).toISOString(), programName: a.programName || a.name, dayIndex: Number.isInteger(a.dayIndex) ? a.dayIndex : null, ...(Number.isInteger(a.rollDay) ? { rollDay: a.rollDay } : {}), ...(a.deload ? { deload: true } : {}), ...(plan ? { plan } : {}), ...(a.continues ? { continues: a.continues } : {}), ...(skipped.length ? { skipped } : {}), exercises, duration, completed: true, clientRev: 1, updatedAt: new Date().toISOString() };
   const checkin = CK.normalizeCheckin({ pre: a.pre, post: a.post }); // the answers to the quick questions before and after (checkins.mjs)
   if (checkin) session.checkin = checkin;
   const records = PGX.sessionRecords(session, t.sessions); // which lifts set a record, named on the Session Complete sheet (progress.mjs)
@@ -609,15 +629,20 @@ function finishSession(a) {
   if (ui.library?.length) MC.settle(t, creditCtx());
   const credit = ui.library?.length ? MC.todayCredit(t, creditCtx()) : null;
   const next = AF.nextWorkout(t, session, Date.now(), new Set((credit?.entries || []).filter(e => e.done).map(e => e.idx))); // the Workouts page now shows the workout that comes next
-  const nextPage = next ? RL.groupIndexOf(schedulePages(t), next.index) : -1; // pages are days now: the day that holds the next workout
+  // Partly done: the Workouts page stays on this workout, where "Finish the Rest" is, instead of moving to the next one.
+  const stand = CAL.workStatus(t.sessions.filter(x => x === session || (session.continues && (x.id === session.continues || x.continues === session.continues))));
+  const partly = stand?.status === CAL.STATUS.partly && !MC.isManual(session);
+  const ownIdx = partly ? t.schedule.findIndex(w => RL.sameWorkout(w.workoutType, session.programName) && (!Number.isInteger(session.dayIndex) || !Number.isInteger(w.dayIndex) || w.dayIndex === session.dayIndex)) : -1;
+  const nextPage = ownIdx >= 0 ? RL.groupIndexOf(schedulePages(t), ownIdx) : next ? RL.groupIndexOf(schedulePages(t), next.index) : -1; // pages are days now: the day that holds the next workout
   ui.browseIdx = nextPage >= 0 ? nextPage : null;
   ui.browseCycle = null; // the next cycle's Day 1 after the last day of a cycle (rolling.mjs defaultCycle)
+  if (ownIdx >= 0) ui.browseCycle = 0; // partly done: this cycle, this day
   persist();
   saveAnswersToAccount({ edited: false, reason: "workouts" });
   syncSocialProfile();
   const nextWhen = next?.opensAt ? `, after your rest day${next.restDays > 1 ? "s" : ""}, on ${new Date(next.opensAt).toLocaleDateString(undefined, { weekday: "long" })}` : "";
   res.records = records;
-  openSheet("summary", { session, res, next: next ? `${next.label}${nextWhen}` : "", credit: MC.isManual(session) ? credit : null });
+  openSheet("summary", { session, res, next: next && !partly ? `${next.label}${nextWhen}` : "", stand: partly || session.continues ? { ...stand, canFinish: ownIdx >= 0 } : null, credit: MC.isManual(session) ? credit : null });
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */
@@ -652,6 +677,15 @@ function swapInto(a, i, name) {
   SU.applySetup(ex, T().setupMemory, setupCtx(ex));
   return replaceExercise(a, i, ex);
 }
+/** Pain logged on exercise `ei` with "stop this exercise here": the sets done stay, the rest of it is left out, nothing else changes. Returns the sentence to show. */
+actions.painStopHere = ei => {
+  const a = T().active, e = a?.exercises?.[ei]; if (!e) return "";
+  const done = e.sets.filter(x => x.completed).length;
+  skipExercise(a, e, "pain");
+  persist();
+  autoFinishCheck();
+  return done ? `${e.name} stops here. The ${plural(done, "set")} you did stay logged.` : `${e.name} is skipped for today.`;
+};
 /** Pain logged from inside the workout on exercise `ei`, in `area`: stop it, and swap or skip what is still to come that loads the same joint (pain-skip.mjs). Returns the sentence to show. */
 actions.painInWorkout = (ei, area) => {
   const a = T().active; if (!a?.exercises[ei]) return "";
@@ -706,7 +740,7 @@ Object.assign(actions, {
   /** "End" on the "Workout in progress" banner: the same choice, without going back into the workout first. */
   endWorkoutAsk() { if (!T().active) return; openSheet("endWorkout", { from: "close" }); },
   endWorkoutKeep() { closeSheet(); if (!T().active) return render(); ui.workoutClosed = true; ui.rest = null; NV.cancelAlert("rest"); persist(); render(); note("Workout kept open. Resume it any time from Workouts or the dashboard."); },
-  endWorkoutSave() { closeSheet(); ui.workoutClosed = false; if (T().active) actions.finishWorkout(); },
+  endWorkoutSave() { closeSheet(); ui.workoutClosed = false; const a = T().active; if (!a) return; if (WX.setsDone(a)) actions.finishWorkoutSave(); else actions.finishWorkout(); },
   /** End without saving: only the workout in progress goes. Saved workouts, the cycle and XP are untouched. */
   endWorkoutDiscard() {
     const t = T(); cancelAutoFinish(); stopRest(); ui.stopWork?.(); ui.tabata = null;
@@ -849,16 +883,20 @@ Object.assign(actions, {
     const a = T().active;
     const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
     if (!done) return openSheet("endWorkout", { from: "finish" }); // nothing to save: offer to end it (it used to stay open, so Finish seemed to do nothing)
+    if (WX.exitChoices(a, "finish").partly) return openSheet("endWorkout", { from: "finish" }); // planned sets are still open: say it will be saved as partly done, and let them keep going
+    actions.finishWorkoutSave();
+  },
+  /** Finish was chosen and confirmed: the quick check-in if it is due, then save. */
+  finishWorkoutSave() {
+    const a = T().active; if (!a) return;
     if (CKV.checkinsOn(T()) && CKV.askAbout({ dayIndex: a.dayIndex, workoutType: a.name })) return openSheet("postCheck", { d: {} }); // saved by finishWorkoutNow
     actions.finishWorkoutNow();
   },
   finishWorkoutNow() {
     const a = T().active; if (!a) return;
-    const open = a.exercises.reduce((n, e) => n + (e.skipped ? 0 : e.sets.filter(s => !s.completed).length), 0); // a skipped exercise was a choice, not a leftover
     finishSession(a);
     // Pain named in the after-workout check-in counts at once: what loads that area leaves the program now (pain-hold.mjs).
     try { if (PM.refreshRehab(T()).length) persist(); if (PM.refreshPainExpiry(T())) persist(); } catch { /* rebuilt at the next launch */ }
-    if (open) note(`Saved your ticked sets. ${plural(open, "unticked set")} left out.`);
   },
   summaryDone() {
     const lv = ui.sheet?.res?.levelUp, sore = ui.sheet?.session ? VRH.scoreDue(ui.sheet.session) : [];
@@ -1133,7 +1171,7 @@ export function trainSheets(s) {
   if (s.name === "tool") return toolSheet(s);
   if (s.name === "endWorkout") {
     const a = T().active; if (!a) return "";
-    const x = WX.exitChoices(a, s.from);
+    const x = WX.exitChoices(a, s.from, { canFinishLater: T().schedule.some(w => RL.sameWorkout(w.workoutType, a.programName)) }); // a recovery or one-off session has no "Finish the Rest" to come back to
     return `<div class="alert-wrap"><div class="alert end-workout" role="dialog" aria-label="${esc(x.title)}"><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.choices.map(c => `<button class="btn ${c.kind}" data-act="${c.act}">${esc(c.label)}</button>`).join("")}</div></div>`;
   }
   if (s.name === "replaceWorkout") return `<div class="alert-wrap"><div class="alert"><h3>Workout in progress</h3><p>Starting ${esc(s.title)} would replace the workout you have going. Its logged sets would be deleted.</p><button class="btn primary" data-act="resumeCurrent">Resume Current Workout</button><button class="btn danger" data-act="discardAndStart">Discard and Start New</button></div></div>`;
@@ -1159,18 +1197,31 @@ export function trainSheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)} in your program</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><p class="caption">Changes this workout and every one after it.</p>${progSwaps(e).map(n => `<button class="row-btn" data-act="swapProgActivePick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, T().customProgram)))}</button>`).join("")}</div></div>`;
   }
   if (s.name === "logPain") {
-    const key = PR.painKey(s.exercise || ""), r = L.painRestrictions(store, cur().id)[key];
+    const key = PR.painKey(String(s.exercise || "").trim().slice(0, 80)), r = L.painRestrictions(store, cur().id)[key]; // entries keep the first 80 characters of a name
     const mine = (T().pain || []).filter(x => x.key === key).sort((a, b) => b.at - a.at).slice(0, 8);
-    const inWorkout = Number.isInteger(s.ei) && !!T().active?.exercises?.[s.ei], guess = inWorkout ? PG.injuryFlags(T().active.exercises[s.ei].baseName || T().active.exercises[s.ei].name).find(a => a !== "Head" && PR.PAIN_AREAS.includes(a)) || "" : "";
+    const e = Number.isInteger(s.ei) ? T().active?.exercises?.[s.ei] : null, inWorkout = !!e;
+    // The area offered to begin with is a joint the lift loads. Never Chest: on a pressing lift that word means the muscle, and as a pain area it means pressure in the chest.
+    const guess = inWorkout ? PG.injuryFlags(e.baseName || e.name).find(a => a !== "Head" && a !== "Chest" && PR.PAIN_AREAS.includes(a)) || "" : "";
+    // What was picked so far lives on the sheet, so the choice for today can follow the severity, the area and the kind as they change.
+    const area = s.area ?? guess, kind = s.kind || "", sev = Number(s.sev) || 3;
+    const setNo = s.set != null ? String(s.set) : inWorkout && e.sets.length ? String(Math.max(1, e.sets.filter(x => x.completed).length)) : "";
+    const today = PS.TODAY_CHOICES.includes(s.today) ? s.today : PS.todayDefault({ severity: sev, area, kind });
+    const pick = (v, head, sub) => `<label class="check-row"><input type="radio" name="painToday" value="${v}" data-change="painField" data-k="today" ${today === v ? "checked" : ""}> <span><b>${head}</b><small>${sub}</small></span></label>`;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
       ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
-      <p class="caption">Repeated or severe pain takes a lift out of your program. Not medical advice.</p>
-      <label class="field">Where<select name="painArea"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option ${a === guess ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
-      <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i === 2 ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
-      ${inWorkout ? `<label class="check-row"><input type="checkbox" name="painSkip" checked> <span><b>Skip or swap this exercise, and any later ones that load the same joint</b><small>Recommended. Anything you have already done stays logged. You can undo a skip from the workout.</small></span></label>` : ""}
-      <label class="field">Note<input name="painNote" maxlength="280" placeholder="Optional"></label>
+      <p class="caption">One entry changes nothing by itself unless you say so below. Severe or repeated pain takes a lift out of your program. Not medical advice.</p>
+      <label class="field">Where<select name="painArea" data-change="painField" data-k="area"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(PP.areaLabel(a))}</option>`).join("")}</select></label>
+      ${area === "Chest" ? `<p class="caption safety-note">${I("warning")} Pressure, tightness or heaviness in the chest, or pain spreading to your arm, neck or jaw, with breathlessness, sweating or nausea: stop and call emergency services. A sore rib or chest muscle that hurts when you press on it or twist belongs under Ribs or chest wall.</p>` : ""}
+      <label class="field">What kind of pain<select name="painKind" data-change="painField" data-k="kind"><option value="">Not sure</option>${PP.KINDS.map(([v, name, feel]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${esc(name)}: ${esc(feel)}</option>`).join("")}</select></label>
+      ${inWorkout && e.sets.length ? `<label class="field">Which set it came on<select name="painSet" data-change="painField" data-k="set"><option value="">Not sure</option>${e.sets.map((_, i) => `<option value="${i + 1}" ${String(i + 1) === setNo ? "selected" : ""}>Set ${i + 1}</option>`).join("")}</select></label>` : ""}
+      <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity" data-change="painField" data-k="sev">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i + 1 === sev ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+      ${inWorkout ? `<fieldset class="pain-today"><legend>For the rest of today</legend>
+        ${pick("keep", "Keep going", "Nothing changes today. The entry still counts in your pain plan.")}
+        ${pick("stop", "Stop this exercise here", "The sets you have done stay logged. The rest of it is left out.")}
+        ${pick("route", "Stop it, and swap or skip what loads the same area", "Later exercises in this workout that load it are swapped or skipped. You can undo a skip from the workout.")}</fieldset>` : ""}
+      <label class="field">Note<input name="painNote" maxlength="280" placeholder="Optional" value="${esc(s.note || "")}" data-change="painField" data-k="note"></label>
       <button class="btn primary" data-act="savePain">Save pain entry</button>
-      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.area ? " · " + esc(m.area) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
+      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.set ? ` · set ${m.set}` : ""}${m.area ? " · " + esc(PP.areaLabel(m.area)) : ""}${m.kind ? " · " + esc(PP.kindLabel(m.kind).toLowerCase()) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
     </div></div>`;
   }
   if (s.name === "limitForm") {
@@ -1206,7 +1257,9 @@ export function trainSheets(s) {
   }
   if (s.name === "summary") {
     const r = s.res, ses = s.session;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Session Complete</h2></header><p class="congrats joy-in" style="--d:0s">${I("confetti")} <b>Workout complete. Great work!</b>${ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p><div class="stats3">${(h => `<div class="stat joy-in" style="--d:.05s"><small>${h.label}</small><b>${h.label === "Volume" ? `${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}` : esc(h.value)}</b></div>`)(X.sessionHeadline(ses, unit()))}<div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${s.stand?.status === CAL.STATUS.partly ? "Session Saved" : "Session Complete"}</h2></header>${s.stand?.status === CAL.STATUS.partly
+      ? `<p class="congrats joy-in" style="--d:0s">${I("half")} <b>Saved as partly done.</b> ${s.stand.done} of ${s.stand.planned} planned sets are logged.${s.stand.canFinish ? " Finish the rest today from Workouts and it counts as done." : ""}</p>`
+      : `<p class="congrats joy-in" style="--d:0s">${I("confetti")} <b>Workout complete. Great work!</b>${s.stand ? " That was the rest of it: every planned set is done." : ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p>`}<div class="stats3">${(h => `<div class="stat joy-in" style="--d:.05s"><small>${h.label}</small><b>${h.label === "Volume" ? `${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}` : esc(h.value)}</b></div>`)(X.sessionHeadline(ses, unit()))}<div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
     ${r.records?.length ? VP.summaryRecords(r.records) : r.prs ? `<p class="joy-in" style="--d:.4s">${I("trophy")} New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
     ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>${I("brain")} Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
     ${s.credit?.parts.length ? `<div class="wk-credit"><b>${s.credit.complete ? "Today is covered" : "Counted toward today"}</b>${creditRows(s.credit.parts)}${s.credit.untimed.length ? `<p class="caption">${esc(s.credit.untimed.map(u => u.name).join(", "))} has no time yet. Add the minutes on the Workouts page.</p>` : ""}</div>` : ""}
@@ -1221,7 +1274,7 @@ export function trainSheets(s) {
   if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {
     const list = [...T().sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
-    return `<div class="sheet-wrap"><div class="sheet"><header><h2>History</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>${list.length ? list.map(x => `<button class="session-row" data-act="sessionDetail" data-id="${x.id}"><div><b>${esc(x.programName || "Workout")}</b><small>${new Date(x.date).toLocaleDateString()} · ${relTime(x.date)}</small></div><div class="right"><small>${plural(setsOf(x), "set")}</small></div></button>`).join("") : `<h3>No workouts yet</h3><p class="muted">Finished workouts show up here. Tap one to see every set, edit it or delete it.</p>`}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet"><header><h2>History</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>${list.length ? list.map(x => `<button class="session-row" data-act="sessionDetail" data-id="${x.id}"><div><b>${esc(x.programName || "Workout")}</b><small>${new Date(x.date).toLocaleDateString()} · ${relTime(x.date)}</small></div><div class="right"><small>${plural(setsOf(x), "set")}${(p => p ? `<br>${esc(p)}` : x.continues ? "<br>Rest of an earlier workout" : "")(CAL.partlyText(x, T().sessions))}</small></div></button>`).join("") : `<h3>No workouts yet</h3><p class="muted">Finished workouts show up here. Tap one to see every set, edit it or delete it.</p>`}</div></div>`;
   }
   return null;
 }
@@ -1267,4 +1320,6 @@ export function applySessionEdit(original, draft, nowMs = Date.now()) {
   return { ...original, programName: draft.programName ?? null, notes: draft.notes ?? null, date, exercises, updatedAt: new Date(nowMs).toISOString(), clientRev: (original.clientRev || 0) + 1 };
 }
 globalThis.__changes.pickMuscle = el => { ui.sheet.muscle = el.value; render(); };
+/** A field of the pain sheet changed: keep it on the sheet and draw again, so the choice for today follows. The note is only kept (drawing again would take a tap on Save away). */
+globalThis.__changes.painField = el => { if (ui.sheet?.name !== "logPain") return; ui.sheet[el.dataset.k] = el.value; if (el.dataset.k !== "note") render(); };
 globalThis.__changes.pickEquip = el => { ui.sheet.equipment = el.value; render(); };

@@ -8,6 +8,23 @@ import * as PR from "./pain-rules.mjs";
 
 const DAY = 86400;
 export const AREAS = PR.PAIN_AREAS;
+/** The name a player sees for an area: two of them need more than one word to be told apart. */
+export const areaLabel = a => (a === "Chest" ? "Chest (pressure or tightness)" : a === "Ribs" ? "Ribs or chest wall" : a);
+/** The kinds of pain a player can pick: [value, name, how it feels]. */
+export const KINDS = Object.freeze([
+  ["muscle", "Muscle", "an ache, pull or cramp in the muscle"],
+  ["joint", "Joint", "in or around a joint"],
+  ["bone", "Bone", "sharp and on the bone, or sore to press"],
+  ["nerve", "Nerve", "tingling, numb, burning or shooting"],
+]);
+export const kindLabel = k => KINDS.find(x => x[0] === k)?.[1] || "";
+/** One paragraph per kind for the pain plan. General guidance, no diagnosis. */
+export const KIND_NOTES = Object.freeze({
+  muscle: "You logged this as muscle pain. A pull or an ache in the muscle usually eases with lighter work and gentle movement over a few days. Sharp pain when you tense it, a dent or bruising needs checking.",
+  joint: "You logged this as joint pain. Keep the joint moving inside the range that does not hurt and take load off it. Swelling, locking or giving way needs checking.",
+  bone: "You logged this as bone pain. A sharp, pinpoint pain on a bone, or a spot that is sore to press, should not be trained through. If it lasts more than a few days, hurts at rest or at night, or followed a fall or a blow, get it checked before you load it again.",
+  nerve: "You logged this as nerve pain. Stop the movement that sets off tingling, numbness, burning or shooting pain. If it does not clear quickly, or you notice weakness, get it checked.",
+});
 
 /** Per area: what to skip, what is usually still fine, and gentle care. Plain words, no diagnosis. */
 export const AREA_TIPS = Object.freeze({
@@ -22,6 +39,7 @@ export const AREA_TIPS = Object.freeze({
   Head: { avoid: "Skip heavy lifting that makes you hold your breath, upside-down positions (handstands, pike push-ups) and jarring jumps while a headache is active or building.", train: "Easy walking, light cycling and steady cardio you could talk through; lighter weights with smooth breathing (breathe out on the effort); mobility and stretching.", care: "Drink water, eat regularly, keep the room cool and the lights low if they bother you, and stop if the pain climbs. Never push through an aura or a headache that is building." },
   Abdomen: { avoid: "Skip squats, deadlifts, overhead pressing, bent-over rows, pull-ups, lunges, carries and direct core work — anything that braces your midsection under load.", train: "Supported machines (chest-supported rows, machine presses, leg curls), light arms and shoulders, and easy walking are usually fine when they do not hurt.", care: "Gentle walking and rest. Get care promptly for severe or sudden pain, or pain with fever, vomiting, or blood in stool or urine." },
   Chest: { avoid: "Stop exercising. Skip everything that raises your heart rate or makes you strain or hold your breath: lifting, running, intervals, metcon.", train: "Easy walking and gentle mobility only, and only once the pain has fully settled.", care: "Rest now. Chest pain during or after exercise needs prompt medical attention: do not push through it." },
+  Ribs: { avoid: "Skip heavy pressing, dips, pull-overs, loaded twisting and anything that makes you brace hard against the sore spot.", train: "Leg machines, easy cycling or walking and light arm work are usually fine while breathing stays comfortable.", care: "Breathe normally and fully, and do not strap or bind your ribs. A sore rib or chest-wall muscle usually hurts more when you press on it, twist or take a deep breath." },
   Other: { avoid: "Skip any movement that brings the pain on.", train: "Train what does not hurt, in a range where it does not hurt.", care: "Short walks and easy movement help most things settle." },
 });
 
@@ -41,6 +59,10 @@ export const AREA_RED_FLAGS = Object.freeze({
     "A sudden, severe headache that peaks within a minute (the worst of your life), or any headache after a blow to the head: call emergency services.",
     "A headache with fever and a stiff neck, confusion, trouble speaking, loss of vision, or weakness or numbness on one side of the body.",
     "Headaches that start during exercise for the first time, or a change in your usual migraine pattern: tell your doctor before you train hard again.",
+  ],
+  Ribs: [
+    "Rib pain after a fall or a blow, pain that stops you taking a full breath, or shortness of breath: get checked promptly.",
+    "Pressure, tightness or heaviness inside the chest, or pain spreading to your arm, neck or jaw, is not rib pain: stop and call emergency services.",
   ],
   Chest: [
     "Chest pain, pressure, tightness or heaviness during or after exercise: stop and get checked promptly. Call emergency services for severe pain, pain spreading to the arm, neck or jaw, trouble breathing, cold sweats or nausea.",
@@ -132,9 +154,11 @@ export function painPlan({ exercise = null, area = null, events = [], checkins =
     appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's ⋯ menu and the program adjusts on its own.");
   }
   const tips = AREA_TIPS[pickedArea] || AREA_TIPS.Other;
+  // The kind named on the latest entry for this lift (or this area) picks one more paragraph.
+  const kind = [...mine].filter(e => e.kind && (!pickedArea || !e.area || e.area === pickedArea)).sort((a, b) => b.at - a.at)[0]?.kind || null;
   const when = level === "clear" ? null : clearsOn(key ? events : areaEvents, now, key ? { key, holdDays } : { area: pickedArea, holdDays });
   return {
-    level, severe, area: pickedArea, exercise, clearsOn: when,
+    level, severe, area: pickedArea, exercise, clearsOn: when, kind, kindNote: KIND_NOTES[kind] || "",
     headline: level === "stop" ? (exercise ? `${exercise}: stopped for now` : `${pickedArea}: protected for now`)
       : level === "watch" ? (exercise ? `${exercise}: take it easy` : `${pickedArea}: take it easy`) : (exercise ? `${exercise}: no restriction` : "No pain restriction"),
     appDid, avoid: tips.avoid, train: tips.train, care: tips.care,

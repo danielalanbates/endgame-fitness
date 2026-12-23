@@ -12,6 +12,7 @@ import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
 import * as PM from "./program-model.mjs";
+import * as CAL from "./calendar.mjs";
 import { WAIVER, TERMS_VERSION, NOT_A_PRO } from "./waiver.mjs";
 import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
@@ -329,7 +330,7 @@ function dashboardView() {
   ${streakCard(t, streakState)}
   <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
-  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
   </div><div class="dash-side">
   <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
     <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
@@ -355,14 +356,16 @@ export function streakCard(t, { days, freezes }, now = new Date()) {
   const at = new Date(now); at.setHours(12, 0, 0, 0);
   const monday = new Date(at); monday.setDate(at.getDate() - ((at.getDay() + 6) % 7));
   const trained = new Set(t.sessions.filter(s => !L.isRecovery(s)).map(s => new Date(s.date).toDateString()));
+  const status = CAL.dayStatuses(t, monday.getTime(), at.getTime(), at.getTime()), partOn = d => status.get(CAL.dayKey(d.getTime()))?.status === CAL.STATUS.partly; // a day trained but not finished shows as half
   const planned = t.scheduleMode === "rolling" ? new Set() : new Set((t.schedule || []).map(w => String(w.dayOfWeek || "").split(/[ ·]/)[0]));
   const strip = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday); d.setDate(monday.getDate() + i);
-    const long = d.toLocaleDateString("en-US", { weekday: "long" }), done = trained.has(d.toDateString()), today = d.toDateString() === at.toDateString(), plan = !done && d >= at && planned.has(long);
-    return `<li class="${[done && "ws-done", today && "ws-today", plan && "ws-plan"].filter(Boolean).join(" ")}"${today ? ' aria-current="date"' : ""}><i aria-hidden="true">${done ? I("check") : ""}</i><span aria-hidden="true">${long.slice(0, 1)}</span><span class="sr-only">${long}: ${done ? "trained" : plan ? "planned" : today ? "today" : d < at ? "no workout" : "open"}</span></li>`;
+    const long = d.toLocaleDateString("en-US", { weekday: "long" }), done = trained.has(d.toDateString()), part = done && partOn(d), today = d.toDateString() === at.toDateString(), plan = !done && d >= at && planned.has(long);
+    return `<li class="${[done && (part ? "ws-part" : "ws-done"), today && "ws-today", plan && "ws-plan"].filter(Boolean).join(" ")}"${today ? ' aria-current="date"' : ""}><i aria-hidden="true">${done && !part ? I("check") : ""}</i><span aria-hidden="true">${long.slice(0, 1)}</span><span class="sr-only">${long}: ${part ? "partly done" : done ? "trained" : plan ? "planned" : today ? "today" : d < at ? "no workout" : "open"}</span></li>`;
   }).join("");
   const week = L.workoutsThisWeek(t.sessions, now), doneToday = trained.has(at.toDateString());
-  const line = days === 0 ? "Your next workout starts a new streak" : doneToday ? "Today is done" : "Train today to keep it burning";
+  const partToday = doneToday && partOn(at) ? status.get(CAL.dayKey(at.getTime())) : null;
+  const line = partToday ? `Today is partly done${partToday.sets ? `: ${partToday.sets}` : ""}` : days === 0 ? "Your next workout starts a new streak" : doneToday ? "Today is done" : "Train today to keep it burning";
   return `<section class="card streak-hero ${days ? "" : "cold"}"><div class="streak-flame" aria-hidden="true">${I("flame")}</div><div class="streak-body"><b>${days}-day streak</b><small>${line} · ${plural(week, "workout")} this week${freezes ? ` · ${plural(freezes, "freeze")} banked ${I("snowflake", { cls: "ico-sm" })}` : ""}</small></div><ul class="week-strip" aria-label="This week">${strip}</ul></section>`;
 }
 // ---------- Dashboard cards: Your Training (TrainingInsightCard), Warm-up (SmartTodayCard) ----------
@@ -696,11 +699,12 @@ Object.assign(actions, {
   },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
-    const skip = Number.isInteger(ei) && !!T().active && !!document.querySelector('[name="painSkip"]')?.checked; // "skip or swap what loads the same joint" (pain-skip.mjs)
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, note: val("painNote") }); }
+    // In a workout the player says what happens today: carry on, stop this exercise, or stop it and route around the area (pain-skip.mjs).
+    const today = Number.isInteger(ei) && !!T().active ? document.querySelector('[name="painToday"]:checked')?.value || "keep" : "keep";
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: val("painSet") || null, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
     const acc = PM.accommodatePain(T(), Date.now());
-    const changes = skip ? actions.painInWorkout?.(ei, area) || "" : "";
+    const changes = today === "route" ? actions.painInWorkout?.(ei, area) || "" : today === "stop" ? actions.painStopHere?.(ei) || "" : "";
     persist(); syncPainLog(p.id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
     closeSheet();
     if (changes) return note(`Pain logged. ${changes}${acc.changed ? " " + acc.notes[0] : ""}`);
