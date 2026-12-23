@@ -46,7 +46,8 @@ const HARD = new Set(["maxTime", "allOut", "maxTraining"]);
 /**
  * What the ranking does to today's plan.
  * settings: { pursue, aims, then }. ctx: { direction (the block food is in now: lose | gain | recomp | maintain | …),
- * trainingKind (diet.mjs goalKind), intensity, hoursPerWeek, age, weekShape (the week shape in the settings), kcal }.
+ * trainingKind (diet.mjs goalKind), intensity, hoursPerWeek, age, weekShape (the week shape in the settings), kcal,
+ * trainWithFood (false when the player turned off holding training sets in a cut) }.
  * Returns { aims, then, rateCapPct, gainCapPct, proteinFloorPerKg, fibreFloorG, notes: [{ aim, text }],
  * tensions: [{ text }] }. A field is null when nothing asks for it.
  */
@@ -63,7 +64,7 @@ export function resolveAims(settings = {}, ctx = {}) {
   // ----- where food and training pull apart: say so, and say how it was settled -----
   if (losing && BUILDING.has(kind)) {
     cap(PACE.FULL); protein(PROTEIN.CUT_WHILE_BUILDING);
-    out.tensions.push({ text: `You train to ${KIND_WORDS[kind]} and eat to ${BLOCK_WORDS[dir]}. Both can move, slowly: the pace is held to ${PACE.FULL}% of bodyweight a week, protein is set high, and training holds its sets instead of adding more. Expect strength to hold now and climb again after the cut.` });
+    out.tensions.push({ text: `You train to ${KIND_WORDS[kind]} and eat to ${BLOCK_WORDS[dir]}. Both can move, slowly: the pace is held to ${PACE.FULL}% of bodyweight a week and protein is set high.${ctx.trainWithFood === false ? "" : " While you log food or weigh in during the cut, training holds its sets instead of adding more."} Expect strength to hold now and climb again after the cut.` });
   } else if (losing && hardTraining) {
     cap(PACE.FULL);
     out.tensions.push({ text: `You are training hard while eating to ${BLOCK_WORDS[dir]}. The pace is held to ${PACE.FULL}% of bodyweight a week so the sessions still get done well.` });

@@ -336,7 +336,7 @@ export function runDiet(data, { body, training }, today) {
   state.prefs = { diet: { style: s.dietStyle || "balanced", ...(s.dietStyle === "custom" ? { carbPct: num(s.carbPct), fatPct: num(s.fatPct) } : {}) } };
   state.goal.type = block.kind === "baseline" ? rec.kind : block.kind;
   // The player's other aims, and where food and training pull apart: caps on the pace, floors under protein and fibre.
-  const aims = resolveAims({ pursue: s.pursue, aims: s.aims, then: s.then }, { direction: kind, trainingKind: want, intensity: training.intensity, hoursPerWeek: training.hoursPerWeek, age: num(body.age), weekShape: s.weekShape, kcal: data.plan.committed?.kcal });
+  const aims = resolveAims({ pursue: s.pursue, aims: s.aims, then: s.then }, { direction: kind === "baseline" ? rec.kind : kind, trainingKind: want, intensity: training.intensity, hoursPerWeek: training.hoursPerWeek, age: num(body.age), weekShape: s.weekShape, kcal: data.plan.committed?.kcal, trainWithFood: s.trainWithFood !== false });
   Object.assign(state.goal, { rateCapPct: aims.rateCapPct, gainCapPct: aims.gainCapPct });
   Object.assign(state.plan.custom, { proteinFloorPerKg: aims.proteinFloorPerKg, fibreFloorG: aims.fibreFloorG });
   const aimsSig = [aims.rateCapPct, aims.gainCapPct, aims.proteinFloorPerKg, aims.fibreFloorG].some(x => x != null) ? [aims.rateCapPct, aims.gainCapPct, aims.proteinFloorPerKg, aims.fibreFloorG] : [];
