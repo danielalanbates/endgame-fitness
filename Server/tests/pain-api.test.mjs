@@ -12,6 +12,7 @@ function setup() {
   sqlite.exec("CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT NOT NULL);"
     + "INSERT INTO ef_accounts VALUES ('a','Ada'),('b','Bea');");
   sqlite.exec(readFileSync(new URL("../migrations/0008_pain.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0012_pain_kind_and_set.sql", import.meta.url), "utf8"));
   function prepare(sql, args = []) {
     const stmt = sqlite.prepare(sql);
     return {
@@ -104,4 +105,15 @@ test("head pain with no 'when' answer is accepted and stored as during (7.36.0: 
   assert.equal(out.events.at(-1)?.timing ?? out.events[0].timing, "during");
   assert.equal(out.events.some(e => e.area === "Head"), true);
   assert.equal(out.restrictions["back squat"], undefined, "head pain never stops the lift it was logged on");
+});
+
+test("the kind of pain and the set it came on are stored and listed; entries without them still work", async () => {
+  const { db } = setup();
+  await logPain(db, "a", { event: { id: "pain-kind-0001", exercise: "Dumbbell Bench Press", severity: 3, area: "Ribs", kind: "bone", set: 2, at: NOW } }, NOW);
+  await logPain(db, "a", { event: { id: "pain-kind-0002", exercise: "Dumbbell Bench Press", severity: 2, at: NOW } }, NOW);
+  const { events } = await listPain(db, "a", NOW);
+  const first = events.find(e => e.id === "pain-kind-0001"), second = events.find(e => e.id === "pain-kind-0002");
+  assert.equal(first.area, "Ribs"); assert.equal(first.kind, "bone"); assert.equal(first.set, 2);
+  assert.equal(second.kind, null); assert.equal(second.set, null);
+  await assert.rejects(logPain(db, "a", { event: { id: "pain-kind-0003", exercise: "Row", severity: 2, kind: "ghost", at: NOW } }, NOW), /Invalid pain event: kind/);
 });

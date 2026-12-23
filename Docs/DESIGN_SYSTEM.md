@@ -65,7 +65,9 @@ Both are SIL Open Font License 1.1; credits and licence text are in `fonts-OFL.t
 
 7.63.0 added `yoke`, `log`, `sandbag`, `keg` (strongman implements) and `grip` (the drag handle on the priority ranking).
 
-125 original icons on a 24 by 24 grid: 2 px strokes in `currentColor` with square caps, and at most one filled accent area (class `f`, filled with `--icon-tone`). Inactive nav icons drop the fill.
+8.2.0 added `half` (a half-filled disc: partly done; its filled half is `--scale`).
+
+126 original icons on a 24 by 24 grid: 2 px strokes in `currentColor` with square caps, and at most one filled accent area (class `f`, filled with `--icon-tone`). Inactive nav icons drop the fill.
 
 | Call | Gives |
 |---|---|

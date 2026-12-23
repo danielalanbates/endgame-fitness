@@ -5,6 +5,21 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 22, 2026.
 
+## 2026-12-22: Partly done workouts, pain by kind and set (8.2.0)
+
+- Daniel: "it is marking workout as completed when I have not completed all of them … there should definitely be a delineation between completed and partially completed and not done." Cause: Finish saved a workout with sets left without asking, and only the calendar read `session.plan`.
+- One rule, in `calendar.mjs`: `workFills`, `workStatus` (null, partly, done), `partlyText`, `restOf`. Workouts (`stateOf`, `markTag`), Program (`PM.dayStatusThisWeek`, `RL.lapSessions` for days on / days off), Home (`streakCard`) and History all read it.
+- "Finish the Rest": `startScheduled` trims the freshly built workout with `restOf` and stamps `continues` (the first session's id) on the new one. A continuing session is asked for everything still open, so what it leaves open is what the workout has left.
+- Finish with open planned sets opens the end-workout sheet first (`WX.exitChoices(...).partly`). Auto-finish (all done or skipped) is unchanged and does not ask.
+- The account keeps `plan` and `continues` with each session (`account-sync.mjs` `sessionsMeta`), so a second device reads the same state.
+- `planCounts` leaves out exercises the app skipped at the start (`autoSkip`). An exercise the player skipped still counts as planned.
+- Daniel: "select which set caused pain, so that it doesn't just auto-delete the exercise or movement pattern by default … a sharp bone twinge pain in my rib … selecting chest pain makes the app think i'm dying."
+- Pain entries gain `kind` (`PAIN_KINDS`) and `set`; area `Ribs`. Server: migration `0012_pain_kind_and_set.sql` (two nullable columns on `ef_pain_events`), `pain-api.mjs` stores and lists them. Thresholds in `restrictionFor` and `stopAreas` are unchanged.
+- The pain sheet keeps its fields on `ui.sheet` (`__changes.painField`) so the choice for today follows severity, area and kind (`PS.todayDefault`). `savePain` applies keep, stop (`actions.painStopHere`) or route (`actions.painInWorkout`).
+- Not done: kind does not change program thresholds or which later exercises are routed (still by joint). `Ribs` routes nothing at program level. Set number is stored and shown, not yet used in the rules.
+- Checked: `npm test` 1,059 pass; headless Chrome at phone and Mac sizes, 54 checks (pain sheet defaults, chest and ribs wording, partly done on every screen, the rest of a workout, done after finishing it). Not checked: a real phone, Safari, a signed-in account on the live site, the migration on the production database before release.
+- Open question from Daniel, nothing changed: "I don't know if I want talent points in there or not."
+
 ## 2026-12-22: Weekly minimums, nutrition aims, API hardening (8.1.0)
 
 - Daniel: "look over every square inch of this app and bring it up to world class standards. especially with regard to backend logic, GUI coloration, and compounding variables in training regimes. including users who have a multitude of goals for nutrition and seperate ones for training". During the run: "the page should not jump up to the top exercise that has yet to be completed", "I can't seem to change the RIR for the first set of every exercise".

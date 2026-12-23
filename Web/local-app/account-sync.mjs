@@ -12,6 +12,12 @@ import * as CK from "./checkins.mjs";
 import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
 import { normalizeName, inferTracking } from "./plan-text.mjs";
+const SESSION_ID = /^[\w-]{8,64}$/;
+/** A saved workout's plan count ({ sets, done }) as whole numbers in range, or null. */
+const planOf = p => {
+  const sets = Math.round(Number(p?.sets)), done = Math.round(Number(p?.done) || 0);
+  return sets > 0 && sets <= 999 ? { sets, done: Math.max(0, Math.min(sets, done)) } : null;
+};
 
 export const LEGACY_KEY = "endgamefitness.local.v1";
 const GOAL = { balanced: "General Fitness", strength: "Get Stronger", muscle: "Build Muscle" };
@@ -212,6 +218,8 @@ export function mapLegacySessions(p) {
       ...(Number.isInteger(meta?.dayIndex) && meta.dayIndex >= 0 && meta.dayIndex < 50 ? { dayIndex: meta.dayIndex } : {}),
       ...(Number.isInteger(meta?.rollDay) && meta.rollDay >= 1 && meta.rollDay <= 14 ? { rollDay: meta.rollDay } : {}),
       ...(meta?.deload === true ? { deload: true } : {}),
+      ...(planOf(meta?.plan) ? { plan: planOf(meta.plan) } : {}),
+      ...(SESSION_ID.test(meta?.continues || "") ? { continues: meta.continues } : {}),
       ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
       duration: meta?.duration ?? Math.min(21600, Math.max(60, Math.round((finished - s.started) / 1000))),
@@ -361,7 +369,7 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
       if (cRev > lRev || (cRev === lRev && cAt > lAt + 1000)) {
         const { flagged, ...clean } = cs;
         // The account copy has no plan counts or skipped list, and older saves no day number: keep this device's (they place the day in the cycle).
-        for (const k of ["dayIndex", "rollDay", "plan", "skipped", "xpEarned"]) if (clean[k] == null && ls[k] != null) clean[k] = ls[k];
+        for (const k of ["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned"]) if (clean[k] == null && ls[k] != null) clean[k] = ls[k];
         t.sessions[idx] = clean;
         updated++;
       }
@@ -531,6 +539,9 @@ export function exportAnswers(store, playerId) {
       ...(Number.isInteger(s.dayIndex) ? { dayIndex: s.dayIndex } : {}),
       ...(Number.isInteger(s.rollDay) ? { rollDay: s.rollDay } : {}),
       ...(s.deload ? { deload: true } : {}), // a lighter week on purpose, so progress is not judged by it
+      // how much of the plan was done, and the workout this one finished the rest of: "partly done" reads the same on every device (calendar.mjs)
+      ...(planOf(s.plan) ? { plan: planOf(s.plan) } : {}),
+      ...(SESSION_ID.test(s.continues || "") ? { continues: s.continues } : {}),
       ...(lifts.length ? { lifts } : {}),
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),
       ...(CK.normalizeCheckin(s.checkin) ? { checkin: CK.normalizeCheckin(s.checkin) } : {}),

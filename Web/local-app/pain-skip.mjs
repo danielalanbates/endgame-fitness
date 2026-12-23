@@ -22,6 +22,18 @@ const doneCount = e => (e?.sets || []).filter(s => s.completed).length;
  * @param {{flagsOf:(name:string)=>string[], stressOf?:(name:string, area:string)=>number, swapsFor?:(e:object)=>string[]}} h  helpers from the app
  * @returns {{ei:number, action:"skip"|"swap"|"stop", to?:string, current?:boolean}[]}  the plan, in workout order
  */
+/**
+ * The choice offered when pain is logged inside a workout, and the one picked to begin with: "keep" (log it and carry on),
+ * "stop" (this exercise ends here; the sets done stay) or "route" (stop it, and swap or skip what is still to come that loads the
+ * same area). A twinge changes nothing by itself; chest pressure, severe pain, and moderate bone or nerve pain never default to carrying on.
+ */
+export const TODAY_CHOICES = Object.freeze(["keep", "stop", "route"]);
+export function todayDefault({ severity = 3, area = null, kind = null } = {}) {
+  const sev = Number(severity) || 0;
+  if (area === "Chest" || sev >= 7) return "route";
+  if (sev >= 4 || ((kind === "bone" || kind === "nerve") && sev >= 3)) return "stop";
+  return "keep";
+}
 export function planPainChanges(exercises, ei, area, h = {}) {
   const flagsOf = h.flagsOf || (() => []), stressOf = h.stressOf || (() => 0), swapsFor = h.swapsFor || (() => []);
   const joint = JOINT_AREAS.includes(area) ? area : null;

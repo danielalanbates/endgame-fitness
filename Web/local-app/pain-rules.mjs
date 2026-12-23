@@ -7,7 +7,10 @@ export const PAIN_WINDOW_DAYS = 60;
 // Timing is no longer asked (7.36.0): pain after a set and pain during it have the same effect on the program, and "next day" gave no extra
 // information. New entries are stored as "during"; the other two stay valid so entries logged before that still load and sync.
 export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
-export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest", "Other"]);
+// "Chest" is pressure or tightness in the chest and is treated as urgent; a sore rib or chest-wall muscle is "Ribs".
+export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest", "Ribs", "Other"]);
+// What the pain felt like, when the player can tell. Optional: entries without it are "not sure". It picks the guidance shown, never a diagnosis.
+export const PAIN_KINDS = Object.freeze(["muscle", "joint", "bone", "nerve"]);
 const DAY = 86400;
 // How long a pain "stop" lasts. 28 days unless the caller passes `holdDays` (the app scales it by goal level: pain-hold.mjs).
 // The server never passes it, so its restrictions stay on the 28-day rule.
@@ -34,7 +37,10 @@ export function validatePainEvent(input, now) {
   const at = Number(input.at);
   if (!Number.isSafeInteger(at) || at < now - 365 * DAY || at > now + 300) fail("time");
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 280) : "";
-  return { id, exercise, key: painKey(exercise), area, severity, timing, note, at };
+  const kind = input.kind == null || input.kind === "" ? null : PAIN_KINDS.includes(input.kind) ? input.kind : fail("kind");
+  // The set it came on at (1 = the first), when the player named one.
+  const set = input.set == null || input.set === "" ? null : Number.isInteger(Number(input.set)) && Number(input.set) >= 1 && Number(input.set) <= 99 ? Number(input.set) : fail("set");
+  return { id, exercise, key: painKey(exercise), area, severity, timing, note, at, kind, set };
 }
 
 /**

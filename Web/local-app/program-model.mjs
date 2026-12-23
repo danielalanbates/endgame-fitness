@@ -16,6 +16,7 @@ import * as PH from "./pain-hold.mjs";
 import * as MC from "./micro-cycle.mjs";
 import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
+import { workStatus } from "./calendar.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
 import { lastLimiter, barLb } from "./tools.mjs";
 import { dayKey } from "./diet-dates.mjs";
@@ -887,13 +888,18 @@ const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "
  *  share one label across the week ("Midday · Accessories"), so matching is by workout name on the same
  *  weekday — a same-named session on another day never marks this one done. Rolling "Day N" entries have
  *  no weekday to match, so they fall back to the exact schedule index when both sides recorded it. */
-export function dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex }) {
-  return (t.sessions || []).some(s => {
-    if (!s || !sameWorkout(s.programName, label) || !(new Date(s.date).getTime() >= weekStartMs)) return false; // a rebuild may change the note in brackets
-    if (Number.isInteger(s.dayIndex) && Number.isInteger(dayIndex)) return s.dayIndex === dayIndex;
-    if (!weekday || /^Day \d+$/i.test(weekday)) return true;
-    return WEEKDAY_NAMES[new Date(s.date).getDay()] === weekday;
-  });
+export function dayDoneThisWeek(t, weekStartMs, day) {
+  return (t.sessions || []).some(s => trainedThisWeek(s, weekStartMs, day));
+}
+function trainedThisWeek(s, weekStartMs, { label, weekday, dayIndex }) {
+  if (!s || !sameWorkout(s.programName, label) || !(new Date(s.date).getTime() >= weekStartMs)) return false; // a rebuild may change the note in brackets
+  if (Number.isInteger(s.dayIndex) && Number.isInteger(dayIndex)) return s.dayIndex === dayIndex;
+  if (!weekday || /^Day \d+$/i.test(weekday)) return true;
+  return WEEKDAY_NAMES[new Date(s.date).getDay()] === weekday;
+}
+/** How that program day stands in the mesocycle week: null when nothing was logged for it, else { status: "done" | "partly", planned, done, left } (calendar.mjs workStatus). */
+export function dayStatusThisWeek(t, weekStartMs, day) {
+  return workStatus((t.sessions || []).filter(s => trainedThisWeek(s, weekStartMs, day)));
 }
 const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Max sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days", pursuitGoal: "Pursuit goal", trackedGoal: "Tracked goal", focusAreas: "Focus areas" };
 const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "pursuitGoal" || k === "trackedGoal" ? (v ? GL.goalLabel(v) : "none") : k === "injuries" ? (v.length ? v.join(", ") : "none")

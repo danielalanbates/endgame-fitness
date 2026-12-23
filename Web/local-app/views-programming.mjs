@@ -12,6 +12,7 @@ import * as PH from "./pain-hold.mjs";
 import * as PG from "./program-generator.mjs";
 import * as PM from "./program-model.mjs";
 import * as RL from "./rolling.mjs";
+import * as CAL from "./calendar.mjs";
 import * as GL from "./goals.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
@@ -125,7 +126,8 @@ function dayCard(t, program, di, week, today, pos) {
   const d = program.days[di], plan = PM.dayPlan(program, di, week, { hold: PM.energyHold(t) });
   // Days on / days off: "done" means done in the current cycle of days (rolling.mjs), not in a calendar week.
   const roll = RL.rollingState(t), weekStartMs = roll?.lapStartMs ?? pos?.weekStartMs ?? PM.weekStart(Date.now());
-  const doneDay = (label, weekday, idx) => PM.dayDoneThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx });
+  const dayState = (label, weekday, idx) => PM.dayStatusThisWeek(t, weekStartMs, { label, weekday, dayIndex: idx }); // null, partly done or done
+  const stateTag = st => st?.status === CAL.STATUS.done ? ` <span class="tag green">${I("check")} Done</span>` : st?.status === CAL.STATUS.partly ? ` <span class="tag part">${I("half")} Partly done · ${st.done} of ${st.planned} sets</span>` : "";
   const liftsHtml = plan.map((p, ii) => ({ p, ii })).filter(x => x.p.kind === "lift").map(({ p, ii }) => {
     const swaps = PM.swapOptions(program, di, ii).length;
     const imps = PM.implementsFor(p.baseName, program);
@@ -140,11 +142,13 @@ function dayCard(t, program, di, week, today, pos) {
   const total = mins(di) + later.reduce((m, j) => m + mins(j), 0);
   // Days on / days off: a main day is done when the cycle has it (by day number, rolling.mjs), so a rebuild that renames the day keeps the tick.
   const dayNo = roll && !d.session ? Number(/^Day (\d+)$/i.exec(String(d.weekday || ""))?.[1]) : NaN;
-  const mainDone = Number.isInteger(dayNo) && dayNo > 0 ? roll.lapDone.has(dayNo) : doneDay(d.label, d.weekday, di);
-  const extraDone = later.map(j => doneDay(program.days[j].label, program.days[j].weekday, j));
-  const allDone = mainDone && extraDone.every(Boolean);
-  const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${done ? ` <span class="tag green">${I("check")} Done</span>` : ""}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
-  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${I(kindIcon[d.kind] || "circle")} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${allDone ? ` <span class="tag green">${I("check")} Done</span>` : ""}<small>${total} min across ${later.length + 1} session${later.length ? "s" : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
+  const mainDone = Number.isInteger(dayNo) && dayNo > 0
+    ? CAL.workStatus(RL.lapSessions(t, dayNo, roll)) || (roll.lapDone.has(dayNo) ? { status: CAL.STATUS.done } : null)
+    : dayState(d.label, d.weekday, di);
+  const extraDone = later.map(j => dayState(program.days[j].label, program.days[j].weekday, j));
+  const all = [mainDone, ...extraDone], allDone = all.every(x => x?.status === CAL.STATUS.done), somePartly = all.some(x => x?.status === CAL.STATUS.partly);
+  const sessionCard = (n, title, sub, body, startDi, done) => `<div class="prog-session${n > 1 ? " extra" : ""}"><div class="row-between"><div><b>Session ${n}${title ? ` · ${esc(title)}` : ""}</b>${stateTag(done)}<br><small class="muted">${sub}</small></div><button class="btn sm primary" data-act="startProgramDay" data-di="${startDi}">Start</button></div>${body}</div>`;
+  return `<section class="card day ${today ? "is-today" : ""}"><div class="row-between"><div><b>${I(kindIcon[d.kind] || "circle")} ${esc(d.weekday || `Day ${di + 1}`)}: ${esc(d.label)}</b>${allDone ? ` <span class="tag green">${I("check")} Done</span>` : somePartly ? ` <span class="tag part">${I("half")} Partly done</span>` : ""}<small>${total} min across ${later.length + 1} session${later.length ? "s" : ""}${today ? ` · <span class="tag">TODAY</span>` : ""}</small></div></div>
   ${sessionCard(1, "Main", `${mins(di)} min`, `${warm.length ? `<p class="caption">Warm-up: ${warm.map(p => esc(p.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>` : ""}${liftsHtml ? `<ul class="list prog-lifts">${liftsHtml}</ul>` : ""}${extra.length ? `<ul class="list">${extra.map(p => `<li><span${p.reason ? ' class="has-why"' : ""}>${p.reason ? `<b>${esc(p.name)}</b><small class="day-why">${esc(p.reason)}</small>` : esc(p.name)}</span><small>${esc(schemeText(p))}</small></li>`).join("")}</ul>` : ""}`, di, mainDone)}
   ${later.map((j, k) => { const x = program.days[j];
     return sessionCard(k + 2, x.label, `${mins(j)} min`, `<p class="caption">${x.items.map(it => esc(it.name.replace(/^Warm-up:\s*/i, ""))).join(" · ")}</p>`, j, extraDone[k]); }).join("")}</section>`;

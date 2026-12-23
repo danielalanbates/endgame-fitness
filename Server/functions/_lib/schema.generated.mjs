@@ -44,5 +44,9 @@ export default [
  {
   "name": "0011_reads_and_ai_usage.sql",
   "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- Indexes for two reads that run on every social request, and a count of AI calls shared by every server instance.\nCREATE INDEX IF NOT EXISTS ef_reports_recent ON ef_reports(created_at, target_id, reporter);\nCREATE INDEX IF NOT EXISTS ef_state_updated ON ef_state(updated_at);\nCREATE TABLE IF NOT EXISTS ef_ai_usage (\n user_id TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n kind TEXT NOT NULL,\n bucket INTEGER NOT NULL,\n n INTEGER NOT NULL DEFAULT 0,\n PRIMARY KEY(user_id, kind, bucket)\n);\nCREATE INDEX IF NOT EXISTS ef_ai_usage_bucket ON ef_ai_usage(bucket);\n"
+ },
+ {
+  "name": "0012_pain_kind_and_set.sql",
+  "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- A pain entry can say what kind of pain it was (muscle, joint, bone, nerve) and which set it came on at. Both are optional.\nALTER TABLE ef_pain_events ADD COLUMN kind TEXT;\nALTER TABLE ef_pain_events ADD COLUMN set_no INTEGER;\n"
  }
 ];
