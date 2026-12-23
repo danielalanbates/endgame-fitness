@@ -157,3 +157,28 @@ test("when a tick starts no timer, the reason is named and the pop-up explains i
   assert.equal(RT.noteFor({ kind: "set" }), "", "a running timer needs no pop-up");
   assert.equal(RT.noteFor(undefined), "");
 });
+
+// ---------- where the page goes after a tick ----------
+const part = (done, total, more = {}) => ({ name: "Lift", sets: Array.from({ length: total }, (_, i) => ({ completed: i < done })), ...more });
+test("ticking a set lower down never sends the page up to an exercise left undone", () => {
+  // The first exercise was never started; the player is working on the third.
+  const list = [part(0, 3), part(3, 3), part(1, 3), part(0, 3)];
+  assert.equal(RT.nextStop(list, 2), 2, "sets left here: stay here");
+  list[2] = part(3, 3);
+  assert.equal(RT.nextStop(list, 2), 3, "this one done: the next one down");
+  list[3] = part(3, 3);
+  assert.equal(RT.nextStop(list, 3), null, "nothing left below: stay put, even with the first exercise undone");
+  assert.equal(RT.nextOpen(list, 3), 0, "the rest timer still names it as what is left");
+});
+test("skipped exercises and circuits are passed over on the way down", () => {
+  const list = [part(3, 3), part(0, 3, { skipped: true }), part(0, 1, { kind: "metcon" }), part(0, 3)];
+  assert.equal(RT.nextStop(list, 0), 3);
+});
+test("a superset still goes to its partner, and back to its first exercise for the next round", () => {
+  const list = [part(0, 3), part(1, 3, { superset: true }), part(0, 3, { superset: true }), part(0, 3)];
+  assert.equal(RT.nextStop(list, 1), 2, "to the partner");
+  list[2] = part(1, 3, { superset: true });
+  assert.equal(RT.nextStop(list, 2), 1, "back to the first of the pair");
+  list[1] = part(3, 3, { superset: true }); list[2] = part(3, 3, { superset: true });
+  assert.equal(RT.nextStop(list, 2), 3, "pair done: the next exercise down, not the undone one above");
+});

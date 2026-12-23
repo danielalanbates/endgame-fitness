@@ -502,16 +502,19 @@ function afterSetRest(a, ei, quiet = false) {
 }
 // A Tabata logs all its rounds at once; this starts the break before the next exercise (views-tabata.mjs calls it).
 ui.afterTabata = (a, ei) => { afterSetRest(a, ei, true); autoFinishCheck(); };
-/** After a set is ticked, bring the next box on screen when it sits in another exercise (superset rounds especially). */
+/** After a set is ticked, bring the next box on screen when it sits in another exercise: the superset partner, or the
+ *  exercise below once this one is done. The page never moves up to an exercise that was left undone (rest-timer.mjs nextStop). */
 function scrollToNextBox(a, ei) {
-  const next = nextTick(a); if (!next) return;
-  const ni = Number(next.split(":")[0]); if (!Number.isInteger(ni) || ni === ei) return;
+  const ni = RT.nextStop(a.exercises, ei); if (ni == null || ni === ei) return;
   const card = document.getElementById(`excard-${a.exercises[ni]?.id}`);
   if (!card) return;
   try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
 }
-/** The next box to tap: the first set not yet ticked in the first unfinished exercise (folded cards still count). */
+/** The next box to tap: it follows the exercise last worked on, and otherwise is the first set not yet ticked in the
+ *  first unfinished exercise (folded cards still count). */
 function nextTick(a) {
+  const at = ui.workAt?.at === a.startedAt ? RT.nextStop(a.exercises, ui.workAt.ei) : null;
+  if (at != null) { const si = a.exercises[at].sets.findIndex(s => !s.completed); if (si >= 0) return `${at}:${si}`; }
   for (let i = 0; i < a.exercises.length; i++) {
     const x = a.exercises[i]; if (x.skipped || x.kind === "metcon") continue;
     const si = x.sets.findIndex(s => !s.completed); if (si >= 0) return `${i}:${si}`;
@@ -748,6 +751,7 @@ Object.assign(actions, {
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
+    if (s.completed) ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; // the Next mark follows where the player is working
     persist(); render();
     if (s.completed) {
       autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei));
