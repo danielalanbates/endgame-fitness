@@ -88,3 +88,12 @@ Ideas 1, 2, 3 and 7. That is one new array in the generator, one short block on 
 - Should "Show the working" be on for everyone, or opt-in?
 - Is the what-if (idea 4) wanted inside Build Your Program, or on the Program page after the fact?
 - Should friends see any of it (for example "built for 4 days, muscle first"), or is it private?
+
+## Daniel's direction (2026-12-22)
+
+"I think a way for the programming and nutritional programming to be transparent would be to have the reasoning behind movements and the reasoning behind meal choice picks be listed above the movement and meal choice pick for users who go into their settings and select that they want in depth coaching."
+
+- One switch in Settings: In-depth coaching. Off by default, so nobody is buried in text.
+- On: a line of reasoning sits above each movement (program and workout) and above each food the meal planner picks.
+- This replaces the first slice above as the thing to build first. The other ideas stay as options.
+

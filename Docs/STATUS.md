@@ -18,7 +18,7 @@ Updated December 22, 2026.
 - `scripts/check-live.mjs` no longer fetches `_headers` and checks the app page's security headers instead.
 - Checked in headless Chrome at 390 and 1440 px against `npm run dev` data: workout scroll, the stepper on first sets, nutrition aims (add, order, remove), the goal card, group owner controls. No page errors.
 - Not tested: a real phone, Safari, a signed-in save on the live site, the AI limits against production D1.
-- Left for Daniel: deleting a profile and signing back in clears blocks, reports and quarantine; the public board lists accounts under their Google or Apple name by default (now stated in `privacy.html`); the three questions in `Docs/TRANSPARENCY_IDEAS.md`.
+- Left for Daniel: whether talent points stay (Daniel, 2026-12-22: "I don't know if I want talent points in there or not"; nothing was changed); deleting a profile and signing back in clears blocks, reports and quarantine; the public board lists accounts under their Google or Apple name by default (now stated in `privacy.html`); the three questions in `Docs/TRANSPARENCY_IDEAS.md`.
 - Next: `Docs/TRANSPARENCY_IDEAS.md` (first slice: ideas 1, 2, 3 and 7); a per-account summary row so boards stop reading whole saves; energy state from the weight trend itself, not only the block.
 
 ## 2026-12-22: Redesign, rehab, and a full proof of the calculations (8.0.0)
