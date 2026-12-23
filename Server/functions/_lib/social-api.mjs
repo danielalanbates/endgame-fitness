@@ -62,8 +62,8 @@ export async function setBlock(db, user, body, epoch) {
   return { ok: true, blocked: block };
 }
 export async function listBlocks(db, user) {
-  const { results } = await q(db, "SELECT b.blocked AS id,a.display_name AS name FROM ef_blocks b JOIN ef_accounts a ON a.id=b.blocked WHERE b.blocker=? ORDER BY a.display_name", user).all();
-  return { blocked: results.map((r) => ({ ...r, name: publicName(r.name, r.id) })) };
+  const { results } = await q(db, "SELECT b.blocked AS id,a.display_name AS name,a.public_name AS chosen FROM ef_blocks b JOIN ef_accounts a ON a.id=b.blocked WHERE b.blocker=?", user).all();
+  return { blocked: results.map((r) => ({ id: r.id, name: publicName(r.name, r.id, r.chosen) })).sort((a, b) => a.name.localeCompare(b.name)) };
 }
 export async function reportUser(db, user, body, epoch) {
   const reason = String(body.reason || "");
@@ -87,13 +87,13 @@ export async function groupIds(db, user) {
 async function loadPeople(db, ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const { results } = await q(db, `SELECT a.id,a.display_name,s.data,p.bodyweight_kg,p.sex FROM ef_accounts a
+  const { results } = await q(db, `SELECT a.id,a.display_name,a.public_name,s.data,p.bodyweight_kg,p.sex FROM ef_accounts a
     LEFT JOIN ef_state s ON s.user_id=a.id LEFT JOIN ef_social_profiles p ON p.user_id=a.id
     WHERE a.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(ids)])).all();
   for (const r of results) {
     let player = null;
     try { player = (await unpackState(r.data))?.players?.[0] || null; } catch {}
-    out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id), player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
+    out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id, r.public_name), player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
   }
   return out;
 }

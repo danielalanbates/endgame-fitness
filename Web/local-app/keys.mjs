@@ -10,7 +10,7 @@ export const ENTER_ACTIONS = {
   nutGrams: "nutSearch", cfName: "nutCustom", cfNums: "nutCustom", weightKg: "nutWeigh", sleepHours: "sleepLog",
   wlb: "logWeighin", pinEntry: "unlock", pin: "savePlayer", pname: "savePlayer", heroName: "saveProfile", bio: "saveProfile",
   friendCode: "addFriend", groupCode: "joinGroup", ogroupCode: "oJoinGroup", ckNote: "ckPostSave", painNote: "savePain",
-  edNewEx: "edAddEx", coachMsg: "coachSend",
+  edNewEx: "edAddEx", coachMsg: "coachSend", visibleName: "visibleNameSave",
 };
 export function enterAction(el) {
   const d = el?.dataset || {};
@@ -65,6 +65,37 @@ function land(el, mark) {
   el.focus({ preventScroll: true });
   if (mark?.start != null) try { el.setSelectionRange(mark.start, mark.end); } catch {}
   return true;
+}
+
+// ---------- A redraw the player did not ask for keeps what they typed ----------
+// Some fields are only read when a button is pressed (a name, an invite code, "DELETE"). A redraw that happens by itself,
+// say when a sync finishes, would put their starting text back, and the button would then send that instead.
+const READ_ON_PRESS = el => el.getAttribute("data-change") === null && el.getAttribute("data-input") === null && el.getAttribute("data-ob") === null;
+const NOT_TYPED = new Set(["file", "hidden", "button", "submit", "reset", "image"]);
+const ticked = el => el.type === "checkbox" || el.type === "radio";
+/** [what it holds, what the app drew it with] */
+const stateOf = el => ticked(el) ? [el.checked, el.defaultChecked]
+  : el.tagName === "SELECT" ? [el.value, ([...el.options].find(o => o.defaultSelected) || el.options[0])?.value ?? ""]
+    : [el.value, el.defaultValue];
+/** Every such field the player has changed: [{ sel, index, now, was }]. */
+export function typedFields(root) {
+  const out = [];
+  for (const el of root.querySelectorAll("input, textarea, select")) {
+    if (NOT_TYPED.has(el.type) || !READ_ON_PRESS(el)) continue;
+    const [now, was] = stateOf(el), sel = now !== was ? focusSelector(el) : null;
+    if (sel) out.push({ sel, index: [...root.querySelectorAll(sel)].indexOf(el), now, was });
+  }
+  return out;
+}
+/** Puts each one back in the new drawing, unless the app itself now draws that field with something else. */
+export function restoreTyped(root, fields) {
+  for (const f of fields) {
+    const all = root.querySelectorAll(f.sel), el = all[f.index] || null;
+    if (!el) continue;
+    const [now, was] = stateOf(el);
+    if (now !== was || was !== f.was) continue;
+    if (ticked(el)) el.checked = f.now; else el.value = f.now;
+  }
 }
 
 // ---------- Panels ----------

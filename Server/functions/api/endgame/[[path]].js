@@ -18,7 +18,7 @@ import {
   level as heroLevelForXp,
 } from "../../_lib/endgame-engine.mjs";
 import { coachSummary } from "../../_lib/coach-summary.mjs";
-import { publicName } from "../../_lib/names.mjs";
+import { publicName, accountName, chosenName } from "../../_lib/names.mjs";
 // Every address the app is served from. A save from an address missing here is refused, so a new domain must be added
 // before the app moves to it.
 export const ORIGINS = new Set(["https://endgamefitness.app", "https://www.endgamefitness.app", "https://batesai.org"]);
@@ -69,14 +69,13 @@ async function session(request, env) {
     .first();
   if (!identity) return null;
 
-  let link = await env.DB.prepare(
-    "SELECT a.id,a.display_name,a.friend_code FROM ef_membership_links l JOIN ef_accounts a ON a.id=l.user_id WHERE l.membership_user_id=?",
-  )
+  const LINK = "SELECT a.id,a.display_name,a.friend_code,a.public_name,a.replaced_at FROM ef_membership_links l JOIN ef_accounts a ON a.id=l.user_id WHERE l.membership_user_id=?";
+  let link = await env.DB.prepare(LINK)
     .bind(identity.membership_user_id)
     .first();
   if (!link) {
     const id = crypto.randomUUID();
-    const displayName = publicName(identity.name, id);
+    const displayName = accountName(identity.name, id);
     const memberKey = `batesai:${identity.membership_user_id}`;
     await env.DB.prepare(
       "INSERT INTO ef_accounts(id,facebook_id,display_name,friend_code,created_at) VALUES(?,?,?,?,?) ON CONFLICT(facebook_id) DO NOTHING",
@@ -93,13 +92,12 @@ async function session(request, env) {
     )
       .bind(identity.membership_user_id, account.id)
       .run();
-    link = await env.DB.prepare(
-      "SELECT a.id,a.display_name,a.friend_code FROM ef_membership_links l JOIN ef_accounts a ON a.id=l.user_id WHERE l.membership_user_id=?",
-    )
+    await carryOver(env.DB, await memberHash(identity.membership_user_id), account.id);
+    link = await env.DB.prepare(LINK)
       .bind(identity.membership_user_id)
       .first();
   }
-  const displayName = publicName(identity.name || link.display_name, link.id);
+  const displayName = accountName(identity.name || link.display_name, link.id);
   if (link.display_name !== displayName) {
     await env.DB.prepare("UPDATE ef_accounts SET display_name=? WHERE id=?")
       .bind(displayName, link.id)
@@ -109,9 +107,30 @@ async function session(request, env) {
     id: link.id,
     membership_user_id: identity.membership_user_id,
     display_name: displayName,
+    // what other players see (never the full account name), and the name this player chose for that, if any
+    public_name: publicName(displayName, link.id, link.public_name),
+    public_name_custom: link.public_name || null,
+    // an earlier account of this member was deleted at this time: a device's copy from before it is not uploaded again
+    replaced_at: link.replaced_at || null,
     friend_code: link.friend_code,
     expires_at: identity.expires_at,
   };
+}
+/** A member of batesai.org as Endgame remembers them after their account is deleted: a one-way hash, no name or email. */
+export const memberHash = (membershipUserId) => hash("ef-member:" + membershipUserId);
+/**
+ * A deleted account is never restored: signing in again makes a new, empty one. What other players did to protect
+ * themselves is not the deleted player's to erase, so their blocks and their reports move to the new account.
+ */
+async function carryOver(db, member, accountId) {
+  const gone = await db.prepare("SELECT deleted_at FROM ef_deleted_members WHERE member_hash=?").bind(member).first();
+  if (!gone) return;
+  await db.batch([
+    db.prepare("UPDATE ef_accounts SET replaced_at=? WHERE id=? AND replaced_at IS NULL").bind(gone.deleted_at, accountId),
+    db.prepare("INSERT OR IGNORE INTO ef_blocks(blocker,blocked,created_at) SELECT blocker,?,created_at FROM ef_carried_blocks WHERE member_hash=? AND blocker<>?").bind(accountId, member, accountId),
+    db.prepare("DELETE FROM ef_carried_blocks WHERE member_hash=?").bind(member),
+    db.prepare("UPDATE ef_reports SET target_id=?,target_member=NULL WHERE target_member=?").bind(accountId, member),
+  ]);
 }
 /** The signed-in member's own Google profile picture (2026-12-17), for /me only. BatesAI sign-in already saves it on
  *  users.avatar_url. Only a Google-hosted https address is passed on, it goes back to that same member only, and it is
@@ -423,6 +442,11 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id,now()));
     if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/name" && request.method === "PUT") {
+      const chosen = chosenName((await boundedJSON(request)).name);
+      await env.DB.prepare("UPDATE ef_accounts SET public_name=? WHERE id=?").bind(chosen, user.id).run();
+      return reply({ ok: true, public_name: publicName(user.display_name, user.id, chosen), public_name_custom: chosen });
+    }
     if (path === "social/feed" && request.method === "GET") return reply(await Social.feed(env.DB,user.id,now()));
     if (path === "social/kudos" && request.method === "POST") return reply(await Social.kudos(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "social/leaderboard" && request.method === "GET") {
@@ -503,7 +527,7 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === "social" && request.method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,CASE WHEN f.accepted=1 THEN s.data END AS data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
+        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,a.public_name,CASE WHEN f.accepted=1 THEN s.data END AS data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
       )
         .bind(user.id, user.id, user.id)
         .all();
@@ -514,7 +538,7 @@ export async function onRequest({ request, env, params }) {
         if (!row.accepted) {
           (row.recipient === user.id ? incoming : outgoing).push({
             id: row.id,
-            name: publicName(row.display_name, row.id),
+            name: publicName(row.display_name, row.id, row.public_name),
           });
           continue;
         }
@@ -528,7 +552,7 @@ export async function onRequest({ request, env, params }) {
         const week = p ? weeklySessions(p) : [];
         friends.push({
           id: row.id,
-          name: publicName(row.display_name, row.id),
+          name: publicName(row.display_name, row.id, row.public_name),
           ...s,
           weeklyDays: Math.min(7, new Set(week.map((s) => s.day)).size),
           weeklySets: week.reduce((n, s) => n + completedSets(s).length, 0),
@@ -540,8 +564,11 @@ export async function onRequest({ request, env, params }) {
       const b = await boundedJSON(request);
       if (b.confirm !== "DELETE")
         return reply({ error: "Confirmation required" }, 400);
-      const token = authToken(request);
+      const token = authToken(request), member = await memberHash(user.membership_user_id);
       await env.DB.batch([
+        env.DB.prepare("INSERT INTO ef_deleted_members(member_hash,deleted_at) VALUES(?,?) ON CONFLICT(member_hash) DO UPDATE SET deleted_at=excluded.deleted_at").bind(member, now()),
+        env.DB.prepare("INSERT OR IGNORE INTO ef_carried_blocks(member_hash,blocker,created_at) SELECT ?,blocker,created_at FROM ef_blocks WHERE blocked=?").bind(member, user.id),
+        env.DB.prepare("UPDATE ef_reports SET target_member=? WHERE target_id=?").bind(member, user.id),
         env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(token)),
         env.DB.prepare(
           "DELETE FROM ef_friendships WHERE requester=? OR recipient=?",

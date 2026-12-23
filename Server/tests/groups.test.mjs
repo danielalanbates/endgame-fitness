@@ -6,7 +6,7 @@ import {groupAction} from "../functions/_lib/groups.mjs";
 
 test("closed group requires invitation and transfers ownership on account deletion", async () => {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT, created_at INTEGER NOT NULL DEFAULT 0); INSERT INTO ef_accounts(id,display_name) VALUES ('a','Ada'),('b','Bea')");
+  sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE ef_accounts(id TEXT PRIMARY KEY, display_name TEXT, public_name TEXT, created_at INTEGER NOT NULL DEFAULT 0); INSERT INTO ef_accounts(id,display_name) VALUES ('a','Ada'),('b','Bea')");
   sqlite.exec(readFileSync(new URL("../migrations/0003_guilds.sql",import.meta.url),"utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0010_groups.sql",import.meta.url),"utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0007_social_moderation.sql",import.meta.url),"utf8")); // blocks and reports: the member list and the open list read both

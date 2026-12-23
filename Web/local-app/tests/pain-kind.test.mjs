@@ -67,3 +67,53 @@ test("the pain sheet asks where, what kind and which set, and offers the three c
   assert.match(a, /today === "route" \? actions\.painInWorkout\?\.\(ei, area\) \|\| "" : today === "stop" \? actions\.painStopHere\?\.\(ei\)/);
   assert.match(src("core.mjs"), /kind: e\.kind \?\? null, set: e\.set \?\? null/, "the account gets the two new fields");
 });
+
+test("the kind of pain and the set it came on decide how soon a lift is stopped", () => {
+  const DAY = 86400, at = d => NOW - d * DAY;
+  const level = evs => PR.restrictionFor(evs, NOW).level, why = evs => PR.restrictionFor(evs, NOW).reasons.join("; ");
+  const e = (severity, more = {}) => PR.validatePainEvent(ev({ severity, ...more }), NOW);
+  // Not said, or joint pain: as before, twice at 4 or more stops the lift.
+  assert.equal(level([e(5, { at: at(1) })]), "watch");
+  assert.equal(level([e(5, { at: at(1) }), e(4, { at: at(6) })]), "stop");
+  assert.equal(level([e(5, { at: at(1), kind: "joint" }), e(4, { at: at(6), kind: "joint" })]), "stop");
+  // Bone or nerve pain is not trained through: once at 4 or more is enough.
+  for (const kind of ["bone", "nerve"]) {
+    assert.equal(level([e(4, { at: at(1), kind })]), "stop", kind);
+    assert.match(why([e(4, { at: at(1), kind })]), /bone or nerve pain/);
+    assert.equal(level([e(3, { at: at(1), kind })]), "watch", `mild ${kind} pain is watched`);
+  }
+  // Muscle pain, or pain that only came on in the third set or later: the lift drops a set first, and stops the third time.
+  const muscle = n => Array.from({ length: n }, (_, i) => e(5, { at: at(1 + i * 3), kind: "muscle" }));
+  assert.equal(level(muscle(2)), "watch"); assert.equal(level(muscle(3)), "stop"); assert.match(why(muscle(3)), /three times/);
+  const late = n => Array.from({ length: n }, (_, i) => e(5, { at: at(1 + i * 3), set: 3 + i }));
+  assert.equal(level(late(2)), "watch"); assert.equal(level(late(3)), "stop");
+  assert.equal(level([e(5, { at: at(1), set: 4 }), e(5, { at: at(4), set: 1 })]), "stop", "pain on the first set is the movement, not fatigue");
+  assert.equal(level([e(5, { at: at(1), kind: "muscle" }), e(5, { at: at(4), kind: "joint" })]), "stop");
+  // Severe pain stops at once, whatever kind or set.
+  assert.equal(level([e(7, { at: at(1), kind: "muscle", set: 5 })]), "stop");
+  // The area follows the same rule.
+  assert.deepEqual(PR.stopAreas([e(4, { at: at(1), area: "Ribs", kind: "bone" })], NOW), ["Ribs"]);
+  assert.deepEqual(PR.stopAreas([e(5, { at: at(1), area: "Knee", kind: "muscle" }), e(5, { at: at(3), area: "Knee", kind: "muscle" })], NOW), []);
+  assert.deepEqual(PR.stopAreas([e(5, { at: at(1), area: "Knee" }), e(5, { at: at(3), area: "Knee" })], NOW), ["Knee"]);
+  assert.equal(src("pain-rules.mjs"), src("../../Server/functions/_lib/pain-rules.mjs"), "the server keeps the same rules");
+});
+
+test("a held sore rib keeps out what loads it, and leaves leg work, easy cardio and light arm work", async () => {
+  const PG = await import("../program-generator.mjs"), SP = await import("../smart-planner.mjs");
+  const ribs = n => PG.injuryFlags(n).includes("Ribs");
+  for (const n of ["Barbell Bench Press", "Dumbbell Bench Press", "Neutral-Grip Dumbbell Press", "Push-ups", "Weighted Dips", "Dumbbell Flyes", "Pec Deck", "Pull-ups", "Lat Pulldowns", "Chest-Supported Rows",
+    "Deadlifts", "Back Squats", "Plank", "Farmer's Carry", "Medicine Ball Slams", "Thoracic Rotations", "Cat-Cow", "Warm-up: Open-Book T-Spine Rotations (8 each side)", "Conditioning Finisher: 30 s hard / 30 s easy (Bike)"]) assert.ok(ribs(n), `${n} loads a sore rib`);
+  for (const n of ["Leg Press", "Leg Extensions", "Leg Curls", "Bodyweight Squats", "Standing Calf Raises", "Dumbbell Curls", "Cable Pushdowns", "Lateral Raises", "Band Rows", "Glute Bridges", "Dead Bug",
+    "Zone 2 Cardio (Brisk walk)", "Easy Walk", "Hip Flexor Stretch"]) assert.ok(!ribs(n), `${n} stays`);
+  // A program built while the rib is held has none of it, in any kind of item, and still trains the legs.
+  for (const equipment of ["Full Gym", "Home Gym", "Bodyweight"]) for (const top of ["muscle", "strength", "conditioning"]) {
+    const p = PG.generateProgram({ ...PG.defaultAnswers(), priorities: [top], equipment, daysPerWeek: 4, trainingYears: 3 }, { painAreas: ["Ribs"] });
+    const bad = p.days.flatMap(d => d.items).filter(it => ribs(it.name.replace(/^Warm-up:\s*/, ""))).map(it => it.name);
+    assert.deepEqual(bad, [], `${equipment} ${top}`);
+    assert.ok(p.days.some(d => d.items.some(it => it.kind === "lift" && (it.muscles.Quads || 0) >= 1)), `${equipment} ${top}: legs are still trained`);
+  }
+  // Without a held rib nothing changes: the bench press is still there.
+  const free = PG.generateProgram({ ...PG.defaultAnswers(), priorities: ["muscle"], equipment: "Full Gym", daysPerWeek: 4, trainingYears: 3 });
+  assert.ok(free.days.some(d => d.items.some(it => /Bench Press|Chest Press|Push-ups/.test(it.name))));
+  assert.ok(SP.CATALOG.filter(m => !ribs(m.name)).length >= 30, "plenty is left to train with");
+});

@@ -101,7 +101,13 @@ GROUP BY r.target_id HAVING eligible_reporters >= 3;
 - Changing the 7-day age rule or the 3-reporter threshold is a constant change in `social-api.mjs`
   (`MIN_REPORTER_AGE_DAYS`, `FLAG_REPORTERS`) plus its test. Bump the version when you do.
 
+## Names and returning members (8.3.0)
+
+- Other players see `publicName`: a chosen name, else the first name. `chosenName` in `names.mjs` refuses links, odd characters and staff-sounding words. There is no word filter: an offensive name is reported with "Inappropriate name or content".
+- Deleting an account does not clear what others did about it. Blocks move to `ef_carried_blocks` and reports keep `target_member` (a salted hash of the member id); the next account that member makes takes them back. A quarantine therefore survives delete and return.
+
 ## Known gaps
+- Changing a visible name is not rate limited, and old names are not kept.
 
 - Sign-in is the only sybil barrier. The 7-day rule raises the cost of brigading; it does not stop a determined person.
 - The quarantine notice is shown on the Community tab only, not as a push or email.

@@ -116,6 +116,7 @@ logs**; clients never submit scores.
 | Method | Path | Notes |
 |---|---|---|
 | GET/PUT | `social/profile` | `{bodyweightKg (30–300 or null), sex: m/f}` — used for fair scoring |
+| PUT | `social/name` | `{name}`: the name other players see (8.3.0); empty goes back to the first name. Every name sent to another player comes from `publicName` |
 | GET | `social/feed` | Self + friends + groupmates, last 14 days, max 100 events, with kudos counts |
 | POST | `social/kudos` | `{eventId:"<userId>:<sessionId>", emoji}`; toggle/switch; friends/groupmates only, never self, 200/day |
 | GET | `social/leaderboard?scope=friends\|group&metric=relVolume\|dots\|days` | Weekly (Mon 00:00 UTC) |

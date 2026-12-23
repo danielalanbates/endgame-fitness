@@ -5,6 +5,32 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.3.0] - 2026-12-22: First names only, a deleted account stays deleted, limits on every day of training, In-depth coaching
+
+### Added
+- "Name other players see" on Community and in Settings. Leaderboards, the feed, friends and groups show your first name, or a name you choose (2 to 24 characters). Your full account name and your account picture are never shown to other players.
+- In-depth coaching (Settings, off by default): the reason above each movement in your workouts and above each food in your meal plan.
+- Every day of a program has a ceiling: total sets, sets for one muscle, and number of lifts. One lift has a ceiling of sets in every week of the mesocycle. The main session never passes two hours.
+- Under 18 is its own tier: lifts with weight on them stay at 6 reps or more (8 under 16), two reps in reserve, no all-out builds.
+- A sore rib that is being held keeps out what loads it (presses, push-ups, dips, pull-ups, pulldowns, twisting and hard intervals) and leaves leg work, easy cardio and light arm work.
+
+### Changed
+- A deleted account is never restored. Its player leaves this device at once and every other device the next time it opens. Signing in again starts from nothing.
+- Players who blocked or reported a member still have them blocked, and the reports still count, when that member deletes their account and comes back.
+- Pain rules read the kind of pain and the set it came on. Bone or nerve pain at 4 or more stops a lift the first time. Muscle pain, or pain that only came on in the third set or later, stops it the third time instead of the second.
+- Sessions under half an hour hold no add-on blocks, so the minutes go to lifting. A lift left with one set is built back to two or folded into another lift.
+- From 55, when no joint-friendly lift exists for a muscle, the gentlest allowed lift is used at 8 reps or more instead of leaving the muscle out.
+- "Not covered this week" says when no lift fits your injuries and equipment, and no longer reports a shortfall of less than half a set.
+- Gold marks on the light theme are darker so they can be seen. The symbol on a peach player badge is dark.
+- Saved programs rebuild once with these rules.
+
+### Fixed
+- Community showed the account picture and the full account name.
+- Report in a friend's menu did nothing.
+- Text typed into a box that is read when you press its button (a name, a friend code, DELETE) was wiped when the screen redrew by itself, and the button then sent the old value.
+- A program could hold a day of 90 sets or a session of four hours when every limit was switched off.
+- A ramp week could give a lift more sets than its ceiling.
+
 ## [8.2.0] - 2026-12-22: Done, partly done and not done; pain by kind and by set
 
 ### Added

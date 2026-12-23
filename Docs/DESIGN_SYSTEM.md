@@ -33,7 +33,8 @@ Dark graphite panels, ember orange accent, condensed uppercase headings, square 
 | `--chip-text` | #FFC3A0 | #8F330A | Text in tinted chips |
 | `--hero` | = `--accent` | = `--accent` | Primary buttons and hero cards |
 | `--scale`, `--on-scale`, `--scale-text`, `--scale-rgb` | #62C554, #06170A, #7FD672 | #35852C, #FFFFFF, #256B1E | Done: green fills, their label, green text |
-| `--gold`, `--on-gold`, `--gold-text`, `--gold-rgb` | #F2C14E, #1F1602, #F2C14E | #D9A017, #1F1602, #7D5800 | Earned: XP, levels, records |
+| `--gold`, `--on-gold`, `--gold-text`, `--gold-rgb` | #F2C14E, #1F1602, #F2C14E | #D9A017, #1F1602, #7D5800 | Earned: XP, levels, records. `--gold` is only ever a fill with `--on-gold` on it |
+| `--gold-mark` | #F2C14E | #9A6F00 | Gold marks with nothing written on them: level ring, meters, achievement icons (3.7:1 or better on every panel) |
 | `--ice`, `--on-ice`, `--ice-text`, `--ice-rgb` | #7CC4F5, #04121F, #9AD2F8 | #327AAC, #FFFFFF, #1C669B | Rest and deload |
 | `--bg` | #0A0C0B | #F1F3EE | Page |
 | `--panel`, `--panel-2`, `--panel-3` | #131614, #1A1E1B, #252B27 | #FFFFFF, #F5F7F2, #E6EAE2 | Cards, raised rows, tracks and pressed states |
@@ -48,7 +49,7 @@ Dark graphite panels, ember orange accent, condensed uppercase headings, square 
 | `--purple` | = `--accent` | = `--accent` | Legacy alias so older rules pick up Forge |
 | `--blue`, `--green`, `--orange`, `--yellow`, `--amber`, `--red`, `--cyan`, `--ok` | #7CC4F5, #62C554, #FF9A57, #F2C14E, #F2C14E, #FF6B5E, #56BEEA, #3E9A34 | #1C669B, #2B7A23, #B03E07, #7D5800, #7D5800, #C62A1D, #3E89A8, #2B7A23 | Status and legacy text colours |
 
-Contrast held by the stylesheet (measured 2026-12-22, static): text and labels at least 4.5:1, marks that carry meaning and control edges at least 3:1, in both looks. Still under 3:1 by choice: light gold marks (1.9 to 2.3, each has its number beside it), bar tracks and empty marks, hairlines on labelled buttons, the chosen segment's fill (it is also bold). A state is never shown by red against green alone: a missed day is a ring, a partly done day a half disc.
+Contrast held by the stylesheet (measured 2026-12-22, static): text and labels at least 4.5:1, marks that carry meaning and control edges at least 3:1, in both looks. Still under 3:1 by choice: bar tracks and empty marks, hairlines on labelled buttons, the chosen segment's fill (it is also bold). A state is never shown by red against green alone: a missed day is a ring, a partly done day a half disc.
 
 `index.html`, `manifest.webmanifest` and the goal pages use the dark page colour #0A0C0B as theme colour; `theme.mjs` switches the theme-color meta to #F1F3EE in light.
 
@@ -66,6 +67,10 @@ Both are SIL Open Font License 1.1; credits and licence text are in `fonts-OFL.t
 7.63.0 added `yoke`, `log`, `sandbag`, `keg` (strongman implements) and `grip` (the drag handle on the priority ranking).
 
 8.2.0 added `half` (a half-filled disc: partly done; its filled half is `--scale`).
+
+Player badges (`local-game.mjs` `COLORS`): the symbol is white, or dark on the colours in `PALE_COLORS` (peach, mint, yellow), so it reads at 3:1 or better across the part of the badge it covers. `tests/colour-contrast.test.mjs` measures this and the gold marks.
+
+`.why-line` (8.3.0) is the In-depth coaching reason: small muted text above a movement or a food. On the meal plan it is a row of its own (`tr.why-row`) so it runs the width of the table.
 
 126 original icons on a 24 by 24 grid: 2 px strokes in `currentColor` with square caps, and at most one filled accent area (class `f`, filled with `--icon-tone`). Inactive nav icons drop the fill.
 

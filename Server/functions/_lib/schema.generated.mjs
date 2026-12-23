@@ -48,5 +48,9 @@ export default [
  {
   "name": "0012_pain_kind_and_set.sql",
   "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- A pain entry can say what kind of pain it was (muscle, joint, bone, nerve) and which set it came on at. Both are optional.\nALTER TABLE ef_pain_events ADD COLUMN kind TEXT;\nALTER TABLE ef_pain_events ADD COLUMN set_no INTEGER;\n"
+ },
+ {
+  "name": "0013_visible_name_and_deleted_accounts.sql",
+  "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- The name other players see is chosen by the player (public_name); without one it is the first name on the account.\n-- A deleted account stays deleted: ef_deleted_members remembers when (by a one-way hash of the member, no name or\n-- email), so another device does not upload its old copy into the new account, and blocks and reports other players\n-- made about that member still apply if they come back (ef_carried_blocks, ef_reports.target_member).\nALTER TABLE ef_accounts ADD COLUMN public_name TEXT;\nALTER TABLE ef_accounts ADD COLUMN replaced_at INTEGER;\nCREATE TABLE IF NOT EXISTS ef_deleted_members (\n member_hash TEXT PRIMARY KEY,\n deleted_at INTEGER NOT NULL\n);\nCREATE TABLE IF NOT EXISTS ef_carried_blocks (\n member_hash TEXT NOT NULL,\n blocker TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n created_at INTEGER NOT NULL,\n PRIMARY KEY(member_hash, blocker)\n);\nALTER TABLE ef_reports ADD COLUMN target_member TEXT;\nCREATE INDEX IF NOT EXISTS ef_reports_target_member ON ef_reports(target_member);\n"
  }
 ];

@@ -402,9 +402,11 @@ test("the goal's level sets the experience the program is built for, automatical
     assert.equal(G.LEVEL_YEARS[l], PM.yearsFor(GL.EXPERIENCE_FOR_LEVEL[l]), l);
     assert.equal(G.generateProgram(at(l)).experience, GL.EXPERIENCE_FOR_LEVEL[l], l);
   }
-  const sets = p => p.days.filter(d => !d.session).reduce((n, d) => n + d.items.length, 0);
+  // Where the session is long enough that time is not the limit, more experience means more weekly sets. (In a short session both fill the time.)
+  const sets = p => p.days.filter(d => !d.session).flatMap(d => d.items).filter(it => it.kind === "lift").reduce((n, it) => n + it.sets, 0);
+  const roomy = level => G.generateProgram({ ...at(level), sessionLength: 90 });
+  assert.ok(sets(roomy("competitor")) > sets(roomy("beginner")) + 8, `competitor ${sets(roomy("competitor"))} sets a week vs beginner ${sets(roomy("beginner"))}`);
   const beginner = G.generateProgram(at("beginner")), competitor = G.generateProgram(at("competitor"));
-  assert.ok(sets(competitor) > sets(beginner), `competitor ${sets(competitor)} exercises vs beginner ${sets(beginner)}`);
   assert.ok(competitor.answers.sessionLength >= beginner.answers.sessionLength);
   // The "why this program" text says where the experience came from.
   const exp = prog => Object.fromEntries(PM.explainProgram(prog)).Experience;

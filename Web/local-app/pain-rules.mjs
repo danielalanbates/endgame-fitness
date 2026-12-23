@@ -45,10 +45,25 @@ export function validatePainEvent(input, now) {
 
 /**
  * Status for one exercise from its own events (any order; other exercises are ignored by the caller).
- * stop:  a severe entry (7+) within the hold (4 weeks by default), or two moderate entries (4+) within it.
+ * stop:  what stopReason says: a severe entry (7+) within the hold (4 weeks by default), bone or nerve pain at 4+, or
+ *        moderate entries (4+) twice (three times for muscle pain or pain that only came on late in the sets).
  * watch: any entry within the watch window (2 weeks by default): cut a set and hold load until it settles.
  * review: a severe entry, or three moderate ones within the hold: the pain plan says to wait out the full window.
  */
+/**
+ * Why a run of entries inside the hold means stop, or null when it does not.
+ *  - Severe pain (7+) once.
+ *  - Bone or nerve pain at 4+ once: neither is trained through.
+ *  - Moderate pain (4+) twice. Three times when every one of those entries was muscle pain or came on in the third set or
+ *    later: that is fatigue more often than the movement itself, so the lift first drops a set and holds its load (watch).
+ */
+export function stopReason(entries, holdDays = DEFAULT_HOLD_DAYS) {
+  const moderate = entries.filter(e => e.severity >= 4);
+  if (entries.some(e => e.severity >= 7)) return `severe pain in the last ${span(holdDays)}`;
+  if (moderate.some(e => e.kind === "bone" || e.kind === "nerve")) return `bone or nerve pain in the last ${span(holdDays)}`;
+  const need = moderate.length && moderate.every(e => e.kind === "muscle" || (e.set != null && e.set >= 3)) ? 3 : 2;
+  return moderate.length >= need ? `moderate pain ${need === 3 ? "three times" : "twice"} in the last ${span(holdDays)}` : null;
+}
 export function restrictionFor(events, now, { holdDays = DEFAULT_HOLD_DAYS } = {}) {
   // Head pain (a migraine, say) is not caused by the exercise it was logged on, so it never stops that one lift; it acts through its area (stopAreas).
   const mine = events.filter(e => e.area !== "Head" && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
@@ -56,8 +71,8 @@ export function restrictionFor(events, now, { holdDays = DEFAULT_HOLD_DAYS } = {
   const last4 = within(holdDays), reasons = [];
   const severe = last4.filter(e => e.severity >= 7), moderate = last4.filter(e => e.severity >= 4);
   let level = "clear";
-  if (severe.length) { level = "stop"; reasons.push(`severe pain in the last ${span(holdDays)}`); }
-  if (moderate.length >= 2) { level = "stop"; reasons.push(`moderate pain twice in the last ${span(holdDays)}`); }
+  const why = stopReason(last4, holdDays);
+  if (why) { level = "stop"; reasons.push(why); }
   if (level === "clear" && within(watchDaysFor(holdDays)).length) { level = "watch"; reasons.push(`pain logged in the last ${span(watchDaysFor(holdDays))}`); }
   return {
     level, reasons,
@@ -82,14 +97,13 @@ export function restrictionsByKey(events, now, opts = {}) {
 export const avoidKeys = restrictions => Object.values(restrictions).filter(r => r.level === "stop").map(r => r.key);
 
 /**
- * Areas with a "stop"-level signal, same thresholds as restrictionFor: a severe entry (7+) within the hold, or
- * two moderate entries (4+) within it, naming that area. The area is what the player said hurt, not the
+ * Areas with a "stop"-level signal, same thresholds as restrictionFor (stopReason), from the entries naming that area. The area is what the player said hurt, not the
  * lift: every movement that loads it is routed around, not just the one named lift.
  */
 export function stopAreas(events, now, { holdDays = DEFAULT_HOLD_DAYS } = {}) {
   const mine = (events || []).filter(e => e.area && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
   return [...new Set(mine.map(e => e.area))].filter(area => {
     const last4 = mine.filter(e => e.area === area && now - e.at <= holdDays * DAY);
-    return last4.some(e => e.severity >= 7) || last4.filter(e => e.severity >= 4).length >= 2;
+    return !!stopReason(last4, holdDays);
   });
 }

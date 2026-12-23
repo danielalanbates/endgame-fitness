@@ -21,6 +21,7 @@ import { loadGeneric, searchGeneric } from "./diet-food-search.mjs";
 import { normalizeAnswers, trainingDays } from "./program-generator.mjs";
 import { mesoPosition } from "./program-model.mjs";
 import { thinking } from "./thinking.mjs";
+import { foodWhy } from "./why.mjs"; // In-depth coaching (Settings): the reason above each planned food
 
 const key = () => "endgamefitness.nutrition.v1." + (cur()?.id || "guest");
 const pad2 = n => String(n).padStart(2, "0");
@@ -218,11 +219,13 @@ export function mealsTable(entries, targets, settings = null, copyFrom = null) {
 }
 
 /** A planned day, grouped and columned like what has been eaten, with meal subtotals and the day total. */
-export function planTable(plan, settings = null) {
+export function planTable(plan, settings = null, why = null) {
+  // In-depth coaching: the reason for a food is a row of its own above it, the full width of the table.
+  const above = m => { const text = why ? why(m) : ""; return text ? `<tr class="why-row"><td colspan="${columns(settings).length + 3}"><span class="why-line">${esc(text)}</span></td></tr>` : ""; };
   const body = [...new Set(plan.map(m => m.meal))].map(n => {
     const rows = plan.filter(m => m.meal === n);
     return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
-      foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
+      above(m) + foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
   }).join("");
   return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot></table>`;
 }
@@ -404,7 +407,7 @@ export function nutritionView() {
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom)}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">Set calorie targets to build a meal plan.</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">Set calorie targets to build a meal plan.</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets, settings: sEff }) : null)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
   <p class="caption">Always read the label for allergies. Food values: USDA FoodData Central.</p></div>`;
 }
