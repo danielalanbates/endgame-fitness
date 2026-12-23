@@ -8,8 +8,10 @@ export async function groupAction(db, user, action, body, epoch = Math.floor(Dat
   const membership = await query("SELECT g.*,m.role FROM ef_group_members m JOIN ef_groups g ON g.id=m.group_id WHERE m.user_id=?",user).first();
   if (action === "status") {
     if (membership) {
-      const {results: members} = await query("SELECT a.id,a.display_name AS name,m.role FROM ef_group_members m JOIN ef_accounts a ON a.id=m.user_id WHERE m.group_id=? AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=? AND b.blocked=a.id) OR (b.blocker=a.id AND b.blocked=?)) ORDER BY m.role DESC,a.display_name",membership.id,user,user).all();
-      return {group:{...membership,members:members.map(m=>({...m,name:publicName(m.name,m.id)}))}};
+      const {results: members} = await query("SELECT a.id,a.display_name AS name,a.public_name AS chosen,m.role FROM ef_group_members m JOIN ef_accounts a ON a.id=m.user_id WHERE m.group_id=? AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=? AND b.blocked=a.id) OR (b.blocker=a.id AND b.blocked=?)) ORDER BY m.role DESC",membership.id,user,user).all();
+      // listed owner first, then by the name shown (never by the account name, which would give its order away)
+      const shown = members.map(({chosen,...m})=>({...m,name:publicName(m.name,m.id,chosen)}));
+      return {group:{...membership,members:shown.sort((a,b)=>(b.role==="owner")-(a.role==="owner")||a.name.localeCompare(b.name))}};
     }
     // A group whose owner is quarantined, or blocked by or blocking the viewer, is not offered.
     const {results} = await query("SELECT g.id,g.name,g.motto,g.emblem,count(*) AS members,(SELECT o.user_id FROM ef_group_members o WHERE o.group_id=g.id AND o.role='owner' LIMIT 1) AS owner FROM ef_groups g JOIN ef_group_members m ON m.group_id=g.id WHERE is_open=1 AND NOT EXISTS (SELECT 1 FROM ef_group_members o JOIN ef_blocks b ON (b.blocker=? AND b.blocked=o.user_id) OR (b.blocker=o.user_id AND b.blocked=?) WHERE o.group_id=g.id AND o.role='owner') GROUP BY g.id HAVING count(*)<50 ORDER BY g.name LIMIT 100",user,user).all();

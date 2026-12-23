@@ -24,4 +24,6 @@ Code: `Web/local-app/keys.mjs`. Tests: `Web/local-app/tests/keys.test.mjs` and `
 | A control that redraws the screen | Give it a `name` or `data-*` mark so focus can be put back |
 
 Redraws are held while Tab, Enter or a tap is moving off a box that saves as you leave it (`holdPaint`).
+
+Typed text (8.3.0): a box that is only read when its button is pressed (no `data-change`, `data-input` or `data-ob`) keeps what is typed in it across a redraw that no tap or change started (`typedFields`, `restoreTyped`; `acting` in `app.mjs`). A redraw inside an action clears it as before, so "add and clear" forms still work. If a new action should keep such a box filled, save its value yourself. Tests: `tests/typed-text.test.mjs`.
 Not checked: a real iPhone or Android phone, a screen reader.

@@ -2,7 +2,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as AS from "./account-sync.mjs";
 import { thinking } from "./thinking.mjs";
-import { loadCloud, saveAnswersToAccount, saveSoon, syncSocialProfile, syncPainLog, retryPendingSync, syncPending, markSyncPending, isLinked, linkedName, linkAccountTo } from "./core.mjs";
+import { loadCloud, saveAnswersToAccount, saveSoon, syncSocialProfile, syncPainLog, retryPendingSync, syncPending, markSyncPending, isLinked, linkedName, linkAccountTo, forgetPlayer } from "./core.mjs";
 import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
@@ -23,10 +23,10 @@ import { workoutsView, progressView, toolsView, trainSheets, startScheduled } fr
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { rehabSheets, setupChoice, setupStep, setupReady, newIntake } from "./views-rehab.mjs";
-import { communityView, communitySheets, handleDeepLinks } from "./views-community.mjs";
+import { communityView, communitySheets, handleDeepLinks, seenAsRow } from "./views-community.mjs";
 import { intensityStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
-import { initKeys, holdPaint, keepPlace } from "./keys.mjs";
+import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
 import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
@@ -81,7 +81,7 @@ const badge = (p, size = 84) => {
   const own = p.avatarImg && L.SAFE_PICTURE.test(p.avatarImg) ? `<img src="${p.avatarImg}" alt="" class="badge-img">` : I(p.avatarEmoji || L.SYMBOLS[p.symbol % 15], { fallback: L.SYMBOLS[p.symbol % 15] || "person" });
   const g = L.googlePictureFor(store, p, ui.user);
   const pic = g && !ui.failedPictures?.has(g) ? `<img src="${esc(g)}" alt="" class="badge-img gpic" referrerpolicy="no-referrer" loading="lazy">` : "";
-  const pale = L.PALE_COLORS.has(p.colorIndex % 8) ? "color:var(--on-accent);" : ""; // a white symbol disappears on mint and yellow
+  const pale = L.PALE_COLORS.has(p.colorIndex % 8) ? "color:var(--on-accent);" : ""; // a white symbol disappears on peach, mint and yellow
   return `<span class="badge-av" style="--c:${L.COLORS[p.colorIndex % 8]};${pale}width:${size}px;height:${size}px;font-size:${size * 0.45}px">${own}${pic}</span>`;
 };
 export { badge };
@@ -263,7 +263,7 @@ function sheets() {
   if (!s) return "";
   if (s.name === "account") return accountSheet();
   if (s.name === "deleteAccount") return `<div class="sheet-wrap"><div class="sheet small form"><header><h2>Delete your account?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-    <p>This deletes your saved workouts, answers, food diary, friends and groups from your Endgame account, on every device you sign in on. It can't be undone.</p><p class="caption">What is on this device stays here. Your BatesAI membership is not deleted.</p>
+    <p>This deletes your saved workouts, answers, food diary, friends and groups from your Endgame account, and removes ${esc(linkedName() || "that player")} from this device and from any other device the next time it opens. It can't be undone, and signing in again starts from nothing.</p><p class="caption">Want a copy first? Close this and use Export backup. Other players on this device are not touched. Your BatesAI membership is not deleted.</p>
     <label class="field">Type DELETE to confirm<input name="delConfirm" autocomplete="off" autocapitalize="characters"></label>
     <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="deleteAccount">Delete My Account</button></footer></div></div>`;
   if (s.name === "talents") return talentsSheet();
@@ -437,6 +437,8 @@ function settingsView() {
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Change one exercise's timer in its ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
+  <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p></section>
   <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
@@ -492,7 +494,7 @@ function accountSheet() {
   <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
   <p class="caption">Earn more from levels, achievements and seasons.</p><button class="btn" data-act="saveProfile">Save profile</button></section>
   ${goalLevelsSection(PG.normalizeAnswers(T().programming || {}), g.isPublic)}
-  <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label></section>
+  <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label><p class="caption">On: you are listed on the public leaderboard. Off: only friends and groupmates see you.</p>${ui.user && isLinked() ? `${seenAsRow()}<p class="caption">Leaderboards, the feed and friends show this name only. Never your full account name or your account picture.</p>` : ""}</section>
   <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">Questions? <a href="mailto:help@batesai.org">help@batesai.org</a></p></section>
   <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;
 }
@@ -565,6 +567,14 @@ export function selectPlayer(id) {
 // Replacing the DOM blurs a focused input, and a changed number box fires "change" on blur: that handler's render must
 // wait for this one to finish (a nested innerHTML set throws "The node to be removed is no longer a child").
 let rendering = false, renderAgain = false;
+/** How many things the player started are still running. While one is, the screen is its to redraw as it likes. */
+let acting = 0;
+function act(fn, ...args) {
+  acting++;
+  let out;
+  try { out = fn(...args); } catch (e) { acting--; throw e; }
+  return Promise.resolve(out).finally(() => { acting--; });
+}
 function doRender() {
   if (rendering) { renderAgain = true; return; }
   if (holdPaint()) return; // the keyboard or finger is still on its way somewhere (keys.mjs)
@@ -589,7 +599,9 @@ function paint() {
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
-  keepPlace(root, ui.sheet?.name, () => { root.innerHTML = iconizeHtml(html); }); ui.paintedStage = ui.stage;
+  // A redraw nobody asked for (a sync finished, a list loaded) keeps what is typed in fields that are only read on a button press.
+  const typed = acting || ui.paintedStage !== ui.stage ? [] : typedFields(root);
+  keepPlace(root, ui.sheet?.name, () => { root.innerHTML = iconizeHtml(html); restoreTyped(root, typed); }); ui.paintedStage = ui.stage;
   { const t = safeT(); NV.keepScreenOn(ui.stage === "app" && !!t?.active && t.settings?.keepAwake !== false); } // screen stays on during a workout (7.58.0)
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
@@ -649,8 +661,8 @@ Object.assign(actions, {
   },
   deletePlayer(el) {
     const p = store.players.find(x => x.id === el.dataset.id);
-    if (!p || !confirm(`Delete ${p.name}?\n\nTheir progress is erased from this device and their workout log is set aside.`)) return;
-    L.deletePlayer(store, p.id); persist(); ui.sheet = null; route();
+    if (!p || !confirm(`Delete ${p.name}?\n\nTheir progress, workout log and food diary are erased from this device.${ui.user && isLinked(p.id) ? " What is saved in your account stays there." : ""}`)) return;
+    forgetPlayer(p.id); ui.sheet = null; route();
   },
   switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
@@ -753,8 +765,10 @@ Object.assign(actions, {
     if (val("delConfirm").trim().toUpperCase() !== "DELETE") return note("Type DELETE to confirm.");
     try { await api("account", "DELETE", { confirm: "DELETE" }); }
     catch { return note("Couldn't delete it. Check your connection and try again."); }
-    ui.user = null; ui.cloud = null; ui.cloudStatus = ""; ui.srv = {}; ui.social = null; markSyncPending(false); closeSheet(); render();
-    note("Your Endgame account is deleted. This device still has its own copy.");
+    // A deleted account is never restored: its player leaves this device too, so signing in again cannot upload it back.
+    forgetPlayer(store.membershipLinks?.[ui.user.membership_user_id || ui.user.id], { unlink: true });
+    ui.user = null; ui.cloud = null; ui.cloudStatus = ""; ui.srv = {}; ui.social = null; markSyncPending(false); ui.sheet = null; route();
+    note("Your Endgame account is deleted.");
   },
   async signOut() { try { await api("logout", "POST", {}); } catch {} try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); } catch {} ui.user = null; ui.srv = {}; ui.social = null; render(); },
   step(el) {
@@ -773,7 +787,7 @@ const changes = {
   setting(el) {
     const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist();
     if (el.name === "bgAlerts" && el.checked) askForAlerts(); // the phone's own permission question, from this tap (7.58.0)
-    if (el.name === "keepAwake") render();
+    if (el.name === "keepAwake" || el.name === "deepCoaching") render();
   },
   isPublic(el) { G().isPublic = el.checked; saveAnswersToAccount(); }, // the board reads it from the account, so it has to get there
   avColor(el) { if (G().avatar) { G().avatar.skinColor = el.value; G().avatar = AV.evolved(G().avatar, G().level, G().totalVolume); persist(); render(); } },
@@ -805,7 +819,7 @@ function onChange(ev) {
   if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
   if (el.dataset.ob) { const o = ob(); if (el.dataset.ob === "units" && el.value !== o.units) convertBody(o, el.value === "metric"); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
   const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
-  if (fn) fn(el, ev);
+  if (fn) act(fn, el, ev).catch(e => note(e.message || String(e)));
 }
 function onInput(ev) {
   const el = ev.target;
@@ -823,7 +837,7 @@ function onClick(ev) {
   if (!fn) return;
   if (el.tagName === "A") return;
   if (el.tagName !== "INPUT") ev.preventDefault();
-  Promise.resolve(fn(el, ev)).catch(e => note(e.message || String(e)));
+  act(fn, el, ev).catch(e => note(e.message || String(e)));
 }
 /** Site-wide keys: Esc closes a panel, ? lists shortcuts, / jumps to search. Never fires while typing. */
 function onKey(e) {
@@ -851,17 +865,23 @@ async function doCheckAuth() {
   try { const r = await api("me"); ui.user = r.user; } catch { ui.user = null; }
   if (ui.user) try { // a restore/merge error must not block the launch: the app opens with what this device has
     const key = ui.user.membership_user_id || ui.user.id;
+    // The account was deleted (here or on another device) since this copy was made: the copy goes, it is not uploaded again.
+    const stale = AS.staleLinkedCopy(store, key, ui.user);
+    if (stale) { forgetPlayer(store.membershipLinks[key], { unlink: true }); ui.accountWasDeleted = true; }
     let id = store.membershipLinks[key];
     if (!id || !store.players.some(p => p.id === id)) {
-      const legacy = store.players.find(p => p.legacyAccountId === ui.user.id);
+      // After a deleted account the new one always gets its own empty player: whoever else is on this device is not handed to it.
+      const legacy = stale ? null : store.players.find(p => p.legacyAccountId === ui.user.id);
       if (legacy) id = legacy.id;
-      else if (store.currentPlayerId && !Object.values(store.membershipLinks).includes(store.currentPlayerId)) id = store.currentPlayerId;
+      else if (!stale && store.currentPlayerId && !Object.values(store.membershipLinks).includes(store.currentPlayerId)) id = store.currentPlayerId;
       else { // nobody here yet, or the player on screen belongs to someone else's account: this account gets its own player
-        id = L.addPlayer(store, { name: L.validatePlayerName(store, ui.user.display_name) ? ui.user.display_name + " 2" : ui.user.display_name }).id;
+        const first = ui.user.public_name || ui.user.display_name; // the first name: the whole account name is not copied into the player
+        id = L.addPlayer(store, { name: L.validatePlayerName(store, first) ? first + " 2" : first }).id;
         store.currentPlayerId = id;
       }
       store.membershipLinks[key] = id; persist();
     }
+    if ((store.accountIds ||= {})[key] !== ui.user.id) { store.accountIds[key] = ui.user.id; persist(); } // which account this copy saves to
     if (!store.currentPlayerId) store.currentPlayerId = id;
     // Returning user: restore onboarding answers from the account's cloud save instead of re-asking.
     const cloud = await loadCloud();
@@ -913,7 +933,8 @@ async function afterLaunch() {
       if (s) { q.delete("signin"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); if (s === "ok") ui.justSignedIn = true; else ui.signinError = true; }
     } catch {}
     if (!ui.authChecked) await checkAuth();
-    if (ui.justSignedIn) { ui.justSignedIn = false; if (ui.user) note(`Signed in — welcome${ui.user.display_name ? `, ${ui.user.display_name}` : ""}.`); }
+    if (ui.justSignedIn) { ui.justSignedIn = false; if (ui.user) note(`Signed in. Welcome${ui.user.public_name ? `, ${ui.user.public_name}` : ""}.`); }
+    if (ui.accountWasDeleted) { ui.accountWasDeleted = false; note("You deleted this account, so the old copy on this device is erased. You are starting fresh."); }
     try {
       const aq = new URLSearchParams(location.search);
       if (aq.get("auth_error") && !ui.user) { aq.delete("auth_error"); history.replaceState(null, location.pathname + (aq.toString() ? "?" + aq : "") + location.hash); note("Sign-in could not be completed. Please try again."); }

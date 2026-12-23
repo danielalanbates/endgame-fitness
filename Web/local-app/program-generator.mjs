@@ -188,6 +188,8 @@ export function normalizeAnswers(a = {}) {
   // "minimum" (Daniel, 2026-12-20) is the smallest dose that still progresses; "light" sits between minimum and
   // balanced. Anything else reads as the balanced default, so old saves build exactly as before.
   o.intensity = ["minimum", "light", "balanced", "maxTime", "allOut", "maxTraining"].includes(a?.intensity) ? a.intensity : "balanced";
+  // Under 18 the hardest settings are not offered: they build as "fill my time", with the sessions a day the player chose.
+  if (o.age < 18 && (o.intensity === "allOut" || o.intensity === "maxTraining")) o.intensity = "maxTime";
   if (o.intensity === "maxTraining") { o.sessionsPerDay = 4; o.dailyMinutes = 0; }
   o.peakDate = /^\d{4}-\d{2}-\d{2}$/.test(a?.peakDate || "") ? a.peakDate : null;
   o.pursuitGoal = normalizePursuitGoal(a?.pursuitGoal);
@@ -292,6 +294,9 @@ export const measuredGoal = a => a?.pursuitGoal || a?.trackedGoal || null;
 export const yearsOf = a => LEVEL_YEARS[((a?.pursuitGoal || a?.trackedGoal)?.programLevel ?? (a?.pursuitGoal || a?.trackedGoal)?.level)] ?? (Number(a?.trainingYears) || 0); // a goal's level says how experienced you are in it
 /** Age tiers: recovery/volume factor, MRV factor, loading weeks before a deload, joint-safe selection. */
 export function ageTier(age) {
+  // Under 18: the same training, a step back from the edge. A little less volume, no set taken to failure, and loaded lifts kept
+  // to 6 reps or more (8 or more under 16). "All out" builds as "fill my time" (normalizeAnswers).
+  if (age < 18) return { id: "youth", volume: 0.9, mrv: 0.9, maxLoadingWeeks: 4, jointSafe: false, preferLongevity: true, minRir: 2, balance: false, repFloor: age < 16 ? 8 : 6 };
   if (age >= 55) return { id: "55+", volume: 0.8, mrv: 0.8, maxLoadingWeeks: 3, jointSafe: true, preferLongevity: true, minRir: 2, balance: true };
   if (age >= 40) return { id: "40+", volume: 0.9, mrv: 0.9, maxLoadingWeeks: 4, jointSafe: false, preferLongevity: true, minRir: 1, balance: false };
   return { id: "under40", volume: 1, mrv: 1, maxLoadingWeeks: 6, jointSafe: false, preferLongevity: false, minRir: 0, balance: false };
@@ -515,6 +520,7 @@ function plannerConfig(a, w, extra = {}) {
     maxHR: a.maxHR || null,
     goalId: a.pursuitGoal?.id || null, age: Number.isFinite(a.age) ? a.age : null, // cardio-modality.mjs: the goal picks the activity, age gives an estimated heart-rate band
     jointSafe: tier.jointSafe || w.longevity >= 0.3 || primary === "Longevity",
+    ...(tier.repFloor ? { repFloor: tier.repFloor } : {}),
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
     romAreas: ROM_AREAS.map(([id]) => id).filter(id => a.rom?.[id] === "fail"),
@@ -866,12 +872,15 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   const weekUse = J.newWeekUse(jointOpts(cfg)); // shared across the week's builds: weekly joint repeat limits
   const days = specs.map((spec, i) => {
     const lifting = spec.kind === "strength" || spec.kind === "mixed";
-    // Add-on blocks never take more than 30% of a lifting session.
-    const room = Math.floor(a.sessionLength * 0.3);
-    let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && !a.sport && room >= 8;
+    // Add-on blocks never take more than 30% of a lifting session, and a session under half an hour has none: it is a warm-up
+    // and its lifts, so the lifts are not cut to single sets to make room for six minutes of something else.
+    const room = a.sessionLength >= 30 ? Math.floor(a.sessionLength * 0.3) : 0;
+    // A lifting-and-cardio day under 45 minutes already splits its time two ways: no power block there, and skill practice only when the goal asks for it.
+    const split = spec.kind === "mixed" && a.sessionLength < 45;
+    let mob = lifting ? mobMin : 0, cond = lifting && spec.kind === "strength" ? condMin : 0, pow = lifting && power && !a.sport && room >= 8 && !split;
     // Gymnastics: once the player has told us which skills they have, every lifting day practises the next progression.
-    const skill = lifting && (a.skillsAnswered || plan?.skills.length) && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, held, liftDay++, plan?.skills || []) : null;
-    if (skill) { mob = Math.max(0, mob - 4); }
+    const skill = lifting && (split ? plan?.skills.length : a.skillsAnswered || plan?.skills.length) && room >= 8 ? GY.skillDrill(a.skills, SP.makeCtx(cfg).gear, held, liftDay++, plan?.skills || []) : null;
+    if (skill) { mob = Math.max(0, mob - 4); if (a.sessionLength < 45) pow = false; } // under 45 minutes the skill practice is the day's power work
     // The goal's Olympic lifts (clean and jerk, snatch) open the first two lifting days as technical power work, when the barbell and the joints allow.
     const oly = lifting && spec.kind === "strength" && olympicDone < 2 ? olympicBlock(plan, SP.makeCtx(cfg).gear, held, olympicDone, room - mob - cond) : null;
     if (oly) { olympicDone++; mob = Math.max(0, mob - 4); pow = false; } // the Olympic block is the day's power work
@@ -912,17 +921,20 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   ensureFrequency(days, a, cfg);
   const targets = timeScaled(lapTargets(volumeTargets(a, w, calibration), a), days, a.sessionLength);
   const zFull = zone2Minutes(a, w, zone2?.delta || 0);
-  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, days, config: stored, calibration: calibration || null, zone2: zone2?.delta ? { minutes: zFull, meanEffort: zone2.meanEffort, sessions: zone2.sessions } : null };
+  const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, dayLimits: dayLimits(a), days, config: stored, calibration: calibration || null, zone2: zone2?.delta ? { minutes: zFull, meanEffort: zone2.meanEffort, sessions: zone2.sessions } : null };
   // With a daily limit and several sessions a day the minimums are settled once the day's other sessions are known (reclaim).
   const late = !!a.dailyMinutes && a.sessionsPerDay > 1;
   fitVolume(program, { force: force && !late });
   tidy(program);
+  capDays(program);
   regulateRepeats(program);
   applyStyleSpecialties(program, a);
   clearHeld(program.days, held, SP.makeCtx(cfg));
+  consolidate(program);
   tidyDays(program.days, SP.makeCtx(cfg));
   // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
   for (const d of program.days) { const len = Math.max(a.sessionLength, d.longCardio || 0); fitTime(d, len + slackOf(a), program); if (a.dailyMinutes) d.cap = len; }
+  consolidate(program); // the time fit may have left a lift on one set
   program.meso = buildMesocycle(a, w);
   // With one or two sets of everything there are no sets to halve: the lighter week is lighter weights, and it says so.
   const setsIn = list => list.reduce((n, d) => n + d.items.reduce((m, it) => m + (it.kind === "lift" ? it.sets : 0), 0), 0), rest = program.meso.phases.find(p => p.name === "Deload");
@@ -955,11 +967,16 @@ export function reclaim(program, { force = false } = {}) {
   const main = d => d.session == null && ["strength", "mixed"].includes(d.kind);
   const shape = () => JSON.stringify(days.map(d => d.items.map(it => [it.name, it.sets])));
   const before = shape();
-  fitVolume(program, { roomOf: d => (main(d) ? a.dailyMinutes - others(d) : minutesOf(d)), force, floorsOnly: !["maxTime", "allOut", "maxTraining"].includes(a.intensity) });
+  // What the rest of the day leaves the main session, and never more than two hours of it.
+  const left = d => Math.min(a.dailyMinutes - others(d), SESSION_MAX_MINUTES);
+  fitVolume(program, { roomOf: d => (main(d) ? left(d) : minutesOf(d)), force, floorsOnly: !["maxTime", "allOut", "maxTraining"].includes(a.intensity) });
   if (shape() === before) return false;
-  tidy(program); regulateRepeats(program); clearHeld(days, heldAreas(a), ctx); tidyDays(days.filter(main), ctx);
+  tidy(program); capDays(program); regulateRepeats(program); clearHeld(days, heldAreas(a), ctx); consolidate(program, d => (main(d) ? left(d) : minutesOf(d))); tidyDays(days.filter(main), ctx);
+  // An accessory session whose lifts all went back into the main session is not left behind as an empty block.
+  for (let i = days.length - 1; i >= 0; i--) if (days[i].kind === "accessory" && !days[i].items.some(it => it.kind === "lift")) { for (const g of groups) { const k = g.indexOf(days[i]); if (k >= 0) g.splice(k, 1); } days.splice(i, 1); }
   // The main session's cap is what the rest of the day leaves it, so later weeks of the block stay inside the limit too.
-  for (const d of days) if (main(d)) { fitTime(d, a.dailyMinutes - others(d), program); d.cap = Math.min(a.dailyMinutes - others(d), Math.max(d.cap || 0, mins(d))); }
+  for (const d of days) if (main(d)) { fitTime(d, left(d), program); d.cap = Math.min(left(d), Math.max(d.cap || 0, mins(d))); }
+  consolidate(program, d => (main(d) ? left(d) : minutesOf(d)));
   return true;
 }
 /** The program as the audit reads it: each day's accessory session counted with its main session, cardio extras left out. */
@@ -1033,7 +1050,7 @@ function addNeutralWristPush(days, a) {
   if (!lifting.length || lifting.some(d => d.items.some(it => it.kind === "lift" && PUSH.has(it.pattern)))) return;
   for (const d of lifting.slice(0, J.weeklyLimit(move, jointOpts({ jointCare: true })))) {
     const at = d.items.map(it => it.kind === "lift").lastIndexOf(true);
-    d.items.splice(at + 1, 0, SP.item({ kind: "lift", name: NEUTRAL_WRIST_PUSH, sets: 3, reps: "6-15", pattern: "hPush", muscles: { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }, perSet: 2.75, gear: ["bodyweight"] }));
+    d.items.splice(at + 1, 0, SP.item({ kind: "lift", name: NEUTRAL_WRIST_PUSH, sets: 3, reps: ageTier(a.age).jointSafe ? "8-15" : "6-15", pattern: "hPush", muscles: { Chest: 1, Triceps: 0.5, Shoulders: 0.5 }, perSet: 2.75, gear: ["bodyweight"] }));
   }
 }
 /** Major groups get at least two lifting days a week whenever there are 3+ lifting days (audit E4). The movement is
@@ -1083,6 +1100,128 @@ function bumpReps(r, n) {
   return m ? `${m[1]}-${Number(m[2]) + n}` : r;
 }
 
+// ---------- What one day may hold ----------
+/** The main session never runs longer than this, however long the day's limit is. */
+export const SESSION_MAX_MINUTES = 120;
+/**
+ * Ceilings on one day's lifting, whatever time the player gave it. A long daily limit and "as much as possible" raise the
+ * week's work by filling more days and sessions, never by stacking the week into one of them: past about ten direct sets for
+ * a muscle in one sitting, more sets add fatigue and little else.
+ *  - sets: hard sets in the day, every lift together (the day's accessory session counts with its main session).
+ *  - group: sets for one muscle group in the day. A lift counts by its share of the muscle, so a press counts half for the
+ *    shoulders; that is why this sits a little above ten.
+ *  - lifts: different lifts in the day.
+ * Beginners, players under 18 and players over 40 get less; "fill my time" and "all out" get more. A balanced week of two
+ * full-body days still fits every weekly minimum under these.
+ */
+export function dayLimits(a) {
+  const tier = ageTier(a.age), beginner = experienceFor(yearsOf(a)) === "Beginner";
+  const all = a.intensity === "allOut" || a.intensity === "maxTraining", full = all || a.intensity === "maxTime";
+  const age = tier.id === "55+" || tier.id === "youth" ? 0.85 : tier.id === "40+" ? 0.92 : 1, k = age * (beginner ? 0.9 : 1);
+  return { sets: Math.max(12, Math.round((all ? 38 : full ? 34 : 30) * k)), group: Math.max(8, Math.round((full ? 14 : 12) * k)), lifts: all ? 12 : full ? 11 : 10 };
+}
+/** A main session with the extra sessions of the same day, in order: [[main, extra, ...], ...]. */
+export function dayGroups(days) {
+  const out = [];
+  for (const d of days) { if (d.session == null || d.session === 1 || !out.length) out.push([d]); else out.at(-1).push(d); }
+  return out;
+}
+const liftsOf = group => group.flatMap(d => d.items.filter(it => it.kind === "lift" && !it.rehab));
+/** Would the week still train every major muscle group this lift works on as many days (up to two) without it? */
+export function keepsFrequency(program, it) {
+  const days = program.days.filter(d => d.items.some(x => x.kind === "lift"));
+  const freq = (g, without) => days.filter(d => d.items.some(x => x !== without && x.kind === "lift" && (x.muscles[g] || 0) >= 0.5)).length;
+  return SP.MAJOR_GROUPS.every(g => (it.muscles[g] || 0) < 0.5 || freq(g, it) >= Math.min(2, freq(g, null)));
+}
+/** May this day take `sets` more sets of a lift with these muscles (and, for a new lift, one more lift)? */
+function dayHasRoom(program, day, muscles, sets, newLift = false) {
+  const lim = program.dayLimits ||= dayLimits(program.answers), group = dayGroups(program.days).find(g => g.includes(day)) || [day], lifts = liftsOf(group);
+  if (lifts.reduce((n, it) => n + it.sets, 0) + sets > lim.sets || (newLift && lifts.length + 1 > lim.lifts)) return false;
+  return Object.entries(muscles).every(([g, k]) => lifts.reduce((n, it) => n + it.sets * (it.muscles[g] || 0), 0) + sets * k <= lim.group + 1e-9);
+}
+/**
+ * The day is at its set ceiling and a muscle group is under its weekly minimum: lifts in that day give up a set each (never
+ * under two) until `sets` more of `muscles` fit. A lift gives when its own muscles keep their minimums, or, when the week
+ * cannot hold every minimum, when they stay at least as well served, as a share of their minimum, as the group it gives to:
+ * nothing sits at zero while its neighbours are full. Put back if it still does not fit.
+ */
+function freeDaySets(program, day, muscles, sets, newLift, under) {
+  if (dayHasRoom(program, day, muscles, sets, newLift)) return true;
+  const t = program.targets, group = dayGroups(program.days).find(g => g.includes(day)) || [day], saved = liftsOf(group).map(it => [it, it.sets]);
+  for (let k = 0; k < 8 && !dayHasRoom(program, day, muscles, sets, newLift); k++) {
+    const v = weeklySets(program);
+    const served = (v[under] + sets * (muscles[under] || 0)) / Math.max(0.1, t[under].lo);
+    const spare = liftsOf(group).filter(it => it.sets > 2 && (it.muscles[under] || 0) < 0.5
+      && Object.entries(it.muscles).every(([g, m]) => !t[g] || v[g] - m >= t[g].lo - 0.01 || (t[g].lo > 0 && (t[under].priority || !t[g].priority) && (v[g] - m) / t[g].lo >= served)))
+      .sort((x, y) => y.sets - x.sets)[0];
+    if (!spare) break;
+    spare.sets--;
+  }
+  if (dayHasRoom(program, day, muscles, sets, newLift)) return true;
+  for (const [it, n] of saved) it.sets = n;
+  return false;
+}
+/**
+ * Brings every day back inside dayLimits. Sets come off where the week misses them least: accessories before main lifts,
+ * the lift whose muscles sit furthest above their weekly minimums, the lift with the most sets. No lift is cut under two
+ * sets. Once every lift is at two, an accessory the week does not need goes whole; one that holds a muscle's weekly minimum
+ * goes only when the day is over its total, never to tidy one muscle's count.
+ */
+export function capDays(program) {
+  const lim = program.dayLimits ||= dayLimits(program.answers), t = program.targets;
+  let changed = false;
+  for (const group of dayGroups(program.days)) {
+    const lifts = () => liftsOf(group), total = () => lifts().reduce((n, it) => n + it.sets, 0);
+    const per = g => lifts().reduce((n, it) => n + it.sets * (it.muscles[g] || 0), 0);
+    const margin = (it, n) => { const v = weeklySets(program); return Math.min(9, ...Object.entries(it.muscles).filter(([g, k]) => t[g]?.lo > 0 && k >= 0.5).map(([g, k]) => (v[g] - n * k - t[g].lo) / Math.max(1, t[g].lo))); };
+    const remove = it => { for (const d of group) { const i = d.items.indexOf(it); if (i >= 0) d.items.splice(i, 1); } };
+    const trim = (pool, must) => {
+      const cut = pool.filter(it => it.sets > 2).sort((x, y) => (x.essential - y.essential) || margin(y, 1) - margin(x, 1) || y.sets - x.sets)[0];
+      if (cut) { cut.sets--; return true; }
+      const out = pool.filter(it => !it.essential && it.name !== NEUTRAL_WRIST_PUSH && (must || (margin(it, it.sets) >= 0 && keepsFrequency(program, it)))).sort((x, y) => keepsFrequency(program, y) - keepsFrequency(program, x) || margin(y, y.sets) - margin(x, x.sets) || x.sets - y.sets)[0];
+      if (out) { remove(out); return true; }
+      return false;
+    };
+    const settled = new Set();
+    for (let guard = 0; guard < 400; guard++) {
+      if (total() > lim.sets) { if (trim(lifts(), true)) { changed = true; continue; } break; }
+      if (lifts().length > lim.lifts) { if (trim(lifts().filter(it => it.sets <= 2), true)) { changed = true; continue; } break; }
+      const over = SP.MUSCLE_GROUPS.find(g => !settled.has(g) && per(g) > lim.group + 1e-9);
+      if (!over) break;
+      if (trim(lifts().filter(it => (it.muscles[over] || 0) > 0), false)) changed = true; else settled.add(over);
+    }
+  }
+  return changed;
+}
+
+/**
+ * A lift left with a single set (a cap or a trim took the others) is built back to two when its day and the week have room.
+ * When they do not, its set joins another lift of the day for the same muscle, or the lift leaves when the week keeps its
+ * minimums without it. A single set stays only where it is all a short session can hold: a main lift, or the one lift that
+ * holds a muscle's weekly minimum. "Minimum" programs are single sets by design and are left as they are.
+ */
+export function consolidate(program, roomOf = null) {
+  const a = program.answers;
+  if (a.intensity === "minimum") return;
+  const t = program.targets, ctx = SP.makeCtx(program.config), SLACK = slackOf(a);
+  const room = d => (roomOf ? roomOf(d) : d.cap ?? (d.session == null ? Math.max(a.sessionLength, d.longCardio || 0) + SLACK : minutesOf(d)));
+  const top = x => (SP.isCompound(x.pattern) ? ctx.maxSets : ctx.isoSets + 1), cap = g => Math.min(t[g].mrv, t[g].hi + 0.75) + 1e-9;
+  for (const d of program.days) for (let pass = 0; pass < 2; pass++) {
+    for (const it of d.items.filter(x => x.kind === "lift" && x.sets === 1 && !x.rehab)) {
+      const v = weeklySets(program), step = it.superset ? it.perSet * 0.65 : it.perSet;
+      // The second set may pass a muscle's weekly target by a set (never what it recovers from): a lone set is the worse outcome.
+      if (Object.entries(it.muscles).every(([g, k]) => !t[g] || v[g] + k <= Math.min(t[g].mrv, t[g].hi + 2) + 1e-9) && minutesOf(d) + step <= room(d) + 1e-9 && dayHasRoom(program, d, it.muscles, 1)) { it.sets = 2; continue; }
+      if (it.essential || it.name === NEUTRAL_WRIST_PUSH) continue;
+      const main = Object.entries(it.muscles).sort((x, y) => y[1] - x[1])[0]?.[0];
+      const mate = d.items.find(x => x !== it && x.kind === "lift" && !x.rehab && x.sets >= 2 && x.sets < top(x) && (x.muscles[main] || 0) >= (it.muscles[main] || 0)
+        && minutesOf(d) - SP.duration(it) + x.perSet <= room(d) + 1e-9 && Object.entries(x.muscles).every(([g, k]) => !t[g] || v[g] - (it.muscles[g] || 0) + k <= cap(g)));
+      if (!keepsFrequency(program, it)) continue; // the day's only work for a muscle that needs its second day
+      if (mate) { mate.sets++; d.items.splice(d.items.indexOf(it), 1); continue; }
+      if (Object.entries(it.muscles).every(([g, k]) => !t[g] || v[g] - k >= t[g].lo - 0.01)) d.items.splice(d.items.indexOf(it), 1);
+    }
+  }
+}
+
 // ---------- Volume fitter (MRV is a hard cap) ----------
 /** Minutes a session may run past its auto length when adding work (warm-up included). A daily limit allows none. */
 export const SLACK = 6;
@@ -1121,6 +1260,8 @@ export function fitTime(day, lim, program = null) {
     () => drop(day.items.findLastIndex(it => ["mobility", "balance", "stability"].includes(it.kind) && !it.rehab)),
     () => lifts().length > 2 && drop(day.items.findLastIndex(it => it.kind === "lift" && !it.essential && it.name !== NEUTRAL_WRIST_PUSH)),
     () => day.items.filter(it => it.rehab).length > 2 && drop(day.items.findLastIndex(it => it.rehab)), // two rehab moves always stay
+    // A few minutes of conditioning tacked onto a lifting day go before any lift is cut to a single set.
+    () => day.kind === "strength" && lifts().some(it => it.sets > 1) && drop(day.items.findLastIndex(it => ["cardio", "intervals", "metcon"].includes(it.kind) && (it.minutes || 0) <= 10 && !/cool-down/i.test(it.name))),
     () => cut(most(lifts().filter(it => it.sets > 1))),
     // Cardio content shortens instead of disappearing: one interval fewer, a minute less of steady work or cool-down.
     () => { const x = day.items.find(it => it.kind === "intervals" && it.sets > 2 && /^\d+x/.test(it.reps || ""));
@@ -1150,7 +1291,10 @@ export function fitVolume(program, { roomOf = null, force = false, floorsOnly = 
     const v = weeklySets(program);
     const over = SP.MUSCLE_GROUPS.find(g => !settled.has(g) && (v[g] > t[g].mrv + 1e-9 || v[g] > t[g].hi + 0.75));
     if (!over) break;
-    const c = lifts().filter(x => (x.it.muscles[over] || 0) > 0).sort((a, b) => (a.it.essential - b.it.essential) || (b.it.muscles[over] - a.it.muscles[over]) || (b.it.sets - a.it.sets));
+    // A set whose loss leaves every other muscle at its weekly minimum goes first (a main lift offers one only above three sets):
+    // trimming the glutes must not empty the hamstrings while a squat has sets to give.
+    const costly = x => (Object.entries(x.it.muscles).every(([g, m]) => g === over || !t[g] || v[g] - m >= t[g].lo - 0.01) && (!x.it.essential || x.it.sets > 3) && (x.it.sets > 1 || keepsFrequency(program, x.it)) ? 0 : 1);
+    const c = lifts().filter(x => (x.it.muscles[over] || 0) > 0).sort((a, b) => (costly(a) - costly(b)) || (a.it.essential - b.it.essential) || (b.it.muscles[over] - a.it.muscles[over]) || (b.it.sets - a.it.sets));
     if (!c.length) break;
     const last = x => x.it.essential && x.it.sets <= 1, x = c.find(x => !last(x)) || c[0]; // a main lift keeps its last set while anything else can give one up
     if (last(x) && v[over] <= t[over].mrv + 1e-9) { settled.add(over); continue; }
@@ -1166,6 +1310,7 @@ export function fitVolume(program, { roomOf = null, force = false, floorsOnly = 
       if (!push || !pull || Math.min(push, pull) / Math.max(push, pull) >= 0.67) break;
       const short = push < pull ? PUSH : PULL, long = push < pull ? PULL : PUSH;
       const grow = lifts().filter(x => short.has(x.it.pattern) && x.it.sets < ctx.maxSets && minutesOf(program.days[x.di]) + x.it.perSet <= room(program.days[x.di])
+        && dayHasRoom(program, program.days[x.di], x.it.muscles, 1)
         && Object.entries(x.it.muscles).every(([g, k]) => weeklySets(program)[g] + k <= t[g].mrv)).sort((a, b) => a.it.sets - b.it.sets)[0];
       if (grow) { grow.it.sets++; continue; }
       const cut = lifts().filter(x => long.has(x.it.pattern) && x.it.sets > 1).sort((a, b) => b.it.sets - a.it.sets)[0];
@@ -1241,16 +1386,18 @@ export function fitVolume(program, { roomOf = null, force = false, floorsOnly = 
     if (!under) break;
     let done = false;
     const low = force && t[under].lo - v[under] >= 0.99; // a set or more under its weekly minimum, and the caller asked for those to be met
+    // The day's set ceiling: a group under its weekly minimum may take the place of sets other lifts can spare.
+    const dayRoom = (d, muscles, n, fresh) => (v[under] < t[under].lo - 0.01 ? freeDaySets(program, d, muscles, n, fresh, under) : dayHasRoom(program, d, muscles, n, fresh));
     const cands = lifts().filter(x => (x.it.muscles[under] || 0) >= 0.5).sort((a, b) => b.it.muscles[under] - a.it.muscles[under] || a.it.sets - b.it.sets);
     for (const x of cands) {
       const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
-      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= room(program.days[x.di]) && fits(x.it, 1)) { x.it.sets++; done = true; break; }
+      if (x.it.sets < cap && minutesOf(program.days[x.di]) + x.it.perSet <= room(program.days[x.di]) && fits(x.it, 1) && dayRoom(program.days[x.di], x.it.muscles, 1, false)) { x.it.sets++; done = true; break; }
     }
     for (const level of low ? [0, 1, 2] : [0]) {
       if (done) break;
       for (const x of cands.filter(c => (c.it.muscles[under] || 0) >= 1)) {
         const cap = SP.isCompound(x.it.pattern) ? ctx.maxSets : ctx.isoSets + 1, d = program.days[x.di];
-        if (x.it.sets < cap && fits(x.it, 1) && findRoom(d, level ? x.it.perSet : x.it.perSet - 2, { level, under, gain: x.it.muscles[under] })) { x.it.sets++; done = true; break; }
+        if (x.it.sets < cap && fits(x.it, 1) && dayRoom(d, x.it.muscles, 1, false) && findRoom(d, level ? x.it.perSet : x.it.perSet - 2, { level, under, gain: x.it.muscles[under] })) { x.it.sets++; done = true; break; }
       }
       if (done) break;
       // Add an accessory for that group: lifting days with the most time left first; a day without that muscle yet is
@@ -1266,6 +1413,7 @@ export function fitVolume(program, { roomOf = null, force = false, floorsOnly = 
         if (!m) continue;
         const it = SP.makeItem(m, 2, d.intensity || "general", ctx);
         if (!fits({ muscles: it.muscles }, 2)) break;
+        if (!dayRoom(d, it.muscles, 2, true)) continue; // this day is full: another may still have room
         // Small-muscle accessories can be supersetted with the day's other accessory work when time is short.
         if (minutesOf(d) + SP.duration(it) > room(d) && SUPERSETTABLE.has(it.pattern)) it.superset = true;
         if (!findRoom(d, SP.duration(it), { level, under, gain: 2 * (it.muscles[under] || 0) })) continue;
@@ -1337,7 +1485,10 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
   }
   weeks.push({ week: loading + 1, volumeFactor: 0.5, rir: 4, deload: true });
   const tg = TEMPLATE_GOAL[a.priorities[0]];
-  const phases = phaseSplit(tg, loading).map(p => ({ id: newId(), ...p }));
+  // Under 18 and from 55 the lifts keep their reps up (makeItem), so a phase never promises low reps the week does not hold.
+  const floor = tier.repFloor || (tier.jointSafe ? 8 : 0);
+  const gentle = p => (floor && parseInt(p.repRange, 10) < floor ? { ...p, repRange: `${floor}-${floor + 2}`, focus: "Your heaviest clean sets, always a few reps short of failure." } : p);
+  const phases = phaseSplit(tg, loading).map(p => ({ id: newId(), ...gentle(p) }));
   phases.push({ id: newId(), name: "Deload", weeks: 1, repRange: "same reps, half the sets", focus: "Half the sets, 4 reps in reserve: let fatigue clear before the next cycle.", emoji: "🌙" });
   // Peaking (WORLD_CLASS_GAPS Objective 5): a test week after the deload when the peak date falls in it.
   // Half the sets at 1 RIR — taper volume, keep intensity. Dates outside this cycle are ignored.
@@ -1348,7 +1499,7 @@ export function buildMesocycle(answers, w = priorityWeights(answers.priorities))
     if (peakAt >= peakMonday && peakAt < peakMonday + 7 * 864e5) {
       peakWeeks = 1;
       weeks.push({ week: loading + 2, volumeFactor: 0.5, rir: Math.max(1, tier.minRir), peak: true });
-      phases.push({ id: newId(), name: "Peak", weeks: 1, repRange: "top singles, back-off volume halved", focus: `Test week for ${a.peakDate}: half the sets at 1 rep in reserve. Clear the date in Build Your Program afterwards to drop back to loading + deload.`, emoji: "🏆" });
+      phases.push({ id: newId(), name: "Peak", weeks: 1, repRange: floor ? `${floor}-${floor + 2}` : "top singles, back-off volume halved", focus: `Test week for ${a.peakDate}: half the sets at ${Math.max(1, tier.minRir)} ${Math.max(1, tier.minRir) === 1 ? "rep" : "reps"} in reserve. Clear the date in Build Your Program afterwards to drop back to loading + deload.`, emoji: "🏆" });
     }
   }
   return { loadingWeeks: loading, deloadWeeks: 1, peakWeeks, totalWeeks: loading + 1 + peakWeeks, deloadEvery: loading + 1, startRir, endRir, rampEnd: r1(rampEnd), weeks, phases, templateGoal: tg };
@@ -1373,8 +1524,9 @@ export function weekForMeso(program, week, { hold = null } = {}) {
   const wk = heldWeek(program.meso, program.meso.weeks[(week - 1) % program.meso.weeks.length], hold), t = program.targets;
   const days = program.days.map(d => ({ ...d, items: d.items.map(it => (it.kind === "lift" ? { ...it, rir: wk.rir } : { ...it })), week: wk }));
   const lifts = days.flatMap((d, di) => d.items.map((it, ii) => ({ it, di, ii })).filter(x => x.it.kind === "lift"));
+  const ceiling = SP.makeCtx(program.config || {}).liftCeiling; // a ramp week adds sets across the week, never past what one lift takes in a session
   const exact = lifts.map(x => x.it.sets * wk.volumeFactor);
-  lifts.forEach((x, k) => { x.it.sets = Math.max(1, Math.floor(exact[k])); });
+  lifts.forEach((x, k) => { x.it.sets = Math.min(Math.max(ceiling, program.days[x.di].items[x.ii].sets), Math.max(1, Math.floor(exact[k]))); });
   const goal = Math.max(lifts.length, Math.round(exact.reduce((a, b) => a + b, 0)));
   const v = weeklySets({ days });
   for (const g of SP.MUSCLE_GROUPS) while (v[g] > t[g].mrv + 1e-9) { // a ramp week takes back what would pass a muscle's cap
@@ -1389,7 +1541,7 @@ export function weekForMeso(program, week, { hold = null } = {}) {
   for (let pass = 0; pass < 3 && total < goal; pass++) for (const k of order) {
     if (total >= goal) break;
     const it = lifts[k].it;
-    if (it.sets >= Math.ceil(exact[k]) + pass) continue;
+    if (it.sets >= Math.max(program.days[lifts[k].di].items[lifts[k].ii].sets, Math.min(ceiling, Math.ceil(exact[k]) + pass))) continue;
     if (Object.entries(it.muscles).some(([g, m]) => v[g] + m > t[g].mrv + 1e-9)) continue;
     it.sets++; total++;
     for (const [g, m] of Object.entries(it.muscles)) v[g] += m;
@@ -1422,23 +1574,37 @@ export function nextTargets(program, exercise, history, { week = 1, unit = "lb",
 const PUSH = new Set(["hPush", "vPush"]), PULL = new Set(["hPull", "vPull"]);
 /** Sets of core stability drills (dead bugs, bird dogs, side planks) in the week's stretching blocks: the same moves count as core work when they are lifts. */
 export const coreDrillSets = program => program.days.reduce((n, d) => n + d.items.reduce((m, it) => m + (it.kind === "stability" && it.sets && it.muscles?.Core ? it.sets * it.muscles.Core : 0), 0), 0);
+/** Can this player train the group at all: is there a lift for it that their equipment allows and no injured or painful area rules out? */
+export function trainable(program, group) {
+  const ctx = SP.makeCtx({ ...program.config, flagsFor: injuryFlags }), held = heldAreas(program.answers), avoid = program.answers.avoid || [];
+  return SP.CATALOG.some(m => (m.muscles[group] || 0) >= 0.5 && SP.usableGear(m, ctx.gear).length && !injuryFlags(m.name).some(f => held.includes(f)) && !avoid.includes(painKey(m.name))
+    && (!ctx.beginner || m.beginner) && (!m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)));
+}
 export function auditProgram(program) {
   const t = program.targets, lifted = weeklySets(program), w = program.weights || priorityWeights(program.answers.priorities), deficiencies = [];
   // A weekly minimum is met by lifts and by core drills alike; what a muscle can recover from is counted on lifts alone.
   const v = { ...lifted, Core: lifted.Core + coreDrillSets(program) };
   const scores = {};
-  const groups = SP.MUSCLE_GROUPS.filter(g => t[g].lo > 0);
+  // A minimum under one whole set asks for nothing, and a group no lift can train with this player's injuries and equipment
+  // is said once, plainly, and not counted against a week that could not have held it.
+  const groups = SP.MUSCLE_GROUPS.filter(g => t[g].lo >= 1);
+  const sets = n => `${n} ${n === 1 ? "set" : "sets"}`;
   // Groups the #1 priority is about (t[g].priority) weigh double, so missing their floor costs more.
   const gw = g => (t[g].priority ? 2 : 1), gsum = groups.reduce((s, g) => s + gw(g), 0);
   scores.volume = gsum ? groups.reduce((s, g) => {
     let x = 1;
     if (lifted[g] > t[g].mrv + 1e-9) { deficiencies.push(`${g}: ${r1(lifted[g])} sets a week is more than you can recover from (${t[g].mrv}).`); x = 0; }
-    else if (v[g] < t[g].lo - 0.01) { deficiencies.push(v[g] > 0 ? `${g}: ${r1(v[g])} sets a week. Aim for at least ${t[g].lo}.` : `${g}: nothing this week. Aim for at least ${t[g].lo} sets.`); x = clamp(v[g] / t[g].lo, 0, 1) ** (t[g].priority ? 2 : 1); }
+    else if (v[g] <= 0 && !trainable(program, g)) deficiencies.push(`${g}: nothing this week. No lift for it fits your injuries and equipment right now.`);
+    else if (v[g] < t[g].lo - 0.01) {
+      const aim = Math.max(Math.round(t[g].lo), Math.floor(v[g]) + 1);
+      if (t[g].lo - v[g] >= 0.5) deficiencies.push(v[g] > 0 ? `${g}: ${sets(r1(v[g]))} a week. Aim for at least ${aim}.` : `${g}: nothing this week. Aim for at least ${sets(aim)}.`);
+      x = clamp(v[g] / t[g].lo, 0, 1) ** (t[g].priority ? 2 : 1);
+    }
     return s + gw(g) * x;
   }, 0) / gsum : 1;
   const liftDays = program.days.filter(d => d.items.some(it => it.kind === "lift"));
   const need = Math.min(2, liftDays.length);
-  scores.frequency = avg(SP.MAJOR_GROUPS.filter(g => t[g].lo > 0).map(g => {
+  scores.frequency = avg(SP.MAJOR_GROUPS.filter(g => t[g].lo >= 1).map(g => {
     const f = liftDays.filter(d => d.items.some(it => it.kind === "lift" && (it.muscles[g] || 0) >= 0.5)).length;
     if (f && f < need) deficiencies.push(`${g}: trained once a week. Twice gets more from each set.`);
     return need ? Math.min(1, f / need) : 1;
@@ -1447,7 +1613,7 @@ export function auditProgram(program) {
   for (const d of program.days) for (const it of d.items) if (it.kind === "lift") { if (PUSH.has(it.pattern)) push += it.sets; if (PULL.has(it.pattern)) pull += it.sets; }
   const ratio = (x, y) => (x && y ? Math.min(x, y) / Math.max(x, y) : x || y ? 0 : 1);
   const pp = ratio(push, pull), qp = ratio(v.Quads, v.Hamstrings + v.Glutes * 0.5);
-  if (pp < 0.67) deficiencies.push(`${push > pull ? "Pushing gets more work than pulling" : "Pulling gets more work than pushing"}: ${Math.max(push, pull)} sets against ${Math.min(push, pull)}.`);
+  if (pp < 0.67) deficiencies.push(`${push > pull ? "Pushing gets more work than pulling" : "Pulling gets more work than pushing"}: ${sets(Math.max(push, pull))} against ${Math.min(push, pull)}.`);
   if (qp < 0.5) deficiencies.push(v.Quads < v.Hamstrings + v.Glutes * 0.5 ? "Hamstrings and glutes get much more work than quads." : "Quads get much more work than hamstrings and glutes.");
   scores.balance = (Math.min(1, pp / 0.67) + Math.min(1, qp / 0.5)) / 2;
   const inj = program.answers.injuries || [], lifts = program.days.flatMap(d => d.items.filter(it => it.kind === "lift"));
@@ -1471,8 +1637,10 @@ export function auditProgram(program) {
   const hasPower = program.days.some(d => d.items.some(it => it.kind === "power"));
   const has = id => ({
     muscle: Math.min(1, (v.Chest + v.Back + v.Quads) / Math.max(1, t.Chest.lo + t.Back.lo + t.Quads.lo)),
-    // 55+ programs are joint-safe by rule (no sets under 8 reps), so heavy-intensity days count as strength work there.
-    strength: lifts.some(it => /^[3-6](-[4-8])?$/.test(it.reps)) || (program.tier === "55+" && program.days.some(d => d.intensity === "heavy" && d.items.some(it => it.kind === "lift"))) ? 1 : 0.6,
+    // 55+ and under-18 programs keep their reps up by rule, so heavy-intensity days count as strength work there.
+    strength: lifts.some(it => /^[3-6](-[4-8])?$/.test(it.reps)) || (["55+", "youth"].includes(program.tier) && program.days.some(d => d.intensity === "heavy" && d.items.some(it => it.kind === "lift"))) ? 1
+      // Main lifts that start at six reps or fewer ("6-10"), and any main lifts at all in a first year of training, build strength too.
+      : lifts.some(it => SP.isCompound(it.pattern) && (parseInt(it.reps, 10) <= 6 || program.experience === "Beginner")) ? 0.8 : 0.6,
     longevity: Math.min(1, (mobility >= 10 ? 0.4 : mobility / 25) + (aerobic >= 45 ? 0.3 : aerobic / 150) + 0.3),
     mobility: Math.min(1, mobility / 20),
     fatloss: Math.min(1, aerobic / 40 * 0.5 + (lifts.length ? 0.5 : 0)),
@@ -1558,8 +1726,20 @@ export function injuryFlags(name) {
   if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); eventFlags(name).forEach(a => out.add(a)); }
   if (loadsElbow(name, m)) out.add("Elbow");
   if (loadsHead(name, m)) out.add("Head");
+  if (loadsRibs(name, out)) out.add("Ribs");
   return [...out];
 }
+/**
+ * A sore rib or chest-wall muscle (the pain log's "Ribs", never the urgent "Chest"): what braces the trunk hard, hangs from
+ * it, presses or stretches across the chest, lies on it, twists the rib cage or sets off hard breathing is kept out while it
+ * is held. That is everything a sore abdomen keeps out, less the leg work that leaves the ribs alone, plus presses, dips,
+ * flyes, pull-overs, pulldowns, chest-supported rows and rotation drills. Easy cardio, supported leg work, upright rows with
+ * a band or cable and light arm work stay.
+ * Not medical advice.
+ */
+const RIB_STAYS = new Set(["Leg Press", "Belt Squats", "Wall Sits", "Sliding Leg Curls", "Nordic Curls", "Standing Calf Raises", "Bodyweight Squats", "Box Squats", "Step-ups", "Split Squats", "Reverse Lunges", "Walking Lunges", "Bulgarian Split Squats", "Single-Leg Hip Hinges"]);
+const RIB_WORDS = /bench press|floor press|chest press|dumbbell press|incline.*press|pec deck|pull-?downs?|snow angels?|\bdips?\b|\bfl(y|yes|ies)\b|pull-?overs?|chest-supported|push-?ups?|rotations?\b|twists?\b|wood ?chops?|open-book|thread the needle|cat-cow|side bends?|world's greatest|prone/i;
+const loadsRibs = (name, flags) => (flags.has("Abdomen") && !RIB_STAYS.has(String(name))) || RIB_WORDS.test(String(name));
 /**
  * Head pain / migraines (7.36.0): what can set one off or make it worse is breath-held heavy lifting, upside-down positions and jarring
  * impact. Those are what a Head injury (or stop-level head pain) keeps out; steady lifting, cardio, mobility and light work stay.

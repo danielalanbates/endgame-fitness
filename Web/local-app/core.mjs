@@ -31,6 +31,21 @@ export async function loadCloud() {
 }
 const accountKey = () => (ui.user ? ui.user.membership_user_id || ui.user.id : null);
 /**
+ * Erases a player from this device: progress, workout log, food diary and coach chat, and any account link to them.
+ * Used when a player is deleted here and when their account is deleted (a deleted account is never restored).
+ */
+export function forgetPlayer(id, { unlink = false } = {}) {
+  if (!id) return;
+  L.deletePlayer(store, id);
+  // The link goes only when the account itself is gone. After a plain delete it stays, pointing at nobody, so no other
+  // player on a shared device is taken for the account's player in the meantime.
+  if (unlink) for (const [k, v] of Object.entries(store.membershipLinks || {})) if (v === id) { delete store.membershipLinks[k]; if (store.accountIds) delete store.accountIds[k]; }
+  try { globalThis.localStorage?.removeItem("endgamefitness.nutrition.v1." + id); } catch {}
+  if (ui.nutrition?.owner === "endgamefitness.nutrition.v1." + id) ui.nutrition = null;
+  if (!store.players.length) { try { globalThis.localStorage?.removeItem("endgamefitness.coach.v1"); } catch {} ui.coach = null; }
+  persist();
+}
+/**
  * Is this the player the signed-in account belongs to? On a shared device only that player's answers and workouts go to the
  * account; everyone else's stay on the device. True when signed out or not linked yet, so nothing else has to ask first.
  */

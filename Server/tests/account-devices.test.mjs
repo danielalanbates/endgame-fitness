@@ -97,6 +97,46 @@ test("strangers never see an email address, a bodyweight, or a player who turned
   assert.equal(publicName("  Ada ", "x"), "Ada"); assert.match(publicName(null, "3f2a-99"), /^Player 3F2A$/);
 });
 
+test("other players see a first name or the name the player chose, never the whole account name", async () => {
+  const me = await member("Viewer Person"), full = await member("Grace Brewster Hopper"), titled = await member("Dr. Alan Turing");
+  const iso = new Date(Date.now() - 36e5).toISOString();
+  for (const who of [full, titled]) {
+    online(who); const c = await device(who, "n" + who.m), h = hero(c, "Local " + who.m); h.t.sessions.push(lift(95, "n" + who.m, iso));
+    assert.equal(await c.saveAnswersToAccount({ edited: true }), true);
+  }
+  assert.equal(full.user.display_name, "Grace Brewster Hopper", "the owner still sees their own account name");
+  assert.equal(full.user.public_name, "Grace"); assert.equal(full.user.public_name_custom, null); assert.equal(titled.user.public_name, "Alan");
+  const board = async who => JSON.stringify((await call(who, "social/leaderboard?scope=public&metric=relVolume")).body);
+  let text = await board(me);
+  assert.match(text, /"name":"Grace"/); assert.match(text, /"name":"Alan"/); assert.doesNotMatch(text, /Hopper|Brewster|Turing|Dr\./);
+  assert.doesNotMatch(text, /avatar|picture|googleusercontent/i, "no picture on the board");
+  // the player picks their own
+  const set = await call(full, "social/name", "PUT", { name: "  Amazing   Grace " });
+  assert.equal(set.status, 200); assert.equal(set.body.public_name, "Amazing Grace"); assert.equal(set.body.public_name_custom, "Amazing Grace");
+  assert.equal((await call(full, "me")).body.user.public_name, "Amazing Grace"); assert.equal((await call(full, "me")).body.user.display_name, "Grace Brewster Hopper");
+  text = await board(me); assert.match(text, /"name":"Amazing Grace"/); assert.doesNotMatch(text, /Hopper/);
+  // friends, friend requests, groups and the blocked list read the same name
+  await call(me, "friends", "POST", { code: full.user.friend_code });
+  assert.match(JSON.stringify((await call(full, "social")).body.incoming), /"name":"Viewer"/); assert.doesNotMatch(JSON.stringify((await call(full, "social")).body), /Person/);
+  assert.match(JSON.stringify((await call(me, "social")).body.outgoing), /Amazing Grace/);
+  await call(me, "social/block", "POST", { targetId: titled.user.id, block: true });
+  assert.deepEqual((await call(me, "social/blocks")).body.blocked.map(b => b.name), ["Alan"]);
+  const g = await call(full, "group/create", "POST", { name: "Name Test Group", motto: "", emblem: "castle", open: true });
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  assert.deepEqual((await call(full, "group/status")).body.group.members.map(m => m.name), ["Amazing Grace"]);
+  // rules: length, characters, links, staff-sounding words; an empty name goes back to the first name
+  for (const bad of ["A", "x".repeat(25), "grace@example.test", "www.spam.com", "Join http://x.co", "Endgame Staff", "Admin", "end game", "<b>Grace</b>", "!!", "B4tesAI.official"])
+    assert.equal((await call(full, "social/name", "PUT", { name: bad })).status, 400, bad);
+  assert.equal((await call(full, "me")).body.user.public_name, "Amazing Grace", "a refused name changes nothing");
+  for (const good of ["Zoë", "O'Neil", "李雷", "Iron-Liz_77", "J. R."]) assert.equal((await call(full, "social/name", "PUT", { name: good })).body.public_name, good, good);
+  const back = await call(full, "social/name", "PUT", { name: "" });
+  assert.equal(back.body.public_name, "Grace"); assert.equal(back.body.public_name_custom, null);
+  assert.equal((await call(full, "social/name", "PUT", { name: "Nope" }, "https://evil.example")).status, 403, "only from the app's own addresses");
+  // helpers
+  assert.equal(publicName("Mary Jane Watson", "x"), "Mary"); assert.equal(publicName("Mr Smith", "x"), "Smith"); assert.equal(publicName("  ", "ab12cd"), "Player AB12");
+  assert.equal(publicName("someone@example.test", "ab12cd"), "Player AB12"); assert.equal(publicName("Player AB12", "zz"), "Player AB12"); assert.equal(publicName("Ada Lovelace", "x", "Countess"), "Countess");
+});
+
 test("deleting the account removes it, and signing in again starts clean", async () => {
   const a = await member("Gone"); online(a);
   const c = await device(a, "gone"), h = hero(c, "Gone"); h.t.sessions.push(lift(95, "g1", "2026-12-18T17:00:00.000Z"));
@@ -107,4 +147,59 @@ test("deleting the account removes it, and signing in again starts clean", async
   DB.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").run("again", a.m, await hash("again"), Math.floor(Date.now() / 1000) + 9999);
   const again = await call({ token: "again" }, "state");
   assert.equal(again.status, 200); assert.equal(again.body.state, null);
+});
+
+test("a deleted account is never restored: a new one starts empty, and other players' blocks and reports still apply", async () => {
+  const bad = await member("Trouble Maker"), reporters = [await member("R One"), await member("R Two"), await member("R Three")], shy = await member("Shy Person");
+  // old enough for their reports to count
+  for (const r of reporters) DB.raw.prepare("UPDATE ef_accounts SET created_at=? WHERE id=?").run(Math.floor(Date.now() / 1000) - 30 * 86400, r.user.id);
+  online(bad); const c = await device(bad, "bad"), h = hero(c, "Trouble"); h.t.sessions.push(lift(95, "b1", new Date(Date.now() - 36e5).toISOString()));
+  assert.equal(await c.saveAnswersToAccount({ edited: true }), true);
+  await call(bad, "social/name", "PUT", { name: "Trouble" });
+  await call(bad, "social/block", "POST", { targetId: reporters[0].user.id, block: true }); // the deleted player's own block list is theirs: it goes
+  assert.equal((await call(shy, "social/block", "POST", { targetId: bad.user.id, block: true })).status, 200);
+  for (const r of reporters) assert.equal((await call(r, "social/report", "POST", { targetId: bad.user.id, reason: "Harassment or bullying" })).status, 200);
+  assert.equal((await call(bad, "social/profile")).body.quarantined, true);
+  assert.equal(bad.user.replaced_at, null);
+
+  assert.equal((await call(bad, "account", "DELETE", { confirm: "DELETE" })).status, 200);
+  for (const t of ["ef_state", "ef_blocks", "ef_social_profiles"]) assert.equal(DB.raw.prepare(`SELECT count(*) AS n FROM ${t} WHERE ${t === "ef_blocks" ? "blocker=? OR blocked=?" : "user_id=?"}`).get(...(t === "ef_blocks" ? [bad.user.id, bad.user.id] : [bad.user.id])).n, 0, t);
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ef_accounts WHERE id=?").get(bad.user.id).n, 0);
+  const kept = DB.raw.prepare("SELECT member_hash FROM ef_deleted_members").all().map(r => r.member_hash);
+  assert.ok(kept.every(k => /^[a-f0-9]{64}$/.test(k)) && !kept.includes(bad.m), "only a one-way hash of the member is kept");
+  assert.doesNotMatch(JSON.stringify(DB.raw.prepare("SELECT * FROM ef_deleted_members").all()) + JSON.stringify(DB.raw.prepare("SELECT * FROM ef_carried_blocks").all()), /Trouble|example\.test/);
+
+  // the same member signs in again
+  DB.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").run("back", bad.m, await hash("back"), Math.floor(Date.now() / 1000) + 9999);
+  const back = { token: "back" }, now2 = (await call(back, "me")).body.user;
+  assert.notEqual(now2.id, bad.user.id, "a new account, not the old one"); assert.notEqual(now2.friend_code, bad.user.friend_code);
+  assert.equal(now2.public_name, "Trouble", "first name of the account again"); assert.equal(now2.public_name_custom, null, "the chosen name went with the old account");
+  assert.ok(now2.replaced_at > 0, "devices are told an earlier account was deleted");
+  assert.equal((await call(back, "state")).body.state, null); assert.deepEqual((await call(back, "social/blocks")).body.blocked, []);
+  assert.deepEqual((await call(back, "social")).body.friends, []);
+  // what others did to protect themselves still holds
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ef_blocks WHERE blocker=? AND blocked=?").get(shy.user.id, now2.id).n, 1, "the block follows them");
+  assert.equal((await call(back, "social/profile")).body.quarantined, true, "the reports follow them");
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ef_carried_blocks").get().n, 0, "handed over once, then cleared");
+  assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM ef_reports WHERE target_member IS NOT NULL").get().n, 0);
+  assert.deepEqual((await call(shy, "social/blocks")).body.blocked.map(b => b.id), [now2.id]);
+  // a member who never deleted anything is untouched
+  assert.equal((await call(shy, "me")).body.user.replaced_at, null);
+});
+
+test("a device's copy from before the account was deleted is not uploaded into the new account", async () => {
+  const AS = await import("../../Web/local-app/account-sync.mjs");
+  const store = { players: [{ id: "old", createdAt: 1_000_000 }, { id: "kid", createdAt: 900_000 }], membershipLinks: { m1: "old" }, accountIds: {} };
+  const user = { id: "acct-2", replaced_at: 5000 }; // deleted at second 5000 = 5,000,000 ms
+  assert.equal(AS.staleLinkedCopy(store, "m1", { id: "acct-1", replaced_at: null }), false, "nothing was ever deleted");
+  assert.equal(AS.staleLinkedCopy(store, "m1", user), true, "made before the delete, on a device that kept no account id");
+  assert.equal(AS.staleLinkedCopy({ ...store, players: [{ id: "old", createdAt: 6_000_000 }] }, "m1", user), false, "made after the delete: it is the new account's");
+  assert.equal(AS.staleLinkedCopy({ ...store, accountIds: { m1: "acct-1" } }, "m1", user), true, "last saved to the deleted account");
+  assert.equal(AS.staleLinkedCopy({ ...store, accountIds: { m1: "acct-2" } }, "m1", user), false, "already saving to the new account, however old the player");
+  assert.equal(AS.staleLinkedCopy({ ...store, membershipLinks: {} }, "m1", user), false, "no link, nothing to drop");
+  assert.equal(AS.staleLinkedCopy(store, "m2", user), false, "someone else's link is never touched");
+  const app = (await import("node:fs")).readFileSync(new URL("../../Web/local-app/app.mjs", import.meta.url), "utf8");
+  assert.match(app, /if \(stale\) \{ forgetPlayer\(store\.membershipLinks\[key\], \{ unlink: true \}\)/, "the stale copy is erased before anything is linked or uploaded");
+  assert.match(app, /const legacy = stale \? null :/); assert.match(app, /else if \(!stale && store\.currentPlayerId/, "another player on the device is never handed to the new account");
+  assert.match(app, /forgetPlayer\(store\.membershipLinks\?\.\[ui\.user\.membership_user_id \|\| ui\.user\.id\], \{ unlink: true \}\);\n    ui\.user = null/, "deleting the account erases its player here");
 });

@@ -181,7 +181,14 @@ export function makeCtx(config) {
   const intensity = ["minimum", "light", "balanced", "maxTime", "allOut", "maxTraining"].includes(c.intensity) ? c.intensity : "balanced";
   const setBoost = intensity === "allOut" || intensity === "maxTraining" ? 2 : intensity === "maxTime" ? 1 : intensity === "minimum" ? -1 : 0;
   const extraMove = intensity === "maxTime" || intensity === "allOut" || intensity === "maxTraining" ? 1 : 0;
+  // The most sets one lift gets in one session, whatever time is left over: past this a lift only repeats its fatigue.
+  // Six for most; seven when an experienced lifter asks for everything; one fewer under 18 and from 55.
+  const age = Number(c.age);
+  const liftCeiling = ((intensity === "allOut" || intensity === "maxTraining") && !beginner ? 7 : 6) - (age >= 55 || (age > 0 && age < 18) ? 1 : 0);
   return {
+    liftCeiling,
+    // Under 18: loaded lifts never go under this many reps (program-generator.mjs ageTier). 0 = no floor of this kind.
+    repFloor: Number(c.repFloor) > 0 ? Number(c.repFloor) : 0,
     intensity,
     config: c, goal, beginner, injuries: [...c.injuries],
     length: Math.min(120, Math.max(15, c.sessionLength)),
@@ -196,9 +203,9 @@ export function makeCtx(config) {
     maxHR: Number.isFinite(c.maxHR) && c.maxHR >= 120 && c.maxHR <= 220 ? Math.round(c.maxHR) : null, // tested max HR anchors zone 2 bands
     flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
     maxExercises: ({ Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5) + extraMove,
-    maxSets: (beginner ? 4 : 5) + setBoost,
-    compoundSets: ({ Beginner: 2, Intermediate: 3 }[exp] ?? 4) + setBoost,
-    isoSets: (beginner ? 2 : 3) + setBoost,
+    maxSets: Math.min(liftCeiling, (beginner ? 4 : 5) + setBoost),
+    compoundSets: Math.min(liftCeiling, ({ Beginner: 2, Intermediate: 3 }[exp] ?? 4) + setBoost),
+    isoSets: Math.min(liftCeiling - 1, (beginner ? 2 : 3) + setBoost),
     weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
     featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
     cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
@@ -329,6 +336,15 @@ export function ranked(q, ctx, intensity, used) {
   });
 }
 export function pick(p, variant, ctx, intensity, used, present = new Set()) {
+  const m = pickStrict(p, variant, ctx, intensity, used, present);
+  if (m || !ctx.jointSafe) return m;
+  // Joint-safe selection found nothing for this pattern or the patterns that stand in for it. Rather than leave the muscle with
+  // no work at all, take the gentlest lift the player's gear, injuries and pain stops allow. It is still built joint-safe:
+  // eight reps or more (makeItem), never a heavy day's low reps.
+  const open = ranked(p, { ...ctx, jointSafe: false, preferLongevity: true }, intensity === "heavy" ? "general" : intensity, used);
+  return open.sort((a, b) => b.longevity - a.longevity)[0] || null;
+}
+function pickStrict(p, variant, ctx, intensity, used, present = new Set()) {
   const chain = [p, ...fallback(p).filter(x => !present.has(x))];
   for (let qi = 0; qi < chain.length; qi++) {
     const c = ranked(chain[qi], ctx, intensity, used);
@@ -372,6 +388,10 @@ export function makeItem(m, sets, intensity, ctx) {
   let r = m.reps ?? (intensity === "heavy" && compound && !m.heavy ? "6-8" : reps(intensity, compound, ctx));
   const lo = parseInt(r.split("-")[0], 10);
   if (ctx.jointSafe && Number.isFinite(lo) && lo < (ctx.beginner && compound ? 10 : 8)) r = compound ? reps("foundation", true, ctx) : "8-12";
+  // Under 18, a lift with weight on it is never programmed under the floor: strength still builds at 6 to 10 reps, and the
+  // heaviest low-rep work waits for an adult frame and a coach. Bodyweight moves keep their own reps (five pull-ups are five pull-ups).
+  else if (ctx.repFloor && Number.isFinite(lo) && lo < ctx.repFloor && m.gear.some(g => ["barbell", "dumbbell", "kettlebell", "cable", "machine", "landmine"].includes(g)) && !m.gear.includes("bodyweight"))
+    r = ctx.repFloor >= 8 ? (compound ? "8-12" : "10-15") : (compound ? "6-8" : "8-12");
   return item({ kind: "lift", name: m.name, sets, reps: r, pattern: m.pattern, muscles: { ...m.muscles }, perSet: perSet(intensity, compound),
     heavyLoad: intensity === "heavy" && compound && m.heavy, gear: [...m.gear] });
 }
@@ -394,7 +414,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
     if (m.pattern !== p && present.has(m.pattern)) return;
     const compound = isCompound(m.pattern);
     let sets = compound ? (intensity === "heavy" ? ctx.compoundSets : Math.min(3, ctx.compoundSets)) : ctx.isoSets;
-    if (intensity === "heavy" && compound && !ctx.beginner) sets += 1;
+    if (intensity === "heavy" && compound && !ctx.beginner) sets = Math.min(ctx.liftCeiling, sets + 1);
     used.add(m.name); present.add(m.pattern); J.record(m, ctx.weekUse);
     const it = makeItem(m, sets, intensity, ctx);
     it.essential = k < ess.length && region(m.pattern) != null;
@@ -444,7 +464,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
         grew = false;
         for (const it of items) {
           if (isCompound(it.pattern) !== compoundPass) continue;
-          const cap = (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + headroom;
+          const cap = Math.min(ctx.liftCeiling, (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + headroom);
           const step = it.superset ? it.perSet * 0.65 : it.perSet;
           if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
         }

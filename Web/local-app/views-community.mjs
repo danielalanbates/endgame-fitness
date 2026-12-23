@@ -36,7 +36,8 @@ const BOARD = [["relVolume", "Volume ÷ bodyweight"], ["days", "Training days"]]
 // ---------- Panes ----------
 function header() {
   const p = cur(), g = G(), cls = R.HERO_CLASSES[L.heroClassFor(g)];
-  return `<div class="pcard-head">${badge(p, 48)}<div><b>${esc(p.name)}</b><small>Level ${g.level} · ${esc(g.title || R.rankBand(g.level))} · ${cls[0]} ${cls[2]}</small></div><div class="right"><b>${I("flame")} ${g.streak.current}</b><small>${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div></div>`;
+  // Community shows the drawn badge, never the account picture: no picture is shown to other players either.
+  return `<div class="pcard-head">${badge({ ...p, useGooglePic: false }, 48)}<div><b>${esc(p.name)}</b><small>Level ${g.level} · ${esc(g.title || R.rankBand(g.level))} · ${cls[0]} ${cls[2]}</small></div><div class="right"><b>${I("flame")} ${g.streak.current}</b><small>${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div></div>`;
 }
 function feedPane() {
   if (!ui.user) return `<section class="card"><h3>${I("bolt")} Feed</h3><p class="muted">Sign in with BatesAI to see workouts from your accepted friends and groupmates.</p></section>`;
@@ -133,6 +134,11 @@ function questsPane() {
   ${page === "quests" ? L.activeQuests(store, cur().id, now()).map(questRow).join("") + onlineQuests + seasonRewards() + `<p class="caption">Daily and weekly quests pay XP on top of your workouts.</p>`
     : R.visibleAchievements(g.achievements).map(a => `<div class="row-between ${g.achievements[a.id] ? "" : "dim"}"><span><b>${esc(a.title)}</b><small>${esc(a.desc)} · ${a.rarity}</small></span><small>${g.achievements[a.id] ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("") + onlineAch}</section>`;
 }
+/** The name other players see, with the way to change it. The full account name and the account picture are never shared. */
+export function seenAsRow() {
+  if (!ui.user) return "";
+  return `<div class="row-between seen-as"><span><small>Other players see you as</small><b>${esc(ui.user.public_name || "Player")}</b></span><button class="btn sm" data-act="visibleNameOpen">Change</button></div>`;
+}
 /** Shown only to the account under review (the server returns the flag to its holder alone). */
 function quarantineNote() {
   if (!ui.user || !srv("profile", "social/profile")?.quarantined) return "";
@@ -142,14 +148,20 @@ export function communityView() {
   if (!cur()) return `<div class="page"><p>Pick a player first.</p></div>`;
   const panes = { friends: friendsPane, feed: feedPane, leaderboard: leaderboardPane, group: groupPane, quests: questsPane };
   const active = panes[ui.community] ? ui.community : "friends";
-  return `<div class="page">${title("Community")}${header()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
+  return `<div class="page">${title("Community")}${header()}${seenAsRow()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
 }
 
 export function communitySheets(s) {
+  if (s.name === "visibleName" && ui.user) {
+    return `<div class="sheet-wrap"><div class="sheet small form"><header><h2>Name other players see</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+    <label class="field">Name<input name="visibleName" maxlength="24" autocomplete="nickname" autocapitalize="words" value="${esc(ui.user.public_name_custom || ui.user.public_name || "")}"></label>
+    <p class="caption">Shown on leaderboards, in the feed, and to friends and groupmates. Use 2 to 24 characters. Your full account name and your account picture are never shown to other players.</p>
+    <footer class="row-end">${ui.user.public_name_custom ? `<button class="btn" data-act="visibleNameReset">Use my first name</button>` : `<button class="btn" data-act="closeSheet">Cancel</button>`}<button class="btn primary" data-act="visibleNameSave">Save</button></footer></div></div>`;
+  }
   if (s.name === "onlineReport") {
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.name || "post")}</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.who || "post")}</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>
     ${["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"].map((r, i) => `<label class="check"><input type="radio" name="oreportReason" value="${esc(r)}" ${i === 0 ? "checked" : ""}> ${esc(r)}</label>`).join("")}
-    <label class="field">Details (optional)<textarea name="oreportDetail" maxlength="500" rows="3"></textarea></label><label class="toggle"><span>Also block ${esc(s.name || "them")}</span><input type="checkbox" name="oreportBlock" checked></label>
+    <label class="field">Details (optional)<textarea name="oreportDetail" maxlength="500" rows="3"></textarea></label><label class="toggle"><span>Also block ${esc(s.who || "them")}</span><input type="checkbox" name="oreportBlock" checked></label>
     <p class="caption">Our team reviews every report.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;
   }
   return null;
@@ -176,7 +188,18 @@ Object.assign(actions, {
     } catch (e) { note(e.message); }
   },
   async copyFriendCode() { try { await navigator.clipboard.writeText(ui.user.friend_code); note("Friend code copied."); } catch { note(`Code: ${ui.user.friend_code}`); } },
-  onlineReport(el) { openSheet("onlineReport", { eventId: el.dataset.id || null, targetId: el.dataset.oid || el.dataset.tid || null, name: el.dataset.name || "post" }); },
+  onlineReport(el) { openSheet("onlineReport", { eventId: el.dataset.id || null, targetId: el.dataset.oid || el.dataset.tid || null, who: el.dataset.name || "post" }); },
+  visibleNameOpen() { openSheet("visibleName", {}); },
+  visibleNameReset() { return actions.visibleNameSave(null, null, true); },
+  async visibleNameSave(el, ev, reset = false) {
+    const name = reset ? "" : val("visibleName").trim();
+    try {
+      const r = await api("social/name", "PUT", { name });
+      Object.assign(ui.user, { public_name: r.public_name, public_name_custom: r.public_name_custom });
+      ui.social = null; purgeBoards(); closeSheet(); refresh("feed", "group");
+      note(`Other players now see you as ${r.public_name}.`);
+    } catch (e) { note(String(e.message || "").replace(/^Invalid name: /, "") || "Couldn't save that name. Try again."); }
+  },
   async onlineSendReport() {
     const s = ui.sheet, reason = document.querySelector('[name="oreportReason"]:checked')?.value || "Other";
     try {

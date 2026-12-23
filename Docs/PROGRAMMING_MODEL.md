@@ -58,6 +58,17 @@ Training age → experience: <1 y Beginner, 1-2 Intermediate, 3-5 Advanced, 6+ E
 | under 40 | 1.0 | 1.0 | 6 | 1 | Swift default |
 | 40-54 | 0.9 | 0.9 | 4 | 1 | lower-risk first |
 | 55+ | 0.8 | 0.8 | 3 | 2 | joint-safe only, balance drills |
+| under 18 (8.3.0) | 0.9 | 0.9 | 4 | 2 | lower-risk first; loaded lifts at 6 reps or more (8 under 16); all-out and max-training build as fill-my-time |
+
+**What one day may hold (8.3.0, `dayLimits`, `capDays`, `consolidate`).** A week that meets its weekly numbers can still pile them into one day, so each day has its own ceilings. These are coaching judgment, not trial results.
+
+| Intensity | Sets a day | Sets for one muscle a day | Lifts a day | Sets for one lift (`liftCeiling`) |
+|---|---|---|---|---|
+| minimum to max-time | 30 | 12 | 10 | 6 |
+| max-training | 34 | 14 | 11 | 7 (6 for beginners) |
+| all-out | 38 | 14 | 12 | 7 (6 for beginners) |
+
+Day ceilings × 0.85 at 55+ and under 18, × 0.92 at 40 to 54, × 0.9 for beginners; the lift ceiling is one lower at 55+ and under 18. A same-day second session counts toward the day. The main session never passes `SESSION_MAX_MINUTES` (120), whatever the daily limit. Order in `buildProgram`: `fitVolume`, `tidy`, `capDays`, `regulateRepeats`, `applyStyleSpecialties`, `clearHeld`, `consolidate`, `tidyDays`, `fitTime`, `consolidate`. `capDays` cuts sets above two before it removes a lift, and never removes a lift that holds a weekly minimum or a second weekly day (`keepsFrequency`) unless the day is over its total. `consolidate` grows a one-set lift to two, folds it into another lift of the same day, or drops it when nothing depends on it; Minimum mode keeps single sets on purpose. Sessions under 30 minutes get no add-on blocks. Guard: `tests/program-limits.test.mjs`.
 
 Female: top of each range and MRV × 1.1, isolation rep ranges +2 at the top. Male: no change. Not stated: range tops and MRV × 1.05 (halfway), no rep change.
 Head pain / migraines (7.36.0): see `Docs/PAIN_LOG.md` (Head). A Head injury keeps out heavy barbell straining lifts, upside-down moves, jumps and Olympic lifts.
@@ -87,6 +98,8 @@ Test grids: 60/90-min sessions, all 42 priority pairs × ages 25/45/62 × 2-7 da
 
 ## Known gaps
 
+- (8.3.0) A muscle group that injuries and equipment together rule out is not scored against: the audit says "nothing this week. No lift for it fits your injuries and equipment right now." (`trainable`). At 55+ a group with no joint-safe lift gets the gentlest allowed lift at 8 reps or more (`pick` in `smart-planner.mjs`).
+- (8.3.0) 20-minute sessions still open with a warm-up and hold single sets. Weeks of 20 to 30 minutes a day are where groups still fall short.
 - 2-day or 30-minute weeks can score 84-89: there is not enough time to hit every floor twice a week. The audit says so in its deficiencies.
 - Bodyweight-only programs cannot reach biceps MEV: the catalog has no curl without a band or dumbbell (rows give 0.5 credit).
 - Rolling (days on/off) schedules are supported by `slots()` but the generator plans weekly days only.

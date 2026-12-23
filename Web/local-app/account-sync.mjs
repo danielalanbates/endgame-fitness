@@ -290,6 +290,21 @@ const answersTime = port => (Number.isSafeInteger(port?.updatedAt) && port.updat
  * "push" (this device's are newer, or the account has none / only defaults mapped from the old web app),
  * "pull" (another device edited them more recently) or "none". Answer edits stamp training.answersAt.
  */
+/**
+ * Is this device's copy of the account's player left over from an account that was since deleted? A deleted account is
+ * never restored, so that copy must not be uploaded into the new one. True only when the server says an earlier account
+ * of this member was deleted (user.replaced_at, seconds) and the copy belongs to that earlier account: the device
+ * remembers which account it last saved to (store.accountIds), and a device from before that was kept goes by the
+ * player's age instead. Only ever asked about a link that already existed when the app opened.
+ */
+export function staleLinkedCopy(store, key, user) {
+  const at = Number(user?.replaced_at) || 0, id = store?.membershipLinks?.[key];
+  const p = id ? store.players?.find(x => x.id === id) : null;
+  if (!at || !p || !user?.id) return false;
+  const known = store.accountIds?.[key];
+  if (known) return known !== user.id;
+  return (Number(p.createdAt) || 0) < at * 1000;
+}
 export function syncDecision(store, playerId, cloudPlayer) {
   const g = L.game(store, playerId), t = L.training(store, playerId);
   if (!g.onboarded) return "none";
