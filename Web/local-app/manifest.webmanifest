@@ -12,8 +12,8 @@
   "launch_handler": {
     "client_mode": "focus-existing"
   },
-  "background_color": "#0C0D10",
-  "theme_color": "#0C0D10",
+  "background_color": "#0A0C0B",
+  "theme_color": "#0A0C0B",
   "lang": "en-US",
   "dir": "ltr",
   "categories": [
