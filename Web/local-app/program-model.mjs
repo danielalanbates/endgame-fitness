@@ -20,6 +20,7 @@ import { workStatus } from "./calendar.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
 import { lastLimiter, barLb } from "./tools.mjs";
 import { dayKey } from "./diet-dates.mjs";
+import * as ST from "./short-on-time.mjs"; // Short on Time: one day cut to the minutes the player has (short-on-time.mjs)
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
@@ -539,9 +540,14 @@ export function energyHold(t, now = Date.now()) {
   const age = (now - Date.parse(e.day + "T12:00:00")) / 864e5;
   return age > -2 && age <= ENERGY_DAYS ? e.ramp : null;
 }
-export function dayPlan(program, dayIndex, week, { hold = null } = {}) {
-  const d = PG.dayForWeek(program, dayIndex, week, { hold }), base = program.days[dayIndex];
-  return d.items.map((it, i) => {
+export function dayPlan(program, dayIndex, week, { hold = null, short = null } = {}) {
+  const full = PG.dayForWeek(program, dayIndex, week, { hold }), base0 = program.days[dayIndex];
+  // Short on Time (short-on-time.mjs): today's day cut to the minutes the player has. Its lifts are paired anew, so pairs and the
+  // planned set counts are read from the short day and the base day by name, not by position.
+  const d = short ? ST.shortenDay(full, short, { age: program.config?.age ?? program.answers?.age }) : full;
+  const base = short ? { items: d.items.map(it => base0.items.find(x => x.kind === it.kind && x.name === it.name) || it) } : base0;
+  const pairPool = short ? d.items : base.items;
+  const out = d.items.map((it, i) => {
     const pm = it.kind === "warmup" && /^Warm-up: Practice Set of (.+?) \(/.exec(it.name || "");
     if (pm) {
       const lift = d.items.find(x => x.kind === "lift");
@@ -553,12 +559,12 @@ export function dayPlan(program, dayIndex, week, { hold = null } = {}) {
     const plan = planFor(PG.itemLine(it), "3x8-12");
     if (it.kind === "lift") { const imp = itemImplement(it, program); Object.assign(plan, { name: displayName(it.name, imp), baseName: it.name, implement: imp }); }
     if (it.kind === "lift") {
-      Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
+      Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: it.restSec ?? restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
       if (typeof it.superset === "string" && it.superset) {
-        const mates = base.items.filter(x => x.superset === it.superset);
+        const mates = pairPool.filter(x => x.superset === it.superset), self = pairPool[i];
         plan.superset = it.superset;
         // A pair or round of three from the short-session builder names its partners; other shared labels are giant sets.
-        if (/^p\d+$/.test(it.superset)) { if (mates.length > 1) plan.pairWith = mates.filter(x => x !== base.items[i]).map(x => x.name); }
+        if (/^p\d+$/.test(it.superset)) { if (mates.length > 1) plan.pairWith = mates.filter(x => x !== self).map(x => x.name); }
         else if (mates.length > 2) plan.giant = mates.length;
       } else plan.superset = !!it.superset;
     }
@@ -567,11 +573,13 @@ export function dayPlan(program, dayIndex, week, { hold = null } = {}) {
     // how to do an activity travels with the plan so the workout card can show it
     return { ...plan, kind: it.kind, ...(it.how ? { why: it.how } : {}) };
   });
+  if (short) out.short = d.short; // minutes before and after, and what changed, for the Workouts page
+  return out;
 }
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
-export function workoutPlan(t, dayIndex, now = Date.now()) {
+export function workoutPlan(t, dayIndex, now = Date.now(), { short = null } = {}) {
   const pos = mesoPosition(t, now);
-  return dayPlan(t.customProgram, dayIndex, pos?.week || 1, { hold: energyHold(t, now) });
+  return dayPlan(t.customProgram, dayIndex, pos?.week || 1, { hold: energyHold(t, now), short });
 }
 
 /** Starting-load seeds from the onboarding 5-rep maxes: [which 5RM, fraction of that lift's e1RM, equipment for rounding]. */
