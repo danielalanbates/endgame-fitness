@@ -6,6 +6,7 @@
 // See Docs/PROGRAMMING_MODEL.md for every rule and constant.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as RH from "./rehab.mjs";
+import * as PH from "./pain-hold.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
 import * as J from "./joints.mjs";
@@ -170,6 +171,8 @@ export function normalizeAnswers(a = {}) {
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
   o.injuries = [...new Set((Array.isArray(o.injuries) ? o.injuries : []).filter(x => INJURY_AREAS.includes(x)))];
   o.rehab = RH.normalizeRehab(a.rehab, o.injuries); // the rehab plan of each marked joint (rehab.mjs)
+  const cleared = PH.cleanCleared(a.painCleared); // protection the player cancelled; only present when there is some
+  if (cleared) o.painCleared = cleared;
   o.focusAreas = [...new Set((Array.isArray(a.focusAreas) ? a.focusAreas : []).filter(id => FOCUS_IDS.includes(id)))].slice(0, 3);
   o.daysPerWeek = clamp(Math.round(Number(o.daysPerWeek) || d.daysPerWeek), 2, 7);
   o.sessionLength = clamp(Math.round(Number(o.sessionLength) || d.sessionLength), 20, 120);

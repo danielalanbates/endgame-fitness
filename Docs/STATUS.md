@@ -5,6 +5,12 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Cancel injury protection (8.6.0)
+
+- The injury guide (`views-pain.mjs` `protectionCard`) lists `PM.protections(t)` and cancels through `PM.cancelProtection(t, ids)` after a confirmation: the area is un-ticked, its rehab plan removed, and `programming.painCleared[id] = { at, checkins }` stops earlier pain reports counting (`pain-hold.mjs` `holdInputs`). The pain log is not edited. `checkins` is set just before an open workout's start, so the check-in that follows it still counts. `painCleared` is absent unless used, so `MODEL_VERSION` is unchanged.
+- Checked: `npm test` 1,128 pass; headless Chrome at 390 px (rehab plan and a held lift listed, Keep, Cancel for each, the account copy and a reload).
+- Not checked: a real phone, Safari, a real signed-in account, two devices.
+
 ## 2026-12-24: Paired short sessions and the decision trail (8.5.0)
 
 - Items 13 and 14 of the backend list Daniel approved ("do everything except 12"). `MODEL_VERSION` 26, saved programs rebuild once.

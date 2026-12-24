@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.6.0] - 2026-12-24: Cancel injury protection
+
+### Added
+- The injury and pain guide lists what your program is protecting (a marked injury, a rehab plan, a lift held or eased after pain) and lets you cancel any of it, or all of it, after a confirmation. Pain you log afterwards counts again.
+
 ## [8.5.0] - 2026-12-24: Short sessions built as pairs, and what a lift was picked over
 
 ### Added
