@@ -40,6 +40,10 @@ import * as SU from "./setup.mjs"; // box height, help on assisted lifts, a note
 import * as WX from "./workout-exit.mjs"; // Close and Finish: save, end without saving, or keep it for later (workout-exit.mjs)
 import * as AF from "./auto-finish.mjs"; // every exercise done or skipped: the workout finishes itself and the next one is lined up (auto-finish.mjs)
 import * as MC from "./manual-credit.mjs";
+import * as LD from "./ladders.mjs";
+import * as VR from "./variants.mjs"; // dumbbell, kettlebell and odd-object versions of power movements (variants.mjs) // easier and harder rungs of bodyweight and skill moves (ladders.mjs)
+import * as SPD from "./speed-guide.mjs"; // how fast to move on every exercise, in one plain line (speed-guide.mjs)
+import * as BA from "./body-angle.mjs"; // which exercises log an angle (body-angle.mjs)
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PP from "./pain-plan.mjs"; // area and pain-kind names for the pain sheet
 import * as PS from "./pain-skip.mjs"; // pain mid-workout: stop, swap or skip what loads the joint (pain-skip.mjs)
@@ -54,6 +58,15 @@ import * as PGX from "./progress.mjs"; // records a finished workout set, and th
 import * as SR from "./skip-reasons.mjs"; // what a skip changes; here: the lighter loads after a tired or sick skip
 import * as WHY from "./why.mjs"; // In-depth coaching (Settings): the reason above each movement
 import * as ST from "./short-on-time.mjs"; // "Short on Time": today's day cut to the minutes the player has (short-on-time.mjs)
+
+/** How fast to move (speed-guide.mjs): set by what the movement is for and, on the big lifts, by the player's top goal. */
+export const speedOfEx = e => SPD.speedOf(e, SPD.goalOf(T().customProgram?.answers));
+/** The speed as a chip on the exercise card: "Speed: Fast · Lower under control, then drive up as fast as you can." */
+export function speedChipHtml(e) {
+  const sp = speedOfEx(e);
+  if (!sp) return "";
+  return `<span class="chip hint speed-chip">${I(sp.label === "Explosive" || sp.label === "Fast" ? "bolt" : "clock")} <b>${esc(sp.label)}</b> · ${esc(sp.line)}</span>`;
+}
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
 export function painChip(e) {
@@ -326,6 +339,10 @@ export function startScheduled(w) {
         if (e.targetRir != null) e.targetRir = startTrim.rirAdd < 0 ? Math.max(Math.min(floor, e.targetRir), e.targetRir + startTrim.rirAdd) : e.targetRir + startTrim.rirAdd;
       }
     }
+    for (const name of RP.missingRamps(exercises)) { // heavy lifts never start cold: a ramp-up line for each one that has none (ramp.mjs)
+      const lift = exercises.find(x => x.name === name), r = makeExercise({ name: `Warm-up: Ramp-up Sets for ${name}`, sets: 3, repMin: 5, repMax: 5 });
+      r.kind = "warmup"; r.autoRamp = true; exercises.splice(exercises.indexOf(lift), 0, r);
+    }
     RP.placeRamps(exercises, { unit: unit() }); // "Ramp-up Sets for X" become sets with weights, right above X (ramp.mjs); after the trims so they follow today's loads
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
       mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: before.rootId } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
@@ -356,7 +373,7 @@ function metconCard(e, ei) {
   const moveText = moves.map(m => (m.reps && e.protocol !== "tabata" ? SD.metconMoveText(m.name, m.reps) : m.name)).join(" + ");
   const head = `<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(e.name)}</b>${moves.length ? `<button class="linkish sub-btn" data-act="swapMove" data-ei="${ei}">${I("swap")} Swap a move</button>` : ""}</div>
     <div class="ex-head-actions"><details class="menu"><summary aria-label="Exercise menu">⋯</summary><div>${moves.length ? `<button data-act="swapMove" data-ei="${ei}">Swap a Move…</button>` : ""}<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button><button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button></div></details></div></div>
-    <div class="ex-meta-row"><span class="chip hint">${esc(moveText)}</span>${effortStepper(e, ei)}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}`;
+    <div class="ex-meta-row"><span class="chip hint">${esc(moveText)}</span>${speedChipHtml(e)}${effortStepper(e, ei)}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}`;
   if (e.protocol === "tabata") return TV.tabataCard(e, ei, head); // the timer, its beeps and one place for total reps (views-tabata.mjs)
   if (e.protocol === "amrap") {
     const a = e.amrap || { rounds: 0, extra: 0 };
@@ -477,14 +494,16 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const goal = EF.targetText(e), restText = e.restSec ? `rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : "";
   const targetChip = goal ? `<span class="chip hint">Target: ${[goal, restText].filter(Boolean).join(" · ")}</span>` : "";
   const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint">Pause each rep</span>` : "";
+  const speedChip = speedChipHtml(e);
   const limitChip = e.limiter && !timed && !isWarm ? `<span class="chip hint">Gave out: ${esc(e.limiter.charAt(0).toUpperCase() + e.limiter.slice(1))}</span>` : "";
   const sugChip = sug && !e.coachNote && !assisted ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
   const bandResisted = !assisted && e.implement === "band"; // bands as the load: the number is tension, not bar weight
   const tensionWord = `${u} tension`;
-  // The angle makes a bodyweight move harder (7.93.8). Once the same move is loaded with a weight, the weight does that job.
-  const angled = !timed && !stretch && e.tracking === "bodyweight" && !["barbell", "dumbbell", "kettlebell", "machine", "cable"].includes(e.implement);
+  // An angle column only where the angle changes the exercise: how steep the body is or how the bench is set (body-angle.mjs, 8.11.0).
+  // A bodyweight move loaded with a weight lets the weight do that job, as since 7.93.8; bench work keeps its bench angle.
+  const angled = !timed && !stretch && BA.angleMatters(e) && !(e.tracking === "bodyweight" && ["barbell", "dumbbell", "kettlebell", "machine", "cable"].includes(e.implement));
   const unitHead = assisted ? `−${u.toUpperCase()} TENSION` : bandResisted ? `${u.toUpperCase()} TENSION` : e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase();
   const weightCell = (s, si) => assisted
     ? `<span class="neg-wrap"><b class="neg" aria-hidden="true">−</b><input inputmode="decimal" value="${s.assistLb ? disp(s.assistLb) : ""}" placeholder="0" data-change="setAssist" data-ei="${ei}" data-si="${si}" aria-label="Band tension in ${u}, taken off your bodyweight"></span>`
@@ -500,8 +519,8 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : `<input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">`;
   const prevText = prev => !prev ? "—" : noLoad ? plural(prev.reps, "rep") : metric ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) + " " + tensionWord : bandResisted && prev.weight ? disp(prev.weight) + " " + tensionWord : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle ? ` @${prev.angle}°` : ""}`;
   return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}">${deepCoaching() ? whyLine(whyText(e, T().active?.dayIndex ?? null)) : ""}<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">▾</button><b>${esc(shown)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${isWarm || rehab ? "" : `<button class="linkish sub-btn" data-act="swapActive" data-ei="${ei}">${I("swap")} Find substitute</button>`}</div>
-      <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${rehab ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}<button data-act="repRange" data-ei="${ei}">Rep Range…</button>`}${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
-      <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `${effortStepper(e, ei)}` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${rehab ? "" : setupRow(e, ei)}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
+      <div class="ex-head-actions">${howTo}<details class="menu"><summary aria-label="Exercise menu">⋯</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${rehab ? "" : `<button data-act="swapActive" data-ei="${ei}">Find Substitute…</button>${progSwaps(e).length ? `<button data-act="swapProgActive" data-ei="${ei}">Swap in My Program…</button>` : ""}${rungMenu(e, ei)}<button data-act="repRange" data-ei="${ei}">Rep Range…</button>`}${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
+      <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${rungChip(e)}${speedChip}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">↔ ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${!condensed ? targetChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `${effortStepper(e, ei)}` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${rehab ? "" : setupRow(e, ei)}</div>${e.coachNote ? `<p class="caption coach">${esc(e.coachNote)}</p>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed || noLoad ? "timed" : "rated"}${metric ? " cardio" : ""}${angled ? " angled" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : noLoad ? "<span>REPS</span>" : `<span>${unitHead}</span><span>REPS</span>${angled ? "<span>ANGLE°</span>" : ""}`}<span class="done-col">${EF.isRirExercise(e) ? "RIR" : rated && !stretch ? "RPE" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`, isOpen = si === e.sets.findIndex(x => !x.completed); return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
@@ -654,6 +673,24 @@ function progSwaps(e) {
   const t = T(), p = t.customProgram, at = p && e.baseName && e.planned ? PM.findLift(p, e.baseName, t.active?.dayIndex ?? null) : null;
   return at ? PM.swapOptions(p, at[0], at[1]) : [];
 }
+/** Easier and harder rungs for a move of the generated program (ladders.mjs): { root, down, up } or null. */
+function rungSteps(e) {
+  const t = T(), p = t.customProgram, at = p && e?.baseName && e.planned && !e.swappedFrom ? PM.findLift(p, e.baseName, t.active?.dayIndex ?? null) : null;
+  if (!at) return null;
+  const root = PM.ladderRoot(p.days[at[0]].items[at[1]]), ok = n => PM.rungOk(p, n);
+  const down = LD.nextRung(e.baseName, -1, { root, ok }), up = LD.nextRung(e.baseName, 1, { root, ok });
+  return down || up ? { root, down, up } : null;
+}
+function rungMenu(e, ei) {
+  const r = rungSteps(e); if (!r) return "";
+  const b = (to, word) => to ? `<button data-act="stepRung" data-ei="${ei}" data-name="${esc(to)}">${word}: ${esc(to)}</button>` : "";
+  return b(r.down, "Easier") + b(r.up, "Harder");
+}
+/** On a stepped-down rung: says which move it is building back to. */
+function rungChip(e) {
+  const r = rungSteps(e);
+  return r && LD.isEasier(e.baseName, r.root) ? `<span class="chip hint rung-chip">${I("stairs")} Building back to ${esc(r.root)}</span>` : "";
+}
 /** Quick implement swap on the workout card: "Barbell / Dumbbell / Kettlebell" for the same exercise. */
 function implChips(e, ei) {
   const p = T().customProgram, imps = e.baseName && p ? PM.implementsFor(e.baseName, p) : [];
@@ -664,7 +701,9 @@ function activeSwaps(e) {
   const p = T().customProgram, inWorkout = (T().active?.exercises || []).map(x => x.name);
   const inBase = (T().active?.exercises || []).map(x => x.baseName).filter(Boolean);
   const fromProgram = p ? PM.substituteOptions(p, e.baseName || e.name, [...inWorkout, ...inBase]) : [];
-  if (fromProgram.length) return fromProgram;
+  // Power movements (clean and jerk, snatch, strongman events): the other implements for the same job, in a straight list.
+  const variants = VR.variantOptions(e.baseName || e.name, { gear: p?.config ? PM.ownedGear(p) : null, injuries: p?.answers?.injuries || [], exclude: [...inWorkout, ...inBase] });
+  if (variants.length || fromProgram.length) return [...new Set([...variants, ...fromProgram])];
   // Not one of the engine's lifts (added from the library): same primary muscle, equipment the player has, other equipment first.
   const lib = ui.library || [], me = e.exerciseID ? ui.libraryById.get(e.exerciseID) : lib.find(x => x.name === e.name);
   const muscle = me?.primary?.[0] || e.primaryMuscles?.[0]; if (!muscle) return [];
@@ -892,19 +931,13 @@ Object.assign(actions, {
   moveEx(el) { const a = T().active, i = Number(el.dataset.ei), j = i + Number(el.dataset.d); if (j < 0 || j >= a.exercises.length) return; [a.exercises[i], a.exercises[j]] = [a.exercises[j], a.exercises[i]]; persist(); render(); },
   removeEx(el) { T().active.exercises.splice(Number(el.dataset.ei), 1); persist(); render(); },
   howTo(el) { openSheet("howTo", { ei: Number(el.dataset.ei) }); },
-  swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei), q: "" }); },
-  swapAnyPick(el) { // any library exercise, picked from the search under the substitutes
-    const a = T().active, name = el.dataset.name;
-    if (!(ui.library || []).some(x => x.name === name)) return note("That exercise isn't in the library.");
-    const ex = swapInto(a, ui.sheet.ei, name);
-    persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.`);
-  },
-  swapMove(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e?.movements?.length) return; openSheet("swapMove", { ei: Number(el.dataset.ei), mi: e.movements.length === 1 ? 0 : null, q: "" }); },
-  swapMoveWhich(el) { ui.sheet.mi = Number(el.dataset.mi); ui.sheet.q = ""; render(); },
+  swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei) }); },
+  swapMove(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e?.movements?.length) return; openSheet("swapMove", { ei: Number(el.dataset.ei), mi: e.movements.length === 1 ? 0 : null }); },
+  swapMoveWhich(el) { ui.sheet.mi = Number(el.dataset.mi); render(); },
   swapMovePick(el) {
     const a = T().active, s = ui.sheet, e = a?.exercises[s.ei], m = e?.movements?.[s.mi], to = el.dataset.name;
     if (!m) return;
-    if (!moveOpts(e, s.mi).includes(to) && !(ui.library || []).some(x => x.name === to)) return note("That isn't a move you can swap in.");
+    if (!moveOpts(e, s.mi).includes(to)) return note("That isn't a move you can swap in.");
     a.exercises[s.ei] = MS.swapMove(e, s.mi, to);
     persist(); closeSheet(); note(`${to}${m.reps ? ` × ${m.reps}` : ""} replaces ${m.name} in this workout.`);
   },
@@ -931,6 +964,21 @@ Object.assign(actions, {
     const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.sets0 = ex.sets.length; ex.coachNote = rx.note; replaceExercise(a, ui.sheet.ei, ex);
     persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.`);
+  },
+  stepRung(el) { // one rung easier or harder: this workout and every one after it (ladders.mjs)
+    const t = T(), a = t.active, ei = Number(el.dataset.ei), old = a.exercises[ei], to = el.dataset.name, r = rungSteps(old);
+    if (!r || ![r.down, r.up].includes(to)) return note("That step isn't available for this exercise.");
+    const next = PM.setRung(t.customProgram, r.root, to);
+    if (next === t.customProgram) return note(`${to} can't go in your program right now.`);
+    t.customProgram = next;
+    t.prefs = { ...LN.freshPrefs(), ...(t.prefs || {}) }; t.prefs.ladder = { ...(t.prefs.ladder || {}) };
+    if (to === r.root) delete t.prefs.ladder[r.root]; else t.prefs.ladder[r.root] = { at: to, root: r.root, streak: 0 };
+    const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
+    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets });
+    const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+    ex.sets = rx.sets; ex.sets0 = old.sets0 ?? ex.sets.length; ex.coachNote = rx.note; replaceExercise(a, ei, ex);
+    persist(); render(); note(`${ex.name} is in this workout and the ones after it.`);
   },
   activeImpl(el) {
     const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
@@ -1129,22 +1177,13 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
 });
 globalThis.__inputs = Object.assign(globalThis.__inputs || {}, {
   pickerQ(el) { ui.sheet.q = el.value; const list = document.getElementById("pickList"); if (list) list.innerHTML = iconizeHtml(pickerList()); },
-  swapMoveQ(el) { ui.sheet.q = el.value; const list = document.getElementById("swapAnyList"); if (list) list.innerHTML = iconizeHtml(anyList("swapMovePick")); },
-  swapAnyQ(el) { ui.sheet.q = el.value; const list = document.getElementById("swapAnyList"); if (list) list.innerHTML = iconizeHtml(anyList("swapAnyPick")); },
 });
 /** Swap choices for move `mi` of a circuit block: same job first, gear the player has, nothing their injuries rule out. */
 function moveOpts(e, mi) {
-  const p = T().customProgram;
+  const p = T().customProgram, gear = p?.config ? PM.ownedGear(p) : null, injuries = p?.answers?.injuries || [], exclude = e.movements.map(m => m.name);
+  const variants = VR.variantOptions(e.movements[mi].name, { gear, injuries, exclude });
+  if (variants.length) return variants;
   return MS.moveOptions(e.movements[mi].name, { gear: p?.config ? PM.ownedGear(p) : null, injuries: p?.answers?.injuries || [], flagsOf: n => PG.injuryFlags(n), exclude: e.movements.map(m => m.name), library: ui.library || [] });
-}
-/** "Or pick any exercise": library search results as buttons for `act`. */
-function anyList(act) {
-  const s = ui.sheet, names = MS.searchNames(s.q, ui.library || []);
-  if (!String(s.q || "").trim()) return `<p class="caption">Type a name to search all ${(ui.library || []).length} exercises.</p>`;
-  return names.length ? names.map(n => `<button class="row-btn" data-act="${act}" data-name="${esc(n)}">${esc(n)}</button>`).join("") : `<p class="muted">No exercise matches “${esc(s.q.trim())}”.</p>`;
-}
-function anySearch(act, input) {
-  return `<h3 class="sub">Or pick any exercise</h3><input type="search" placeholder="Search exercises" value="${esc(ui.sheet.q || "")}" data-input="${input}" data-results="swapAnyList" enterkeyhint="search" aria-label="Search all exercises"><div id="swapAnyList">${anyList(act)}</div>`;
 }
 function pickerList() {
   const s = ui.sheet;
@@ -1288,14 +1327,14 @@ export function trainSheets(s) {
   }
   if (s.name === "swapActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><p class="caption">For this workout only.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}${anySearch("swapAnyPick", "swapAnyQ")}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Substitute for ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><p class="caption">For this workout only.</p>${(subs => subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`)(activeSwaps(e))}</div></div>`;
   }
   if (s.name === "swapMove") {
     const e = T().active?.exercises[s.ei]; if (!e?.movements?.length) return "";
     const head = t => `<div class="sheet-wrap"><div class="sheet small"><header><h2>${t}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>`;
     if (s.mi == null || !e.movements[s.mi]) return `${head("Swap a move")}<p class="caption">Which move in ${esc(e.name)}? The reps stay the same, for this workout only.</p>${e.movements.map((m, mi) => `<button class="row-btn" data-act="swapMoveWhich" data-mi="${mi}">${esc(m.name)}${m.reps ? ` × ${m.reps}` : ""}</button>`).join("")}</div></div>`;
     const m = e.movements[s.mi];
-    return `${head(`Swap ${esc(m.name)}${m.reps ? ` × ${m.reps}` : ""}`)}<p class="caption">For this workout only. Reps and timer stay the same.</p>${moveOpts(e, s.mi).map(n => `<button class="row-btn" data-act="swapMovePick" data-name="${esc(n)}">${esc(n)}${m.reps ? ` × ${m.reps}` : ""}</button>`).join("")}${anySearch("swapMovePick", "swapMoveQ")}</div></div>`;
+    return `${head(`Swap ${esc(m.name)}${m.reps ? ` × ${m.reps}` : ""}`)}<p class="caption">For this workout only. Reps and timer stay the same.</p>${moveOpts(e, s.mi).map(n => `<button class="row-btn" data-act="swapMovePick" data-name="${esc(n)}">${esc(n)}${m.reps ? ` × ${m.reps}` : ""}</button>`).join("")}</div></div>`;
   }
   if (s.name === "swapProgActive") {
     const e = T().active?.exercises[s.ei]; if (!e) return "";
@@ -1348,7 +1387,7 @@ export function trainSheets(s) {
     const reduced = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     const demo = ED.demoBlock(e.baseName || e.name, { reduced }) || (dir?.name ? ED.demoBlock(dir.name, { reduced }) : "");
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(dir?.name || e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-    ${demo}${dir ? `${dir.cue ? `<p class="card soft"><b>Cue:</b> ${esc(dir.cue)}</p>` : ""}
+    ${demo}${speedOfEx(e) ? `<p class="card soft speed-note"><b>Speed: ${esc(speedOfEx(e).label)}.</b> ${esc(speedOfEx(e).line)}</p>` : ""}${dir ? `${dir.cue ? `<p class="card soft"><b>Cue:</b> ${esc(dir.cue)}</p>` : ""}
       ${dir.steps?.length ? `<h4>Steps</h4><ol>${dir.steps.map(i => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
       ${dir.safety ? `<p class="caption safety-note">${I("warning")} ${esc(dir.safety)}</p>` : ""}
       ${dir.easier ? `<p class="caption"><b>Easier:</b> ${esc(dir.easier)}</p>` : ""}

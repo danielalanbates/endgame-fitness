@@ -7,6 +7,7 @@ import { goalById } from "./goals.mjs";
 import { pauseFor } from "./program-model.mjs";
 import { isEventName } from "./strongman.mjs";
 import { tempoLine, isExplosiveName } from "./tempo.mjs";
+import { speedKey, goalOf } from "./speed-guide.mjs"; // the same speed the exercise card shows (speed-guide.mjs, 8.11.0)
 
 const listWords = xs => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const lower = s => String(s || "").toLowerCase();
@@ -370,6 +371,6 @@ export function coachingFor(ex, { program = null, dayIndex = null, index = null,
   const seconds = ex?.targetSeconds ?? ex?.seconds ?? null;
   const pause = typeof ex?.pause === "boolean" ? ex.pause
     : (kind === "lift" || (!kind && reps != null)) && !ex?.protocol && !/^(warm-?up|skill):/i.test(name) ? pauseFor(name, program?.primaryGoal) : false;
-  const tempo = tempoLine({ ...base, name, kind, reps, seconds, protocol: ex?.protocol ?? base.protocol, speed: ex?.speed ?? base.speed, event: base.event || isEventName(name) }, { pause });
+  const tempo = tempoLine({ ...base, name, kind, reps, seconds, protocol: ex?.protocol ?? base.protocol, speed: ex?.speed ?? base.speed ?? speedKey({ ...base, name, kind, reps, targetRepMax: ex?.targetRepMax, protocol: ex?.protocol ?? base.protocol, tracking: ex?.tracking, pause }, goalOf(program?.answers)) ?? undefined, event: base.event || isEventName(name) }, { pause });
   return { fit, why, tempo };
 }
