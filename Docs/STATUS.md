@@ -5,6 +5,12 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Re-rating a set keeps the timer (8.8.1)
+
+- Daniel: "changing the RPE or RIR for an exercise should not reset the timer".
+- Cause: a finished set is changed by tapping its pill (`toggleSet` takes it back), stepping, then Done (`finishRir`/`finishRpe` → `toggleSet`), which ran `afterSetRest` → `stopRest` + `startRest`. `toggleSet` now spots a set that was finished before (`again` = taken back with a `completedAt`) and skips the rest timer, the combo, the volume and the XP, and keeps the first `completedAt`. The − and + buttons only change the number and never touch a timer.
+- Guards: `tests/rpe-scroll.test.mjs` (two new tests). Checked: `npm test` 1,151. Not checked: a real phone.
+
 ## 2026-12-24: RIR on every rep exercise, steppers, owned weights, green Done (8.8.0)
 
 - Daniel's asks: "keep RIR in replace of RPE for all exercises that have reps, period"; "I don't have a 60-pound dumbbell, so I don't know why it's programming 60-pound Arnold press"; "I want them all to be buttons with a plus and minus button"; "The Done button should highlight green when the user is done with all their sets" and "maybe blink".
