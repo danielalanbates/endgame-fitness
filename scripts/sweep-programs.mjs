@@ -13,8 +13,8 @@ import * as GO from "../Web/local-app/goals.mjs";
 import * as GY from "../Web/local-app/gymnastics.mjs";
 import * as GP from "../Web/local-app/goal-plan.mjs";
 
-/** The share of programs with nothing to report that a change to the generator must keep (8.3.0 measured 98.3 to 98.5%). */
-export const CLEAN_FLOOR = 0.975;
+/** The share of programs with nothing to report that a change to the generator must keep (8.5.0 measures 99.4 to 99.5%). */
+export const CLEAN_FLOOR = 0.985;
 /** Findings that are reported but allowed: the generator did the best the answers leave room for. */
 export const SOFT = ["TOP group with no sets", "group with no sets", "group under half its minimum", "many one-set lifts"];
 export const isExpected = (check) => check.startsWith("(expected)");

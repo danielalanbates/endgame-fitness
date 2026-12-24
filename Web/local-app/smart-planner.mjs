@@ -152,8 +152,10 @@ export const STABILITY_POOL = [D("Dead Bug", "3x10"), D("Bird Dog", "3x8"), D("S
 
 // ---------- Items / sessions ----------
 export function item(o) { return { kind: "lift", name: "", sets: 1, reps: "", minutes: 0, pattern: null, muscles: {}, perSet: 0, heavyLoad: false, aerobic: 0, gear: [], essential: false, superset: false, warmDrill: false, ...o }; }
+/** Minutes one more set of a lift adds. Paired lifts share their rest; a small move done inside a big lift's rest costs half. */
+export const setCost = it => it.perSet * (!it.superset ? 1 : it.rides ? 0.5 : 0.65);
 export function duration(it) {
-  if (it.kind === "lift") return it.superset ? it.sets * it.perSet * 0.65 + 0.5 : it.sets * it.perSet + 1;
+  if (it.kind === "lift") return it.superset ? it.sets * setCost(it) + 0.5 : it.sets * it.perSet + 1;
   if (it.kind === "outside") return 0;
   return it.minutes;
 }
@@ -195,6 +197,8 @@ export function makeCtx(config) {
     skills: Array.isArray(c.skills) ? c.skills : null, // null = not answered: no skill gating
     gear: Array.isArray(c.gear) && c.gear.length ? [...new Set([...c.gear, "bodyweight"])] : GEAR[c.equipment] || GEAR["Full Gym"], // gear = the Equipment tab checklist
     healthGoal: !["Build Muscle", "Get Stronger"].includes(goal),
+    rehabOpens: !!c.rehabOpens, // rehab moves open this day, so a short session's warm-up does not repeat the gentle start
+    paired: !!c.paired, // sessions of 30 minutes or less: lifts are built as pairs done back to back (strengthItems)
     longCardio: !!c.longCardio, // the goal's one long cardio session may run past the usual 45-minute zone 2 cap
     jointSafe: c.jointSafe ?? goal === "Longevity",
     preferLongevity: !!c.preferLongevity,
@@ -361,6 +365,172 @@ function pickStrict(p, variant, ctx, intensity, used, present = new Set()) {
   }
   return null;
 }
+/**
+ * The decision trail of one pick: the lifts for the same slot that the player's equipment allows and that would normally come
+ * before the one chosen, each with the rule that set it aside, as [name, code]. At most two. Codes: an injury area ("Knee"),
+ * "pain" (stopped after a pain entry), "level" (waits for more training), "joints" (kept out of a joint-safe plan), "week"
+ * (its joints have had their share this week), "goal" (the chosen lift is one the goal names), "heavy" and "light" (wrong for
+ * today's reps), "used" (already in this workout or the one before), "made" (the chosen lift is made for an injury the
+ * player has), "gentler" (the chosen lift is easier on the joints), "turn" (it is another day's turn). `p` is the slot's
+ * pattern; when the chosen lift has another pattern it stands in for the slot, and "gear" means nothing for the slot can
+ * be done with the player's equipment. Call it before the pick is added to `used` and recorded for the week.
+ */
+export function passedOver(p, m, ctx, intensity, used) {
+  const tried = c => c.pattern === p && c.name !== m.name && (!c.skill || (ctx.skills ? ctx.skills.includes(c.skill) : !c.skillOnly)) && (ctx.jointSafe || !c.longevityOnly);
+  const pool = CATALOG.filter(c => tried(c) && usableGear(c, ctx.gear).length), standIn = m.pattern !== p;
+  if (standIn && !pool.length) return [["", "gear"]];
+  const before = c => standIn || gearRank(c, ctx) < gearRank(m, ctx) || (gearRank(c, ctx) === gearRank(m, ctx) && ORDER.get(c.name) < ORDER.get(m.name));
+  const lon = ctx.jointSafe || ctx.preferLongevity, care = !!ctx.weekUse?.opts?.jointCare, seen = c => ctx.weekUse?.names.get(c.name) || 0;
+  const strict = ctx.jointSafe && m.longevity >= 0; // a joint-safe plan that had to reach past its own list says nothing about joints
+  const why = c => {
+    const hurt = flagsOf(c, ctx).find(f => ctx.injuries.includes(f));
+    if (hurt) return hurt;
+    if (ctx.avoid.includes(painKey(c.name))) return "pain";
+    if (ctx.jointSafe && c.longevity < 0) return strict ? "joints" : null;
+    if (ctx.beginner && !c.beginner) return "level";
+    if (ctx.weekUse && !J.allowed(c, ctx.weekUse)) return "week";
+    if (ctx.featured.has(m.name) && !ctx.featured.has(c.name)) return "goal";
+    if (intensity === "heavy" ? m.heavy && !c.heavy : c.heavyOnly && !m.heavyOnly) return intensity === "heavy" ? "heavy" : "light";
+    if ((intensity === "endurance" || intensity === "circuit") && c.heavy && !m.heavy) return "light";
+    if (used.has(c.name)) return "used";
+    if (standIn) return null;
+    if (!disjoint(m.safeFor, ctx.injuries) && disjoint(c.safeFor, ctx.injuries)) return "made";
+    if (lon && m.longevity > c.longevity) return "gentler";
+    if (seen(c) > seen(m)) return "turn";
+    if (care && J.peakStress(c) - J.peakStress(m) >= 0.25) return "gentler";
+    return "turn";
+  };
+  const out = [];
+  for (const c of pool.filter(before).sort((a, b) => gearRank(a, ctx) - gearRank(b, ctx) || ORDER.get(a.name) - ORDER.get(b.name))) {
+    const code = why(c);
+    if (code && (!out.length || out[0][1] === code)) out.push([c.name, code]);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+// ---------- Paired sets (sessions of 30 minutes or less) ----------
+const BIG_LOWER = new Set(["squat", "hinge", "lunge"]);
+/** Small moves that fit inside a big lift's rest without taking anything from it. */
+export const RIDERS = new Set(["biceps", "triceps", "calf", "core", "lateral", "rearDelt"]);
+/**
+ * How well two lifts go back to back. -1: never (they share a muscle, both are big leg lifts, or one is a carry, which
+ * takes the grip the other needs). 3: a push with a pull. 2: a big lift with a small move. 1: two small moves. 0: anything else.
+ */
+export function pairScore(a, b) {
+  if (a.pattern === "carry" || b.pattern === "carry") return -1;
+  if (BIG_LOWER.has(a.pattern) && BIG_LOWER.has(b.pattern)) return -1;
+  for (const g of Object.keys(a.muscles)) if (a.muscles[g] >= 0.5 && (b.muscles[g] || 0) >= 0.5) return -1;
+  const ra = region(a.pattern), rb = region(b.pattern), ca = isCompound(a.pattern), cb = isCompound(b.pattern);
+  if ((ra === 0 && rb === 1) || (ra === 1 && rb === 0)) return 3;
+  if (ca !== cb && RIDERS.has(ca ? b.pattern : a.pattern)) return 2;
+  return !ca && !cb ? 1 : 0;
+}
+const pairLabel = it => (typeof it.superset === "string" && /^p\d+$/.test(it.superset) ? it.superset : null);
+/**
+ * Marks who costs half the usual time (`rides`): the small move of a pair with one big lift, which is done inside the big
+ * lift's rest, and every station of a round of three, where two other lifts fill each lift's rest.
+ */
+function markRiders(group) {
+  for (const it of group) delete it.rides;
+  if (group.length >= 3) { for (const it of group) it.rides = true; return; }
+  if (group.length === 2 && isCompound(group[0].pattern) !== isCompound(group[1].pattern)) {
+    const small = isCompound(group[0].pattern) ? group[1] : group[0];
+    if (RIDERS.has(small.pattern)) small.rides = true;
+  }
+}
+/**
+ * Pairs a session's lifts so each pair is done back to back. The best matches are made first (a push with a pull, then a
+ * big lift with a small move), a lift nothing suits stays on its own, and pairs keep the order of their first lift. With
+ * `trio`, a main lift left on its own becomes the third station of the first pair it suits. Mutates `items` (order,
+ * `superset`, `rides`) and returns it.
+ */
+export function pairUp(items, trio = false) {
+  for (const it of items) { it.superset = false; delete it.rides; }
+  const matches = [];
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) { const sc = pairScore(items[i], items[j]); if (sc >= 0) matches.push([sc, i, j]); }
+  matches.sort((x, y) => y[0] - x[0] || x[1] - y[1] || x[2] - y[2]);
+  const mate = new Map();
+  for (const [, i, j] of matches) if (!mate.has(i) && !mate.has(j)) { mate.set(i, j); mate.set(j, i); }
+  const groups = [], placed = new Set();
+  items.forEach((it, i) => {
+    if (placed.has(i)) return;
+    const g = [it]; placed.add(i);
+    if (mate.has(i)) { g.push(items[mate.get(i)]); placed.add(mate.get(i)); }
+    groups.push(g);
+  });
+  if (trio) for (const solo of groups.filter(g => g.length === 1 && g[0].essential)) {
+    const home = groups.find(g => g.length === 2 && g.every(x => pairScore(x, solo[0]) >= 0));
+    if (home) { home.push(solo[0]); solo.length = 0; }
+  }
+  let n = 0;
+  for (const g of groups) if (g.length > 1) { n++; for (const it of g) it.superset = `p${n}`; markRiders(g); }
+  items.splice(0, items.length, ...groups.flat());
+  return items;
+}
+/** The pairs of a session as lists of lifts, in order; a lift on its own is a list of one. */
+export function pairGroups(items) {
+  const out = [], at = new Map();
+  for (const it of items) {
+    const k = pairLabel(it);
+    if (k && at.has(k)) at.get(k).push(it); else { const g = [it]; out.push(g); if (k) at.set(k, g); }
+  }
+  return out;
+}
+/**
+ * After lifts were taken out of a paired session: a lift whose partner is gone goes back to full rests, and a small move
+ * only rides while its big lift is still there. Returns true when anything changed (the session's minutes then changed too).
+ */
+export function settlePairs(items) {
+  let changed = false;
+  for (const g of pairGroups(items.filter(it => it.kind === "lift" && pairLabel(it)))) {
+    if (g.length === 1) { g[0].superset = false; if (g[0].rides) delete g[0].rides; changed = true; continue; }
+    const rode = g.filter(it => it.rides).length;
+    markRiders(g);
+    if (g.filter(it => it.rides).length !== rode) changed = true;
+  }
+  return changed;
+}
+/**
+ * A short session's lifts as pairs. The day's main lifts always stay; every other lift is tried in the plan's own order and
+ * kept when the session still fits, up to six lifts in 30 minutes and four in 20. Every lift starts at two sets (one where
+ * the plan's own count is one), so a lift is left out whole before any lift drops under that, and the time left over goes
+ * to whole rounds: one more set for each lift of a pair.
+ */
+function pairedItems(items, budget, ctx) {
+  const all = [...items], want = new Map(all.map(it => [it, it.sets]));
+  const most = Math.min(ctx.maxExercises, budget >= 22 ? 6 : budget >= 13 ? 4 : 3);
+  const time = xs => xs.reduce((a, it) => a + duration(it), 0);
+  for (const it of all) it.sets = Math.min(2, it.sets);
+  let kept = all.filter(it => it.essential);
+  if (!kept.length) kept = all.slice(0, 1);
+  // Pairs are the rule. Only when the main lifts alone run long does the one on its own join a pair as a third station.
+  const trio = time(pairUp(kept)) > budget + 1e-9;
+  pairUp(kept, trio);
+  for (const it of all) {
+    if (kept.includes(it) || kept.length >= most) continue;
+    const trial = pairUp(all.filter(x => x === it || kept.includes(x)), trio); // always in the plan's own order
+    if (time(trial) <= budget + 1e-9) kept = trial; else pairUp(kept, trio);
+  }
+  // The main lifts alone still run long: single sets from the last lift back, then the last lift goes.
+  for (let i = kept.length - 1; time(kept) > budget && i >= 0; i--) if (kept[i].sets > 1) kept[i].sets--;
+  while (time(kept) > budget && kept.length > 1) { kept.pop(); pairUp(kept, true); }
+  const hurt = ctx.injuries.length || ctx.avoid.length, fill = ctx.intensity === "maxTime" || ctx.intensity === "allOut" || ctx.intensity === "maxTraining";
+  const top = it => (isCompound(it.pattern) ? ctx.maxSets : ctx.isoSets + 1);
+  const caps = [it => want.get(it), it => Math.min(4, top(it))];
+  if (hurt || fill) caps.push(it => Math.min(ctx.liftCeiling, top(it) + (hurt ? 2 : 1)));
+  for (const cap of caps) {
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const g of pairGroups(kept)) {
+        if (!g.every(it => it.sets < cap(it))) continue;
+        if (time(kept) + g.reduce((a, it) => a + setCost(it), 0) <= budget + 1e-9) { for (const it of g) it.sets++; grew = true; }
+      }
+    }
+  }
+  return kept;
+}
 export function reps(i, compound, ctx) {
   const exp = ctx.config.experience;
   switch (i) {
@@ -408,18 +578,30 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   let items = [];
   const present = new Set();
   pats.forEach((p, k) => {
-    if (items.length >= ctx.maxExercises) return;
+    if (items.length >= ctx.maxExercises && !ctx.paired) return; // a paired session tries every slot: its small moves come last and cost little
     const m = pick(p, variant, ctx, intensity, used, present);
     if (!m) return;
     if (m.pattern !== p && present.has(m.pattern)) return;
     const compound = isCompound(m.pattern);
     let sets = compound ? (intensity === "heavy" ? ctx.compoundSets : Math.min(3, ctx.compoundSets)) : ctx.isoSets;
     if (intensity === "heavy" && compound && !ctx.beginner) sets = Math.min(ctx.liftCeiling, sets + 1);
+    const over = passedOver(p, m, ctx, intensity, used);
     used.add(m.name); present.add(m.pattern); J.record(m, ctx.weekUse);
     const it = makeItem(m, sets, intensity, ctx);
     it.essential = k < ess.length && region(m.pattern) != null;
+    if (over.length) it.over = over;
+    if (m.pattern !== p) it.standIn = true;
     items.push(it);
   });
+  // A lift that was picked and then left out is no longer in the week: its joints get their days back (joints.mjs).
+  const picked = [...items], settle = kept => {
+    const out = picked.filter(it => !kept.includes(it));
+    ctx.cut?.push(...out.map(it => it.name));
+    for (const it of out) J.forget(it, ctx.weekUse, kept);
+    return kept;
+  };
+  if (ctx.paired) return settle(pairedItems(items, budget, ctx));
+  const leave = i => items.splice(i, 1);
   const time = () => items.reduce((a, it) => a + duration(it), 0);
   const lastIdx = f => { for (let i = items.length - 1; i >= 0; i--) if (f(items[i])) return i; return -1; };
   const superset = () => {
@@ -432,12 +614,12 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   if (ctx.length <= 40 && time() > budget) superset();
   loop(() => time() > budget, it => !it.essential && it.sets > 2, i => items[i].sets--);
   loop(() => time() > budget, it => it.essential && it.sets > 3, i => items[i].sets--);
-  loop(() => time() > budget && items.length > 4, it => !it.essential, i => items.splice(i, 1));
+  loop(() => time() > budget && items.length > 4, it => !it.essential, leave);
   if (time() > budget) superset();
-  loop(() => time() > budget, it => !it.essential, i => items.splice(i, 1));
+  loop(() => time() > budget, it => !it.essential, leave);
   loop(() => time() > budget, it => it.sets > 2, i => items[i].sets--);
   loop(() => time() > budget, it => it.sets > 1, i => items[i].sets--);
-  while (time() > budget && items.length > 1) items.pop();
+  while (time() > budget && items.length > 1) leave(items.length - 1);
   for (const compoundPass of [true, false]) {
     let grew = true;
     while (grew) {
@@ -445,11 +627,12 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
       for (const it of items) {
         if (isCompound(it.pattern) !== compoundPass) continue;
         const cap = compoundPass ? ctx.maxSets : ctx.isoSets + 1;
-        const step = it.superset ? it.perSet * 0.65 : it.perSet;
+        const step = setCost(it);
         if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
       }
     }
   }
+  settle(items);
   // Backfill (Daniel, 2026-12-19): injuries and pain stops can empty whole patterns, leaving the session well
   // under its time with the survivors already at their normal caps. Spend the gap where it is safe: up to two
   // more sets per surviving lift — their weekly groups are under volume from the lost lifts anyway.
@@ -465,7 +648,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
         for (const it of items) {
           if (isCompound(it.pattern) !== compoundPass) continue;
           const cap = Math.min(ctx.liftCeiling, (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + headroom);
-          const step = it.superset ? it.perSet * 0.65 : it.perSet;
+          const step = setCost(it);
           if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
         }
       }
@@ -563,6 +746,11 @@ export function strengthWarmup(len, ctx) {
   // easy cardio first, and drill counts stay small so small-muscle volume still reaches MEV.
   const sore = (ctx.injuries?.length || 0) + (ctx.painAreas?.length || 0) > 0;
   const roomy = len >= 75, older = ctx.age >= 55;
+  // A paired session (30 minutes or less) warms up with what it is about to lift: two drills for the first pair's joints,
+  // ramp-up sets of its first lift and a shorter ramp for that lift's partner. The easy cardio stays for players of 55 and
+  // over and for anyone with something sore, who need the longer, gentler start more than the minutes; when rehab moves
+  // already open the day (program-generator.mjs rehabItems), they are that gentle start.
+  if (ctx.paired) { const gentle = (older || sore) && !ctx.rehabOpens; return { raise: gentle ? 2 : 0, drills: 2 + (sore && !ctx.rehabOpens ? 1 : 0), ramp: 2, partner: 1 }; }
   return {
     raise: base.raise + (older && roomy ? 1 : 0),
     drills: base.drills + (older && roomy ? 1 : 0) + (sore ? 1 : 0),
@@ -602,16 +790,19 @@ export function liftWarmup(lifts, ctx, len) {
     if (a != null && !areas.includes(a)) areas.push(a);
   }
   const pm = modalityFor(ctx, "pulse", { trained: trainedOf(lifts) });
-  let items = [item({ kind: "warmup", name: `Warm-up: Easy Cardio (${pm.name})`, minutes: w.raise, why: pm.why })];
+  let items = w.raise > 0 ? [item({ kind: "warmup", name: `Warm-up: Easy Cardio (${pm.name})`, minutes: w.raise, why: pm.why })] : [];
   const first = lifts.find(it => it.kind === "lift" && isCompound(it.pattern)) || lifts.find(it => it.kind === "lift");
   const loadable = first ? isLoadable(first, ctx) : false;
   items = items.concat(warmDrillItems(areas, w.drills, ctx));
   if (first) items.push(loadable ? item({ kind: "warmup", name: `Warm-up: Ramp-up Sets for ${first.name} (2-3 lighter sets building to your working weight)`, minutes: w.ramp })
     : item({ kind: "warmup", name: `Warm-up: Practice Set of ${first.name} (1 easy set at half your reps)`, minutes: 1 }));
   else if (w.ramp > 0) items = items.concat(warmDrillItems(areas, w.ramp, ctx, new Set(items.map(i => i.name.slice(9)))));
+  // The first lift's partner in a pair is a big lift too: it gets its own, shorter ramp, so neither starts cold.
+  const mate = w.partner && first && pairLabel(first) ? lifts.find(it => it !== first && it.superset === first.superset && isCompound(it.pattern) && isLoadable(it, ctx)) : null;
+  if (mate) items.push(item({ kind: "warmup", name: `Warm-up: Ramp-up Sets for ${mate.name} (1-2 lighter sets building to your working weight)`, minutes: w.partner }));
   return items;
 }
-export const liftWarmupMinutes = (len, ctx) => { const w = strengthWarmup(len, ctx); return w.raise + w.drills + w.ramp; };
+export const liftWarmupMinutes = (len, ctx) => { const w = strengthWarmup(len, ctx); return w.raise + w.drills + w.ramp + (w.partner || 0); };
 
 // ---------- Session builder (SmartPlanner.build) ----------
 export function build(spec, ctx, avoid = new Set()) {
@@ -644,7 +835,7 @@ export function build(spec, ctx, avoid = new Set()) {
       }
       const shown = spec.intensity === "heavy" && !items.some(it => it.heavyLoad) ? "endurance" : spec.intensity;
       label = spec.label ?? strengthLabel(groups[0], shown, spec.variant);
-      if (spec.label == null && items.some(it => it.superset)) label += " (Push/Pull Superset)";
+      if (spec.label == null && items.some(it => it.superset)) label += items.some(pairLabel) ? " (Paired Sets)" : " (Push/Pull Superset)";
       break;
     }
     case "mixed": {

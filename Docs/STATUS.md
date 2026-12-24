@@ -5,6 +5,21 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Paired short sessions and the decision trail (8.5.0)
+
+- Items 13 and 14 of the backend list Daniel approved ("do everything except 12"). `MODEL_VERSION` 26, saved programs rebuild once.
+- Paired sessions (`smart-planner.mjs`): `plannerConfig` sets `paired` when `sessionLength <= PAIRED_UP_TO` (30). `strengthItems` then picks a lift for every slot and hands them to `pairedItems`: the day's main lifts always stay, every other lift is tried in the plan's order and kept if the session still fits (at most 6 lifts with 22 or more lifting minutes, 4 with 13 or more, else 3), every lift starts at two sets, and spare time goes to whole rounds. `pairUp` makes the best matches first (`pairScore`: push with pull 3, big lift with a small move 2, two small moves 1, never two big leg lifts, a carry, or lifts that share a muscle). Pairs carry `superset: "p1"`, `"p2"`; the rest timer, the plan (`pairWith`) and the Program screen read that label.
+- Time (`setCost`, `duration`): a paired lift costs 0.65 of its usual set time, a small move done in a big lift's rest (`rides`) 0.5. Only when the main lifts alone do not fit does the one on its own join a pair as a third station; each station then costs 0.5. `settlePairs` puts a lift back on full rests when its partner is taken out later (`fitTime` calls it on every drop).
+- Warm-up (`strengthWarmup` with `ctx.paired`): no easy cardio, two drills, ramp 2 minutes, partner ramp 1 minute; 55 and over or anything sore keeps the 2-minute easy cardio (and the extra drill when sore) unless `rehabOpens`. This is my call, Daniel's to overrule: before, a 20-minute day spent 7 of its minutes warming up.
+- Decision trail: `passedOver(p, m, ctx, intensity, used)` runs at each pick and returns up to two `[name, code]` for lifts that would normally come first; the lift keeps them as `over` (and `standIn` when it fills another slot). `ctx.cut` collects lifts picked and then left out; `fitTime` adds the lifts it drops; `settleTrail` keeps at most four per day and removes any name the day still holds. `J.forget` takes a left-out lift's day back from the weekly joint limits, which is also what makes the "week" reason true.
+- Words (`why.mjs`): `overLine` (one sentence per code; it says nothing when the reason cannot be checked against the week as it stands), `pairLine`, `dayWhy`. `liftWhy` keeps three sentences at most: what, picked over, paired with, then volume and reps as room allows.
+- Measured with `npm run sweep` (3,000 programs, seeds 7 and 21): clean 98.3% to 99.5% and 99.4%; lifts on one set in 20-minute sessions 69 to 13 and 7; programs with many one-set lifts 37 to 5 and 6; no rule that must hold was broken. `CLEAN_FLOOR` is now 0.985.
+- A default player at 30 minutes, four days: every muscle group at or above its weekly minimum (core was 2 of 1.9 and is 3; hamstrings 4 to 8; shoulders 4 to 10), five or six lifts a day in place of three. At 20 minutes, three days: no lift on one set; calves and core still get nothing, and the audit says so.
+- Guards: `tests/paired-sessions.test.mjs` (14), `tests/decision-trail.test.mjs` (6, including a truth check of every trail entry across 150 programs from random answers).
+- Checked: `npm test` 1,121 pass; headless Chrome at 390 and 1280 px, 12 new steps (30 minutes a day set in the Program form, partner named on Program, day line and picked-over lines on Workouts, every day of the week drawn, a finished set sending the player to the partner) plus the 36 steps of 8.3.0 and 8.4.0 again.
+- Not checked: a real phone, Safari, a real 20-minute session done against the clock (the minutes are the model's, not a stopwatch's).
+- Not built from `Docs/TRANSPARENCY_IDEAS.md`: sets taken off a lift for time (only whole lifts are recorded), what `fitVolume` moved, and a "what would change this" tap.
+
 ## 2026-12-24: Server care: summary rows, limits, word check, moderation, deletion checks (8.4.0)
 
 - Daniel asked for a list of backend changes, then: "do everything except 12" (12 was the sign-in code fix in the batesai.org repo). This release is items 1, 3 to 11 and 15 of that list. Items 13 and 14 (generator) and item 2 (workouts as rows) follow in their own releases.

@@ -5,6 +5,22 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.0] - 2026-12-24: Short sessions built as pairs, and what a lift was picked over
+
+### Added
+- Sessions of 30 minutes or less are built as paired sets: two lifts that do not compete are done back to back, then you rest. Every lift has two sets or more, and a whole lift is left out before any lift drops to one set.
+- A short session warms up with what it is about to lift: two drills for the first pair's joints, ramp-up sets of its first lift and a shorter ramp for that lift's partner. The easy cardio stays from 55 and when something is sore, unless rehab moves already open the day.
+- In-depth coaching says what a lift was picked over and why (an injury, a pain stop, your joints, today's reps, the week's joint limits), who a lift is paired with, and which lifts a day left out to fit its time.
+- The Program screen names each paired lift's partner.
+
+### Changed
+- A lift that was picked for a day and then left out for time no longer counts against the week's joint limits, so another day can use it.
+- A reason above a movement is three sentences at most.
+- Saved programs rebuild once with these rules.
+
+### Fixed
+- A 20-minute day could hold three lifts of one set each.
+
 ## [8.4.0] - 2026-12-24: A faster Community, a word check on names and groups, limits on writes, a sturdier server
 
 ### Added

@@ -38,6 +38,61 @@ function repsLine(it, program) {
   if (lo <= 9) return `${reps} reps: the middle range for building muscle.`;
   return `${reps} reps: lighter and longer, which builds muscle with little stress on the joints.`;
 }
+/** The other lifts of this lift's pair (or round of three) in the day. */
+function partners(it, day) {
+  return typeof it.superset === "string" && /^p\d+$/.test(it.superset) ? (day?.items || []).filter(x => x !== it && x.kind === "lift" && x.superset === it.superset) : [];
+}
+/** How a paired lift is done: "Paired with Rows: one set of each, then rest." */
+function pairLine(it, day) {
+  const mates = partners(it, day), names = listWords(mates.map(x => x.name));
+  if (!mates.length) return "";
+  if (mates.length > 1) return `One of a round of three with ${names}: a set of each, then rest.`;
+  if (it.rides) return `Done in the rest after ${names}, so it adds almost no time.`;
+  return `Paired with ${names}: one set of each, then rest.`;
+}
+const AREA = a => lower(a);
+/**
+ * The decision trail of a lift in words (smart-planner.mjs passedOver): what it was picked over, and why. Says nothing when
+ * the reason can no longer be checked against the week as it stands.
+ */
+export function overLine(it, program, day) {
+  const over = it.over || [];
+  if (!over.length) return "";
+  const code = over[0][1], names = over.map(([n]) => n).filter(Boolean), list = listWords(names);
+  if (code === "gear") return "It stands in for a kind of lift your equipment does not allow.";
+  if (!names.length || code === "goal") return "";
+  const lead = it.standIn ? `Stands in for ${list}` : `Picked over ${list}`;
+  const elsewhere = (program?.days || []).filter(d => d !== day && d.items.some(x => x.kind === "lift" && names.includes(x.name)));
+  switch (code) {
+    case "pain": return `${lead}, which you stopped after pain.`;
+    case "level": return `${lead} until you have trained longer.`;
+    case "joints": case "gentler": return `${lead} because this is easier on the joints.`;
+    case "week": return `${lead} to spread the load on your joints across the week.`;
+    case "heavy": return `${lead} because today's sets are heavy.`;
+    case "light": return `${lead}, kept for heavy days.`;
+    case "made": {
+      const area = (SP.CATALOG.find(m => m.name === it.name)?.safeFor || []).find(a => (program?.answers?.injuries || []).includes(a));
+      return area ? `${lead} because this one is made for a sore ${AREA(area)}.` : "";
+    }
+    case "used": case "turn": {
+      if (!elsewhere.length) return "";
+      return `${elsewhere[0].weekday ? `${elsewhere[0].weekday}'s workout` : "Another workout"} has ${list}, so the week holds both.`;
+    }
+    default: return `${lead} because of your ${AREA(code)}.`;
+  }
+}
+/**
+ * What is true of the whole day, for the top of its list: that a short session is done in pairs, and which lifts were left
+ * out to fit its minutes. "" when there is nothing to say.
+ */
+export function dayWhy(program, dayIndex) {
+  const day = program?.days?.[dayIndex];
+  if (!day) return "";
+  const paired = day.items.some(it => partners(it, day).length);
+  const cut = (day.cut || []).filter(n => !day.items.some(it => it.name === n));
+  return [paired ? "A short session, so the lifts are done back to back: a set of each, then rest." : "",
+    cut.length ? `Left out to fit the time: ${listWords(cut)}.` : ""].filter(Boolean).join(" ");
+}
 function liftWhy(it, program, day) {
   const muscles = mainMuscles(it.muscles), compound = SP.isCompound(it.pattern), region = SP.region(it.pattern), t = program?.targets || {};
   const featured = new Set(program?.config?.featured || []), full = Object.keys(it.muscles || {}).filter(g => (it.muscles[g] || 0) >= 1);
@@ -52,9 +107,11 @@ function liftWhy(it, program, day) {
     if (short) because = `Without it your ${g} would fall under the least ${one ? "it needs" : "they need"} in a week.`;
     else if (top) because = `It brings your ${g} to ${Math.round(week[top])} sets this week${ranked(program, ["muscle", "strength"]) ? `, because ${ranked(program, ["muscle", "strength"])}` : ""}.`;
   }
-  if (!because && it.superset) because = "Done back to back with its partner to fit the session in less time.";
+  const pair = pairLine(it, day);
+  if (!because && !pair && it.superset) because = "Done back to back with its partner to fit the session in less time.";
   const reps = repsLine(it, program) || (day?.intensity === "heavy" && !because ? "A heavier day for strength." : "");
-  return [what, because, reps].filter(Boolean).join(" ");
+  // Three sentences at most: what it is for, then why this lift, then how it is done.
+  return [what, overLine(it, program, day), pair, because, reps].filter(Boolean).slice(0, 3).join(" ");
 }
 function warmupWhy(it) {
   const n = String(it.name || "");

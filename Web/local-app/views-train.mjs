@@ -86,6 +86,8 @@ function whyText(ex, dayIndex, index = null, note = "") {
   return WHY.movementWhy(item, { program: p, day: p?.days?.[dayIndex], note: note || (!item && ex?.swappedFrom ? `Your substitute for ${ex.swappedFrom} today.` : "") });
 }
 const whyLine = text => (text ? `<span class="why-line">${esc(text)}</span>` : "");
+/** In-depth coaching for the whole day: that it is done in pairs, and what was left out to fit the time (why.mjs dayWhy). */
+const dayWhyText = dayIndex => { const p = T().customProgram; return p?.source === "generated" && dayIndex != null ? WHY.dayWhy(p, dayIndex) : ""; };
 function coachNoteHtml(c) {
   if (!c?.line) return "";
   return `<div class="coach-note" role="note">${I("chat")}<div><p>${esc(c.line)}</p>${c.more.length ? `<details class="coach-more"><summary>Why else</summary><ul>${c.more.map(m => `<li>${esc(m)}</li>`).join("")}</ul></details>` : ""}</div></div>`;
@@ -175,7 +177,7 @@ export function workoutsView() {
     const WARM = /^warm-?up:\s*/i, first = plan.findIndex(p => !WARM.test(p.name)), warm = plan.slice(0, first < 0 ? plan.length : first);
     const warmMin = Math.max(1, Math.round(warm.reduce((m, p) => m + (Number(p.durationSecs) || (/(\d+)\s*min/.exec(P.schemeText(p))?.[1] || 1) * 60), 0) / 60));
     const meta = [plural(plan.length - (warm.length > 1 ? warm.length : 0), "exercise"), e.w.estimatedDuration ? `~${Math.round(e.w.estimatedDuration)} min` : ""].filter(Boolean).join(" · ");
-    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>
+    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>${deep ? whyLine(dayWhyText(e.w.dayIndex)) : ""}
       <ul class="list wk-plan-list">${warm.length > 1 ? `<li class="wk-warm"><details><summary><span>Warm-up</span><small>${warm.length} drills · ${warmMin} min</small></summary><ul class="list">${warm.map(p => `<li><span>${esc(p.name.replace(WARM, ""))}</span><small class="scheme-pill">${esc(P.schemeText(p))}</small></li>`).join("")}</ul></details></li>` : ""}${plan.map((p, idx) => warm.length > 1 && idx < warm.length ? "" : `<li class="${covered(e.w)?.items.find(i => i.pi === idx)?.done ? "wk-did" : ""}"><span>${covered(e.w)?.items.find(i => i.pi === idx)?.done ? `${I("check", { cls: "ico-sm" })} ` : ""}${deep ? whyLine(whyText(p, e.w.dayIndex, idx, CN.exerciseNote(coach, p))) : ""}${condensed ? `<em class="ex-idx">${idx + 1 - warm.length}.</em> ` : ""}${esc(p.name)}${!deep && CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
       ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>` : ""}</div>`;
   };

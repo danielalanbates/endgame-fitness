@@ -507,6 +507,8 @@ export function placeWeek(specs, sl) {
 export const SPREAD = { 2: ["Monday", "Thursday"], 3: ["Monday", "Wednesday", "Friday"], 4: ["Monday", "Tuesday", "Thursday", "Friday"], 5: ["Monday", "Tuesday", "Wednesday", "Friday", "Saturday"], 6: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], 7: SP.WEEK_ORDER };
 export const trainingDays = a => (a.weekdays?.length === a.daysPerWeek ? a.weekdays : SPREAD[a.daysPerWeek]);
 /** What the goal asks of the planner (goal-plan.mjs): its own lifts first, and how much of the week is cardio. Limits are never touched here. */
+/** Sessions of this many minutes or fewer are built as paired sets with a warm-up the first pair shares. */
+export const PAIRED_UP_TO = 30;
 function goalConfig(a) {
   const plan = trainingPlan(a);
   return plan ? { featured: plan.featured, ...(plan.cardioShare != null ? { cardioShare: plan.cardioShare } : {}) } : {};
@@ -516,6 +518,7 @@ function plannerConfig(a, w, extra = {}) {
   const swiftKnown = a.injuries.filter(x => ["Shoulder", "Knee", "Low back"].includes(x));
   return { goal: primary, experience: experienceFor(yearsOf(a)), equipment: a.equipment, ...(a.gear?.length ? { gear: a.gear } : {}), ...(a.skillsAnswered ? { skills: a.skills } : {}), injuries: [...swiftKnown, ...a.injuries.filter(x => !swiftKnown.includes(x))],
     sessionLength: a.sessionLength, includeDeload: true, mesocycleWeeks: 6, avoid: a.avoid || [], painAreas: a.painAreas || [],
+    ...(a.sessionLength <= PAIRED_UP_TO ? { paired: true } : {}), // short sessions are built as pairs (smart-planner.mjs pairedItems)
     intensity: a.intensity || "balanced", // makeCtx raises the per-move set caps and move count for maxTime / allOut
     maxHR: a.maxHR || null,
     goalId: a.pursuitGoal?.id || null, age: Number.isFinite(a.age) ? a.age : null, // cardio-modality.mjs: the goal picks the activity, age gives an estimated heart-rate band
@@ -896,8 +899,10 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     const rehabMin = rehab.reduce((s, it) => s + (it.minutes || 0), 0);
     mob = Math.max(0, mob - rehabMin); // rehab opens the day, so the closing mobility block shrinks to hold the time budget
     const extra = mob + cond + (pow ? 4 : 0) + (skill ? 4 : 0) + (oly ? oly.minutes : 0) + (evt ? evt.minutes : 0) + (sport ? sport.minutes : 0) + rehabMin;
-    const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), weekUse, modalityDay: around[i] });
+    // A paired session plans its lifts for the minutes that are really left after the day's other blocks (never under 15).
+    const c = SP.makeCtx({ ...cfg, sessionLength: i === longIdx ? longMin : Math.max(cfg.paired ? 15 : 20, a.sessionLength - extra), ...(i === longIdx ? { longCardio: true } : {}), ...(cfg.paired && lifting && rehabMin > 0 ? { rehabOpens: true } : {}), weekUse, modalityDay: around[i] });
     J.startDay(weekUse);
+    c.cut = []; // lifts the session builder picked and then left out to fit the minutes (the decision trail, settleTrail)
     const s = SP.build(spec, c, prevNames);
     let items = s.items;
     if (rehab.length && items.some(it => it.kind === "lift")) items = rehab.concat(items); // rehab opens every lifting day: it outranks the goal, so it is never trimmed or goal-fitted
@@ -915,7 +920,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     // Elbow: arm isolation stays light (12-20 reps), the tendon-friendly end of the hypertrophy range.
     if (held.includes("Elbow")) for (const it of items) if (it.kind === "lift" && (it.pattern === "biceps" || it.pattern === "triceps")) it.reps = "12-20";
     prevNames = new Set(items.filter(it => it.kind === "lift").map(it => it.name));
-    return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), ...(i === longIdx ? { longCardio: longMin } : {}), items };
+    return { id: newId(), label: s.label, weekday: week[i]?.label.split(" · ")[0], day: week[i]?.day, kind: spec.kind, intensity: spec.intensity, fatigue: SP.specFatigue(spec), ...(i === longIdx ? { longCardio: longMin } : {}), ...(c.cut.length ? { cut: c.cut } : {}), items };
   });
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
@@ -933,8 +938,10 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   consolidate(program);
   tidyDays(program.days, SP.makeCtx(cfg));
   // Main sessions fit their minutes (hard with a daily limit); with a limit every mesocycle week is held to it too.
-  for (const d of program.days) { const len = Math.max(a.sessionLength, d.longCardio || 0); fitTime(d, len + slackOf(a), program); if (a.dailyMinutes) d.cap = len; }
+  const fit = d => { const len = Math.max(a.sessionLength, d.longCardio || 0); SP.settlePairs(d.items); fitTime(d, len + slackOf(a), program); if (a.dailyMinutes) d.cap = len; };
+  for (const d of program.days) fit(d);
   consolidate(program); // the time fit may have left a lift on one set
+  for (const d of program.days) if (SP.settlePairs(d.items)) fit(d); // a lift that lost its partner rests in full again, which takes minutes
   program.meso = buildMesocycle(a, w);
   // With one or two sets of everything there are no sets to halve: the lighter week is lighter weights, and it says so.
   const setsIn = list => list.reduce((n, d) => n + d.items.reduce((m, it) => m + (it.kind === "lift" ? it.sets : 0), 0), 0), rest = program.meso.phases.find(p => p.name === "Deload");
@@ -945,6 +952,23 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     if (late && (useDay || force) && reclaim(program, { force })) program.audit = auditProgram(auditView(program));
     // The second sessions add cardio, so the goal's gaps are measured again with them in.
     if (a.pursuitGoal) program.audit.deficiencies = [...program.audit.deficiencies.filter(x => !x.startsWith("Goal:")), ...goalGaps(program)];
+  }
+  settleTrail(program);
+  return program;
+}
+/**
+ * The decision trail as it is kept with the program. A day's `cut` holds the lifts that were picked for it and then left
+ * out to fit its minutes: at most four names, none of them a lift that the day (any of its sessions) still holds. A lift's
+ * `over` (smart-planner.mjs passedOver) is dropped when the lift it names is back in the same day.
+ */
+export function settleTrail(program) {
+  for (const group of dayGroups(program.days)) {
+    const held = new Set(group.flatMap(d => d.items.map(it => it.name)));
+    for (const d of group) {
+      const cut = [...new Set(d.cut || [])].filter(n => !held.has(n)).slice(0, 4);
+      if (cut.length) d.cut = cut; else delete d.cut;
+      for (const it of d.items) if (it.over) { it.over = it.over.filter(([n]) => !n || !held.has(n)); if (!it.over.length) { delete it.over; delete it.standIn; } }
+    }
   }
   return program;
 }
@@ -1208,7 +1232,7 @@ export function consolidate(program, roomOf = null) {
   const top = x => (SP.isCompound(x.pattern) ? ctx.maxSets : ctx.isoSets + 1), cap = g => Math.min(t[g].mrv, t[g].hi + 0.75) + 1e-9;
   for (const d of program.days) for (let pass = 0; pass < 2; pass++) {
     for (const it of d.items.filter(x => x.kind === "lift" && x.sets === 1 && !x.rehab)) {
-      const v = weeklySets(program), step = it.superset ? it.perSet * 0.65 : it.perSet;
+      const v = weeklySets(program), step = SP.setCost(it);
       // The second set may pass a muscle's weekly target by a set (never what it recovers from): a lone set is the worse outcome.
       if (Object.entries(it.muscles).every(([g, k]) => !t[g] || v[g] + k <= Math.min(t[g].mrv, t[g].hi + 2) + 1e-9) && minutesOf(d) + step <= room(d) + 1e-9 && dayHasRoom(program, d, it.muscles, 1)) { it.sets = 2; continue; }
       if (it.essential || it.name === NEUTRAL_WRIST_PUSH) continue;
@@ -1234,7 +1258,12 @@ export function fitTime(day, lim, program = null) {
   const over = () => minutesOf(day) > lim + 1e-9, lifts = () => day.items.filter(it => it.kind === "lift");
   const most = xs => xs.sort((x, y) => y.sets - x.sets)[0];
   const cut = x => { if (!x) return false; x.sets--; return true; };
-  const drop = i => { if (i < 0) return false; day.items.splice(i, 1); return true; };
+  const drop = i => {
+    if (i < 0) return false;
+    const [gone] = day.items.splice(i, 1);
+    if (gone.kind === "lift") { (day.cut ||= []).push(gone.name); SP.settlePairs(day.items); }
+    return true;
+  };
   // First, sets nobody needs: a lift whose every muscle stays above its weekly floor without that set, keeping
   // push:pull at 2:3 or better.
   const spare = () => {
