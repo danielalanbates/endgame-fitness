@@ -5,6 +5,12 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.8.1] - 2026-12-24: Changing a set's rating keeps the timer running
+
+### Fixed
+- Taking a finished set back to change its RIR or RPE, then tapping Done again, leaves the rest timer running where it was instead of starting it over.
+- A set rated a second time is not counted twice toward reps, volume or XP.
+
 ## [8.8.0] - 2026-12-24: Reps left on every lift, plus and minus effort buttons, weights you own
 
 ### Changed

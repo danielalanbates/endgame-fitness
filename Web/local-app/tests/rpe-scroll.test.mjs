@@ -67,3 +67,24 @@ test("an RPE pick finishes the set without jumping to the next exercise", () => 
   assert.match(done, /el\._stay = true/);
   assert.ok(readFileSync(new URL("../sw.js", import.meta.url), "utf8").includes("'scroll-anchor.mjs'"), "saved for offline use");
 });
+
+test("changing a finished set's RIR or RPE leaves the rest and exercise timers alone", () => {
+  const src = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
+  const toggle = src.slice(src.indexOf("  toggleSet(el) {"), src.indexOf("  usePrev(el) {"));
+  assert.match(toggle, /const again = !s\.completed && !!s\.completedAt;/);
+  assert.match(toggle, /if \(!el\._quiet && !again\) afterSetRest/);
+  assert.doesNotMatch(toggle, /stopRest\(|stopWork/, "taking a set back never stops a timer");
+  for (const name of ["setRirStep", "setRpeStep", "exEffortStep"]) {
+    const start = src.indexOf(`  ${name}(el) {`), body = src.slice(start, src.indexOf("\n  },", start));
+    assert.ok(start > 0, name);
+    assert.doesNotMatch(body, /startRest|stopRest|toggleSet|stopWork/, `${name} only changes the number`);
+  }
+});
+
+test("a re-rated set is not counted twice", () => {
+  const src = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
+  const toggle = src.slice(src.indexOf("  toggleSet(el) {"), src.indexOf("  usePrev(el) {"));
+  assert.match(toggle, /if \(!again\) s\.completedAt = Date\.now\(\)/);
+  assert.match(toggle, /const gain = again \|\|/);
+  assert.match(toggle, /if \(!e\.ramp && !again\) \{ a\.vol \+=/);
+});

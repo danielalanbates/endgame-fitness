@@ -802,21 +802,22 @@ Object.assign(actions, {
   },
   toggleSet(el) {
     const [a, e, s] = exSet(el);
+    const again = !s.completed && !!s.completedAt; // finished before and taken back: this is a change of its rating, not a new set
     s.completed = !s.completed;
     if (!s.completed) defuseAutoFinish(); // taking a set back reopens the workout: the save countdown stops
     if (s.completed) {
-      s.completedAt = Date.now();
+      if (!again) s.completedAt = Date.now(); // a re-rated set keeps the time it was first finished
       const target = e.sets.find(x => !x.completed)?.reps || e.targetRepMin || s.reps;
-      if (s.reps >= target && s.reps > 0) { a.combo = a.comboKey === e.id || a.comboKey == null ? a.combo + 1 : 1; a.comboKey = e.id; } else { a.combo = 0; a.comboKey = null; }
-      const gain = e.tracking === "timed" || e.ramp ? 0 : R.setXPEstimate(a.vol, a.reps, s.weight || 0, s.reps || 0); // holds and ramp-up sets earn no XP, but still get the pop and the sound
-      if (!e.ramp) { a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; }
+      if (again) { /* a re-rated set counted its reps, volume and XP the first time */ } else if (s.reps >= target && s.reps > 0) { a.combo = a.comboKey === e.id || a.comboKey == null ? a.combo + 1 : 1; a.comboKey = e.id; } else { a.combo = 0; a.comboKey = null; }
+      const gain = again || e.tracking === "timed" || e.ramp ? 0 : R.setXPEstimate(a.vol, a.reps, s.weight || 0, s.reps || 0); // holds and ramp-up sets earn no XP, but still get the pop and the sound
+      if (!e.ramp && !again) { a.vol += (s.reps || 0) * (s.weight || 0); a.reps += s.reps || 0; }
       a.xp += gain;
       NV.haptic("tap", T().settings, { fromTap: true }); // a small tick on phones (iPhone too, see native.mjs)
       // The card stays open when the last set is ticked: the player folds it with the Done button below.
       // An AMRAP keeps adding rounds, so it never counts itself done.
       const exerciseDone = e.protocol !== "amrap" && e.sets.length > 0 && e.sets.every(x => x.completed);
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
-      if (!el._quiet) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
+      if (!el._quiet && !again) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // changing a finished set's RIR or RPE leaves the running timers alone // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
     if (s.completed) ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; // the Next mark follows where the player is working
     persist(); render();
