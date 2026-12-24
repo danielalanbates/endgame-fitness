@@ -138,6 +138,14 @@ export const CATALOG = [
   M({ name: "Nordic Curls", skill: "nordic", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, beginner: false, reps: "4-6", longevity: -1 }),
   M({ name: "Leg Extensions", pattern: "quadIso", gear: ["machine"], muscles: {"Quads": 1}, flags: ["Knee"] }),
   M({ name: "Wall Sits", pattern: "quadIso", gear: ["bodyweight"], muscles: {"Quads": 1}, reps: "45s" }),
+  // Rungs that only exist on a progression ladder (ladders.mjs): skill "ladder" is never ticked, so the generator never builds them on its
+  // own. They arrive when a player misses the minimum reps of a harder rung, or steps there from the workout card.
+  M({ name: "Wall Push-ups", skillOnly: true, skill: "ladder", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "10-15" }),
+  M({ name: "Knee Push-ups", skillOnly: true, skill: "ladder", pattern: "hPush", gear: ["bodyweight"], muscles: {"Chest": 1, "Triceps": 0.5, "Shoulders": 0.5}, reps: "8-15" }),
+  M({ name: "Feet-Elevated Pike Push-ups", skillOnly: true, skill: "ladder", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, beginner: false, flags: ["Shoulder", "Wrist"], reps: "5-10", longevity: -1 }),
+  M({ name: "Freestanding Handstand Push-ups", skillOnly: true, skill: "ladder", pattern: "vPush", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Triceps": 0.5}, heavy: true, beginner: false, flags: ["Shoulder", "Wrist", "Neck"], reps: "1-5", longevity: -1 }),
+  M({ name: "Pull-up Negatives", skillOnly: true, skill: "ladder", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], reps: "3-5" }),
+  M({ name: "Box Pistol Squats", skillOnly: true, skill: "ladder", pattern: "squat", gear: ["bodyweight"], muscles: {"Quads": 1, "Glutes": 0.5}, beginner: false, flags: ["Knee", "Ankle"], reps: "4-8" }),
 ];
 const ORDER = new Map(CATALOG.map((m, i) => [m.name, i]));
 

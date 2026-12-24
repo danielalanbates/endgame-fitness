@@ -6,12 +6,15 @@
 //  2. Substitutes: picking the same "Find substitute" option twice for a lift makes it permanent, if the engine approves.
 //  3. Extra sets: adding sets to a lift in two workouts adds one set to it (up to +2), only while the muscle stays under
 //     its weekly limit (MRV).
+//  4. Ladders: missing the minimum reps on a bodyweight or skill move steps it to an easier rung; earning the top of the range
+//     twice in a row on that rung steps it back up (ladders.mjs has the rules).
 // Learned swaps are re-applied after a rebuild when they are still approved. Nothing the player does can push a muscle
 // past its limit, add a lift that loads a marked injury, or use equipment they don't have.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
+import * as LD from "./ladders.mjs";
 
 const IMPL = /\b(barbell|dumbbells?|kettlebells?|cable|band(ed)?|bodyweight|machine|smith|ez|e-z|bar)\b/g;
 const tokens = n => new Set(n.toLowerCase().replace(IMPL, " ").replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean).map(w => w.replace(/(es|s)$/, "")));
@@ -34,7 +37,7 @@ export const basicallySame = (a, b) => {
   return (b.muscles?.[ta] || 0) >= 0.5 && (a.muscles?.[tb] || 0) >= 0.5;
 };
 
-export const freshPrefs = () => ({ subs: {}, extraSets: {}, learnedSwaps: [], log: [] });
+export const freshPrefs = () => ({ subs: {}, extraSets: {}, learnedSwaps: [], ladder: {}, log: [] });
 const done = e => (e.sets || []).filter(s => s.completed).length;
 
 /** Learns from a finished workout. Returns { program, prefs, notes }. Never mutates its inputs. */
@@ -78,6 +81,20 @@ export function learnFromWorkout(program, active, prefsIn, now = Date.now()) {
     p = structuredClone(p); const it2 = p.days[at[0]].items[at[1]];
     it2.sets += 1; it2.addedSets = (it2.addedSets || 0) + 1; p.audit = PG.auditProgram(p); prefs.extraSets[k] = 0;
     learned(`You keep adding sets to ${e.name}: it now has ${it2.sets} sets (still under your weekly limit).`, "sets");
+  }
+  // 4. Easier and harder rungs (ladders.mjs): missing the minimum reps steps a move down for the next workouts; two workouts at the
+  //    top of the range on an easier rung step it back up toward the move the program built.
+  for (const e of ex.filter(x => x.planned && x.baseName && !x.swappedFrom)) {
+    const at = PM.findLift(p, e.baseName, di); if (!at) continue;
+    const root = PM.ladderRoot(p.days[at[0]].items[at[1]]);
+    const r = LD.stepAfter(e.baseName, LD.judge(e), prefs.ladder[root] || null, { ok: n => PM.rungOk(p, n) });
+    if (r.to) {
+      const before = p; p = PM.setRung(p, root, r.to);
+      if (p === before) continue;
+      learned(r.reason === "missed" ? `You were short of ${e.targetRepMin} reps on most sets of ${e.baseName}, so your next workouts use ${r.to} until you hit the range.`
+        : `You hit the top of the range on ${e.baseName} two workouts in a row, so it steps up to ${r.to}.`, "ladder");
+    }
+    if (r.state) prefs.ladder[root] = r.state; else delete prefs.ladder[root];
   }
   return { program: p, prefs, notes };
 }

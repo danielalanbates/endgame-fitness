@@ -1,6 +1,6 @@
 {
   "name": "endgame-fitness",
-  "version": "8.10.0",
+  "version": "8.11.0",
   "private": true,
   "type": "module",
   "description": "Endgame Fitness — super-customized adaptive strength programming + live social game layer (Web PWA, Cloudflare Pages + D1).",

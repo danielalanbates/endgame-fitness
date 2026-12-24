@@ -9,6 +9,7 @@ import * as RH from "./rehab.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as GY from "./gymnastics.mjs";
+import { variantFlags } from "./variants.mjs";
 import * as J from "./joints.mjs";
 import { LANDMARKS, coachContext, prescribe, state as coachState } from "./smart-coach.mjs";
 import { planFor, parseTarget, newId } from "./plan-text.mjs";
@@ -1756,6 +1757,7 @@ export function injuryFlags(name) {
   const out = new Set([...(m?.flags || []), ...(EXTRA_FLAGS[name] || [])]);
   if (!m) for (const [rx, areas] of KEYWORD_FLAGS) if (rx.test(name)) areas.forEach(a => out.add(a));
   if (!m) { const drill = GY.drillRow(name); if (drill) drill.row[4].forEach(a => out.add(a)); eventFlags(name).forEach(a => out.add(a)); }
+  if (!m) variantFlags(name).forEach(a => out.add(a)); // dumbbell, kettlebell and odd-object power variants (variants.mjs)
   if (loadsElbow(name, m)) out.add("Elbow");
   if (loadsHead(name, m)) out.add("Head");
   if (loadsRibs(name, out)) out.add("Ribs");

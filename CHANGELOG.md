@@ -5,6 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.11.0] - 2026-12-24: Easier and harder versions, warm-ups before heavy lifts, more variants, a speed for every lift
+
+### Added
+- Bodyweight and skill moves have easier and harder versions. Handstand push-up runs from wall push-ups through incline pike, pike and feet-elevated pike push-ups to wall and then freestanding handstand push-ups; push-ups, pull-ups, bodyweight rows, squats, split squats, hanging core, hamstring curls and glute bridges have their own steps.
+- When most sets of a move end below the bottom of its rep range, the next workouts use the easier version until you hit the range. Two workouts in a row at the top of the range step it back up toward the move your program was built with.
+- The exercise menu has Easier and Harder, which change this workout and every one after it. An easier version shows which move it is building back to.
+- Power movements have other versions to pick from: dumbbell and kettlebell clean and jerks, single-arm and double dumbbell or kettlebell push presses, dumbbell and kettlebell snatches, sandbag clean and press, and more for the log, stones and carries. Each has a How To.
+- Heavy lifts never start cold. Clean and jerks, snatches, strongman events and any loaded lift of 5 reps or fewer get warm-up sets above them; sets of 1 to 3 build up in five small jumps.
+- Every exercise shows how fast to move: Slow, Medium, Fast, Explosive or Hold, with one plain line ("Lower under control, then drive up as fast as you can"). Power work is explosive, curls and raises are slow, holds are held, and the big lifts follow your top goal (strength and sport drive up fast; muscle, longevity and age 55+ stay controlled). It shows on the exercise card, the circuit card and in How To. The In-depth coaching "How to move" line uses the same speed.
+
+### Changed
+- Find Substitute and the circuit move swap show one straight list of the moves that fit. Searching every exercise is gone.
+- The angle column shows only where the angle changes the exercise: incline, decline, wall and pike push-ups, rows under a bar or straps, incline and decline bench work and back extensions. Pull-ups, squats, dips and other moves no longer ask for one.
+
 ## [8.10.0] - 2026-12-24: Why each exercise is in your plan, and how to move
 
 ### Added

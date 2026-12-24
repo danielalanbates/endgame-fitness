@@ -25,7 +25,8 @@ export const rampTarget = name => (RAMP.exec(String(name || ""))?.[1] || "").tri
  */
 export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps = 8 } = {}) {
   const w = Number(workWeight);
-  const steps = [[0.5, Math.max(5, reps)], [0.7, 5], [0.85, 3]];
+  // Heavy sets of 1 to 3 (a 2-rep clean and jerk, a heavy single): more, smaller jumps, so the last warm-up set is close to the work.
+  const steps = reps <= 3 ? HEAVY_STEPS : [[0.5, Math.max(5, reps)], [0.7, 5], [0.85, 3]];
   if (!(w > 0)) return steps.map(([, r]) => ({ reps: r, weight: 0 }));
   const bar = implement === "barbell" ? barLb(unit) : 0;
   const out = [];
@@ -38,6 +39,42 @@ export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps 
   if (out.length) return out;
   if (bar) return w > bar ? [{ reps: 5, weight: bar }] : []; // the lift itself starts at the empty bar: nothing lighter to load
   return [{ reps: 5, weight: roundToLoadable(w * 0.6, unit, implement) }];
+}
+
+const HEAVY_STEPS = [[0.4, 5], [0.55, 3], [0.7, 2], [0.8, 1], [0.9, 1]];
+
+/** Names that are trained with a barbell (for the empty-bar floor) when the exercise carries no implement of its own. */
+const BARBELL_WORDS = /barbell|\bbar\b|clean|snatch|jerk|push press|log|axle|deadlift|squat|bench|zercher/i;
+/** The implement a lift is loaded with, guessed from its name when the exercise does not say. */
+export function implementOf(ex) {
+  if (ex?.implement) return ex.implement;
+  const n = String(ex?.name || "");
+  if (/dumbbell/i.test(n)) return "dumbbell";
+  if (/kettlebell/i.test(n)) return "kettlebell";
+  if (/cable|machine/i.test(n)) return "machine";
+  if (/sandbag|stone|keg|yoke|farmer/i.test(n)) return "dumbbell"; // odd objects: no bar to start from, small steps
+  return BARBELL_WORDS.test(n) ? "barbell" : "dumbbell";
+}
+/**
+ * True when an exercise is heavy enough that it should never start cold: a power movement (Olympic lift or strongman event) done for
+ * reps, or a loaded lift whose top of range is 5 or fewer. Daniel (2026-12-24): "It needs to build in warm-ups for things like clean
+ * and jerk. The user cannot just go straight into a 2-rep max." Timed work, bodyweight work, warm-ups and circuits are left alone.
+ */
+export function needsRamp(ex) {
+  if (!ex || ex.ramp || ex.kind === "warmup" || ex.kind === "metcon" || ex.targetSeconds || /^\s*warm-?up\s*:/i.test(ex.name || "")) return false;
+  if ((ex.tracking && ex.tracking !== "weighted") || /^\s*(skill|rehab)\s*:/i.test(ex.name || "")) return false; // bodyweight drills and skill practice build differently
+  const top = Number(ex.targetRepMax) || Number(ex.targetRepMin) || 0;
+  if (!(top > 0) || top > 5) return false;
+  if (ex.kind === "power") return true;
+  return (!ex.kind || ex.kind === "lift") && (ex.sets || []).some(s => Number(s.weight) > 0);
+}
+/**
+ * The names of the heavy lifts in a freshly built workout that have no ramp-up line yet (in workout order). The caller adds a
+ * "Warm-up: Ramp-up Sets for X" line for each, and placeRamps turns it into sets above the lift.
+ */
+export function missingRamps(exercises) {
+  const have = new Set(exercises.map((e, i) => (isRampName(e?.name) ? rampLiftIndex(exercises, i) : -1)).filter(j => j >= 0));
+  return exercises.filter((e, j) => needsRamp(e) && !have.has(j)).map(e => e.name);
 }
 
 /** The exercise a ramp-up line is for: the first lift after it whose name matches the target. */
@@ -61,12 +98,13 @@ export function placeRamps(exercises, { unit = "lb" } = {}) {
   for (const i of ramps) {
     const e = exercises[i], j = rampLiftIndex(exercises, i); if (j < 0) continue;
     const lift = exercises[j], first = (lift.sets || []).find(s => s.weight > 0);
-    const implement = lift.implement || (/dumbbell/i.test(lift.name) ? "dumbbell" : /kettlebell/i.test(lift.name) ? "kettlebell" : /cable|machine/i.test(lift.name) ? "machine" : "barbell");
+    const implement = implementOf(lift);
     const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8 });
     if (!sets.length) { drop.push(e); continue; }
-    Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, implement, restOverride: 45,
+    Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, implement, restOverride: sets.length > 3 ? 60 : 45,
       sets: sets.map(s => ({ reps: s.reps, weight: s.weight, completed: false })),
-      coachNote: first ? `Easy sets on the way to ${fmtWeight(first.weight, unit)}.` : `2 or 3 easy sets before ${lift.name}.` });
+      coachNote: sets.length > 3 ? (first ? `Build up in small jumps to ${fmtWeight(first.weight, unit)}: smooth, fast reps, never a grind.` : `Build up in small jumps before ${lift.name}: smooth, fast reps, never a grind.`)
+        : first ? `Easy sets on the way to ${fmtWeight(first.weight, unit)}.` : `2 or 3 easy sets before ${lift.name}.` });
     e.sets0 = e.sets.length;
     pairs.push([e, lift]);
   }

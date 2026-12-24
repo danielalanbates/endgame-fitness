@@ -86,5 +86,5 @@ test("the workout screen offers the swap on circuit blocks and Find Substitute o
   assert.match(src, /data-act="swapMove"/);
   assert.match(src, /swapMovePick/);
   assert.match(src, /<button data-act="swapActive" data-ei="\$\{ei\}">Find Substitute…<\/button>/, "no warm-up exception in the menu");
-  assert.match(src, /anySearch\("swapAnyPick"/, "any exercise can be picked as a substitute");
+  assert.doesNotMatch(src, /anySearch|swapAnyPick|Search all exercises/, "Find Substitute is a straight list, with no search of every exercise (Daniel, 2026-12-24)");
 });

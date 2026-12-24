@@ -203,4 +203,8 @@ endgamefitness.app and open on GitHub.
 
 35. (Done 8.9.0) Short on Time: a day on Workouts can be cut to a picked number of minutes for today only, keeping main lifts and their ramp-up sets, pairing the rest and shortening rests (`short-on-time.mjs`, `Docs/SHORT_ON_TIME.md`). Next: remember the last pick, offer it from the Program tab and the missed-day card, a real-phone check.
 
+36. (Done 8.11.0) Progression ladders (`ladders.mjs`): a missed minimum steps a bodyweight or skill move to an easier rung on every day, two top-of-range workouts step it back up, Easier/Harder in the exercise menu. Power-movement variants (`variants.mjs`) give Find Substitute a straight list (no search). Heavy lifts get ramp-up sets (`ramp.mjs` `missingRamps`). Next: ladders for loaded lifts (weight already progresses them), a program-level swap for circuit moves, and asking Daniel whether two earned workouts is the right bar.
+
+37. (Done 8.11.0) Speed guide on every exercise (`speed-guide.mjs`, also the speed behind the In-depth coaching "How to move" line in `tempo.mjs`) and angle column only where the angle matters (`body-angle.mjs`). Possible next: let the player tune the speed per lift, or show the speed on the Workouts preview list.
+
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.
