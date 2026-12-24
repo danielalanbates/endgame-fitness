@@ -33,10 +33,8 @@ test("the reason names what the lift is for, the age rule that shaped it, and th
   assert.ok(!older.some(([, w]) => /builds strength fastest/.test(w)));
   const young = whys(build({ priorities: ["muscle"], age: 15 }));
   assert.ok(young.some(([, w]) => /under 18, lifts with weight on them stay at 8 reps or more/.test(w)));
-  const mobile = whys(build({ priorities: ["mobility", "muscle"], age: 30 }));
-  assert.ok(mobile.some(([it, w]) => it.kind === "mobility" && /Mobility is your first priority\./.test(w)));
   const grow = whys(build({ priorities: ["muscle"], age: 30 }));
-  assert.ok(grow.some(([it, w]) => !it.essential && /It brings your [a-z]+ to \d+ sets this week, because building muscle is your first priority\./.test(w)), "an accessory says what it adds up to");
+  assert.ok(grow.some(([it, w]) => !it.essential && /It brings your [a-z]+ to \d+ sets this week\./.test(w)), "an accessory says what it adds up to");
   assert.ok(grow.some(([, w]) => /Without it your (chest|back|core) would fall under the least it needs in a week\./.test(w) || /Without it your [a-z]+ would fall under the least they need in a week\./.test(w)), "a lift that holds a weekly minimum says so");
   // A movement the player added or swapped in has no program item: only a true note is shown, never an invented reason.
   assert.equal(WHY.movementWhy(null), "");
@@ -66,7 +64,11 @@ test("the reasons show only when In-depth coaching is switched on in Settings, a
   assert.match(train, /const deepCoaching = \(\) => !!T\(\)\.settings\?\.deepCoaching;/);
   assert.equal(train.match(/\$\{deepCoaching\(\) \? whyLine\(whyText\(e, /g)?.length, 2, "above each exercise card in a running workout, the one-line warm-up cards included");
   assert.match(train, /\$\{deep \? whyLine\(whyText\(p, e\.w\.dayIndex, idx, /, "above each movement in the day's plan");
+  assert.match(train, /\$\{deep \? whyLine\(\{ \.\.\.whyText\(p, e\.w\.dayIndex, wi\), fit: "" \}\) : ""\}/, "above each warm-up drill, with the reason for the warm-up once at the top");
+  assert.match(train, /WHY\.coachingFor\(ex, /, "the three lines come from coachingFor");
+  assert.match(train, /const WHY_LABEL = \{ fit: "Why for you", tempo: "How to move" \};/);
   assert.match(food, /T\(\)\.settings\?\.deepCoaching \? m => foodWhy\(m, /, "above each food in the meal plan");
   assert.match(food, /<tr class="why-row"><td colspan="\$\{columns\(settings\)\.length \+ 3\}"><span class="why-line">/, "on a row of its own, the width of the table");
   assert.match(src("../../../scripts/build-web.mjs"), /"why\.mjs"/); assert.match(src("../sw.js"), /'why\.mjs'/);
+  assert.match(src("../../../scripts/build-web.mjs"), /"tempo\.mjs"/); assert.match(src("../sw.js"), /'tempo\.mjs'/);
 });

@@ -1069,6 +1069,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .why-line { display: block; margin: 0 0 3px; color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.35; text-wrap: pretty; }
 .card.ex > .why-line { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .card.ex.compact-warm > .why-line { margin: 2px 0; padding-bottom: 0; border-bottom: 0; font-size: .74rem; }
+.why-line .why-part { display: block; } .why-line .why-part + .why-part { margin-top: 3px; }
+.why-line .why-label { color: var(--text); font-weight: 600; font-size: .72rem; letter-spacing: .02em; text-transform: uppercase; margin-right: 4px; }
+.wk-warm-why { padding-top: 0; }
 .nut-table tr.why-row td { padding: 8px 4px 0; border-bottom: 0; } .nut-table tr.why-row .why-line { margin: 0; }
 .wk-plan-list .ex-why { display: block; margin-top: 2px; color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.3; }
 
