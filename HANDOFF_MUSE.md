@@ -148,6 +148,8 @@ endgamefitness.app and open on GitHub.
 
 0. (Open, 8.1.0) Showing how a program was built without burying the player: `Docs/TRANSPARENCY_IDEAS.md` (13 ideas, a first slice, three questions for Daniel). Nutrition aims and the food-to-training note: `Web/local-app/diet-goals.mjs` and the 8.1.0 entry in `Docs/STATUS.md`.
 
+0b. (Done 8.10.0) Every movement says why it was picked for the goal and ranked priorities, and how to move (pause, speed, stop or keep going): `why.mjs` `coachingFor`/`fitLine`, `tempo.mjs`, the 8.10.0 entry in `Docs/STATUS.md`. Next: feed the ladders thread's per-lift speed guide into `tempoLine` as `speed`; tune `AFFINITY` with a coach; show the fit line on the Program page too, not only Workouts. Rule to keep: the pause wording must come from the same `pause` flag or `pauseFor` that drives the "Pause each rep" chip.
+
 1. (Done 7.6.0) Duel and social-achievement XP credited to the hero: `GET social/xp` + client `creditSocialXp` (credits only the increase on sign-in). Next: credit it mid-session too, and season XP if wanted.
 2. First-session weight calibration for lifts without a 5RM; scale the next mesocycle from logged RIR.
 3. (Done 7.9.2) Block, report, rate limits and quarantine exist; quarantine counts only reporters at least 7 days old. Reports are reviewed by hand (`Docs/MODERATION.md`). Next: an appeal path, if Daniel wants one.
