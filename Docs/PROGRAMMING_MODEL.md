@@ -96,6 +96,10 @@ Each week is prescribed with `weekForMeso`: sets × the week's volume factor, wi
 `auditProgram` adapts the v7 science audit (main@682a997, `science.mjs`): volume vs floors/caps 30% (groups the #1 priority covers weigh double and a miss there costs quadratically), frequency (2×/week) 15%, push:pull and quad:posterior balance 15%, injury safety 15%, recovery (back-to-back calendar days hitting the same region hard, deload present) 10%, priority fit for the top three 15% (at 55+, a heavy-intensity day counts as strength work because joint-safe rules forbid sets under 8 reps).
 Test grids: 60/90-min sessions, all 42 priority pairs × ages 25/45/62 × 2-7 days × three gear levels: ≥ 90 except 2-3 bodyweight days at 55+ (≤ 1%). `science.mjs` itself is run as an independent cross-check on muscle/strength-first programs (3+ days, 60+ min): ≥ 90 in ≥ 90% of cases, minimum ≥ 75 (it scores every program against whole-body hypertrophy landmarks and rep-range undulation, so time-limited and 55+ joint-safe weeks land at 79-89).
 
+## Sweep
+
+`npm run sweep` (`scripts/sweep-programs.mjs [count] [seed]`) builds programs from random answers and sorts what it finds into rules that must hold (it exits 1 on any), findings that are allowed but counted, and expected ones. `DUMP="text of a check"` prints the answers behind each failure. 8.3.0 and 8.4.0 measure 98.3% clean on seed 7.
+
 ## Known gaps
 
 - (8.3.0) A muscle group that injuries and equipment together rule out is not scored against: the audit says "nothing this week. No lift for it fits your injuries and equipment right now." (`trainable`). At 55+ a group with no joint-safe lift gets the gentlest allowed lift at 8 reps or more (`pick` in `smart-planner.mjs`).

@@ -1,19 +1,19 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 // D1 handlers for /api/endgame/social/*.
 // Scores are always recomputed from stored workout logs, never trusted from clients.
-import { unpackState } from "./state-store.mjs";
-import { byId } from "./endgame-engine.mjs";
 import { publicName } from "./names.mjs";
+import { BadRequest } from "./errors.mjs";
+import { loadPlayers, loadSummaries, patternOf } from "./summaries.mjs";
 import {
   KUDOS, BOARD_METRICS, CHALLENGE_REWARD_XP, WEEK_SECS,
-  weekStart, weeklyScores, rankBoard, resolveChallenge, feedEvents,
+  weekStart, weeklyScores, rankBoard, resolveChallenge,
   auditSessions, dotsCoefficient, achievementProgress, weeklyQuests, DEFAULT_BODYWEIGHT_KG, ACHIEVEMENTS,
 } from "./social.mjs";
 
-export const patternOf = (id) => byId(id)?.pattern || "";
+export { patternOf };
 const q = (db, sql, ...args) => db.prepare(sql).bind(...args);
-const fail = (msg) => { throw Error("Invalid " + msg); };
-const FEED_DAYS = 14, KUDOS_PER_DAY = 200;
+const fail = (msg) => { throw new BadRequest("Invalid " + msg); };
+const KUDOS_PER_DAY = 200;
 export const REPORT_REASONS = ["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"];
 const REPORTS_PER_DAY = 20;
 export const FLAG_REPORTERS = 3, FLAG_DAYS = 30;
@@ -46,10 +46,25 @@ async function blockedByIds(db, user) {
 export async function blockedPair(db, a, b) {
   return !!(await q(db, "SELECT 1 AS x FROM ef_blocks WHERE (blocker=? AND blocked=?) OR (blocker=? AND blocked=?)", a, b, b, a).first());
 }
-/** Abuse-flagged accounts: reported by 3+ distinct players (accounts at least MIN_REPORTER_AGE_DAYS old) in the last 30 days. Quarantined from feeds and boards. */
+/**
+ * Accounts hidden from other players' feeds and boards. Either reported by 3+ distinct players (accounts at least
+ * MIN_REPORTER_AGE_DAYS old) in the last 30 days, or paused by a person who read the reports. A person's 'clear' sets
+ * aside every report and pause made up to that moment (ef_moderation, Docs/MODERATION.md).
+ */
 export async function flaggedIds(db, epoch) {
-  const { results } = await q(db, "SELECT r.target_id AS id FROM ef_reports r JOIN ef_accounts a ON a.id=r.reporter WHERE r.target_id IS NOT NULL AND r.created_at>? AND a.created_at<=? GROUP BY r.target_id HAVING COUNT(DISTINCT r.reporter)>=?", epoch - FLAG_DAYS * 86400, epoch - MIN_REPORTER_AGE_DAYS * 86400, FLAG_REPORTERS).all();
+  const CLEARED = "COALESCE((SELECT MAX(c.created_at) FROM ef_moderation c WHERE c.user_id=%ID% AND c.action='clear'),0)";
+  const { results } = await q(db, `SELECT r.target_id AS id FROM ef_reports r JOIN ef_accounts a ON a.id=r.reporter
+      WHERE r.target_id IS NOT NULL AND r.created_at>? AND a.created_at<=? AND r.created_at>${CLEARED.replace("%ID%", "r.target_id")}
+      GROUP BY r.target_id HAVING COUNT(DISTINCT r.reporter)>=?
+    UNION SELECT m.user_id AS id FROM ef_moderation m
+      WHERE m.action='pause' AND m.user_id IS NOT NULL AND (m.until IS NULL OR m.until>?) AND m.created_at>${CLEARED.replace("%ID%", "m.user_id")}`,
+    epoch - FLAG_DAYS * 86400, epoch - MIN_REPORTER_AGE_DAYS * 86400, FLAG_REPORTERS, epoch).all();
   return new Set(results.map((r) => r.id));
+}
+/** Is this account's chosen name held back by a person's decision? While it is, the player cannot choose another. */
+export async function nameHeld(db, user, epoch) {
+  return !!(await q(db, `SELECT 1 AS x FROM ef_moderation m WHERE m.user_id=? AND m.action='rename' AND (m.until IS NULL OR m.until>?)
+    AND m.created_at>COALESCE((SELECT MAX(c.created_at) FROM ef_moderation c WHERE c.user_id=m.user_id AND c.action='clear'),0)`, user, epoch).first());
 }
 async function accountExists(db, id) {
   return !!(await q(db, "SELECT 1 AS x FROM ef_accounts WHERE id=?", id).first());
@@ -65,6 +80,22 @@ export async function listBlocks(db, user) {
   const { results } = await q(db, "SELECT b.blocked AS id,a.display_name AS name,a.public_name AS chosen FROM ef_blocks b JOIN ef_accounts a ON a.id=b.blocked WHERE b.blocker=?", user).all();
   return { blocked: results.map((r) => ({ id: r.id, name: publicName(r.name, r.id, r.chosen) })).sort((a, b) => a.name.localeCompare(b.name)) };
 }
+/**
+ * The words the reporter was looking at: the player's name as shown, or the group's name and motto. Kept with the
+ * report, because either can be changed a minute later. Never anything the reporter could not see.
+ */
+async function seenAs(db, target, eventId) {
+  try {
+    const group = /^group:(.+)$/.exec(eventId || "");
+    if (group) {
+      const g = await q(db, "SELECT name,motto FROM ef_groups WHERE id=?", group[1]).first();
+      return g ? [g.name, g.motto].filter(Boolean).join(" / ").slice(0, 200) : null;
+    }
+    const who = target || (eventId ? eventId.slice(0, eventId.indexOf(":")) : "");
+    const a = who ? await q(db, "SELECT id,display_name,public_name FROM ef_accounts WHERE id=?", who).first() : null;
+    return a ? publicName(a.display_name, a.id, a.public_name) : null;
+  } catch { return null; }
+}
 export async function reportUser(db, user, body, epoch) {
   const reason = String(body.reason || "");
   if (!REPORT_REASONS.includes(reason)) fail("report: pick a reason.");
@@ -76,25 +107,22 @@ export async function reportUser(db, user, body, epoch) {
   const day = await q(db, "SELECT count(*) AS n FROM ef_reports WHERE reporter=? AND created_at>?", user, epoch - 86400).first();
   if (day.n >= REPORTS_PER_DAY) fail("report: daily report limit reached.");
   const id = crypto.randomUUID();
-  await q(db, "INSERT INTO ef_reports(id,reporter,target_id,event_id,reason,detail,created_at) VALUES(?,?,?,?,?,?,?)", id, user, target, eventId, reason, detail, epoch).run();
+  await q(db, "INSERT INTO ef_reports(id,reporter,target_id,event_id,reason,detail,created_at,seen) VALUES(?,?,?,?,?,?,?,?)", id, user, target, eventId, reason, detail, epoch, await seenAs(db, target, eventId)).run();
   return { ok: true, id };
 }
 export async function groupIds(db, user) {
   const { results } = await q(db, "SELECT m.user_id AS id FROM ef_group_members m WHERE m.group_id=(SELECT group_id FROM ef_group_members WHERE user_id=?)", user).all();
   return results.map((r) => r.id);
 }
-/** id -> {id,name,player,profile}; missing state yields player null. */
+/** id -> {id,name,player,profile} with the whole saved player, for the few places that need a player's full history. */
 async function loadPeople(db, ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const { results } = await q(db, `SELECT a.id,a.display_name,a.public_name,s.data,p.bodyweight_kg,p.sex FROM ef_accounts a
-    LEFT JOIN ef_state s ON s.user_id=a.id LEFT JOIN ef_social_profiles p ON p.user_id=a.id
-    WHERE a.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(ids)])).all();
-  for (const r of results) {
-    let player = null;
-    try { player = (await unpackState(r.data))?.players?.[0] || null; } catch {}
-    out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id, r.public_name), player, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
-  }
+  const { results } = await q(db, `SELECT a.id,a.display_name,a.public_name,p.bodyweight_kg,p.sex FROM ef_accounts a
+    LEFT JOIN ef_social_profiles p ON p.user_id=a.id WHERE a.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(ids)])).all();
+  const players = await loadPlayers(db, results.map((r) => r.id));
+  for (const r of results)
+    out.set(r.id, { id: r.id, name: publicName(r.display_name, r.id, r.public_name), player: players.get(r.id)?.player || null, profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" } });
   return out;
 }
 const scoresFor = (person, epoch) => person.player
@@ -111,27 +139,31 @@ export async function setProfile(db, user, body, epoch) {
   const bw = body.bodyweightKg == null ? null : Number(body.bodyweightKg);
   if (bw !== null && !(bw >= 30 && bw <= 300)) fail("bodyweight: use 30–300 kg.");
   const sex = body.sex === "f" ? "f" : body.sex === "m" || body.sex == null ? "m" : fail("sex.");
-  await q(db, "INSERT INTO ef_social_profiles(user_id,bodyweight_kg,sex,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET bodyweight_kg=excluded.bodyweight_kg,sex=excluded.sex,updated_at=excluded.updated_at",
-    user, bw === null ? null : Math.round(bw * 10) / 10, sex, epoch).run();
+  // The week's score is per bodyweight: the row it was kept in goes with the old bodyweight and is worked out afresh.
+  await db.batch([
+    q(db, "INSERT INTO ef_social_profiles(user_id,bodyweight_kg,sex,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET bodyweight_kg=excluded.bodyweight_kg,sex=excluded.sex,updated_at=excluded.updated_at",
+      user, bw === null ? null : Math.round(bw * 10) / 10, sex, epoch),
+    q(db, "DELETE FROM ef_summaries WHERE user_id=?", user),
+  ]);
   return { ok: true, profile: { bodyweightKg: bw === null ? null : Math.round(bw * 10) / 10, sex } };
 }
 
 // ------------------------------------------------------------ feed + kudos
 export async function feed(db, user, epoch) {
   const ids = [user, ...(await friendIds(db, user)), ...(await groupIds(db, user))];
-  const people = await loadPeople(db, ids);
+  const people = await loadSummaries(db, ids, epoch);
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
-  const since = (epoch - FEED_DAYS * 86400) * 1000;
   const events = [];
   for (const p of people.values()) {
-    if (!p.player) continue;
     // Your own posts always show; blocked (either direction) and quarantined accounts never do.
     if (p.id !== user && (blocked.has(p.id) || blockers.has(p.id) || flagged.has(p.id))) continue;
-    const mine = feedEvents(p.id, p.name, p.player, { sinceMs: since, patternOf, bodyweightKg: p.profile.bodyweightKg, nowMs: epoch * 1000 });
-    // Only your own posts carry their weight moved: a board value is that weight divided by bodyweight, so the two
-    // together would hand a friend's or groupmate's bodyweight to anyone who can see both.
-    if (p.id !== user) for (const e of mine) delete e.volumeKg;
-    events.push(...mine);
+    for (const e of p.feed) {
+      const mine = { ...e, name: p.name };
+      // Only your own posts carry their weight moved: a board value is that weight divided by bodyweight, so the two
+      // together would hand a friend's or groupmate's bodyweight to anyone who can see both.
+      if (p.id !== user) delete mine.volumeKg;
+      events.push(mine);
+    }
   }
   events.sort((a, b) => b.at - a.at);
   const top = events.slice(0, 100);
@@ -159,8 +191,7 @@ export async function kudos(db, user, body, epoch) {
   if (!allowed.has(owner)) fail("event: only friends and groupmates can react.");
   if (await blockedPair(db, user, owner)) fail("event: only friends and groupmates can react.");
   // Only a workout the feed shows can be reacted to: recent, already finished, with sets that passed the checks.
-  const person = (await loadPeople(db, [owner])).get(owner);
-  const shown = person?.player ? feedEvents(owner, person.name, person.player, { sinceMs: (epoch - FEED_DAYS * 86400) * 1000, patternOf, bodyweightKg: person.profile.bodyweightKg, nowMs: epoch * 1000 }) : [];
+  const shown = (await loadSummaries(db, [owner], epoch)).get(owner)?.feed || [];
   if (!shown.some((e) => e.id === `${owner}:${sessionId}`)) fail("event: workout not found.");
   const existing = await q(db, "SELECT emoji FROM ef_kudos WHERE event_id=? AND user_id=?", eventId, user).first();
   if (existing?.emoji === emoji) {
@@ -177,8 +208,6 @@ export async function kudos(db, user, body, epoch) {
 }
 
 // ------------------------------------------------------------ leaderboards
-/** Listed to strangers only when the save says so or says nothing; any other value (false, "false", 0) keeps the player off. */
-const isPublic = (player) => { const v = player?.port?.game?.isPublic; return v === undefined || v === null || v === true; };
 /** The public board shows the week's top 50 accounts, plus the viewer wherever they rank. */
 export const PUBLIC_BOARD_SIZE = 50;
 export async function leaderboard(db, user, scope, metric, epoch) {
@@ -186,13 +215,13 @@ export async function leaderboard(db, user, scope, metric, epoch) {
   if (!BOARD_METRICS.includes(metric)) fail("leaderboard metric.");
   const ids = scope === "friends" ? [user, ...(await friendIds(db, user))] : scope === "group" ? await groupIds(db, user) : [user, ...(await publicIds(db, epoch))];
   if (scope === "group" && !ids.length) return { scope, metric, week: weekStart(epoch), entries: [], inGroup: false };
-  const people = await loadPeople(db, ids);
+  const people = await loadSummaries(db, ids, epoch);
   const blocked = await blockedIds(db, user), blockers = await blockedByIds(db, user), flagged = await flaggedIds(db, epoch);
   const entries = [...people.values()]
     .filter((p) => p.id === user || (!blocked.has(p.id) && !blockers.has(p.id) && !flagged.has(p.id)))
     // "Public profile" off: friends and groupmates still see you, strangers don't.
-    .filter((p) => scope !== "public" || p.id === user || isPublic(p.player))
-    .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: scoresFor(p, epoch) }));
+    .filter((p) => scope !== "public" || p.id === user || p.isPublic)
+    .map((p) => ({ id: p.id, name: p.name, me: p.id === user, scores: p.scores }));
   // Others get the ranked number and the record count only. Volume next to volume per bodyweight would give away a bodyweight.
   let board = rankBoard(entries, metric).map((e) => (e.me ? e : { ...e, scores: { prs: e.scores.prs } }));
   if (scope === "public") {
@@ -203,10 +232,28 @@ export async function leaderboard(db, user, scope, metric, epoch) {
   return { scope, metric, week: weekStart(epoch), resetsAt: weekStart(epoch) + WEEK_SECS, entries: board, quarantined: flagged.has(user) };
 }
 
+// ------------------------------------------------------------ friends
+/** The friends list: accepted friends with their level and week, and the requests waiting in each direction. */
+export async function friendList(db, user, epoch) {
+  const { results } = await q(db, "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,a.public_name FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))", user, user, user).all();
+  const people = await loadSummaries(db, results.filter((r) => r.accepted).map((r) => r.id), epoch);
+  const friends = [], incoming = [], outgoing = [];
+  for (const row of results) {
+    const name = publicName(row.display_name, row.id, row.public_name);
+    if (!row.accepted) { (row.recipient === user ? incoming : outgoing).push({ id: row.id, name }); continue; }
+    const p = people.get(row.id);
+    friends.push({ id: row.id, name, ...(p?.life || { xp: 0, level: 1, sessions: 0, sets: 0 }), weeklyDays: p?.weeklyDays || 0, weeklySets: p?.weeklySets || 0 });
+  }
+  return { friends, incoming, outgoing, verified: false };
+}
+
 // ------------------------------------------------------------ past rival challenges
 // Friend duels were removed in 7.60.0: nobody can start or accept one now. Duels that were already running still
 // settle once their week ends (and stale pending ones close), so the XP they earned reaches socialXp below.
+const duelsClosed = new WeakSet(); // databases seen with no duel left open: none can be started, so none will be again
 async function settleChallenges(db, user, epoch) {
+  if (duelsClosed.has(db)) return;
+  if (!(await q(db, "SELECT 1 AS x FROM ef_challenges WHERE status IN ('pending','active') LIMIT 1").first())) { duelsClosed.add(db); return; }
   const current = weekStart(epoch);
   await q(db, "UPDATE ef_challenges SET status='declined' WHERE status='pending' AND week<?", current).run();
   const { results } = await q(db, "SELECT * FROM ef_challenges WHERE status='active' AND week<? AND (challenger=? OR opponent=?)", current, user, user).all();

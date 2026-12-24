@@ -10,6 +10,7 @@ test("closed group requires invitation and transfers ownership on account deleti
   sqlite.exec(readFileSync(new URL("../migrations/0003_guilds.sql",import.meta.url),"utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0010_groups.sql",import.meta.url),"utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0007_social_moderation.sql",import.meta.url),"utf8")); // blocks and reports: the member list and the open list read both
+  sqlite.exec("CREATE TABLE ef_moderation(id TEXT PRIMARY KEY, user_id TEXT, member TEXT, action TEXT NOT NULL, until INTEGER, created_at INTEGER NOT NULL)"); // a person's decisions: the open list reads them
   function prepare(sql,args=[]) {
     return {bind:(...a)=>prepare(sql,a),first:()=>sqlite.prepare(sql).get(...args),all:()=>({results:sqlite.prepare(sql).all(...args)}),run:()=>({meta:sqlite.prepare(sql).run(...args)})};
   }

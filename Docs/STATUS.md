@@ -3,7 +3,27 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://endgamefitness.app/ · Support: help@batesai.org
 
-Updated December 22, 2026.
+Updated December 24, 2026.
+
+## 2026-12-24: Server care: summary rows, limits, word check, moderation, deletion checks (8.4.0)
+
+- Daniel asked for a list of backend changes, then: "do everything except 12" (12 was the sign-in code fix in the batesai.org repo). This release is items 1, 3 to 11 and 15 of that list. Items 13 and 14 (generator) and item 2 (workouts as rows) follow in their own releases.
+- Summary rows (`Server/functions/_lib/summaries.mjs`, table `ef_summaries`, migration `0014_summaries_limits_and_moderation.sql`): `loadSummaries(db, ids, epoch)` returns each account's week score, lifetime totals, public flag and recent feed events. A row is trusted when its `revision` equals the save's, its `profile_at` equals the social profile's, and no workout dated ahead (`pending_at`) has come due; otherwise the save is unpacked once and the row rewritten. A row from an earlier week counts zero for this week without unpacking. `setProfile` also deletes the row. Leaderboard, feed, kudos check and the friends list (`Social.friendList`) use it. `loadPeople` (whole save) is left for achievements and old duels only.
+- Any write to `ef_state.data` outside `PUT state` must raise `revision`, or the row goes stale.
+- Stale copy (`[[path]].js` `PUT state`): on an account with `replaced_at`, a save is refused (400, `code: "replaced"`) unless the body carries `replaced` equal to it (8.4.0 app, `core.mjs` `saveOnce`) or its `port.updatedAt` is no older than `replaced_at` minus `STALE_COPY_SLACK` (one hour). This closes the gap noted in 8.3.0 for a device still running an older cached app. What it cannot catch: that old app, if the player edits their answers on it before it updates.
+- Errors (`errors.mjs`): `BadRequest` (400) and `TooMany` (429) are what a caller did; everything else is logged as `endgame api failed {ref, method, path, error, at}` and answered 500 with `ref`. The app shows "Reference: xxxxxxxx." (`core.mjs` `api`). Shared checks that throw a plain `Error` (`validateState`, `validatePainEvent`) are wrapped where they are called.
+- Limits (`limits.mjs`, table `ef_rate`): name 10 a day, friend requests 40 a day, friend list changes 200 a day, groups started 5 a day, other group actions 60 a day, blocks 100 a day, profile 60 an hour, food diary 900 an hour. Saves are counted on the `ef_state` row itself (`rate_hour`, `rate_n`, 1,200 an hour) so a save costs no second write. A counting fault lets the write through.
+- Words (`word-filter.mjs`): hashed lists, no word in plain text. `INSIDE` matches anywhere in a word, `WHOLE` only a whole word (for strings that are also parts of real names). Letters spaced out one or two at a time are read together. `wordHash("word")` gives the entry to add. Used by `chosenName`, `publicName` (first names), group create and the open-group list.
+- Moderation (`ef_moderation`, `scripts/moderate.mjs`): `pause`, `clear`, `rename`. `flaggedIds` is the report rule plus pauses, minus anything before the account's latest `clear`. `nameHeld` blocks `PUT social/name`. A pause follows a member who deletes and returns (`member`, `carryOver`). Reports keep `seen`.
+- Pain ids (`pain-api.mjs`): stored as `<account id>:<id>`; rows from before keep their plain id and are still listed, deduplicated and deletable.
+- Food diary size (`ef_nutrition_usage`, three triggers on `ef_nutrition_items`): totals follow every insert, update and delete; an account from before the table gets its row on its next save.
+- Retired features: `stateRewards` reads once per server instance which accounts hold a raid reward and skips the table for everyone else; `settleChallenges` stops once no duel is pending or active.
+- Deletion: `Server/tests/server-care.test.mjs` fills every table for one account, deletes it, and scans every column of every `ef_` table for its id, its member id and its names. The delete now names `ef_summaries`, `ef_rate`, `ef_ai_usage`, `ef_nutrition_usage`, `ef_group_members`, `ef_blocks` and `ef_membership_links` itself instead of leaning on cascades.
+- `migrate.mjs` remembers each table's columns for one run, so several new columns on one table cost one query (the free plan allows 50 a request).
+- Sweep: `scripts/sweep-programs.mjs` (`npm run sweep`), exits 1 on any rule that must hold or under 97.5% clean. Seed 7 today: 98.3% of 3,000, no rule broken. `tests/program-sweep.test.mjs` runs 400.
+- Checked: `npm test` 1,101 pass; headless Chrome against `npm run dev`, the 8.3.0 check again (28 of 28) and 8 new steps: a friend's workout on Friends, the board and the feed; a second workout showing at once; a refused word in a name and in a motto; the eleventh name change; a provoked server fault showing its reference.
+- Not checked: a real phone, Safari, a real sign-in, the live database (the migration runs on the preview before the merge), `npm run moderate` against production (it needs Daniel's Cloudflare login; its statements ran on the test database only).
+- Daniel's to confirm: the word list (short, hashed, see `word-filter.mjs`), the limit numbers, and that a pause follows a returning member like blocks and reports do.
 
 ## 2026-12-22: Names, deleted accounts, day limits, In-depth coaching (8.3.0)
 
