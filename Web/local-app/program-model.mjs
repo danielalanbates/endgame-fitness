@@ -196,7 +196,7 @@ export function refreshRehab(t, now = Date.now()) {
 export const rehabNews = e => {
   const area = e.area, stage = RH.STAGES[e.stage - 1]?.name;
   return e.change === "done" ? `${area} rehab finished. Your full program is back.`
-    : e.change === "up" ? (e.stage === 4 ? `${area} rehab: last stage. Your usual lifts are back at 60% and climb each week.` : `${area} rehab: on to ${stage}.`)
+    : e.change === "up" ? (e.stage === 4 ? `${area} rehab: last stage. Your usual lifts are back at ${Math.round(RH.RETURN_START * 100)}% and climb each week.` : `${area} rehab: on to ${stage}.`)
     : `${area} rehab: back to ${stage}. It got too sore, so this week is easier.${e.seeClinician ? " Have a clinician look at it." : ""}`;
 };
 /** Starts, restarts or replaces the rehab plan of one joint, ticks it as an injury when it isn't, and rebuilds around it. */
@@ -238,11 +238,13 @@ export function protections(t, now = Date.now()) {
   const stopped = [...PR.stopAreas(events, nowSec, opts), ...PR.stopAreas(events, h.boundary, opts)];
   const areas = [...new Set([...injuries, ...Object.keys(rehab), ...stopped, ...recent.filter(e => named(e) && e.area !== "Head").map(e => e.area)])]
     .filter(x => x !== "Other");
-  const why = x => (rehab[x] ? (RH.isBlocked(rehab[x]) ? "Rehab: see a clinician first" : `Rehab plan, stage ${rehab[x].stage} of 4`)
+  const why = x => (rehab[x] ? (RH.isBlocked(rehab[x]) ? "Rehab: see a clinician first"
+      : rehab[x].stage === 4 ? `Easing back in: ${Math.round(RH.returnShare(rehab[x], now) * 100)}% of your usual weights this week` : `Rehab plan, stage ${rehab[x].stage} of 4`)
     : injuries.includes(x) ? "Marked as an injury" : stopped.includes(x) ? "Held out after pain" : "Eased after pain");
   const single = [...new Map(recent.filter(e => !named(e)).map(e => [e.key, e])).values()];
-  return [...areas.map(x => ({ id: x, label: x, why: why(x) })),
-    ...single.map(e => ({ id: `lift:${e.key}`, label: e.exercise, why: lifts[e.key].level === "stop" ? "Held out after pain" : "Eased after pain" }))];
+  const easeable = x => RH.hasPlan(x) && !RH.isBlocked(rehab[x]) && rehab[x]?.stage !== 4;
+  return [...areas.map(x => ({ id: x, label: x, why: why(x), ease: easeable(x) })),
+    ...single.map(e => ({ id: `lift:${e.key}`, label: e.exercise, why: lifts[e.key].level === "stop" ? "Held out after pain" : "Eased after pain", ease: false }))];
 }
 /**
  * The player's choice to drop injury protection for these ids (from `protections`): un-ticks the area, ends its rehab plan,
@@ -264,6 +266,41 @@ export function cancelProtection(t, ids, now = Date.now()) {
   const labels = list.map(p => p.label);
   t.prefs ||= {}; t.prefs.log ||= [];
   t.prefs.log.unshift({ at: now, kind: "injury", text: `You cancelled injury protection for ${labels.join(", ")}. Moves it held back can return.` });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  if (generated) t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  return labels;
+}
+/** How easing an area back in would go for player `t`: { start, step, weeks } from the goal level (rehab.mjs EASE_RAMPS). */
+export function easeRamp(t) {
+  const r = RH.EASE_RAMPS[PH.holdLevel(t?.programming || {})] || RH.EASE_RAMPS.beginner;
+  return { ...r, weeks: RH.returnWeeks(r) };
+}
+/**
+ * The player's choice to bring an injured area back gradually instead of all at once (the injury guide). The area's rehab plan
+ * jumps to its last stage (Return) with a ramp set by the goal level: its usual lifts come back lighter and climb each week,
+ * pain of 5 or more takes it back a stage, and quiet check-ins finish it (rehab.mjs review, refreshRehab). Pain reported
+ * before now stops holding its lifts out; anything reported afterwards counts. Only areas with a rehab plan and no danger
+ * sign can be eased. Returns the labels eased.
+ */
+export function easeProtection(t, ids, now = Date.now()) {
+  const list = protections(t, now).filter(p => p.ease && ids.includes(p.id));
+  if (!list.length) return [];
+  const a = t.programming, before = t.customProgram, at = Math.floor(now / 1000), ramp = easeRamp(t);
+  const open = Math.floor(new Date(t.active?.startedAt ?? NaN).getTime() / 1000);
+  const mark = { at, checkins: open > 0 ? Math.min(at, open - 1) : at };
+  const rehab = { ...(a.rehab || {}) };
+  for (const { id } of list) {
+    const old = rehab[id];
+    rehab[id] = { sore: old?.sore || "mild", since: old?.since || "weeks", startedAt: old?.startedAt || now, stage: 4, stageAt: now,
+      back: old?.back || 0, scores: [], start: ramp.start, step: ramp.step };
+  }
+  t.programming = { ...a, injuries: [...new Set([...(a.injuries || []), ...list.map(p => p.id)])], rehab,
+    painCleared: { ...(a.painCleared || {}), ...Object.fromEntries(list.map(p => [p.id, mark])) } };
+  const generated = before?.source === "generated";
+  const after = buildFromAnswers(t, t.programming, now, { continueMeso: generated });
+  const labels = list.map(p => p.label);
+  t.prefs ||= {}; t.prefs.log ||= [];
+  t.prefs.log.unshift({ at: now, kind: "rehab", text: `You chose to ease ${labels.join(", ")} back in: its usual lifts start at ${Math.round(ramp.start * 100)}% and climb each week for about ${ramp.weeks} week${ramp.weeks === 1 ? "" : "s"}.` });
   t.prefs.log = t.prefs.log.slice(0, 20);
   if (generated) t.lastRebuild = { at: now, changes: explainChanges(before, after) };
   return labels;
@@ -638,10 +675,10 @@ export function implementOf(name, program) {
   return SP.usableGear(m, own)[0] || m.gear[0] || null;
 }
 /** Prescribed sets, eased back in when a joint is in its last rehab stage: 60% of what the lift was at before the
- *  return began, 10% more each week (rehab.mjs). Working from this week's lighter sets would shrink the weight again
- *  every session, so the share applies to the pre-return loads. */
+ *  return began, 10% more each week, or the plan's own ramp when the player eased it in from the injury guide (rehab.mjs).
+ *  Working from this week's lighter sets would shrink the weight again every session, so the share applies to the pre-return loads. */
 export function prescribeSets(ex, program, pos, opts = {}) {
-  // A joint in its last rehab stage: start from what this lift was at before the return began, at 60% and 10% more each week (rehab.mjs).
+  // A joint in its last rehab stage: start from what this lift was at before the return began, at its ramp's share (rehab.mjs returnShare).
   // Working from the lighter sets of this week instead would shrink the weight again every session.
   const ease = program?.rehab ? RH.easing(program.rehab, PG.injuryFlags(ex.baseName || ex.name), opts.now ?? Date.now()) : null;
   if (!ease) return prescribeFull(ex, program, pos, opts);

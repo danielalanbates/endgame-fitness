@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Ease Back In and a steady RPE pick (8.7.0)
+
+- Daniel's asks: "instead of just canceling a injury, the user has the option to ease it back in" and "I don't want the page to jump position after the user clicks RPE."
+- Ease Back In (`views-pain.mjs` `protectEaseAsk`/`protectEase`, `program-model.mjs` `easeProtection`): offered for a marked area or rehab plan that is not on red flags and not already in stage 4 (`ease` on each `protections()` entry; lifts held after pain have none, they come back when cancelled). It puts the area's rehab plan straight into stage 4 (Return) with the ramp for the player's level (`rehab.mjs` `EASE_RAMPS`, stored as `start`/`step` on the plan; `holdLevel` picks it), keeps the area ticked, marks old pain reports cleared like a cancel, rebuilds, and logs a "rehab" entry. The ramp length is `returnWeeks` (stage 4 now lasts `returnDays`, still 28 days for a plan without its own ramp). The usual check-in rules still apply: pain 5 or more steps back to stage 3; finishing needs the days, 3 sessions and two quiet reports.
+- Defaults are my call, Daniel's to overrule: beginner 60% +10%/week, intermediate 70% +10%, advanced 70% +15%, competitor 80% +20%.
+- RPE pick (`scroll-anchor.mjs`, `views-train.mjs` `holdRow`): `setRpe` and `exEffort` measure the set row (its "last time" button, then the card) before the set finishes, and an after-render hook scrolls the page (phone) or the content column (Mac) back by however far the row moved, for 800 ms of redraws. An RPE pick no longer calls `scrollToNextBox`; the RIR Done button still moves to the next exercise.
+- Guards: `tests/ease-protection.test.mjs` (7), `tests/rpe-scroll.test.mjs` (5).
+- Checked: `npm test`.
+- Not checked: a real phone, Safari, a Mac browser with a real workout, a signed-in account.
+
 ## 2026-12-24: Cancel injury protection (8.6.0)
 
 - The injury guide (`views-pain.mjs` `protectionCard`) lists `PM.protections(t)` and cancels through `PM.cancelProtection(t, ids)` after a confirmation: the area is un-ticked, its rehab plan removed, and `programming.painCleared[id] = { at, checkins }` stops earlier pain reports counting (`pain-hold.mjs` `holdInputs`). The pain log is not edited. `checkins` is set just before an open workout's start, so the check-in that follows it still counts. `painCleared` is absent unless used, so `MODEL_VERSION` is unchanged.

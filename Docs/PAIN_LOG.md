@@ -42,6 +42,9 @@ Daniel: the app is fully contained; injuries must never be sent to his email. Th
 ## Cancelling protection (8.6.0)
 Settings → Injury and pain guide lists every marked injury, rehab plan and lift held or eased after pain. **Cancel Protection** (or **Cancel All**), then confirm. The area is un-ticked and its rehab plan ends; reports made before that moment stop counting toward holds (`programming.painCleared`, synced with the answers). The log itself is kept, and later reports count as usual. Tests: `tests/cancel-protection.test.mjs`.
 
+## Easing back in (8.7.0)
+**Ease Back In** sits beside Cancel Protection for a marked area or rehab plan. The area's rehab plan jumps to stage 4 (Return): its usual lifts come back at the player's level start (`rehab.mjs` `EASE_RAMPS`: 60/70/70/80%) and climb by the step each week (10/10/15/20%) until they are full. Old reports are cleared as for a cancel; new check-ins of 5 or more step back to stage 3. Red-flag plans and lifts held after pain do not offer it.
+
 ## Data path
 1. `local-game.mjs` `logPain` validates (`validatePainEvent`) and stores the entry with a client id, `synced: false`. `removePain` queues the id in `painDeleted`.
 2. `core.mjs` `syncPainLog` (on sign-in, and after each save or delete) POSTs unsynced entries, POSTs queued deletions, then GETs the account history and adds entries the device lacks.

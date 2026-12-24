@@ -200,6 +200,7 @@ export function normalizeRehab(raw, injuries = []) {
       startedAt: num(p.startedAt, 0, 9e12, 0), stage: Math.round(num(p.stage, 1, 4, 1)), stageAt: num(p.stageAt, 0, 9e12, 0), back: Math.round(num(p.back, 0, 99, 0)),
       scores: (Array.isArray(p.scores) ? p.scores : []).filter(s => Number.isFinite(s?.at) && Number.isFinite(s?.n)).slice(-20).map(s => ({ at: s.at, n: Math.round(num(s.n, 0, 10, 0)) })),
       ...(flags.length ? { flags } : {}),
+      ...rampOf(p),
     };
   }
   return out;
@@ -297,7 +298,7 @@ export function review(plan, { reports = [], sessions = [], area } = {}, now = D
     const back = (plan.back || 0) + 1;
     return { plan: { ...plan, stage: Math.max(1, plan.stage - 1), stageAt: now, back, scores: [...(plan.scores || [])] }, change: "back", need: null, seeClinician: back >= 2 || last.n >= 7 };
   }
-  const quiet = list.length >= 2 && list.slice(-2).every(r => r.n <= 3), limit = plan.stage === 4 ? 28 : minDays(plan.stage);
+  const quiet = list.length >= 2 && list.slice(-2).every(r => r.n <= 3), limit = plan.stage === 4 ? returnDays(plan) : minDays(plan.stage);
   const seeClinician = (plan.back || 0) >= 2 || days >= STUCK_DAYS;
   if (done >= MIN_SESSIONS && days >= limit && quiet) {
     if (plan.stage === 4) return { plan, change: "done", need: null, seeClinician: false };
@@ -318,8 +319,34 @@ export function needText(need, stage) {
 
 // ---------- Coming back to the usual lifts ----------
 export const RETURN_START = 0.6;
-/** Share of the old weight in stage 4: 60% the first week, 10% more each week. */
-export const returnShare = (plan, now = Date.now()) => Math.min(1, RETURN_START + 0.1 * Math.max(0, Math.floor((now - plan.stageAt) / (7 * DAY))));
+export const RETURN_STEP = 0.1;
+/**
+ * Easing an injury back in from the injury guide skips to stage 4 with a ramp set by the goal level (pain-hold.mjs holdLevel):
+ * the further along the player, the higher the first week and the faster the climb. The full return takes about as long as
+ * that level's pain hold (beginner 28 days, intermediate 21, advanced 14, competitor 7).
+ */
+export const EASE_RAMPS = Object.freeze({
+  beginner: Object.freeze({ start: 0.6, step: 0.1 }),
+  intermediate: Object.freeze({ start: 0.7, step: 0.1 }),
+  advanced: Object.freeze({ start: 0.7, step: 0.15 }),
+  competitor: Object.freeze({ start: 0.8, step: 0.2 }),
+});
+/** A plan's own ramp, cleaned; empty when it uses the usual 60% and 10% a week. */
+export function rampOf(p) {
+  const start = Number(p?.start), step = Number(p?.step);
+  return Number.isFinite(start) && Number.isFinite(step) && start >= 0.5 && start <= 0.95 && step >= 0.05 && step <= 0.5
+    ? { start: Math.round(start * 100) / 100, step: Math.round(step * 100) / 100 } : {};
+}
+const rampFor = plan => ({ start: RETURN_START, step: RETURN_STEP, ...rampOf(plan) });
+/** Whole weeks from the first lighter week to full weight. */
+export const returnWeeks = plan => { const r = rampFor(plan); return Math.max(1, Math.ceil((1 - r.start) / r.step - 1e-9)); };
+/** Days stage 4 lasts at least: 28 for the usual ramp. */
+export const returnDays = plan => returnWeeks(plan) * 7;
+/** Share of the old weight in stage 4: 60% the first week and 10% more each week, unless the plan carries its own ramp. */
+export const returnShare = (plan, now = Date.now()) => {
+  const r = rampFor(plan), weeks = Math.max(0, Math.floor((now - plan.stageAt) / (7 * DAY)));
+  return Math.min(1, Math.round((r.start + r.step * weeks) * 100) / 100);
+};
 /** For a lift that loads `flags`: the lightest share any returning area asks for, and when that return began. Null when none applies. */
 export function easing(rehab, flags = [], now = Date.now()) {
   let out = null;
