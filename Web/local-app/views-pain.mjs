@@ -10,16 +10,24 @@ import * as RH from "./rehab.mjs";
 const EMOJI = { stop: "stop", watch: "warning", clear: "check" };
 const dateText = sec => new Date(sec * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" });
 
-/** What is being protected right now, each with a way to cancel it after one confirmation. */
+/** What is being protected right now, each with a way to ease it back in or cancel it, after one confirmation. */
 function protectionCard(t, s) {
   const held = PM.protections(t);
   if (!held.length) return "";
   const asked = held.filter(p => s.confirm === "all" || s.confirm === p.id);
-  const body = asked.length
+  const easing = s.mode === "ease" && asked.length === 1 && asked[0].ease;
+  const r = PM.easeRamp(t), pct = n => `${Math.round(n * 100)}%`, weeks = `${r.weeks} week${r.weeks === 1 ? "" : "s"}`;
+  const body = easing
+    ? `<p><b>Ease ${esc(asked[0].label)} back in?</b></p>
+      <p>Its usual lifts come back at ${pct(r.start)} of what you lifted before and climb ${pct(r.step)} each week, so you are back to full in about ${weeks}. Rehab moves still open your training days.</p>
+      <p class="safety-note">${I("warning")} If your check-ins or pain log say 5 out of 10 or more, it steps back to lighter work. Training on an injury can make it worse, and that risk is yours.</p>
+      <div class="row-end"><button class="btn sm" data-act="protectKeep">Keep Protection</button><button class="btn sm primary" data-act="protectEase">Yes, Ease It In</button></div>`
+    : asked.length
     ? `<p><b>Cancel protection for ${esc(asked.map(p => p.label).join(", "))}?</b></p>
       <p class="safety-note">${I("warning")} Moves that load it can come back, and its rehab plan ends. Training on an injury can make it worse, and that risk is yours. New pain you log still counts.</p>
       <div class="row-end"><button class="btn sm" data-act="protectKeep">Keep Protection</button><button class="btn sm danger" data-act="protectCancel">Yes, Cancel It</button></div>`
-    : `${held.map(p => `<div class="row-between"><div><b>${esc(p.label)}</b><br><small class="muted">${esc(p.why)}</small></div><button class="btn sm" data-act="protectAsk" data-id="${esc(p.id)}">Cancel Protection</button></div>`).join("")}
+    : `${held.map(p => `<div class="row-between"><div><b>${esc(p.label)}</b><br><small class="muted">${esc(p.why)}</small></div><div class="row-end">${p.ease ? `<button class="btn sm" data-act="protectEaseAsk" data-id="${esc(p.id)}">Ease Back In</button>` : ""}<button class="btn sm" data-act="protectAsk" data-id="${esc(p.id)}">Cancel Protection</button></div></div>`).join("")}
+      ${held.some(p => p.ease) ? `<p class="caption">Ease Back In brings its usual lifts back lighter and builds them up over about ${weeks}. Cancel Protection brings them back at once.</p>` : ""}
       ${held.length > 1 ? `<div class="row-end"><button class="btn sm" data-act="protectAsk" data-id="all">Cancel All</button></div>` : ""}`;
   return `<section class="card soft"><h4>${I("bandage")} Injury protection is on</h4>${body}</section>`;
 }
@@ -50,13 +58,22 @@ export function painSheets(s) {
 Object.assign(actions, {
   painPlan(el) { openSheet("painPlan", { exercise: el.dataset.ex || null, area: el.dataset.area || null }); },
   painPlanArea(el) { if (ui.sheet?.name !== "painPlan") return; ui.sheet.area = ui.sheet.area === el.dataset.v ? null : el.dataset.v; render(); },
-  protectAsk(el) { if (ui.sheet?.name !== "painPlan") return; ui.sheet.confirm = el.dataset.id; render(); },
-  protectKeep() { if (ui.sheet?.name !== "painPlan") return; ui.sheet.confirm = null; render(); },
+  protectAsk(el) { if (ui.sheet?.name !== "painPlan") return; ui.sheet.confirm = el.dataset.id; ui.sheet.mode = "cancel"; render(); },
+  protectEaseAsk(el) { if (ui.sheet?.name !== "painPlan") return; ui.sheet.confirm = el.dataset.id; ui.sheet.mode = "ease"; render(); },
+  protectKeep() { if (ui.sheet?.name !== "painPlan") return; ui.sheet.confirm = null; ui.sheet.mode = null; render(); },
+  protectEase() {
+    const s = ui.sheet; if (s?.name !== "painPlan" || s.mode !== "ease" || !s.confirm) return;
+    const t = T(), labels = PM.easeProtection(t, [s.confirm], Date.now());
+    s.confirm = null; s.mode = null;
+    if (!labels.length) return render();
+    persist(); saveAnswersToAccount(); render();
+    note(`${labels.join(", ")} is easing back in, starting lighter.${t.active ? " Your open workout keeps its current moves." : ""}`);
+  },
   protectCancel() {
     const s = ui.sheet; if (s?.name !== "painPlan" || !s.confirm) return;
     const t = T(), ids = s.confirm === "all" ? PM.protections(t).map(p => p.id) : [s.confirm];
     const labels = PM.cancelProtection(t, ids, Date.now());
-    s.confirm = null;
+    s.confirm = null; s.mode = null;
     if (!labels.length) return render();
     persist(); saveAnswersToAccount(); render();
     note(`Protection cancelled for ${labels.join(", ")}.${t.active ? " In your open workout, undo any skipped moves." : ""}`);

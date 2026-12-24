@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.7.0] - 2026-12-24: Ease an injury back in, and RPE keeps your place
+
+### Added
+- Each protected body area in the injury and pain guide has **Ease Back In** beside **Cancel Protection**. Its usual lifts come back lighter and build up each week: beginners start at 60% and add 10% a week (about 4 weeks), intermediate 70% and 10% (about 3), advanced 70% and 15% (about 2), competitors 80% and 20% (about 1). A check-in or pain log of 5 out of 10 or more steps back to lighter work.
+
+### Fixed
+- Picking how hard a set was (RPE) keeps the set where it was on screen instead of moving the page.
+
 ## [8.6.0] - 2026-12-24: Cancel injury protection
 
 ### Added

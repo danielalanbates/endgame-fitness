@@ -1,7 +1,8 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconizeHtml } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, onAfterRender } from "./core.mjs";
+import * as SA from "./scroll-anchor.mjs"; // picking RPE keeps the row where it was on screen (scroll-anchor.mjs)
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import * as P from "./plan-text.mjs";
@@ -535,6 +536,19 @@ function afterSetRest(a, ei, quiet = false) {
 ui.afterTabata = (a, ei) => { afterSetRest(a, ei, true); autoFinishCheck(); };
 /** After a set is ticked, bring the next box on screen when it sits in another exercise: the superset partner, or the
  *  exercise below once this one is done. The page never moves up to an exercise that was left undone (rest-timer.mjs nextStop). */
+/** Picking RPE keeps the row under the finger: measure it now and put it back after every redraw in the next moment
+ *  (the set finishing, the rest timer starting and the auto-finish check can each redraw). */
+const HOLD_MS = 800;
+function holdRow(selectors) {
+  if (typeof document === "undefined") return;
+  const anchor = SA.anchorOf(document, selectors);
+  ui.holdRow = anchor ? { anchor, until: Date.now() + HOLD_MS } : null;
+}
+onAfterRender(() => {
+  const h = ui.holdRow; if (!h) return;
+  if (Date.now() > h.until) { ui.holdRow = null; return; }
+  SA.holdAnchor(document, window, h.anchor);
+});
 function scrollToNextBox(a, ei) {
   const ni = RT.nextStop(a.exercises, ei); if (ni == null || ni === ei) return;
   const card = document.getElementById(`excard-${a.exercises[ni]?.id}`);
@@ -799,7 +813,7 @@ Object.assign(actions, {
     if (s.completed) ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; // the Next mark follows where the player is working
     persist(); render();
     if (s.completed) {
-      autoFinishCheck(); scrollToNextBox(a, Number(el.dataset.ei));
+      autoFinishCheck(); if (!el._stay) scrollToNextBox(a, Number(el.dataset.ei)); // an RPE pick keeps the page still
       if ((e.kind === "cardio" || e.kind === "intervals") && e.sets.length > 0 && e.sets.every(x => x.completed) && !AF.workoutResolved(a)) note(`${e.name} done — tap any value to fix it.`);
     }
   },
@@ -1004,7 +1018,9 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     if (el.value === "" || !Number.isFinite(r)) return;
     s.rpe = Math.max(5, Math.min(10, Math.round(r)));
     s.rir = EF.rirFromRpe(s.rpe);
-    if (!s.completed) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: el.dataset.si } }); else { persist(); render(); }
+    const ei = el.dataset.ei, si = el.dataset.si;
+    holdRow(SA.setRowSelectors(ei, si, T().active?.exercises?.[Number(ei)]?.id));
+    if (!s.completed) actions.toggleSet({ dataset: { ei, si }, _stay: true }); else { persist(); render(); }
   },
   exRest(el) {
     const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;
@@ -1017,7 +1033,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     // Rating a cardio or interval block (RPE) means it is done too: tick its next unfinished set that has a time.
     if (el.value !== "" && e.tracking === "timed" && (e.kind === "cardio" || e.kind === "intervals")) {
       const si = e.sets.findIndex(x => !x.completed && x.durationSecs > 0);
-      if (si >= 0) actions.toggleSet({ dataset: { ei: el.dataset.ei, si: String(si) } });
+      if (si >= 0) { holdRow(SA.effortSelectors(el.dataset.ei, e.id)); actions.toggleSet({ dataset: { ei: el.dataset.ei, si: String(si) }, _stay: true }); }
     }
   },
   amrapExtra(el) { const e = T().active.exercises[el.dataset.ei]; if (!e || e.kind !== "metcon") return; e.amrap = e.amrap || { rounds: 0, extra: 0 }; e.amrap.extra = Math.max(0, Math.floor(Number(el.value) || 0)); persist(); },
