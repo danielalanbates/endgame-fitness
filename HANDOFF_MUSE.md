@@ -199,4 +199,6 @@ endgamefitness.app and open on GitHub.
 
 34. (Done 7.62.0) First-run polish: animated exercise demos in How To (`exercise-demos.mjs`, `Docs/EXERCISE_DEMOS.md`), guided setup header with skip to a starter plan and "Finish your setup" / "Save your progress" Home cards, real-device check (`Docs/REAL_DEVICE_CHECK.md`, `scripts/release-screenshots.mjs`). Next: run the screenshot script and the hands-on list on Daniel's phone and Mac; draw demos for the two multi-move AMRAP circuits (one demo per move in a circuit list) and the bigger library groups; let "Finish your setup" also revisit age and weight; an optional "show the demo" toggle in Settings if anyone finds the motion busy.
 
+35. (Done 8.9.0) Short on Time: a day on Workouts can be cut to a picked number of minutes for today only, keeping main lifts and their ramp-up sets, pairing the rest and shortening rests (`short-on-time.mjs`, `Docs/SHORT_ON_TIME.md`). Next: remember the last pick, offer it from the Program tab and the missed-day card, a real-phone check.
+
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.

@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.9.0] - 2026-12-24: Short on Time
+
+### Added
+- **Short on Time** on the Workouts page, before you start a day. Pick how many minutes you have (15, 20, 30 or 45) and that day's workout is rebuilt to fit: the main lifts and their ramp-up sets stay, other lifts are paired so they share a rest, rests are shorter, the warm-up is shorter, and extras come back only if there is time. It shows what changed, and **Undo** puts the full workout back. Only that day changes, and only for today.
+
 ## [8.8.2] - 2026-12-24: Band lifts name a band, not your bodyweight
 
 ### Fixed
