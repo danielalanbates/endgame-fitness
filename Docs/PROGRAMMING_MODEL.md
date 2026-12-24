@@ -96,14 +96,35 @@ Each week is prescribed with `weekForMeso`: sets × the week's volume factor, wi
 `auditProgram` adapts the v7 science audit (main@682a997, `science.mjs`): volume vs floors/caps 30% (groups the #1 priority covers weigh double and a miss there costs quadratically), frequency (2×/week) 15%, push:pull and quad:posterior balance 15%, injury safety 15%, recovery (back-to-back calendar days hitting the same region hard, deload present) 10%, priority fit for the top three 15% (at 55+, a heavy-intensity day counts as strength work because joint-safe rules forbid sets under 8 reps).
 Test grids: 60/90-min sessions, all 42 priority pairs × ages 25/45/62 × 2-7 days × three gear levels: ≥ 90 except 2-3 bodyweight days at 55+ (≤ 1%). `science.mjs` itself is run as an independent cross-check on muscle/strength-first programs (3+ days, 60+ min): ≥ 90 in ≥ 90% of cases, minimum ≥ 75 (it scores every program against whole-body hypertrophy landmarks and rep-range undulation, so time-limited and 55+ joint-safe weeks land at 79-89).
 
+## Short sessions (8.5.0)
+
+At 30 minutes or less (`PAIRED_UP_TO`) a lifting session is built as paired sets by `pairedItems` in `smart-planner.mjs`.
+
+| Rule | Value |
+|---|---|
+| Sets per lift | two or more (one only where the plan's own count is one, as in Minimum) |
+| Lifts | the day's main lifts always; others in the plan's order while the time holds; at most 6, 4 or 3 by lifting minutes |
+| Who pairs | push with pull first, then a big lift with a small move, then two small moves; never two big leg lifts, a carry, or lifts sharing a muscle |
+| Set time | 0.65 of the usual in a pair; 0.5 for a small move done in a big lift's rest and for each station of a round of three |
+| Warm-up | two drills, ramp-up sets of the first lift, a shorter ramp for its partner; easy cardio only from 55 or when sore and no rehab move opens the day |
+| Spare time | whole rounds: one more set for every lift of a pair |
+
+The reasoning: paired sets of lifts that do not compete keep the work done and cut the time by about a third to a half, and a warm-up specific to the first lifts does what a general one does for lifting. A round of three is the fallback when three main lifts will not fit as a pair and a lift on its own.
+
+## Decision trail (8.5.0)
+
+- `it.over`: up to two `[name, code]` the lift was picked over, from `passedOver`. Codes: an injury area, `pain`, `level`, `joints`, `week`, `goal`, `heavy`, `light`, `used`, `made`, `gentler`, `turn`, `gear`. `it.standIn` when the lift fills another slot's place.
+- `day.cut`: up to four lifts picked for the day and left out to fit its minutes.
+- A new rule in `ranked` needs its code in `passedOver`, a sentence in `why.mjs overLine`, and a line in `tests/decision-trail.test.mjs`, or the trail will name the wrong reason.
+
 ## Sweep
 
-`npm run sweep` (`scripts/sweep-programs.mjs [count] [seed]`) builds programs from random answers and sorts what it finds into rules that must hold (it exits 1 on any), findings that are allowed but counted, and expected ones. `DUMP="text of a check"` prints the answers behind each failure. 8.3.0 and 8.4.0 measure 98.3% clean on seed 7.
+`npm run sweep` (`scripts/sweep-programs.mjs [count] [seed]`) builds programs from random answers and sorts what it finds into rules that must hold (it exits 1 on any), findings that are allowed but counted, and expected ones. `DUMP="text of a check"` prints the answers behind each failure. 8.3.0 and 8.4.0 measured 98.3% clean on seed 7; 8.5.0 measures 99.5%.
 
 ## Known gaps
 
 - (8.3.0) A muscle group that injuries and equipment together rule out is not scored against: the audit says "nothing this week. No lift for it fits your injuries and equipment right now." (`trainable`). At 55+ a group with no joint-safe lift gets the gentlest allowed lift at 8 reps or more (`pick` in `smart-planner.mjs`).
-- (8.3.0) 20-minute sessions still open with a warm-up and hold single sets. Weeks of 20 to 30 minutes a day are where groups still fall short.
+- (8.5.0) Sessions of 30 minutes or less are built as pairs (section "Short sessions"). Three 20-minute days still cannot reach calves and core; the audit says so.
 - 2-day or 30-minute weeks can score 84-89: there is not enough time to hit every floor twice a week. The audit says so in its deficiencies.
 - Bodyweight-only programs cannot reach biceps MEV: the catalog has no curl without a band or dumbbell (rows give 0.5 credit).
 - Rolling (days on/off) schedules are supported by `slots()` but the generator plans weekly days only.

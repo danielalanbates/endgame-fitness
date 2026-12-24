@@ -98,6 +98,17 @@ export function record(m, use) {
   if (!use.dayNames.has(m.name)) { use.dayNames.add(m.name); use.names.set(m.name, (use.names.get(m.name) || 0) + 1); }
   if (!use.dayPatterns.has(m.pattern)) { use.dayPatterns.add(m.pattern); use.patterns.set(m.pattern, (use.patterns.get(m.pattern) || 0) + 1); }
 }
+/** Takes back today's record of a lift that was picked and then left out of the day. `kept`: the lifts the day still holds. */
+export function forget(m, use, kept = []) {
+  if (!use?.dayNames?.has(m.name) || kept.some(k => k.name === m.name)) return;
+  use.dayNames.delete(m.name);
+  const n = (use.names.get(m.name) || 0) - 1;
+  if (n > 0) use.names.set(m.name, n); else use.names.delete(m.name);
+  if (!use.dayPatterns.has(m.pattern) || kept.some(k => k.pattern === m.pattern)) return;
+  use.dayPatterns.delete(m.pattern);
+  const p = (use.patterns.get(m.pattern) || 0) - 1;
+  if (p > 0) use.patterns.set(m.pattern, p); else use.patterns.delete(m.pattern);
+}
 /** Weekly over-limit report for a finished program's lifting days: [{ name, days, limit }] and pattern breaches. */
 export function repeatBreaches(days, opts) {
   const names = new Map(), pats = new Map(), out = [];

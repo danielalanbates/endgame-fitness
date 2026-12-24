@@ -4,7 +4,7 @@ Question from Daniel: can the app be open about how it builds a program without 
 
 Short answer: yes. The generator already makes every decision for a stated reason (a time limit, an injury, a ranking, an age rule). Today most of those reasons are dropped once the week is built. Keep them, and show one line by default with more a tap away.
 
-Built so far (8.3.0): the In-depth coaching switch in Settings shows a reason above each movement and each planned food (`why.mjs`), following Daniel's direction of 2026-12-22. It reads the finished program, not a decision trail, so it explains what a movement is for and which rule shaped it, not what it was traded against. The rest of this list is not built.
+Built so far (8.3.0): the In-depth coaching switch in Settings shows a reason above each movement and each planned food (`why.mjs`), following Daniel's direction of 2026-12-22. It reads the finished program, not a decision trail, so it explains what a movement is for and which rule shaped it, not what it was traded against. The rest of this list is not built, except the first part of the decision trail (8.5.0): each lift keeps what it was picked over and why (`it.over`, `passedOver` in `smart-planner.mjs`), each day keeps the lifts left out for time (`day.cut`), and In-depth coaching says both. Sets trimmed from a lift, what `fitVolume` moved and the "what would change this" tap are still open.
 
 ## The principle: three layers, never more than one on screen
 
