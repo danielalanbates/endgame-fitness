@@ -223,6 +223,51 @@ export function endRehab(t, area, now = Date.now()) {
   buildFromAnswers(t, { ...a, rehab, injuries: a.injuries.filter(x => x !== area) }, now, { continueMeso: true });
   return true;
 }
+/**
+ * What the program is holding out or easing right now because of an injury or pain, for the injury guide:
+ * [{ id, label, why }] where `id` is a body area or "lift:<pain key>".
+ */
+export function protections(t, now = Date.now()) {
+  const a = t?.programming;
+  if (!a) return [];
+  const h = PH.holdInputs(t, now), nowSec = Math.floor(now / 1000), opts = { holdDays: h.holdDays };
+  const events = [...h.pain, ...h.checkins], injuries = a.injuries || [], rehab = a.rehab || {};
+  const lifts = { ...PR.restrictionsByKey(h.pain, h.boundary, opts), ...PR.restrictionsByKey(h.pain, nowSec, opts) };
+  const named = e => e.area && e.area !== "Other";
+  const recent = h.pain.filter(e => lifts[e.key] && nowSec - e.at <= h.holdDays * 86400);
+  const stopped = [...PR.stopAreas(events, nowSec, opts), ...PR.stopAreas(events, h.boundary, opts)];
+  const areas = [...new Set([...injuries, ...Object.keys(rehab), ...stopped, ...recent.filter(e => named(e) && e.area !== "Head").map(e => e.area)])]
+    .filter(x => x !== "Other");
+  const why = x => (rehab[x] ? (RH.isBlocked(rehab[x]) ? "Rehab: see a clinician first" : `Rehab plan, stage ${rehab[x].stage} of 4`)
+    : injuries.includes(x) ? "Marked as an injury" : stopped.includes(x) ? "Held out after pain" : "Eased after pain");
+  const single = [...new Map(recent.filter(e => !named(e)).map(e => [e.key, e])).values()];
+  return [...areas.map(x => ({ id: x, label: x, why: why(x) })),
+    ...single.map(e => ({ id: `lift:${e.key}`, label: e.exercise, why: lifts[e.key].level === "stop" ? "Held out after pain" : "Eased after pain" }))];
+}
+/**
+ * The player's choice to drop injury protection for these ids (from `protections`): un-ticks the area, ends its rehab plan,
+ * stops counting the pain reported so far, and rebuilds with the mesocycle week kept. The pain log itself is untouched, and
+ * anything reported afterwards counts again. Returns the labels cancelled.
+ */
+export function cancelProtection(t, ids, now = Date.now()) {
+  const list = protections(t, now).filter(p => ids.includes(p.id));
+  if (!list.length) return [];
+  const a = t.programming, before = t.customProgram, at = Math.floor(now / 1000), gone = new Set(list.map(p => p.id));
+  // A check-in is filed under its workout's start time, so one answered after an open workout must still count.
+  const open = Math.floor(new Date(t.active?.startedAt ?? NaN).getTime() / 1000);
+  const mark = { at, checkins: open > 0 ? Math.min(at, open - 1) : at };
+  t.programming = { ...a, injuries: (a.injuries || []).filter(x => !gone.has(x)),
+    rehab: Object.fromEntries(Object.entries(a.rehab || {}).filter(([area]) => !gone.has(area))),
+    painCleared: { ...(a.painCleared || {}), ...Object.fromEntries(list.map(p => [p.id, mark])) } };
+  const generated = before?.source === "generated";
+  const after = buildFromAnswers(t, t.programming, now, { continueMeso: generated });
+  const labels = list.map(p => p.label);
+  t.prefs ||= {}; t.prefs.log ||= [];
+  t.prefs.log.unshift({ at: now, kind: "injury", text: `You cancelled injury protection for ${labels.join(", ")}. Moves it held back can return.` });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  if (generated) t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  return labels;
+}
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   // "Workouts are too hard" skips in the last 4 weeks scale every muscle's weekly sets down (skip-reasons.mjs volumeFactor); MEV floors

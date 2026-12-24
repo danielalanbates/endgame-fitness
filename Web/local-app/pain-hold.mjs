@@ -84,6 +84,19 @@ export function cycleStartSec(t, nowMs = Date.now()) {
 const lastReport = (events, area, at) => events.reduce((m, e) => e.area === area && e.at <= at + 300 ? Math.max(m, e.at) : m, -Infinity);
 
 /**
+ * Protection the player cancelled (the injury guide), stored with the answers so it follows the account:
+ * { [area | "lift:<pain key>"]: { at (s), checkins (s) } }. Returns a clean copy, or null when there is nothing to keep.
+ */
+export function cleanCleared(map) {
+  const ok = ([id, m]) => (PR.PAIN_AREAS.includes(id) || (id.startsWith("lift:") && id.length <= 90))
+    && Number.isSafeInteger(m?.at) && m.at > 0 && Number.isSafeInteger(m.checkins) && m.checkins > 0;
+  const list = Object.entries(map || {}).filter(ok).sort((a, b) => b[1].at - a[1].at).slice(0, 60);
+  return list.length ? Object.fromEntries(list.map(([id, m]) => [id, { at: m.at, checkins: m.checkins }])) : null;
+}
+/** True when this report was made before the player cancelled protection for its area or lift. Later reports count again. */
+const cancelled = (e, cleared) => [cleared[e.area], cleared[`lift:${e.key}`]].some(m => m && e.at <= (e.checkin ? m.checkins : m.at));
+
+/**
  * Everything the program needs to decide what pain holds out, for player `t` at `nowMs`:
  *   { holdDays, boundary (s), pain (the pain log, minus areas released early), checkins (check-in pain events, same), released[] }
  * An area held at the start of this microcycle is released early when its last report is old enough and enough clean check-ins
@@ -91,7 +104,9 @@ const lastReport = (events, area, at) => events.reduce((m, e) => e.area === area
  */
 export function holdInputs(t, nowMs = Date.now()) {
   const nowSec = Math.floor(nowMs / 1000), holdDays = holdDaysFor(t?.programming || {}), boundary = cycleStartSec(t, nowMs);
-  const readings = checkinReadings(t?.sessions, nowSec), fromCheckins = checkinEvents(readings), pain = t?.pain || [];
+  const cleared = t?.programming?.painCleared || {};
+  const readings = checkinReadings(t?.sessions, nowSec), fromCheckins = checkinEvents(readings).filter(e => !cancelled(e, cleared));
+  const pain = (t?.pain || []).filter(e => !cancelled(e, cleared));
   const all = [...pain, ...fromCheckins];
   const released = PR.stopAreas(all, boundary, { holdDays }).filter(area => {
     const last = lastReport(all, area, boundary);

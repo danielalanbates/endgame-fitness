@@ -39,6 +39,9 @@ Daniel: the app is fully contained; injuries must never be sent to his email. Th
 - **Guard:** `tests/pain-plan.test.mjs` fails if `mailto:` or `help@batesai.org` appears in the pain, form, program or check-in screens.
 - **Not touched:** reporting another player (Community) still opens an email draft, and Settings keeps a general support address. Neither is about injuries.
 
+## Cancelling protection (8.6.0)
+Settings → Injury and pain guide lists every marked injury, rehab plan and lift held or eased after pain. **Cancel Protection** (or **Cancel All**), then confirm. The area is un-ticked and its rehab plan ends; reports made before that moment stop counting toward holds (`programming.painCleared`, synced with the answers). The log itself is kept, and later reports count as usual. Tests: `tests/cancel-protection.test.mjs`.
+
 ## Data path
 1. `local-game.mjs` `logPain` validates (`validatePainEvent`) and stores the entry with a client id, `synced: false`. `removePain` queues the id in `painDeleted`.
 2. `core.mjs` `syncPainLog` (on sign-in, and after each save or delete) POSTs unsynced entries, POSTs queued deletions, then GETs the account history and adds entries the device lacks.

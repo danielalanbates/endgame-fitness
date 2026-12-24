@@ -439,7 +439,7 @@ function settingsView() {
   <p class="caption">Change one exercise's timer in its ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
   <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p></section>
-  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">To log pain, open an exercise's ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">See or cancel injury protection in the guide. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
