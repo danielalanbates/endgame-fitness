@@ -81,7 +81,7 @@ test("the Workouts page is wired to microcycles", () => {
   assert.match(v, /data-act="browseCycle" data-d="-1"/, "◀ Previous microcycle");
   assert.match(v, /data-act="browseCycle" data-d="1"/, "Next microcycle ▶");
   assert.match(v, /\$\{cycleNav\}\$\{dayPills\}/, "the bar sits above the day pills");
-  assert.match(v, /plansFor\(t, e\.w, at\)/, "a future day shows that week's plan");
+  assert.match(v, /plansFor\(t, e\.w, at[,)]/, "a future day shows that week's plan");
   assert.match(v, /RL\.stepDay\(/, "◀ ▶ cross into the next or previous microcycle");
   assert.match(v, /startable\(page\) \? `<button/, "a look ahead has no Start button (except the next workout)");
   assert.match(v, /ui\.browseCycle = null; \/\/ the next cycle's Day 1/, "after a workout the page opens on the cycle of the next one");

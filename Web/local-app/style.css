@@ -763,6 +763,13 @@ details.ses { border-top: 1px solid var(--line); padding: 6px 0; } details.ses s
 .skip-emoji { font-size: 1.5rem; line-height: 1; }
 .skip-preview { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .skip-preview ul, .skip-lines { margin: 6px 0 0; padding-left: 18px; text-align: left; display: grid; gap: 4px; }
+/* Short on Time (short-on-time.mjs): the button under Start, the note on a shortened day, the minutes sheet */
+.short-btn { margin-top: 8px; }
+.wk-short { background: rgb(var(--accent-rgb) / .1); border: 1px solid rgb(var(--accent-rgb) / .35); border-radius: 12px; padding: 8px 10px; margin: 6px 0 8px; }
+.wk-short summary { cursor: pointer; margin-top: 6px; color: var(--muted); }
+.wk-short-lines { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: .9rem; }
+.short-pick small { display: block; color: var(--muted); }
+.short-pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .skip-think { gap: 10px; }
 .skip-dragon { position: relative; width: 132px; height: 132px; margin: 4px auto 0; }
 .skip-dragon img { position: relative; width: 132px; height: 132px; border-radius: 50%; }

@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Short on Time (8.9.0)
+
+- Daniel: "on the workout screen i would like the user to be able to press a short on time button before they start their workout. it should reprogram just that days workout to be just the essentials and use time saving tacticks".
+- `short-on-time.mjs` (pure logic) rebuilds one generated day for a picked number of minutes: main lifts always kept, ramp-up sets kept before compound lifts, other lifts kept in plan order while they fit and paired with `SP.pairUp`, shorter rests (`shortRest`), a shorter warm-up, finishers only when they fit whole, at most one stretch. Days without lifts shorten their main piece. Full rules: `Docs/SHORT_ON_TIME.md`.
+- Screen (`views-train.mjs`): **Short on Time** under Start on each open day, a sheet with 15/20/30/45 minutes (only picks that save 8+ minutes; the suggested one is about half the planned time), then a tag, **Undo** and a **What changed** list. `PM.dayPlan`/`PM.workoutPlan` take `{ short }`; the pick is `t.shortOnTime` and counts only today on that day. `MODEL_VERSION` unchanged (default output is the same).
+- Defaults are my call, Daniel's to overrule: ask for minutes rather than guess; suggest about half.
+- Guards: `tests/short-on-time.test.mjs` (9, including a 150-program sweep).
+- Checked: `npm test` 1,164 pass.
+- Not checked: a real phone, Safari, a Mac browser with a real workout, a signed-in account.
+
 ## 2026-12-24: Band lifts name a band (8.8.2)
 
 - Daniel: "for band lat pull downs its telling me my body weight is the load".
