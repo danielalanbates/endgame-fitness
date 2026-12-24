@@ -698,7 +698,7 @@ export function keepAge(t, today = dayKey()) {
   return true;
 }
 /** The implement an exercise is done with: the first of its gear the player owns ("Dumbbell Bench Press" → dumbbell). */
-const NAMED_IMPLEMENTS = [[/\bdumbbells?\b|\bdb\b/i, "dumbbell"], [/\bkettlebells?\b|\bkb\b/i, "kettlebell"], [/\bmedicine ball\b|\bmed ball\b/i, "medicineBall"], [/\bslam ball\b/i, "slamBall"]];
+const NAMED_IMPLEMENTS = [[/\bdumbbells?\b|\bdb\b/i, "dumbbell"], [/\bkettlebells?\b|\bkb\b/i, "kettlebell"], [/\bmedicine ball\b|\bmed ball\b/i, "medicineBall"], [/\bslam ball\b/i, "slamBall"], [/\bband(s|ed)?\b/i, "band"]];
 export function implementOf(name, program) {
   const m = SP.CATALOG.find(x => x.name === name);
   // A lift picked from the full library (a swap, or added by hand) is not in the planner's catalog: its name says what it is done with.
@@ -838,6 +838,7 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   if (seeded) return blank(seeded, "Starting weight from your 5-rep max.");
   const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
   if (est) return blank(est, "An estimate to start with. Adjust it after the first set.");
+  if (isBandLoaded(base, implement)) return blank(0, `Pick a band you could do ${rir} more rep${rir === 1 ? "" : "s"} with: lighter if you can't reach the reps, heavier if they feel easy. Log the band's tension if it's printed on it.`);
   if (isBodyweightMove(base, ex.tracking)) return blank(0, `Your bodyweight is the load. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   return blank(0, `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.`);
 }
@@ -906,12 +907,21 @@ const LOAD_RULES = [
 /** Gear that holds a weight you can name in pounds. Suspension straps, a pull-up bar, bands and the floor do not. */
 const WEIGHT_GEAR = new Set(["barbell", "dumbbell", "kettlebell", "machine", "cable"]);
 const PER_HAND = 0.42; // one dumbbell vs the barbell version of the same lift
+/** True when a band is the load (Daniel, 2026-12-24: band lat pulldowns said "Your bodyweight is the load"). A band that helps you up, as in band-assisted pull-ups, is not: there the load is still you. */
+export function isBandLoaded(name, implement = null) {
+  const n = String(name || "");
+  if (/(^|[^a-z])assisted\b/i.test(n)) return false;
+  if (implement) return implement === "band";
+  const cat = SP.CATALOG.find(m => m.name === n);
+  return cat ? cat.gear.length > 0 && cat.gear.every(g => g === "band") : /\bband(s|ed)?\b/i.test(n);
+}
 /** True for exercises where your own bodyweight is the load (rows on straps, rings or a bar, push-ups, pull-ups...). A lift named "Weighted ..." is not. */
 export function isBodyweightMove(name, tracking = null) {
   if (/^weighted\b/i.test(String(name))) return false;
   if (tracking === "bodyweight") return true;
   const cat = SP.CATALOG.find(m => m.name === name);
-  if (cat) return !cat.gear.some(g => WEIGHT_GEAR.has(g));
+  if (cat) return !cat.gear.some(g => WEIGHT_GEAR.has(g)) && !isBandLoaded(name);
+  if (isBandLoaded(name)) return false;
   const rule = LOAD_RULES.find(r => r[0].test(String(name).toLowerCase()));
   return !!rule && !rule[1];
 }

@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.8.2] - 2026-12-24: Band lifts name a band, not your bodyweight
+
+### Fixed
+- Band lat pulldowns, rows, curls, pushdowns, raises, face pulls and any other band lift say to pick a band you could do the target reps left with, instead of saying your bodyweight is the load. Band-assisted pull-ups still count your bodyweight.
+
 ## [8.8.1] - 2026-12-24: Changing a set's rating keeps the timer running
 
 ### Fixed
