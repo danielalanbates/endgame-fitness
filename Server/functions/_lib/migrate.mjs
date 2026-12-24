@@ -123,7 +123,8 @@ async function objectNames(db) {
   return new Set(results.map((row) => row.type + ":" + row.name.toLowerCase()));
 }
 
-async function exists(db, target, known, pending = new Map()) {
+// `columns` remembers each table's columns for one run, so several new columns on one table cost one look, not one each.
+async function exists(db, target, known, pending = new Map(), columns = new Map()) {
   // A statement later in the same file names the post-rename table; map it back to the name on disk right now.
   const currentName = (table) => {
     let t = String(table).toLowerCase();
@@ -141,8 +142,9 @@ async function exists(db, target, known, pending = new Map()) {
   }
   if (target.kind === "drop") return !known.has(target.what + ":" + target.name.toLowerCase());
   if (target.kind !== "column" && target.kind !== "renameColumn") return known.has(target.kind + ":" + target.name.toLowerCase());
-  const { results } = await db.prepare(`PRAGMA table_info(${currentName(target.table)})`).all();
-  const names = results.map((row) => row.name.toLowerCase());
+  const table = currentName(target.table);
+  if (!columns.has(table)) columns.set(table, (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map((row) => row.name.toLowerCase()));
+  const names = columns.get(table);
   if (target.kind === "renameColumn") return !names.includes(target.from.toLowerCase()) || names.includes(target.to.toLowerCase());
   return names.includes(target.name.toLowerCase());
 }
@@ -159,17 +161,18 @@ async function appliedMigrations(db) {
 
 // Statements whose object already exists are skipped, so a database migrated by hand (production was) is only
 // recorded, and a half-migrated one is completed. The batch is one transaction.
-async function applyOne(db, name, statements, hash, known) {
+async function applyOne(db, name, statements, hash, known, columns = new Map()) {
   const todo = [], created = [], pending = new Map();
   for (const statement of statements) {
     const target = classify(statement);
-    if (await exists(db, target, known, pending)) continue;
+    if (await exists(db, target, known, pending, columns)) continue;
     todo.push(db.prepare(statement));
     if (target.kind === "renameTable") { pending.set(target.from.toLowerCase(), target.to.toLowerCase()); created.push(["table:" + target.to.toLowerCase(), "table:" + target.from.toLowerCase()]); }
     else if (target.kind === "drop") created.push([null, target.what + ":" + target.name.toLowerCase()]);
     else if (target.kind !== "column" && target.kind !== "renameColumn") created.push([target.kind + ":" + target.name.toLowerCase(), null]);
   }
   todo.push(db.prepare("INSERT OR IGNORE INTO ef_schema_migrations(name,applied_at,hash) VALUES(?,?,?)").bind(name, Math.floor(Date.now() / 1000), hash));
+  if (todo.length > 1) columns.clear(); // something changed: what was remembered about any table may be out of date
   await db.batch(todo);
   for (const [add, del] of created) { if (add) known.add(add); if (del) known.delete(del); }
 }
@@ -180,6 +183,7 @@ async function applyOne(db, name, statements, hash, known) {
  */
 export async function migrate(db, migrations = MIGRATIONS) {
   let latest = null, current = null, changed = null, known = null;
+  const columns = new Map();
   try {
     const applied = await appliedMigrations(db);
     for (const migration of migrations) {
@@ -189,11 +193,12 @@ export async function migrate(db, migrations = MIGRATIONS) {
         if (applied.get(current) !== hash) changed ??= current;
       } else {
         known ??= await objectNames(db);
-        try { await applyOne(db, current, statements, hash, known); }
+        try { await applyOne(db, current, statements, hash, known, columns); }
         catch {
           // A parallel request may be applying the same file: look again once before giving up.
           known = await objectNames(db);
-          await applyOne(db, current, statements, hash, known);
+          columns.clear();
+          await applyOne(db, current, statements, hash, known, columns);
         }
       }
       latest = current;

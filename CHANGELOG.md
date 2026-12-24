@@ -5,6 +5,27 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.4.0] - 2026-12-24: A faster Community, a word check on names and groups, limits on writes, a sturdier server
+
+### Added
+- A word check on the name other players see, on a group's name and on its motto. A first name from the sign-in that fails it shows as "Player" and four characters. A group already listed with such a word leaves the open list.
+- Limits on how often one account can change its name, send friend requests, start or change groups, block, update its profile and save. They sit far above ordinary use.
+- A report keeps the name the reporter saw. The name is removed from the report when that account is deleted.
+- `npm run moderate`: pause an account, set aside its reports, or reset and hold its name (`Docs/MODERATION.md`).
+- `npm run sweep`: the 3,000-program check of the program generator. A 400-program run is part of `npm test`.
+- A fault on the server comes with a reference the player can quote. The same reference is in the server log.
+
+### Changed
+- Friends, the feed and the leaderboards read one stored row for each player instead of every player's whole training history. The row is worked out again when that player's save, bodyweight or week changes.
+- The server refuses a device's old copy of a deleted account, whichever version of the app sends it.
+- The food diary's size is kept as rows change, not added up on every save.
+- Accounts with no raid reward no longer read the raid tables, and old duels are looked for once.
+- A group refusal reads in plain words ("Pick a different name.").
+
+### Fixed
+- Two accounts using the same pain entry id: the second entry was dropped without a word.
+- A fault inside the server whose message contained "Invalid" was shown to the player as their mistake, and nothing was logged.
+
 ## [8.3.0] - 2026-12-22: First names only, a deleted account stays deleted, limits on every day of training, In-depth coaching
 
 ### Added

@@ -9,16 +9,12 @@ import BUILD from "../../_lib/build-info.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // BatesAI Membership is the sole identity system. Endgame accepts its shared
 // Google/Apple session and never receives provider tokens.
-import {
-  validateState,
-  stats,
-  weeklySessions,
-  completedSets,
-  byId,
-  level as heroLevelForXp,
-} from "../../_lib/endgame-engine.mjs";
+import { validateState, byId } from "../../_lib/endgame-engine.mjs";
 import { coachSummary } from "../../_lib/coach-summary.mjs";
 import { publicName, accountName, chosenName } from "../../_lib/names.mjs";
+import { BadRequest, TooMany } from "../../_lib/errors.mjs";
+import { limit, SAVES_PER_HOUR } from "../../_lib/limits.mjs";
+import { loadPlayer } from "../../_lib/summaries.mjs";
 // Every address the app is served from. A save from an address missing here is refused, so a new domain must be added
 // before the app moves to it.
 export const ORIGINS = new Set(["https://endgamefitness.app", "https://www.endgamefitness.app", "https://batesai.org"]);
@@ -130,6 +126,7 @@ async function carryOver(db, member, accountId) {
     db.prepare("INSERT OR IGNORE INTO ef_blocks(blocker,blocked,created_at) SELECT blocker,?,created_at FROM ef_carried_blocks WHERE member_hash=? AND blocker<>?").bind(accountId, member, accountId),
     db.prepare("DELETE FROM ef_carried_blocks WHERE member_hash=?").bind(member),
     db.prepare("UPDATE ef_reports SET target_id=?,target_member=NULL WHERE target_member=?").bind(accountId, member),
+    db.prepare("UPDATE ef_moderation SET user_id=?,member=NULL WHERE member=?").bind(accountId, member),
   ]);
 }
 /** The signed-in member's own Google profile picture (2026-12-17), for /me only. BatesAI sign-in already saves it on
@@ -154,15 +151,27 @@ export function validMutation(request) {
 // Raid bosses were removed in 7.60.0: no new raid hits are written, but rewards already earned still load so nobody loses XP.
 // Raid rewards are a side feature: a missing/broken raid table must never stop a returning player's save from loading
 // (2026-12-02: migrations 0003/0004 were never applied, every signed-in GET/PUT state 500'd and phones re-onboarded).
-const stateRewards = (db, id) => raidRewards(db, id).catch(e => { console.error("raidRewards failed", e?.message || e); return []; });
+// Nothing has been added to the rewards table since then, so which accounts hold a reward is read once per server
+// instance and every other account's saves and loads skip the table altogether.
+const raidOwners = new WeakMap();
+async function stateRewards(db, id) {
+  try {
+    let owners = raidOwners.get(db);
+    if (!owners) { owners = new Set((await db.prepare("SELECT DISTINCT user_id FROM ef_raid_rewards").all()).results.map(r => r.user_id)); raidOwners.set(db, owners); }
+    return owners.has(id) ? await raidRewards(db, id) : [];
+  } catch (e) { console.error("raidRewards failed", e?.message || e); return []; }
+}
+/** A copy made this long before its account was deleted and started again is taken for the old account's (seconds). */
+export const STALE_COPY_SLACK = 3600;
 /** The request body as a plain JSON object. Anything else (null, a list, a number) is a bad request, not a crash later on. */
 async function boundedJSON(request, max = 3000000) {
   // A body that says up front it is too big is refused before it is read into memory.
-  if (Number(request.headers.get("Content-Length")) > max * 4) throw Error("Payload too large");
+  if (Number(request.headers.get("Content-Length")) > max * 4) throw new BadRequest("Payload too large");
   const text = await request.text();
-  if (text.length > max) throw Error("Payload too large");
-  const body = JSON.parse(text);
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw Error("Invalid request body");
+  if (text.length > max) throw new BadRequest("Payload too large");
+  let body;
+  try { body = JSON.parse(text); } catch { throw new BadRequest("Invalid request body"); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new BadRequest("Invalid request body");
   return body;
 }
 
@@ -221,8 +230,6 @@ export function localToday(sent, epoch) {
 }
 /** "2026-02-31" and "2026-00-10" are not dates. */
 const realDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(Date.parse(d)).toISOString().slice(0, 10) === d;
-/** The level the player sees on their own screen, from the save (bounded: it is their own number). */
-const heroLevel = p => { const x = p?.port?.progress?.xp; return Number.isSafeInteger(x) && x >= 0 && x <= 1e8 ? { xp: x, level: heroLevelForXp(x) } : {}; };
 export function validateImportRows(out, today) {
   let parsed = null;
   try { parsed = JSON.parse(String(out || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "")); } catch { return []; }
@@ -374,7 +381,7 @@ export async function onRequest({ request, env, params }) {
         return reply({ error: "Invalid revision" }, 400);
       let v;
       // A save with the wrong shape inside (a null where a workout belongs) is a bad request, whatever error it trips.
-      try { v = validateState(b.state); } catch (e) { if (e instanceof TypeError) return reply({ error: "Invalid state" }, 400); throw e; }
+      try { v = validateState(b.state); } catch (e) { throw new BadRequest(e?.constructor === Error ? e.message : "Invalid state"); }
       if (
         v.players.length !== 1 ||
         v.players[0].id !== user.id ||
@@ -385,13 +392,23 @@ export async function onRequest({ request, env, params }) {
           { error: "State must belong to your BatesAI account" },
           400,
         );
-      v.players[0].raidRewards = await stateRewards(env.DB,user.id);
-      const writeId = crypto.randomUUID(), epoch = now(), data = await packState(v);
+      // A deleted account is never restored. The app drops a device's old copy itself and says so by sending back the
+      // deletion time it was told (`replaced`). A copy of the app from before it knew to do that is held to the date on
+      // its answers: answers last edited before the old account was deleted belong to that account, and are refused.
+      if (user.replaced_at && b.replaced !== user.replaced_at && (Number(v.players[0].port?.updatedAt) || 0) < (user.replaced_at - STALE_COPY_SLACK) * 1000)
+        return reply({ error: "This account was deleted and started again, so the copy on this device was not saved to it. Reload the app to update it.", code: "replaced" }, 400);
+      const rewards = await stateRewards(env.DB,user.id);
+      v.players[0].raidRewards = rewards;
+      const writeId = crypto.randomUUID(), epoch = now(), hour = Math.floor(epoch / 3600), data = await packState(v);
+      // The save and its count for this hour go in as one statement: a full hour changes nothing, like a stale revision.
       const save = b.revision === 0
-        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id) VALUES(?,?,1,?,?) ON CONFLICT(user_id) DO NOTHING").bind(user.id,data,epoch,writeId)
-        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=? WHERE user_id=? AND revision=?").bind(data,epoch,writeId,user.id,b.revision);
+        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id,rate_hour,rate_n) VALUES(?,?,1,?,?,?,1) ON CONFLICT(user_id) DO NOTHING").bind(user.id,data,epoch,writeId,hour)
+        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=?,rate_hour=?,rate_n=CASE WHEN rate_hour=? THEN COALESCE(rate_n,0)+1 ELSE 1 END WHERE user_id=? AND revision=? AND NOT (COALESCE(rate_hour,-1)=? AND COALESCE(rate_n,0)>=?)").bind(data,epoch,writeId,hour,hour,user.id,b.revision,hour,SAVES_PER_HOUR);
       const [result] = await env.DB.batch([save]);
-      if (!result.meta.changes)
+      if (!result.meta.changes) {
+        const held = await env.DB.prepare("SELECT revision,rate_hour,rate_n FROM ef_state WHERE user_id=?").bind(user.id).first();
+        if (held && held.revision === b.revision && held.rate_hour === hour && held.rate_n >= SAVES_PER_HOUR)
+          throw new TooMany("This account is saving too often. Your changes are kept on this device and will be saved within the hour.");
         return reply(
           {
             error:
@@ -399,7 +416,8 @@ export async function onRequest({ request, env, params }) {
           },
           409,
         );
-      return reply({ revision: b.revision + 1, raidRewards: await stateRewards(env.DB,user.id) });
+      }
+      return reply({ revision: b.revision + 1, raidRewards: rewards });
     }
     if (path === "coach" && request.method === "POST") {
       const b = await boundedJSON(request);
@@ -412,9 +430,7 @@ export async function onRequest({ request, env, params }) {
       const over = await aiLimit(env.DB, user.id, "coach");
       if (over) return reply({ error: over === "hour" ? "The coach allows 20 questions an hour. Try again later." : AI_BUSY }, 429);
       // The summary is built server-side from this account's saved state; a client-supplied summary is never trusted.
-      const row = await env.DB.prepare("SELECT data FROM ef_state WHERE user_id=?").bind(user.id).first();
-      let player = null;
-      try { player = row ? (await unpackState(row.data))?.players?.[0] || null : null; } catch { player = null; }
+      const player = await loadPlayer(env.DB, user.id);
       const summary = coachSummary(enginePlayerToCoachInput(player));
       if (!env.AI?.run) return reply({ error: "AI coach is not configured", summary }, 503);
       const messages = [{ role: "system", content: COACH_SYSTEM + "\n\nTraining summary:\n" + summary }, ...history, { role: "user", content: message }];
@@ -441,9 +457,15 @@ export async function onRequest({ request, env, params }) {
       return reply({ sessions: rows });
     }
     if (path === "social/profile" && request.method === "GET") return reply(await Social.getProfile(env.DB,user.id,now()));
-    if (path === "social/profile" && request.method === "PUT") return reply(await Social.setProfile(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "social/profile" && request.method === "PUT") {
+      const b = await boundedJSON(request);
+      await limit(env.DB, user.id, "profile");
+      return reply(await Social.setProfile(env.DB,user.id,b,now()));
+    }
     if (path === "social/name" && request.method === "PUT") {
       const chosen = chosenName((await boundedJSON(request)).name);
+      if (await Social.nameHeld(env.DB, user.id, now())) throw new BadRequest("Invalid name: name changes are paused on this account while reports are reviewed.");
+      await limit(env.DB, user.id, "name");
       await env.DB.prepare("UPDATE ef_accounts SET public_name=? WHERE id=?").bind(chosen, user.id).run();
       return reply({ ok: true, public_name: publicName(user.display_name, user.id, chosen), public_name_custom: chosen });
     }
@@ -459,14 +481,25 @@ export async function onRequest({ request, env, params }) {
     if (path === "pain" && request.method === "POST") return reply(await Pain.logPain(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "pain/delete" && request.method === "POST") return reply(await Pain.deletePain(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "nutrition" && request.method === "GET") return reply(await getNutrition(env.DB,user.id,Number(new URL(request.url).searchParams.get("since")),Date.now()));
-    if (path === "nutrition" && request.method === "PUT") return reply(await putNutrition(env.DB,user.id,await boundedJSON(request),Date.now()));
-    if (path === "social/block" && request.method === "POST") return reply(await Social.setBlock(env.DB,user.id,await boundedJSON(request),now()));
+    if (path === "nutrition" && request.method === "PUT") {
+      const b = await boundedJSON(request);
+      await limit(env.DB, user.id, "food");
+      return reply(await putNutrition(env.DB,user.id,b,Date.now()));
+    }
+    if (path === "social/block" && request.method === "POST") {
+      const b = await boundedJSON(request);
+      await limit(env.DB, user.id, "block");
+      return reply(await Social.setBlock(env.DB,user.id,b,now()));
+    }
     if (path === "social/blocks" && request.method === "GET") return reply(await Social.listBlocks(env.DB,user.id));
     if (path === "social/report" && request.method === "POST") return reply(await Social.reportUser(env.DB,user.id,await boundedJSON(request),now()));
     if (path === "group/status" && request.method === "GET")
       return reply(await groupAction(env.DB,user.id,"status",{},now()));
-    if (["group/create","group/join","group/leave","group/kick","group/rotate"].includes(path) && request.method === "POST")
-      return reply(await groupAction(env.DB,user.id,path.split("/")[1],await boundedJSON(request),now()));
+    if (["group/create","group/join","group/leave","group/kick","group/rotate"].includes(path) && request.method === "POST") {
+      const b = await boundedJSON(request), action = path.split("/")[1];
+      await limit(env.DB, user.id, action === "create" ? "groupCreate" : "group");
+      return reply(await groupAction(env.DB,user.id,action,b,now()));
+    }
     if (path === "friends" && request.method === "POST") {
       const b = await boundedJSON(request),
         code = String(b.code || "")
@@ -474,6 +507,7 @@ export async function onRequest({ request, env, params }) {
           .toUpperCase();
       if (!/^[A-F0-9]{16}$/.test(code))
         return reply({ error: "Enter a valid 16-character friend code" }, 400);
+      await limit(env.DB, user.id, "friend");
       const target = await env.DB.prepare(
         "SELECT id FROM ef_accounts WHERE friend_code=?",
       )
@@ -505,6 +539,7 @@ export async function onRequest({ request, env, params }) {
       const b = await boundedJSON(request);
       if (typeof b.id !== "string" || typeof b.accept !== "boolean")
         return reply({ error: "Invalid response" }, 400);
+      await limit(env.DB, user.id, "friendship");
       await env.DB.prepare(
         b.accept
           ? "UPDATE ef_friendships SET accepted=1 WHERE requester=? AND recipient=?"
@@ -518,6 +553,7 @@ export async function onRequest({ request, env, params }) {
       const b = await boundedJSON(request);
       if (typeof b.id !== "string")
         return reply({ error: "Invalid friend" }, 400);
+      await limit(env.DB, user.id, "friendship");
       await env.DB.prepare(
         "DELETE FROM ef_friendships WHERE (requester=? AND recipient=?) OR (requester=? AND recipient=?)",
       )
@@ -525,41 +561,7 @@ export async function onRequest({ request, env, params }) {
         .run();
       return reply({ ok: true });
     }
-    if (path === "social" && request.method === "GET") {
-      const { results } = await env.DB.prepare(
-        "SELECT f.requester,f.recipient,f.accepted,a.id,a.display_name,a.public_name,CASE WHEN f.accepted=1 THEN s.data END AS data FROM ef_friendships f JOIN ef_accounts a ON a.id=CASE WHEN f.requester=? THEN f.recipient ELSE f.requester END LEFT JOIN ef_state s ON s.user_id=a.id WHERE (f.requester=? OR f.recipient=?) AND NOT EXISTS (SELECT 1 FROM ef_blocks b WHERE (b.blocker=f.requester AND b.blocked=f.recipient) OR (b.blocker=f.recipient AND b.blocked=f.requester))",
-      )
-        .bind(user.id, user.id, user.id)
-        .all();
-      const friends = [],
-        incoming = [],
-        outgoing = [];
-      for (const row of results) {
-        if (!row.accepted) {
-          (row.recipient === user.id ? incoming : outgoing).push({
-            id: row.id,
-            name: publicName(row.display_name, row.id, row.public_name),
-          });
-          continue;
-        }
-        let p;
-        try {
-          p = (await unpackState(row.data))?.players?.[0];
-        } catch {}
-        const s = p ? { ...stats(p), ...heroLevel(p) } : { xp: 0, level: 1, sessions: 0, sets: 0 };
-        // The number a friend sees is bounded whichever way it was worked out.
-        s.xp = Math.min(1e8, Math.max(0, Number(s.xp) || 0));
-        const week = p ? weeklySessions(p) : [];
-        friends.push({
-          id: row.id,
-          name: publicName(row.display_name, row.id, row.public_name),
-          ...s,
-          weeklyDays: Math.min(7, new Set(week.map((s) => s.day)).size),
-          weeklySets: week.reduce((n, s) => n + completedSets(s).length, 0),
-        });
-      }
-      return reply({ friends, incoming, outgoing, verified: false });
-    }
+    if (path === "social" && request.method === "GET") return reply(await Social.friendList(env.DB, user.id, now()));
     if (path === "account" && request.method === "DELETE") {
       const b = await boundedJSON(request);
       if (b.confirm !== "DELETE")
@@ -568,7 +570,11 @@ export async function onRequest({ request, env, params }) {
       await env.DB.batch([
         env.DB.prepare("INSERT INTO ef_deleted_members(member_hash,deleted_at) VALUES(?,?) ON CONFLICT(member_hash) DO UPDATE SET deleted_at=excluded.deleted_at").bind(member, now()),
         env.DB.prepare("INSERT OR IGNORE INTO ef_carried_blocks(member_hash,blocker,created_at) SELECT ?,blocker,created_at FROM ef_blocks WHERE blocked=?").bind(member, user.id),
-        env.DB.prepare("UPDATE ef_reports SET target_member=? WHERE target_id=?").bind(member, user.id),
+        // The name a reporter saw goes with the account; the report itself still counts if this member comes back.
+        env.DB.prepare("UPDATE ef_reports SET target_member=?,seen=NULL WHERE target_id=?").bind(member, user.id),
+        // A pause a person put on the account follows the member too. Every other decision about it is dropped.
+        env.DB.prepare("UPDATE ef_moderation SET member=? WHERE user_id=? AND action='pause'").bind(member, user.id),
+        env.DB.prepare("DELETE FROM ef_moderation WHERE user_id=? AND action<>'pause'").bind(user.id),
         env.DB.prepare("DELETE FROM sessions WHERE token_hash=?").bind(await hash(token)),
         env.DB.prepare(
           "DELETE FROM ef_friendships WHERE requester=? OR recipient=?",
@@ -580,6 +586,13 @@ export async function onRequest({ request, env, params }) {
         env.DB.prepare("DELETE FROM ef_pain_events WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_nutrition_items WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_social_profiles WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_summaries WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_nutrition_usage WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_rate WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_ai_usage WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_group_members WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_blocks WHERE blocker=? OR blocked=?").bind(user.id, user.id),
+        env.DB.prepare("DELETE FROM ef_membership_links WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_native_codes WHERE user_id=?").bind(
           user.id,
         ),
@@ -592,17 +605,16 @@ export async function onRequest({ request, env, params }) {
     }
     return reply({ error: "Unknown endpoint" }, 404);
   } catch (e) {
-    if (
-      e instanceof SyntaxError ||
-      /Invalid|Unsupported|Choose|Use a player|Selected|Payload/.test(
-        e.message || "",
-      )
-    )
-      return reply({ error: e.message }, 400);
+    // What the caller got wrong is told to them in its own words. Anything else is ours: it is written to the log with
+    // a reference the player can quote, and never with account data (the path, the method and the fault only).
+    if (e instanceof BadRequest || e instanceof TooMany) return reply({ error: e.message }, e.status);
+    const ref = crypto.randomUUID().slice(0, 8);
+    console.error("endgame api failed", JSON.stringify({ ref, method: request.method, path, error: String(e?.message || e).slice(0, 300), at: String(e?.stack || "").split("\n")[1]?.trim().slice(0, 200) || "" }));
     return reply(
       {
         error:
           "Endgame Fitness could not complete this request. Please try again.",
+        ref,
       },
       500,
     );

@@ -125,6 +125,10 @@ logs**; clients never submit scores.
 | GET | `social/achievements` | Lifetime achievements (persisted once unlocked) + 3 weekly quests |
 | GET | `raid/contributors` | Per-member damage + share of this week's group/solo boss |
 
+## Summary rows (8.4.0)
+
+The leaderboards, the feed, the kudos check and the friends list read `ef_summaries`: one row per account with the week's scores, lifetime totals, the public flag and up to 20 recent feed events (`Server/functions/_lib/summaries.mjs`). A row is worked out from the whole save the first time it is asked for after the save, the bodyweight or a pending workout changed, and is trusted until then. The scores are the same ones `weeklyScores` gives from the save; a test compares them.
+
 ## Fairness
 
 - **relVolume** = clean tonnage (kg) / bodyweight. Bodyweight-only sets count 65% of bodyweight.

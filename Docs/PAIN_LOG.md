@@ -45,6 +45,10 @@ Daniel: the app is fully contained; injuries must never be sent to his email. Th
 3. Server: `Server/functions/_lib/pain-api.mjs` (`logPain`, `listPain`, `deletePain`). Table `ef_pain_events` (`Server/migrations/0008_pain.sql`). Restrictions are recomputed on the server from stored rows. A repeated id is ignored. A player can delete only their own entries. Max 100 entries per player per day. Account deletion removes all rows.
 4. Program: `program-model.mjs` `buildFromAnswers` derives the stop list from `t.pain` and passes it to `program-generator.mjs` `generateProgram(…, { avoid })`, which reaches the planner's `ranked()`. The list is also stored on the program (`customProgram.avoid`) for swap and substitute suggestions. `local-game.mjs` refreshes that list on every log or delete.
 
+## Entry ids (8.4.0)
+
+A device chooses an entry's id. The server stores it as `<account id>:<id>` and answers with the plain id, so the same id on two accounts is two entries. Rows written before 8.4.0 keep their plain id: they are still listed, a repeat of one is still ignored, and delete finds either form.
+
 ## Ribs (8.3.0)
 `Ribs` is a pain-log area, not a ticked injury. When it is held, `injuryFlags` (`loadsRibs` in `program-generator.mjs`) keeps out everything flagged for the abdomen except plain leg work (`RIB_STAYS`), plus presses, push-ups, dips, flyes, pull-ups, pulldowns, chest-supported rows, twisting drills and hard intervals (`RIB_WORDS`). Leg press, leg curls and extensions, calf raises, curls, pushdowns, lateral raises, band rows, bridges and easy cardio stay. "Chest" (pressure or tightness) is unchanged and still keeps everything above light effort out.
 

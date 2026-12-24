@@ -126,7 +126,9 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
     const state = AS.cloudPayload(cloud.state, ui.user, store, p.id);
     if (!state) { markSyncPending(false); return false; } // nothing to send
     try {
-      const r = await api("state", "PUT", { state, revision: cloud.revision });
+      // `replaced` tells the server this copy of the app knows the account was deleted and started again, and has already
+      // dropped any copy from before that (staleLinkedCopy): what it sends now belongs to the new account.
+      const r = await api("state", "PUT", { state, revision: cloud.revision, ...(ui.user.replaced_at ? { replaced: ui.user.replaced_at } : {}) });
       ui.cloud = { state, revision: r.revision };
       markSyncPending(false);
       ui.cloudStatus = reason === "workouts" ? "workouts synced to your account" : "answers saved to your account";
@@ -232,7 +234,8 @@ export async function api(path, method = "GET", body, timeoutMs = API_TIMEOUT_MS
       headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
     try { data = await r.json(); } catch {}
   } finally { if (timer) clearTimeout(timer); }
-  if (!r.ok) { const e = Error(data.error || "The server could not complete this request."); e.status = r.status; throw e; }
+  // A fault on our side comes with a reference: it is shown with the message, so a player who writes in can quote it.
+  if (!r.ok) { const e = Error((data.error || "The server could not complete this request.") + (data.ref ? ` Reference: ${data.ref}.` : "")); e.status = r.status; e.code = data.code || null; throw e; }
   return data;
 }
 

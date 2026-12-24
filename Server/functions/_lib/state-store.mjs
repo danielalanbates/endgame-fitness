@@ -1,6 +1,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 // How an account save is kept in ef_state.data. D1 refuses a value over 2,000,000 bytes, which plain JSON reaches at about 750
 // workouts, so a big save is gzipped ("gz1:" + base64) and a small one stays readable JSON. Every read goes through unpackState.
+import { BadRequest } from "./errors.mjs";
 const MARK = "gz1:", PACK_OVER = 1_400_000, MAX_STORED = 1_900_000;
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
@@ -12,7 +13,7 @@ export async function packState(state, over = PACK_OVER, max = MAX_STORED) {
   let bin = "";
   for (let i = 0; i < z.length; i += 32768) bin += String.fromCharCode(...z.subarray(i, i + 32768));
   const packed = MARK + btoa(bin);
-  if (packed.length > max) throw Error("Payload too large: this save is bigger than the account can hold.");
+  if (packed.length > max) throw new BadRequest("Payload too large: this save is bigger than the account can hold.");
   return packed;
 }
 /** The saved state, or null when there is none or it cannot be read. */

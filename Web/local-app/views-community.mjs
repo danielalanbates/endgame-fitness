@@ -15,6 +15,8 @@ import { badge, title, questRow } from "./app.mjs";
 const SECTIONS = [["friends", "Friends", "people"], ["feed", "Feed", "bolt"], ["leaderboard", "Leaderboard", "trophy"], ["group", "Group", "castle"], ["quests", "Quests", "check"]];
 /** Simplified in 7.60.0: player cards, QR share, Gym Party, raid bosses and challenges were removed. Old saved values
  *  (ui.community = "rivals" | "party" | "challenges" | "share") fall back to Friends. */
+/** A refusal from the server in the player's words: its sorting prefix ("Invalid group name: ") is ours, not theirs. */
+const said = e => { const m = String(e?.message || "").replace(/^Invalid [a-z ]{2,20}: /, ""); return m ? m[0].toUpperCase() + m.slice(1) : "That didn't work. Try again."; };
 export const COMMUNITY_SECTIONS = SECTIONS.map(([id]) => id);
 
 
@@ -173,11 +175,11 @@ Object.assign(actions, {
   srvRetry(el) { refresh(el.dataset.k); },
   groupDevice() { ui.groupDevice = true; render(); },
   groupOnline() { ui.groupDevice = false; render(); },
-  async oCreateGroup() { const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A group name is 3–32 characters."); try { await api("group/create", "POST", { name, motto: val("gmotto").trim(), emblem: val("gemblem") || "castle", open: !!document.querySelector('[name="gopen"]')?.checked }); refresh("group"); } catch (e) { note(e.message); } },
-  async oJoinGroup(el) { try { await api("group/join", "POST", el.dataset.id ? { id: el.dataset.id } : { code: val("ogroupCode").trim() }); refresh("group"); } catch (e) { note(e.message); } },
-  async oLeaveGroup() { if (!confirm("Leave this group?")) return; try { await api("group/leave", "POST", {}); refresh("group"); } catch (e) { note(e.message); } },
-  async oKickMember(el) { if (!confirm(`Remove ${el.dataset.name} from the group?\n\nThey can come back with the invite code unless you make a new one.`)) return; try { await api("group/kick", "POST", { id: el.dataset.id }); refresh("group"); } catch (e) { note(e.message); } },
-  async oNewInvite() { if (!confirm("Make a new invite code?\n\nThe old code stops working. People already in the group stay.")) return; try { await api("group/rotate", "POST", {}); refresh("group"); } catch (e) { note(e.message); } },
+  async oCreateGroup() { const name = val("gname").trim(); if (name.length < 3 || name.length > 32) return note("A group name is 3–32 characters."); try { await api("group/create", "POST", { name, motto: val("gmotto").trim(), emblem: val("gemblem") || "castle", open: !!document.querySelector('[name="gopen"]')?.checked }); refresh("group"); } catch (e) { note(said(e)); } },
+  async oJoinGroup(el) { try { await api("group/join", "POST", el.dataset.id ? { id: el.dataset.id } : { code: val("ogroupCode").trim() }); refresh("group"); } catch (e) { note(said(e)); } },
+  async oLeaveGroup() { if (!confirm("Leave this group?")) return; try { await api("group/leave", "POST", {}); refresh("group"); } catch (e) { note(said(e)); } },
+  async oKickMember(el) { if (!confirm(`Remove ${el.dataset.name} from the group?\n\nThey can come back with the invite code unless you make a new one.`)) return; try { await api("group/kick", "POST", { id: el.dataset.id }); refresh("group"); } catch (e) { note(said(e)); } },
+  async oNewInvite() { if (!confirm("Make a new invite code?\n\nThe old code stops working. People already in the group stay.")) return; try { await api("group/rotate", "POST", {}); refresh("group"); } catch (e) { note(said(e)); } },
   async syncSocialBody() { if (await syncSocialProfile()) { note("Bodyweight synced for fair scoring."); refresh("lb:friends:relVolume", "lb:friends:days", "lb:group:relVolume", "lb:group:days", "lb:public:relVolume", "lb:public:days"); } else note("Set your bodyweight in Build Your Program first."); },
   async onlineKudos(el) {
     const id = el.dataset.id, emoji = el.dataset.e, giving = !el.classList?.contains("on");

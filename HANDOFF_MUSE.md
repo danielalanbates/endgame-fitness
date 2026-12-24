@@ -82,6 +82,8 @@ request, first on the preview database (step 3), then on production. `/api/endga
 npm run dev      # http://127.0.0.1:4318/dev  ·  players ada, bea, cy  ·  data is lost on exit
 ```
 
+Two more commands: `npm run sweep` builds 3,000 programs from random answers and fails on any rule a program must keep (run it after every change to the generator), and `npm run moderate` records a moderation decision on production (needs Daniel's Cloudflare login, `Docs/MODERATION.md`).
+
 Real API code, real migrations, in-memory database. Previews have no accounts, so signed-in calls fail there. Use two browser contexts for friends, feed, leaderboards
 and guilds. `Server/tests/dev-server.test.mjs` is a two-player example over HTTP.
 
