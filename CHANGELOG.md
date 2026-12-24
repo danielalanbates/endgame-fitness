@@ -5,6 +5,14 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.10.0] - 2026-12-24: Why each exercise is in your plan, and how to move
+
+### Added
+- With In-depth coaching on, every movement says why it was picked for your goal and your ranked priorities, for example "Picked for your #1 priority, building muscle, and your #2, getting stronger", with a plain line on what it does for them. Swapped-in and added movements get one too.
+- Work that serves a lower-ranked priority says so and why it stays short. A movement that trains one of your focus areas names it.
+- Warm-ups name the lift or main work they prepare you for.
+- Every lift, hold, carry and circuit has a "How to move" line: whether to pause each rep and where, how fast to move, and whether to stop the set or keep going if you can't hold the pause or the pace.
+
 ## [8.9.1] - 2026-12-24: One Done button per exercise
 
 ### Changed

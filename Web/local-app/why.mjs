@@ -3,19 +3,15 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
+import { goalById } from "./goals.mjs";
+import { pauseFor } from "./program-model.mjs";
+import { isEventName } from "./strongman.mjs";
+import { tempoLine, isExplosiveName } from "./tempo.mjs";
 
 const listWords = xs => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const lower = s => String(s || "").toLowerCase();
-const rankWord = n => ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"][n] || "";
 /** A priority as the thing the player is after: "building muscle", "getting stronger". */
 const AIM = { muscle: "building muscle", strength: "getting stronger", longevity: "longevity", mobility: "mobility", fatloss: "losing fat", conditioning: "conditioning", sport: "your sport" };
-/** "building muscle is your first priority" for the highest-ranked of these the player has in their top four, else "". */
-function ranked(program, ids) {
-  const order = program?.answers?.priorities || [];
-  const best = ids.map(id => [id, order.indexOf(id)]).filter(([, i]) => i >= 0 && i <= 3).sort((a, b) => a[1] - b[1])[0];
-  return best && AIM[best[0]] ? `${AIM[best[0]]} is your ${rankWord(best[1])} priority` : "";
-}
-const sentence = s => (s ? `${s[0].toUpperCase()}${s.slice(1)}.` : "");
 const SINGULAR = new Set(["chest", "back", "core"]);
 /** The muscles a lift is mainly for: those it works fully, at most two; otherwise the one it works most. */
 export function mainMuscles(muscles = {}) {
@@ -105,7 +101,7 @@ function liftWhy(it, program, day) {
     const week = PG.weeklySets(program), short = full.find(g => t[g]?.lo >= 1 && week[g] - it.sets * it.muscles[g] < t[g].lo - 0.01);
     const top = full.find(g => t[g]?.priority), g = lower(short || top || ""), one = SINGULAR.has(g);
     if (short) because = `Without it your ${g} would fall under the least ${one ? "it needs" : "they need"} in a week.`;
-    else if (top) because = `It brings your ${g} to ${Math.round(week[top])} sets this week${ranked(program, ["muscle", "strength"]) ? `, because ${ranked(program, ["muscle", "strength"])}` : ""}.`;
+    else if (top) because = `It brings your ${g} to ${Math.round(week[top])} sets this week.`;
   }
   const pair = pairLine(it, day);
   if (!because && !pair && it.superset) because = "Done back to back with its partner to fit the session in less time.";
@@ -121,6 +117,165 @@ function warmupWhy(it) {
   if (/Build-up Efforts/i.test(n)) return "Short faster efforts, so the hard part is not a shock.";
   return "Loosens a joint that today's work uses.";
 }
+// ---------- Goal fit: which of the player's ranked priorities a movement serves ----------
+/** A priority as the thing the player is after, for the goal-fit line. */
+const AIM_FIT = { ...AIM, mobility: "mobility and range of motion", sport: "sport performance" };
+/** How strongly a kind of work serves each priority (0-3), on the same scale as STYLE_AFFINITIES. */
+const AFFINITY = {
+  strengthLift: { strength: 3, muscle: 2, sport: 1, longevity: 1, fatloss: 1 },
+  muscleLift: { muscle: 3, strength: 1, longevity: 1, fatloss: 1 },
+  enduranceLift: { muscle: 2, conditioning: 1, longevity: 1, fatloss: 1 },
+  coreLift: { longevity: 2, sport: 1, strength: 1, muscle: 1 },
+  olympic: { sport: 3, strength: 2, muscle: 1 },
+  event: { strength: 3, sport: 2, muscle: 1, conditioning: 1 },
+  skill: { sport: 2, mobility: 2, strength: 1 },
+  power: { sport: 3, strength: 2, conditioning: 1 },
+  mobility: { mobility: 3, longevity: 2 },
+  balance: { longevity: 3, mobility: 1, sport: 1 },
+  stability: { longevity: 2, strength: 1, sport: 1 },
+  aerobic: { longevity: 3, conditioning: 2, fatloss: 2 },
+  cooldown: { longevity: 2, mobility: 1 },
+  hard: { conditioning: 3, fatloss: 3, longevity: 1, sport: 1 },
+  outside: { sport: 3, conditioning: 1 },
+};
+/** The kind of work an item is, for AFFINITY. Null for a warm-up or rehab drill, which serve the work around them. */
+function workKind(it) {
+  switch (it?.kind) {
+    case "lift": {
+      if (mainMuscles(it.muscles).every(g => g === "core") && Object.keys(it.muscles || {}).length) return "coreLift";
+      const lo = parseInt(String(it.reps ?? it.repMin ?? ""), 10);
+      const base = !Number.isFinite(lo) ? "muscleLift" : lo <= 6 ? "strengthLift" : lo <= 12 ? "muscleLift" : "enduranceLift";
+      return base;
+    }
+    case "power": return it.olympic ? "olympic" : it.event ? "event" : it.skill ? "skill" : "power";
+    case "mobility": return it.rehab ? null : "mobility";
+    case "balance": return "balance";
+    case "stability": return "stability";
+    case "walk": return "aerobic";
+    case "cardio": return /cool-down/i.test(it.name || "") ? "cooldown" : "aerobic";
+    case "intervals": case "metcon": return "hard";
+    case "outside": return "outside";
+    default: return null;
+  }
+}
+function affinityOf(it) {
+  const k = workKind(it);
+  if (!k) return null;
+  const a = { ...AFFINITY[k] };
+  // A lift the catalog marks as easy on the body for the long run serves longevity on purpose; one it marks hard on the joints less so.
+  const m = it.kind === "lift" ? SP.CATALOG.find(x => x.name === it.name) : null;
+  if (m?.longevity > 0) a.longevity = Math.max(a.longevity || 0, 2);
+  if (m?.longevity < 0) a.longevity = 0;
+  // A big compound lift in the muscle range still builds real strength: it serves "getting stronger" too.
+  if (k === "muscleLift" && it.pattern && SP.isCompound(it.pattern)) a.strength = Math.max(a.strength || 0, 2);
+  return a;
+}
+const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
+/**
+ * The ranked priorities a movement serves, up to two: "your #1 priority, building muscle, and your #3, mobility and range
+ * of motion", or for a goal, "Strongman, which ranks getting stronger first and sport performance second".
+ */
+function rankList(served, goal) {
+  const [a, b] = served;
+  if (goal) return `${goal.name}, which ranks ${AIM_FIT[a.id]} ${ORDINAL[a.rank]}${b ? ` and ${AIM_FIT[b.id]} ${ORDINAL[b.rank]}` : ""}`;
+  const first = `your #${a.rank + 1} priority, ${AIM_FIT[a.id]}`;
+  return b ? `${first}, and your #${b.rank + 1}, ${AIM_FIT[b.id]}` : first;
+}
+/** The muscles or energy system a movement trains that the player picked as focus areas (up to three in Goals). */
+function focusHit(it, program) {
+  const focus = program?.answers?.focusAreas || [];
+  if (!focus.length || !it) return "";
+  if ((it.kind === "power") && focus.includes("phosphagen")) return "It also trains explosive power, one of your focus areas.";
+  if ((it.kind === "intervals" || it.kind === "metcon") && focus.includes("glycolytic")) return "It also trains lactate power, one of your focus areas.";
+  const hit = Object.entries(it.muscles || {}).filter(([g, k]) => k >= 0.5 && focus.includes(g)).map(([g]) => lower(g));
+  if (!hit.length) return "";
+  return hit.length === 1 ? `It also trains your ${hit[0]}, one of your focus areas.` : `It also trains your ${listWords(hit)}, which are focus areas of yours.`;
+}
+/**
+ * How this movement serves a priority, as a clause after a colon: what it does for that aim. "" when the priority alone says it.
+ */
+function howClause(id, it, kind) {
+  const muscles = it.kind === "lift" ? listWords(mainMuscles(it.muscles)) : "";
+  const compound = it.kind === "lift" && it.pattern ? SP.isCompound(it.pattern) : false;
+  if (it.kind === "lift" && !muscles && !compound && (id === "muscle")) return "";
+  switch (`${id}:${kind}`) {
+    case "muscle:strengthLift": case "strength:strengthLift":
+      return compound || !muscles ? `heavy sets on a big lift build strength and size together${muscles ? `, mostly in your ${muscles}` : ""}` : `heavy sets for your ${muscles}`;
+    case "muscle:muscleLift": return muscles ? `hard sets in the range that grows your ${muscles} best` : "hard sets in the range that grows muscle best";
+    case "muscle:enduranceLift": return muscles ? `higher reps grow your ${muscles} with little strain on the joints` : "higher reps grow muscle with little strain on the joints";
+    case "strength:muscleLift": return compound ? "a big lift you can load more each week" : "";
+    case "longevity:strengthLift": case "longevity:muscleLift": case "longevity:enduranceLift": return "a lift that is easy on the joints, so you can keep doing it for decades";
+    case "strength:coreLift": case "sport:coreLift": case "muscle:coreLift": return "a strong trunk carries over to every big lift";
+    case "longevity:coreLift": case "longevity:stability": return "a strong, steady trunk protects your back for the long run";
+    case "mobility:mobility": return "it takes your joints through their full range so they keep it";
+    case "longevity:mobility": return "joints that move well age better";
+    case "longevity:balance": return "balance is what keeps you steady on your feet as the years go on";
+    case "longevity:aerobic": return "easy aerobic work builds the heart and lungs that a long, healthy life depends on";
+    case "conditioning:aerobic": return "it builds the aerobic base every harder effort sits on";
+    case "fatloss:aerobic": return "it adds to what you burn each week without costing recovery";
+    case "conditioning:hard": return "hard efforts raise the pace you can hold";
+    case "fatloss:hard": return "it burns a lot in little time";
+    case "sport:olympic": return "it trains speed and power through the whole body at once";
+    case "sport:power": return "fast, explosive reps carry over to jumping, sprinting and throwing";
+    case "strength:event": return "strongman events build strength you can use, under awkward loads";
+    case "sport:event": return "it is part of the sport you are training for";
+    case "sport:skill": case "mobility:skill": return "each practice brings the next step of the skill closer";
+    case "strength:olympic": case "strength:power": return "fast lifts teach your body to use all of its strength at once";
+    case "sport:outside": return "it is the sport itself, and the rest of the week is planned around it";
+    case "longevity:cooldown": return "it lets your heart rate come down gently";
+    default: return "";
+  }
+}
+/** The served priorities of an item, best ranked first: those it serves strongly, else the one it serves at all. */
+function servedBy(it, order) {
+  const a = affinityOf(it);
+  if (!a) return [];
+  const all = order.map((id, rank) => ({ id, rank, k: a[id] || 0 })).filter(x => x.k > 0 && AIM_FIT[x.id]);
+  const strong = all.filter(x => x.k >= 2);
+  return (strong.length ? strong : all.sort((x, y) => y.k - x.k || x.rank - y.rank).slice(0, 1)).sort((x, y) => x.rank - y.rank);
+}
+/**
+ * Why this movement suits this player: which of their ranked priorities it serves, named by rank, and the goal those
+ * priorities come from. `slot` is the program item whose place a swapped-in movement took; the swap does that slot's job.
+ * `day` lets a warm-up or rehab drill point at the work it prepares for. "" when the program holds no ranking.
+ */
+export function fitLine(item, { program = null, day = null, slot = null } = {}) {
+  const order = program?.answers?.priorities || [];
+  if (!order.length || !(item || slot)) return "";
+  const goalMode = program.answers.priorityMode !== "custom" && program.answers.pursuitGoal?.id;
+  const goal = goalMode ? goalById(program.answers.pursuitGoal.id) : null;
+  const it = slot || item;
+  if (it.kind === "warmup" || (it.kind === "mobility" && it.rehab)) {
+    const main = (day?.items || []).find(x => x.kind === "lift" && x.essential) || (day?.items || []).find(x => workKind(x) && x.kind !== "mobility");
+    const s = main ? servedBy(main, order) : [];
+    if (!s.length) return "";
+    const target = main.kind === "lift" && main.essential ? main.name : "today's main work";
+    const why = it.kind === "warmup" ? `It readies you for ${target}` : `It looks after your sore ${lower(it.rehab)} so you can keep training`;
+    return goal ? `${why}, and that serves ${AIM_FIT[s[0].id]}, the ${ORDINAL[s[0].rank]} priority of your goal, ${goal.name}.` : `${why}, which serves ${rankList(s.slice(0, 1), null)}.`;
+  }
+  const served = servedBy(it, order);
+  if (!served.length) return "";
+  const top = served.slice(0, 2), focus = focusHit(item || it, program), kind = workKind(it);
+  const how = howClause(top[0].id, it, kind) || (top[1] ? howClause(top[1].id, it, kind) : "");
+  const parts = [goal ? `Picked for your goal, ${rankList(top, goal)}.` : `Picked for ${rankList(top, null)}.`];
+  if (how) parts.push(`${how[0].toUpperCase()}${how.slice(1)}.`);
+  if (top[0].rank >= 3) parts.push(goal ? "The goal's higher priorities get most of the time, so this stays short." : "Your higher priorities get most of the time, so this stays short.");
+  if (focus) parts.push(focus);
+  return parts.join(" ");
+}
+/**
+ * A stand-in program item for a movement the player added themselves, built from the running exercise
+ * (core.mjs makeExercise): enough for fitLine to say which priorities it serves. Null when it is too unclear to say.
+ */
+export function addedItem(ex) {
+  if (!ex) return null;
+  const name = ex.baseName || ex.name || "";
+  const kind = isExplosiveName(name) && (!ex.kind || ex.kind === "lift") ? "power" : ex.kind || (ex.protocol ? "intervals" : ex.tracking === "timed" ? null : "lift");
+  if (!kind) return null;
+  const muscles = Object.fromEntries((ex.primaryMuscles || []).map(m => [m[0].toUpperCase() + m.slice(1), 1]));
+  return { kind, name, reps: ex.targetRepMin ?? ex.repMin ?? null, muscles, olympic: kind === "power" && /snatch|clean|jerk/i.test(name), event: isEventName(name) };
+}
+
 /**
  * Why this movement is in this workout. `item` is the program's own item (program.days[i].items[j]); a movement the
  * player added or swapped in has none, and `note` (coach-notes.mjs exerciseNote: a stand-in, a swap, a set held back for
@@ -133,16 +288,16 @@ export function movementWhy(item, { program = null, day = null, note = "" } = {}
   switch (it.kind) {
     case "lift": why = liftWhy(it, program, day); break;
     case "warmup": why = warmupWhy(it); break;
-    case "mobility": why = it.rehab ? `Opens the day for your ${lower(it.rehab)}, which you marked as sore: gentle movement before any loading.` : `Keeps the joints you just used moving freely. ${sentence(ranked(program, ["mobility", "longevity"]))}`; break;
+    case "mobility": why = it.rehab ? `Opens the day for your ${lower(it.rehab)}, which you marked as sore: gentle movement before any loading.` : "Keeps the joints you just used moving freely."; break;
     case "balance": why = program?.tier === "55+" ? "Balance is trained on purpose from 55: it is what keeps you steady on your feet." : "Balance work, for steadier joints and a longer training life."; break;
     case "stability": why = "Trunk control without loading your spine, so the big lifts have something firm to push from."; break;
     case "walk": why = "Easy movement between hard days helps you recover for the next one."; break;
     case "cardio":
       why = /cool-down/i.test(it.name) ? "Brings your heart rate down gently before you stop."
-        : `Easy, steady work you could talk through. ${it.why || sentence(ranked(program, ["conditioning", "longevity", "fatloss"]))}`;
+        : `Easy, steady work you could talk through. ${it.why || ""}`;
       break;
     case "intervals": case "metcon":
-      why = `Short, hard efforts: the quickest way to build fitness for work at speed. ${sentence(ranked(program, ["conditioning", "fatloss", "sport"]))}`; break;
+      why = "Short, hard efforts: the quickest way to build fitness for work at speed."; break;
     case "power":
       why = it.olympic ? "One of the Olympic lifts your goal trains, done first while you are fresh."
         : it.event ? "A strongman event for your goal, done before fatigue changes how you move."
@@ -188,4 +343,33 @@ export function itemFor(program, dayIndex, ex, index = null) {
   const name = ex.baseName || ex.name || "", stem = n => String(n || "").replace(/^Warm-up:\s*/i, "").split(" (")[0];
   const same = it => it && (it.name === name || (it.kind === "warmup" && ex.kind === "warmup" && stem(it.name) === stem(name)));
   return (index != null && same(items[index]) ? items[index] : items.find(same)) || null;
+}
+
+/**
+ * Everything In-depth coaching says about one planned or running movement, in three parts:
+ *  - fit: which of the player's ranked priorities (and goal) it serves, named by rank (fitLine);
+ *  - why: what it is for in this workout (movementWhy);
+ *  - tempo: pause or not, how fast, and whether to stop or keep going when that breaks (tempo.mjs).
+ * `ex` is a plan row or a running exercise ({ name, baseName, kind, swappedFrom, pause, targetRepMin, repMin, seconds, ... }).
+ * A swap does the job of the slot it took, so its fit comes from that slot; a movement the player added says what it serves
+ * from its own muscles and reps. Any part can be "".
+ */
+export function coachingFor(ex, { program = null, dayIndex = null, index = null, note = "" } = {}) {
+  const generated = program?.source === "generated" && dayIndex != null;
+  const day = generated ? program.days?.[dayIndex] : null;
+  const item = generated ? itemFor(program, dayIndex, ex, index) : null;
+  const slot = !item && generated && ex?.swappedFrom ? itemFor(program, dayIndex, { name: ex.swappedFrom, kind: ex.kind }) : null;
+  const added = !item && !slot ? addedItem(ex) : null;
+  const swapNote = !item && ex?.swappedFrom ? `Your substitute for ${ex.swappedFrom} today, doing the same job.` : "";
+  const fit = generated || program?.answers ? fitLine(item || added, { program, day, slot: slot ? { ...slot, name: ex.baseName || ex.name } : null }) : "";
+  const why = movementWhy(item, { program, day, note: note || swapNote });
+  const base = item || slot || added || {};
+  const name = ex?.baseName || ex?.name || base.name || "";
+  const kind = ex?.kind || base.kind || null;
+  const reps = item?.reps ?? ex?.targetRepMin ?? ex?.repMin ?? base.reps ?? null;
+  const seconds = ex?.targetSeconds ?? ex?.seconds ?? null;
+  const pause = typeof ex?.pause === "boolean" ? ex.pause
+    : (kind === "lift" || (!kind && reps != null)) && !ex?.protocol && !/^(warm-?up|skill):/i.test(name) ? pauseFor(name, program?.primaryGoal) : false;
+  const tempo = tempoLine({ ...base, name, kind, reps, seconds, protocol: ex?.protocol ?? base.protocol, speed: ex?.speed ?? base.speed, event: base.event || isEventName(name) }, { pause });
+  return { fit, why, tempo };
 }
