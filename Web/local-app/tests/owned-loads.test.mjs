@@ -74,3 +74,13 @@ test("every set's effort is picked with minus and plus buttons, never a drop-dow
   assert.match(train, /data-act="finishRpe"/);
   assert.match(train, /data-act="exEffortStep"/);
 });
+
+test("an exercise card has one Done button: the one that turns green (Daniel, 2026-12-24)", () => {
+  const src = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
+  const start = src.indexOf("function effortStepper("), end = src.indexOf("\n}\n", src.indexOf("function exerciseCard("));
+  const body = src.slice(start, end);
+  const doneLabels = (body.match(/>Done<\/button>|"Done"\)|`Done[ ·]/g) || []);
+  assert.equal(doneLabels.length, 1, `Done labels found: ${doneLabels.join(", ")}`);
+  assert.match(body, /class="btn sm ex-done\$\{[^}]+\}" data-act="foldEx".{0,160}title="Fold this exercise away">Done<\/button>/);
+  assert.match(body, /`Log · \$\{v\} RIR`/); assert.match(body, /`Log · RPE \$\{r\}`/);
+});

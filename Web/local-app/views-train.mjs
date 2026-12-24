@@ -434,18 +434,18 @@ function effortStepper(e, ei) {
 function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false, target = null, open = next) {
   const at = `data-ei="${ei}" data-si="${si}"`, shown = EF.displayRating(s);
   if (s.completed) return `<button class="rpe-done" data-act="toggleSet" ${at} aria-label="Set ${si + 1} finished, ${shown.aria}. Tap to take it back" title="Tap to take this set back">${shown.text}</button>`;
-  if (stretch) return `<button type="button" class="btn sm" data-act="toggleSet" ${at} aria-label="Finish set ${si + 1}">Done</button>`;
+  if (stretch) return `<button type="button" class="btn sm" data-act="toggleSet" ${at} aria-label="Finish set ${si + 1}">Log</button>`;
   if (rir) {
     const v = EF.startRir(s.rir, target), finish = (cls, text) => `<button type="button" class="btn sm ${cls}" data-act="finishRir" ${at} aria-label="Finish set ${si + 1} with ${v} rep${v === 1 ? "" : "s"} left">${text}</button>`;
     // The first set still to do in every exercise is open, so its number can be changed before it is logged, whichever
     // exercise the player starts with. The sets after it show one quiet button, so a long exercise stays short on a phone.
-    if (!next && !open && !s.completedAt) return finish("rir-quick", "Done");
-    return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="Reps left in set ${si + 1}"><button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left" ${v <= 0 ? "disabled" : ""}>−</button>${finish("primary rir-done", `Done · ${v} RIR`)}<button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left" ${v >= 5 ? "disabled" : ""}>+</button></div>`;
+    if (!next && !open && !s.completedAt) return finish("rir-quick", "Log");
+    return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="Reps left in set ${si + 1}"><button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="-1" aria-label="One fewer rep left" ${v <= 0 ? "disabled" : ""}>−</button>${finish("primary rir-done", `Log · ${v} RIR`)}<button type="button" class="btn sm step" data-act="setRirStep" ${at} data-d="1" aria-label="One more rep left" ${v >= 5 ? "disabled" : ""}>+</button></div>`;
   }
   // Work with no reps to count (holds, timed drills, cardio sets) gets the same − Done + stepper, on RPE 5 to 10.
   const r = EF.startRpe(s.rpe, target), done = (cls, text) => `<button type="button" class="btn sm ${cls}" data-act="finishRpe" ${at} aria-label="Finish set ${si + 1} at RPE ${r}, ${EF.RPE_EFFORT[r]}">${text}</button>`;
-  if (!next && !open && !s.completedAt) return done("rir-quick", "Done");
-  return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="How hard set ${si + 1} was"><button type="button" class="btn sm step" data-act="setRpeStep" ${at} data-d="-1" aria-label="Easier" ${r <= 5 ? "disabled" : ""}>−</button>${done("primary rir-done", `Done · RPE ${r}`)}<button type="button" class="btn sm step" data-act="setRpeStep" ${at} data-d="1" aria-label="Harder" ${r >= 10 ? "disabled" : ""}>+</button></div>`;
+  if (!next && !open && !s.completedAt) return done("rir-quick", "Log");
+  return `<div class="rpe-pick rir-step ${next ? "next" : ""} ${mini ? "mini" : ""}" role="group" aria-label="How hard set ${si + 1} was"><button type="button" class="btn sm step" data-act="setRpeStep" ${at} data-d="-1" aria-label="Easier" ${r <= 5 ? "disabled" : ""}>−</button>${done("primary rir-done", `Log · RPE ${r}`)}<button type="button" class="btn sm step" data-act="setRpeStep" ${at} data-d="1" aria-label="Harder" ${r >= 10 ? "disabled" : ""}>+</button></div>`;
 }
 /** One exercise on the workout screen. */
 function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
@@ -610,7 +610,7 @@ function nextTick(a) {
 /** A hint above the first set of a workout (first few workouts only) saying what the ✓ box does. */
 function checkHint(done, rated = true) {
   if (done || T().settings.hintCheck === false || T().sessions.length >= 5) return "";
-  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Tap Done.</b>${rated ? " Use − and + if you had fewer or more reps left." : ""}</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
+  return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Tap Log.</b>${rated ? " Use − and + if you had fewer or more reps left." : ""}</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 /** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
 function timerBars() {
