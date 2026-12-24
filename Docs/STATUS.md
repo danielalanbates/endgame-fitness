@@ -5,6 +5,13 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: Band lifts name a band (8.8.2)
+
+- Daniel: "for band lat pull downs its telling me my body weight is the load".
+- Cause: `isBodyweightMove` counted any catalog lift with no weight gear (barbell, dumbbell, kettlebell, machine, cable) as bodyweight, so band-only lifts got "Your bodyweight is the load". New `isBandLoaded(name, implement)` in `program-model.mjs` (the chosen implement decides; otherwise band-only catalog gear or "band" in the name; anything "assisted" is not band-loaded). `prescribeSetsRaw` gives band lifts a band note before the bodyweight check, and `implementOf` reads "band" from a library lift's name so the set column reads tension.
+- The app does not keep a list of the player's bands; the note asks for a band by feel and the tension if it is printed on it. A band list (colors or tensions) under Equipment would let the plan name one.
+- Guards: `tests/band-loads.test.mjs` (4). Checked: `npm test` 1,155. Not checked: a real phone.
+
 ## 2026-12-24: Re-rating a set keeps the timer (8.8.1)
 
 - Daniel: "changing the RPE or RIR for an exercise should not reset the timer".
