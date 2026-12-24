@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.8.0] - 2026-12-24: Reps left on every lift, plus and minus effort buttons, weights you own
+
+### Changed
+- Every exercise that has reps is finished with reps left (RIR), including accessories, warm-up and mobility drills counted in reps, rehab moves and exercises you add yourself. Timed work, cardio and conditioning blocks keep RPE.
+- How hard a set was is always picked with minus and plus buttons and a Done button between them. There are no drop-down menus.
+- An exercise's Done button turns green and pulses gently once every set is finished. It stays still when reduced motion is on.
+- Setup asks for your heaviest dumbbells.
+
+### Fixed
+- Dumbbell, kettlebell and ball weights never go above the heaviest you own, including lifts you swapped in from the full library. When the heaviest is too light, the set gets more reps and a slow lowering.
+- Finishing a set with the Done button keeps the page where it was.
+
 ## [8.7.0] - 2026-12-24: Ease an injury back in, and RPE keeps your place
 
 ### Added
