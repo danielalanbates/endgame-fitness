@@ -5,6 +5,11 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-24: One Done button per exercise (8.9.1)
+
+- Daniel: "Such a nice thing to have two done buttons." Each open set had a Done (− Done · n RIR +, or a quiet Done on later sets, or Done on stretches) beside the exercise's own Done (`ex-done`, `foldEx`). The set buttons now read Log; `ex-done` is the only Done on a card. The tip reads "Finished a set? Tap Log."
+- Guard: `tests/owned-loads.test.mjs` counts the Done labels from `effortStepper` to the end of `exerciseCard` (exactly one). Checked: `npm test` 1,156. Not checked: a real phone.
+
 ## 2026-12-24: Short on Time (8.9.0)
 
 - Daniel: "on the workout screen i would like the user to be able to press a short on time button before they start their workout. it should reprogram just that days workout to be just the essentials and use time saving tacticks".
@@ -32,7 +37,7 @@ Updated December 24, 2026.
 
 - Daniel's asks: "keep RIR in replace of RPE for all exercises that have reps, period"; "I don't have a 60-pound dumbbell, so I don't know why it's programming 60-pound Arnold press"; "I want them all to be buttons with a plus and minus button"; "The Done button should highlight green when the user is done with all their sets" and "maybe blink".
 - RIR (`effort.mjs` `hasReps` = `isRirExercise`): anything not timed, not cardio, intervals, walk or metcon, and with no protocol. Before, only `kind` lift and power counted, so accessories (`kind: "accessory"`), drills and hand-added lifts (`kind: null`) showed the RPE menu.
-- Steppers (`views-train.mjs` `effortCell`, `effortStepper`): no-rep sets get − Done · RPE n + (`setRpeStep`, `finishRpe`, `EF.startRpe`/`stepRpe`), the exercise-level cardio effort gets − RPE n + (`exEffortStep`, `EF.stepEffort`, which no longer ticks a set). `setRpe` and `exEffort` stay for any old markup. `finishRir` and `finishRpe` both hold the row (`scroll-anchor.mjs`) and skip `scrollToNextBox`.
+- Steppers (`views-train.mjs` `effortCell`, `effortStepper`): no-rep sets get − Log · RPE n + (Log since 8.9.1) (`setRpeStep`, `finishRpe`, `EF.startRpe`/`stepRpe`), the exercise-level cardio effort gets − RPE n + (`exEffortStep`, `EF.stepEffort`, which no longer ticks a set). `setRpe` and `exEffort` stay for any old markup. `finishRir` and `finishRpe` both hold the row (`scroll-anchor.mjs`) and skip `scrollToNextBox`.
 - Owned weights (`program-model.mjs`): cause was `implementOf` returning null for lifts not in the planner catalog (Arnold Dumbbell Press comes from the library through a swap), so nothing was snapped. It now reads the implement from the name. `ownedList` falls back to the home defaults (dumbbells to 50 lb) for Home Gym and Minimal when nothing is ticked; a Full Gym with nothing ticked is not guessed and gets a note on dumbbell loads over 50 lb. `heaviestIsTooLight` keeps the heaviest and raises reps (to 30 at most) to match the wanted effort. Ease Back In loads are snapped too. Onboarding's equipment step asks "Heaviest dumbbells you can use" (`DB_MAX`, `ownedDumbbells` in `app.mjs`). Variants and swaps are the progression-ladders thread's; this change touches load selection only.
 - Done button: `.btn.ex-done.ready` uses `--ok` with `--on-ok` (Light and Dark) and a `donePulse` animation, off under reduced motion.
 - Guards: `tests/owned-loads.test.mjs` (8), `tests/effort.test.mjs`, `tests/rpe-scroll.test.mjs`.

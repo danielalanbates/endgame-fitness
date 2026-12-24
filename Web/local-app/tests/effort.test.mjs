@@ -73,7 +73,7 @@ test("the card wires lifts to one RIR stepper and everything else to the RPE men
   const step = /setRirStep\(el\) \{([\s\S]*?)\n  \},/.exec(trainSrc)[1];
   assert.ok(!step.includes("toggleSet"), "changing the number never closes the set");
   assert.ok(!trainSrc.includes('data-change="setRir"'), "no separate RIR drop-down remains");
-  assert.match(trainSrc, /Done · \$\{v\} RIR/, "the button says what it will log");
+  assert.match(trainSrc, /Log · \$\{v\} RIR/, "the button says what it will log");
 });
 
 const sess = (id, daysAgo, post, now) => ({ id, date: new Date(now - daysAgo * 864e5).toISOString(), checkin: { post } });
@@ -112,7 +112,7 @@ test("a set rated RPE reads RPE, never RIR (cardio, distance, calories)", () => 
 test("the first set still to do in every exercise can have its reps in reserve changed before it is logged", () => {
   // With a warm-up left undone, set 1 of every lift must still show − and +, not Done alone.
   assert.match(trainSrc, /isOpen = si === e\.sets\.findIndex\(x => !x\.completed\)/, "each card opens its own first undone set");
-  assert.match(trainSrc, /if \(!next && !open && !s\.completedAt\) return finish\("rir-quick", "Done"\)/, "only the sets after it get the quiet button");
+  assert.match(trainSrc, /if \(!next && !open && !s\.completedAt\) return finish\("rir-quick", "Log"\)/, "only the sets after it get the quiet button");
   assert.match(trainSrc, /e\.targetRir, isNext \|\| isOpen\)/);
 });
 

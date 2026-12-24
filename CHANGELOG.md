@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.9.1] - 2026-12-24: One Done button per exercise
+
+### Changed
+- The button that finishes a set now says Log (Log · 2 RIR, Log · RPE 7, or Log on the sets further down). Done is only the exercise's own button, which turns green once every set is logged.
+
 ## [8.9.0] - 2026-12-24: Short on Time
 
 ### Added
