@@ -31,7 +31,7 @@ test("work with no reps to count gets effort words, not reps left (wall sits, ca
   assert.deepEqual(EF.EFFORT_OPTIONS.map(o => o.rpe), [5, 6, 7, 8, 9, 10]);
   for (const o of EF.optionsFor(false)) assert.doesNotMatch(o.label, /reps? left/i, o.label);
   assert.ok(EF.optionsFor(false).some(o => /hard/i.test(o.label)));
-  assert.match(trainSrc, /optionsFor\(rir\)/, "the set menu follows the exercise");
+  assert.match(trainSrc, /RPE_EFFORT\[r\]/, "the RPE stepper reads out effort words, not reps left");
 });
 
 test("the menu offers RPE 5-10 with plain labels, easiest first", () => {
@@ -41,11 +41,15 @@ test("the menu offers RPE 5-10 with plain labels, easiest first", () => {
   assert.equal(EF.rirText(2), "2"); assert.equal(EF.rirText(7), "5+"); assert.equal(EF.rirText(0), "0"); assert.equal(EF.rirText(null), "");
 });
 
-test("lifts ask RIR numbers, everything else asks RPE (Daniel, 2026-12-18)", () => {
+test("every exercise with reps asks RIR, everything else asks RPE (Daniel, 2026-12-24)", () => {
   for (const e of [{ kind: "lift", tracking: "weighted", name: "Back Squats" }, { kind: "lift", tracking: "bodyweight", name: "Push-ups" },
-    { kind: "power", tracking: "weighted", name: "Clean and Jerk" }]) assert.equal(EF.isRirExercise(e), true, e.name);
+    { kind: "power", tracking: "weighted", name: "Clean and Jerk" }, { kind: "accessory", tracking: "weighted", name: "Arnold Press" },
+    { kind: null, tracking: "weighted", name: "Dumbbell Curl" }, { kind: "stability", name: "Dead Bug" },
+    { kind: "warmup", tracking: "bodyweight", name: "Warm-up: Leg Swings (10 each leg)" }, { kind: "rehab", tracking: "bodyweight", name: "Rehab: Band External Rotation" },
+    { kind: "mobility", tracking: "bodyweight", name: "Cat-Cow" }]) assert.equal(EF.isRirExercise(e), true, e.name);
   for (const e of [{ kind: "lift", tracking: "timed", name: "Dead Hang" }, { kind: "power", tracking: "timed", name: "Skill: Tuck L-Sit Hold" },
-    { kind: "stability", name: "Dead Bug" }, { kind: "mobility", name: "Thoracic Rotations" }, { kind: "warmup", name: "Warm-up: Leg Swings (10 each leg)" },
+    { kind: "mobility", tracking: "timed", name: "Thoracic Rotations" }, { kind: "cardio", tracking: "weighted", name: "Rowing" },
+    { kind: "intervals", name: "Bike Intervals" }, { kind: "walk", name: "Walk" },
     { kind: "cardio", tracking: "timed", name: "Zone 2 Cardio (Bike)" }, { kind: "metcon", protocol: "emom", name: "EMOM 20" }, null, {}])
     assert.equal(EF.isRirExercise(e), false, e?.name || "empty");
 });
@@ -110,4 +114,17 @@ test("the first set still to do in every exercise can have its reps in reserve c
   assert.match(trainSrc, /isOpen = si === e\.sets\.findIndex\(x => !x\.completed\)/, "each card opens its own first undone set");
   assert.match(trainSrc, /if \(!next && !open && !s\.completedAt\) return finish\("rir-quick", "Done"\)/, "only the sets after it get the quiet button");
   assert.match(trainSrc, /e\.targetRir, isNext \|\| isOpen\)/);
+});
+
+test("the RPE stepper starts at the pick, else the target, else 7, and stays 5..10", () => {
+  assert.equal(EF.startRpe(undefined, 2), 8);
+  assert.equal(EF.startRpe(undefined, undefined), 7);
+  assert.equal(EF.startRpe(9, 2), 9);
+  assert.equal(EF.stepRpe(10, 1), 10);
+  assert.equal(EF.stepRpe(5, -1), 5);
+  assert.equal(EF.stepRpe(undefined, 1, 3), 8);
+  assert.equal(EF.stepEffort(null, 1), 6);
+  assert.equal(EF.stepEffort(null, -1), 6);
+  assert.equal(EF.stepEffort(10, 1), 10);
+  assert.equal(EF.stepEffort(1, -1), 1);
 });

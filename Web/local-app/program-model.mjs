@@ -624,11 +624,40 @@ export const coachHistory = sessions => (sessions || []).map(s => ({ ...s, date:
 /** Snap a load to the weights the player ticked on the Equipment tab (dumbbells, kettlebells, med balls): the heaviest owned
  *  weight at or under the target, else the lightest owned. Barbells keep plate rounding. */
 export function snapToOwned(weightLb, implement, answers, unit = "lb") {
-  const list = answers?.weights?.[implement];
+  const list = ownedList(implement, answers);
   if (!(weightLb > 0) || !list?.length || implement === "barbell") return weightLb;
   const toLb = answers.weightsUnit === "kg" ? x => x * 2.20462 : x => x;
   const owned = list.map(toLb), under = owned.filter(x => x <= weightLb + 0.01);
   return Math.round((under.length ? Math.max(...under) : Math.min(...owned)) * 100) / 100;
+}
+/** Implements whose weights come in fixed sizes. When none are ticked at home (Home Gym, Minimal), the usual home set is
+ *  assumed (program-generator.mjs defaultWeights: dumbbells to 50 lb), so a load is never written for a weight nobody has.
+ *  Gyms differ too much to guess, so a full gym with nothing ticked keeps 5 lb steps and a note (prescribeFull). */
+const FIXED_SIZES = ["dumbbell", "kettlebell", "medicineBall", "slamBall"];
+export function ownedList(implement, answers) {
+  const ticked = answers?.weights?.[implement];
+  if (ticked?.length) return ticked;
+  return FIXED_SIZES.includes(implement) && answers?.equipment && answers.equipment !== "Full Gym" ? PG.defaultWeights(implement, answers?.weightsUnit === "kg" ? "kg" : "lb", answers?.equipment || "Full Gym") : null;
+}
+/** The heaviest owned weight in pounds, or 0 when the list is empty. */
+export function heaviestOwned(implement, answers) {
+  const list = (ownedList(implement, answers) || []).map(Number).filter(Number.isFinite);
+  return list.length ? Math.max(...list) * (answers?.weightsUnit === "kg" ? 2.20462 : 1) : 0;
+}
+/**
+ * Asked for more than the heaviest weight they own: keep the heaviest and add the reps that make it as hard (capped at 30),
+ * and say to lower it slowly. Returns true when it changed the sets.
+ */
+export function heaviestIsTooLight(rx, wanted, implement, answers, ex, unit = "lb") {
+  const top = heaviestOwned(implement, answers);
+  if (!(top > 0) || !(wanted > top + 0.5)) return false;
+  const reps = Math.max(1, ...rx.sets.map(s => s.reps || 0)), rir = Math.max(0, ex?.targetRir ?? 2), e1 = e1RM(wanted, reps, rir);
+  let more = reps;
+  while (more < 30 && loadAt(e1, more + 1, 10 - rir) >= top) more++;
+  rx.sets = rx.sets.map(s => (s.weight > 0 ? { ...s, weight: Math.round(top * 100) / 100, reps: Math.max(s.reps || 0, more) } : s));
+  const shown = unit === "kg" ? `${Math.round(top / 2.20462)} kg` : `${Math.round(top)} lb`;
+  rx.note = `Your heaviest is ${shown}: do ${more} reps and take 3 seconds to lower each one.`;
+  return true;
 }
 /**
  * The next weight this player owns can be far away (30 to 40 lb dumbbells). When the plan says "heavier" and the rack says "same", add
@@ -637,7 +666,7 @@ export function snapToOwned(weightLb, implement, answers, unit = "lb") {
 function ownedStep(rx, prev, wanted, implement, answers, ex) {
   const was = prev ? Math.max(0, ...prev.sets.map(s => s.weight)) : 0, now = Math.max(0, ...rx.sets.map(s => s.weight || 0));
   if (!(was > 0) || wanted <= was + 0.5 || Math.abs(now - was) > 0.5) return;
-  const toLb = answers.weightsUnit === "kg" ? 2.20462 : 1, next = answers.weights[implement].map(x => x * toLb).filter(x => x > was + 0.5).sort((a, b) => a - b)[0];
+  const toLb = answers.weightsUnit === "kg" ? 2.20462 : 1, next = ownedList(implement, answers).map(x => x * toLb).filter(x => x > was + 0.5).sort((a, b) => a - b)[0];
   const low = ex.targetRepMin ?? 8, reps = Math.min(...prev.sets.map(s => s.reps)), best = Math.min(...prev.sets.map(s => e1RM(s.weight, s.reps, 1)));
   if (next && loadAt(best, low, 9) >= next) { rx.sets = rx.sets.map(s => ({ ...s, weight: Math.round(next * 100) / 100, reps: low })); rx.note = `Next weight up, back to ${low} reps.`; return; }
   const more = Math.min(reps + 1, 30);
@@ -669,8 +698,11 @@ export function keepAge(t, today = dayKey()) {
   return true;
 }
 /** The implement an exercise is done with: the first of its gear the player owns ("Dumbbell Bench Press" → dumbbell). */
+const NAMED_IMPLEMENTS = [[/\bdumbbells?\b|\bdb\b/i, "dumbbell"], [/\bkettlebells?\b|\bkb\b/i, "kettlebell"], [/\bmedicine ball\b|\bmed ball\b/i, "medicineBall"], [/\bslam ball\b/i, "slamBall"]];
 export function implementOf(name, program) {
-  const m = SP.CATALOG.find(x => x.name === name); if (!m) return null;
+  const m = SP.CATALOG.find(x => x.name === name);
+  // A lift picked from the full library (a swap, or added by hand) is not in the planner's catalog: its name says what it is done with.
+  if (!m) return NAMED_IMPLEMENTS.find(([re]) => re.test(String(name || "")))?.[1] || null;
   const own = program?.config ? SP.makeCtx(program.config).gear : m.gear;
   return SP.usableGear(m, own)[0] || m.gear[0] || null;
 }
@@ -684,7 +716,7 @@ export function prescribeSets(ex, program, pos, opts = {}) {
   if (!ease) return prescribeFull(ex, program, pos, opts);
   const rx = prescribeFull(ex, program, pos, { ...opts, sessions: (opts.sessions || []).filter(s => Date.parse(s.date) < ease.from) });
   const imp = ex.implement || implementOf(ex.baseName || ex.name, program) || "barbell";
-  return { ...rx, sets: rx.sets.map(s => (s.weight > 0 ? { ...s, weight: roundToLoadable(s.weight * ease.share, opts.unit || "lb", imp) } : s)),
+  return { ...rx, sets: rx.sets.map(s => (s.weight > 0 ? { ...s, weight: snapToOwned(roundToLoadable(s.weight * ease.share, opts.unit || "lb", imp), imp, program?.answers, opts.unit) } : s)),
     note: rx.sets.some(s => s.weight > 0) ? `Lighter on purpose: ${Math.round(ease.share * 100)}% while your ${ease.area.toLowerCase()} gets used to it.` : `Stop well short of failure while your ${ease.area.toLowerCase()} gets used to it.` };
 }
 function prescribeFull(ex, program, pos, opts = {}) {
@@ -695,10 +727,14 @@ function prescribeFull(ex, program, pos, opts = {}) {
     unit: opts.unit || "lb", equipment: imp || "barbell" });
   if (raw.wave) ex.wave = raw.wave; else delete ex.wave; // saved with the workout, so the next wave builds on this training max (smart-coach.mjs)
   if (ex.wave && rx.sets.length < ex.wave.reps.length) ex.wave = { ...ex.wave, reps: ex.wave.reps.slice(0, rx.sets.length) }; // sets taken off for pain are not missed sets
-  if (imp && program?.answers?.weights?.[imp]?.length) {
+  if (imp && ownedList(imp, program?.answers)?.length) {
     const wanted = Math.max(0, ...rx.sets.map(s => s.weight || 0)), prev = MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
     rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
-    ownedStep(rx, prev, wanted, imp, program.answers, ex);
+    if (!heaviestIsTooLight(rx, wanted, imp, program.answers, ex, opts.unit)) ownedStep(rx, prev, wanted, imp, program.answers, ex);
+  }
+  else if (imp === "dumbbell" && Math.max(0, ...rx.sets.map(s => s.weight || 0)) > 50) {
+    const top = Math.max(...rx.sets.map(s => s.weight || 0)), shown = opts.unit === "kg" ? `${Math.round(top / 2.20462)} kg` : `${Math.round(top)} lb`;
+    rx.note = `${rx.note || ""} No ${shown} dumbbells? Tick the ones you have under Equipment and the weights will match them.`.trim();
   }
   if (imp === "barbell" && !/landmine/i.test(ex.baseName || ex.name)) barFloor(rx, opts.unit || "lb");
   if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);

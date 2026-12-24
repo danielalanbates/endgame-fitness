@@ -141,6 +141,13 @@ function picker() {
 // Waiver → intro → GOAL → about you → what the goal needs (lifts, skills; skipped if it needs none) → equipment →
 // training profile → stiff joints. The goal sets the priorities and the experience level; the questions after it
 // only fill in the gaps. No goal (skipped) falls back to an experience question and all three lifts.
+/** The heaviest-dumbbell choices on the equipment step, and the owned list it becomes (every size up to it). */
+export const DB_MAX = { lb: [20, 30, 40, 50, 60, 75, 100], kg: [10, 14, 18, 24, 28, 34, 46] };
+export function ownedDumbbells(o, metric) {
+  const max = Number(o?.dbMax), u = metric ? "kg" : "lb";
+  if (!(max > 0) || o?.equipment === "Bodyweight") return {};
+  return { weights: { dumbbell: PG.WEIGHT_SETS.dumbbell[u].filter(x => x <= max) }, weightsUnit: u };
+}
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "", ft: "", inch: "", cm: "", pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
 // A goal picked on the home page is already chosen: setup goes straight to programming it (7.88.0).
 // Height and weight start empty: a filled-in 150 lb and 5 ft 4 were being saved as real answers, and picking Metric turned them
@@ -193,7 +200,7 @@ function onboarding() {
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
     ${metric ? `<label class="field">Height (cm)<select data-ob="cm"><option value="">Choose</option>${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
       : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft"><option value="">Choose</option>${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch"><option value="">0</option>${Array.from({ length: 11 }, (_, i) => i + 1).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
-  if (id === "equipment") body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>`;
+  if (id === "equipment") body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>${o.equipment && o.equipment !== "Bodyweight" ? `<h3 class="gear-group">Heaviest dumbbells you can use</h3><p class="muted">Weights are never written heavier than this. You can tick every pair you have under Equipment later.</p><div class="chips" role="group" aria-label="Heaviest dumbbells">${(metric ? DB_MAX.kg : DB_MAX.lb).map(w => `<button type="button" class="chip ${Number(o.dbMax) === w ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="${w}" aria-pressed="${Number(o.dbMax) === w}">${w} ${metric ? "kg" : "lb"}</button>`).join("")}<button type="button" class="chip ${!o.dbMax ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="" aria-pressed="${!o.dbMax}">Not sure</button></div>` : ""}`;
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = intensityStep(o) + profileStep(o);
   const last = id === "profile";
@@ -214,7 +221,7 @@ function finishOnboarding({ skipped = false } = {}) {
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb", ...(o.assumed?.length ? { assumed: o.assumed } : {}) }; // assumed: numbers a skipped setup made up
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
+  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   t.settings.terms = { v: TERMS_VERSION, at: Date.now() };
   if (o.injured?.area) PM.startRehab(t, o.injured.area, o.injured);
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers

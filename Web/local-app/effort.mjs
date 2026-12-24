@@ -23,9 +23,13 @@ export const startRir = (rir, target = null) => Math.max(0, Math.min(5, Math.rou
 /** − and + move the number by one, 0..5. They never finish the set: the button between them does (7.97.1). Until then the first
  *  tap on either one logged "2 RIR" and closed the set, so an all-out set took five taps and most sets were saved as 2. */
 export const stepRir = (rir, d, target = null) => Math.max(0, Math.min(5, startRir(rir, target) + (d > 0 ? 1 : -1)));
-/** Rep-based strength work (lifts and power work with countable reps) finishes on RIR numbers; time-based and
- *  cardio-flavoured work — running, jumping jacks, holds, drills, blocks — finishes on the RPE menu. */
-export const isRirExercise = e => !!e && (e.kind === "lift" || e.kind === "power") && e.tracking !== "timed";
+/** Every exercise that has reps finishes on RIR numbers (Daniel, 2026-12-24: "keep RIR in replace of RPE for all
+ *  exercises that has reps, period. That's the only qualifier."). Lifts, power work, accessories, warm-up and mobility
+ *  drills counted in reps, rehab moves and exercises added by hand all count. Timed work (holds, carries, cardio by
+ *  the clock), cardio and interval blocks, walks and club-style blocks (EMOM, AMRAP, Tabata) finish on the RPE menu. */
+const NO_REPS = new Set(["cardio", "intervals", "walk", "metcon"]);
+export const hasReps = e => !!e && typeof e === "object" && !!(e.kind || e.name) && e.tracking !== "timed" && !e.protocol && !NO_REPS.has(e.kind);
+export const isRirExercise = hasReps;
 /** The effort to aim for, in the words its own control uses: "2 RIR" where reps are counted, "RPE 8" for timed lifts (planks, carries).
  *  Cardio, stretches, drills and club-style blocks carry their pace or their timer instead, so they have none. */
 export const targetText = e => {
@@ -45,6 +49,15 @@ export const displayRating = s => {
   if (lab) return { text: `<b>${lab}</b> RIR`, aria: `${lab} reps in reserve` };
   return { text: "Done", aria: "done" };
 };
+/** The RPE a set's stepper starts at: what was already picked, else the exercise's target as RPE, else 7. */
+export const startRpe = (rpe, targetRir = null) => {
+  const r = Number(rpe ?? rpeFromRir(targetRir) ?? 7);
+  return Number.isFinite(r) ? Math.max(5, Math.min(10, Math.round(r))) : 7;
+};
+/** − and + on an RPE stepper move it by one, 5..10, and never finish the set. */
+export const stepRpe = (rpe, d, targetRir = null) => Math.max(5, Math.min(10, startRpe(rpe, targetRir) + (d > 0 ? 1 : -1)));
+/** The exercise-level effort (cardio, intervals, conditioning blocks): 1..10, starting at 6 when none is set. */
+export const stepEffort = (effort, d) => Math.max(1, Math.min(10, (Number(effort) > 0 ? Math.round(Number(effort)) : d > 0 ? 5 : 7) + (d > 0 ? 1 : -1)));
 /** The words on a finished set: reps left in the tank (RIR). 5 or more left reads "5+". */
 export const rirText = rir => (rir == null || rir === "" || !Number.isFinite(Number(rir)) ? "" : Number(rir) >= 5 ? "5+" : String(Math.max(0, Math.round(Number(rir)))));
 /**

@@ -50,7 +50,7 @@ test("the selectors find the set row by its own buttons, then the card", () => {
   const s = setRowSelectors(3, 2, "abc");
   assert.ok(s[0].includes('data-act="usePrev"') && s[0].includes('data-ei="3"') && s[0].includes('data-si="2"'));
   assert.equal(s.at(-1), "#excard-abc");
-  assert.deepEqual(effortSelectors(4, "z"), ['[data-change="exEffort"][data-ei="4"]', "#excard-z"]);
+  assert.deepEqual(effortSelectors(4, "z"), ['[data-act="exEffortStep"][data-ei="4"]', "#excard-z"]);
 });
 
 test("an RPE pick finishes the set without jumping to the next exercise", () => {
@@ -62,5 +62,8 @@ test("an RPE pick finishes the set without jumping to the next exercise", () => 
   assert.match(effort, /holdRow\(SA\.effortSelectors/);
   assert.match(effort, /_stay: true/);
   assert.match(src, /if \(!el\._stay\) scrollToNextBox/);
+  const done = src.slice(src.indexOf("  finishRir(el) {"), src.indexOf("globalThis.__changes"));
+  assert.match(done, /holdRow\(SA\.setRowSelectors/, "the RIR Done button keeps the page still too");
+  assert.match(done, /el\._stay = true/);
   assert.ok(readFileSync(new URL("../sw.js", import.meta.url), "utf8").includes("'scroll-anchor.mjs'"), "saved for offline use");
 });

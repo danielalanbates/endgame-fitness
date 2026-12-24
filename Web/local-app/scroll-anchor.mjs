@@ -11,12 +11,12 @@
  *  "last time" button at the start of the row and the exercise card stay. */
 export function setRowSelectors(ei, si, cardId) {
   const at = `[data-ei="${ei}"][data-si="${si}"]`;
-  return [`.setrow [data-act="usePrev"]${at}`, `[data-act="toggleSet"]${at}`, `[data-change="setRpe"]${at}`, ...(cardId ? [`#excard-${cardId}`] : [])];
+  return [`.setrow [data-act="usePrev"]${at}`, `[data-act="toggleSet"]${at}`, `[data-act="finishRir"]${at}`, `[data-act="finishRpe"]${at}`, ...(cardId ? [`#excard-${cardId}`] : [])];
 }
 
 /** The selectors for an exercise's own effort drop-down (cardio, intervals, conditioning). */
 export function effortSelectors(ei, cardId) {
-  return [`[data-change="exEffort"][data-ei="${ei}"]`, ...(cardId ? [`#excard-${cardId}`] : [])];
+  return [`[data-act="exEffortStep"][data-ei="${ei}"]`, ...(cardId ? [`#excard-${cardId}`] : [])];
 }
 
 /** Where the first selector that matches sits on screen now, or null when none does. */
