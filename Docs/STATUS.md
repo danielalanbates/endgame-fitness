@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-25: Skipping the check-in asks again until exercises are done (8.12.0)
+
+- Daniel (Dec 18): "I pressed skip and now it's not popping up when I go to start my workout. if the user had not done any exercises of a workout the questionnaire should come up again." PR #136 built this as 7.67.0 but was never merged; on Dec 25 he asked for the repo's unfinished work to be finished, so it was rebuilt on 8.11.0 and #136 closed.
+- `checkins.mjs` `exercisesDoneToday(t, { now })`: true when the open workout (`t.active`) or a session finished today has a completed set. `dayCheckin` now returns `{ skipped: true }` only when that is true; a skip with nothing done returns null, so `askBefore` opens the sheet again. Answers saved today, or answers from a session synced from another device, still win over a skip.
+- The sheet caption stays the short 8.x one ("Today's workout adjusts to how you feel. All optional."). `askAbout` keeps Rehab exempt (added after #136 was written).
+- Guards: `tests/checkins.test.mjs` 2 new tests (skip re-asks until a set is done; opt-out and light sessions never ask).
+- Checked: `npm test` 1,190 pass.
+- Not checked: a real phone, skipping and starting a second workout on screen.
+- Still open from the Dec 25 search: item 2 of the 8.4.0 backend list ("workouts as rows"). Daniel's Mac session had started it on local branch `work/workout-rows`, which is not on GitHub. See HANDOFF item 38.
+
 ## 2026-12-24: Easier and harder versions, warm-ups before heavy lifts, variants, speed guide, angle cleanup (8.11.0)
 
 - Daniel's asks: "if a user is failing to do the required minimum number of reps ... it should downgrade them to an easier movement for following workouts until they do an adequate number of reps. And then they should be able to bump them back up"; "It needs to build in warm-ups for things like clean and jerk"; "I don't want the user to be able to search from any exercise ... I just want a straight list"; "We're missing modality variants."
