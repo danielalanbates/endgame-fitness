@@ -50,7 +50,7 @@ const workout = (id, sets, { finished = NOW - HOUR, name = "Leg day", ex = "bsqu
 /** Counts the statements that read a whole save, so a test can say how many saves were unpacked. */
 function countUnpacks(DB) {
   const real = DB.prepare; let unpacks = 0;
-  DB.prepare = (sql) => { if (/SELECT user_id,data,revision FROM ef_state/.test(sql)) unpacks++; return real(sql); };
+  DB.prepare = (sql) => { if (/SELECT user_id,data,revision,write_id,rows_write FROM ef_state WHERE user_id IN/.test(sql)) unpacks++; return real(sql); };
   return { get n() { return unpacks; }, stop: () => { DB.prepare = real; } };
 }
 const quiet = async (fn) => { const real = console.error, lines = []; console.error = (...a) => lines.push(a.join(" ")); try { await fn(lines); } finally { console.error = real; } return lines; };

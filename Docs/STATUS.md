@@ -5,6 +5,18 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 24, 2026.
 
+## 2026-12-25: Workouts saved as their own rows (8.13.0)
+
+- Item 2 of the 8.4.0 backend list, the last unfinished item found on Dec 25. Daniel's Mac session had started it on local branch `work/workout-rows` (never pushed). Asked who should finish it, Daniel said "you can't do it here?" and "i'm on my mac", so it was built from scratch in the cloud. **The Mac branch `work/workout-rows` is superseded: don't push or merge it.**
+- Migration `0015_workout_rows.sql`: table `ef_workouts(user_id, id, ord, finished, h, v)`, primary key `(user_id, id)`, index on `(user_id, ord)`; column `ef_state.rows_write`.
+- `state-store.mjs`: `splitState(state)` takes `players[0].sessions` and their `port.sessionsMeta` entries out of the save (`v` = `{ s, m }` JSON, `h` = SHA-256 of `v`, `ord` = place in the list); a sessionsMeta entry with no saved workout stays in the save. `joinState(blob, rows)` puts it back exactly. `rowStatements` upserts only rows whose `h:ord` changed (chunks under 900 KB) and deletes rows no longer in the save; every statement carries `EXISTS(... write_id=?)`, so it only applies if the save in the same batch landed. `joinRows(db, stateRows)` reads the rows for every split save in one query.
+- Which copy counts: the rows only while `ef_state.rows_write == ef_state.write_id`. PUT state sets both to the new write id. A save written by a build without rows (8.12.0 or older, e.g. a rollback) changes `write_id` only, so it is read whole from `ef_state.data`, and the next 8.13.0 save tidies the rows.
+- Callers: GET state and PUT state in `[[path]].js`; `summaries.mjs` `loadPlayers` (boards, feeds, friends, coach). Account deletion deletes `ef_workouts` rows. Docs/MODERATION.md says how to hand-edit a save now.
+- Rollback note: if the site is rolled back to 8.12.0 or older, that build reads split saves with an empty workout list. Devices that hold the history merge it back and push it (sessions merge by id), but a brand-new device would see no history until then. Roll forward instead where possible.
+- Guards: `Server/tests/workout-rows.test.mjs` (9): exact round trip with sessionsMeta, only changed rows written, pre-8.13 save read whole then moved, older-build save after the change read whole, refused saves write no rows, friends' totals from rows, 2,500 workouts in several statements, account delete, split/join exact for odd ids. `social.test.mjs` big-save test now checks rows; `migrate.test.mjs` query bound 34 for 15 migration files.
+- Checked: `npm test` all pass, live schema check.
+- Not checked: a real D1 database with a large account's first split save (the first save after release writes every workout once).
+
 ## 2026-12-25: Skipping the check-in asks again until exercises are done (8.12.0)
 
 - Daniel (Dec 18): "I pressed skip and now it's not popping up when I go to start my workout. if the user had not done any exercises of a workout the questionnaire should come up again." PR #136 built this as 7.67.0 but was never merged; on Dec 25 he asked for the repo's unfinished work to be finished, so it was rebuilt on 8.11.0 and #136 closed.

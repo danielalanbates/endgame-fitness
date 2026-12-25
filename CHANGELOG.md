@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.13.0] - 2026-12-25: Workouts saved as their own rows
+
+Item 2 of the 8.4.0 backend list ("workouts as rows"). Daniel, Dec 25: "you can't do it here?", when asked whether to build it here or leave it to his Mac session.
+
+### Changed
+- Each finished workout in an account's save is now kept as its own database row (`ef_workouts`, migration 0015), together with its check-in and timed-exercise notes. The rest of the save stays in `ef_state.data`. The app gets back exactly the save it sent, so nothing changes on screen.
+- A save no longer grows with every workout, so years of history no longer run into the database's 2 MB limit on one value. A save only writes the workouts that are new or changed.
+- Saves from before this release are read as they are, and the next save moves their workouts into rows. A save written by an older build after this release is also read whole, and the rows are brought in line at the next save. Deleting an account deletes its workout rows.
+
 ## [8.12.0] - 2026-12-25: Skipping the check-in asks again until you've trained
 
 Daniel (Dec 18): "I pressed skip and now it's not popping up when I go to start my workout. if the user had not done any exercises of a workout the questionnaire should come up again." Built then as PR #136 (7.67.0) but never merged; rebuilt on 8.11.0.

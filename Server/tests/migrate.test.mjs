@@ -160,5 +160,5 @@ test("first run on the already-migrated production database stays well under 50 
   db.prepare = (sql) => counted(real(sql));
   db.batch = (list) => (queries += list.length, batch(list.map((st) => ({ run: st._run }))));
   assert.equal((await migrate(db)).ok, true);
-  assert.ok(queries >= 8 && queries <= 30, "queries: " + queries);
+  assert.ok(queries >= 8 && queries <= 34, "queries: " + queries); // one more per migration file; 15 files read 31 (8.13.0)
 });
