@@ -208,3 +208,5 @@ endgamefitness.app and open on GitHub.
 37. (Done 8.11.0) Speed guide on every exercise (`speed-guide.mjs`, also the speed behind the In-depth coaching "How to move" line in `tempo.mjs`) and angle column only where the angle matters (`body-angle.mjs`). Possible next: let the player tune the speed per lift, or show the speed on the Workouts preview list.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.
+
+38. (Done 8.12.0) A skipped before-workout check-in asks again at the next workout start until a set has been done that day (`checkins.mjs` `exercisesDoneToday`). Supersedes PR #136. Still open: item 2 of the 8.4.0 backend list, workouts as rows (each finished workout as its own `ef_` row beside the save, so the save stops growing with history). Daniel's Mac session started it on local branch `work/workout-rows` in /Users/Shared/endgame-fitness-work, not pushed. Whoever picks it up: push or finish that branch first rather than starting a second version. It needs a new additive `ef_` migration and must raise `ef_state.revision` on any write to the save.

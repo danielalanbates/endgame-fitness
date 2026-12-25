@@ -11,8 +11,9 @@ export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
 /** Light sessions are not asked about. */
 export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery Session", "Steps Walk", "Rehab"].includes(w.workoutType));
 /**
- * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking;
- * if the questions were skipped, they are not asked again until tomorrow (checkins.mjs dayCheckin).
+ * Asked once a day, before the day's first workout (7.41.0). Later workouts that day reuse those answers without asking.
+ * A skip only sticks once exercises have been done (8.12.0): skipped with nothing logged yet, the sheet comes up again
+ * at the next workout start (checkins.mjs dayCheckin).
  */
 export function askBefore() {
   if (!checkinsOn()) return render();
@@ -104,7 +105,7 @@ Object.assign(actions, {
   },
   ckPreSkip() {
     const t = T(); closeSheet();
-    if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: not asked again today
+    if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: asked again at the next workout until exercises are done (8.12.0)
   },
   ckPreSave() {
     const t = T(), pre = CK.normalizePre(ui.sheet?.d);

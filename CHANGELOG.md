@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.12.0] - 2026-12-25: Skipping the check-in asks again until you've trained
+
+Daniel (Dec 18): "I pressed skip and now it's not popping up when I go to start my workout. if the user had not done any exercises of a workout the questionnaire should come up again." Built then as PR #136 (7.67.0) but never merged; rebuilt on 8.11.0.
+
+### Changed
+- A skipped before-workout check-in only counts for the day once exercises have been done. Skip it with nothing logged yet and the Quick check-in sheet comes up again at the next workout start. Answer it, or log a set, and it stops asking that day (later workouts still reuse the answers, as since 7.41.0). The Settings switch and the light-session exemption (Recovery Session, Steps Walk, Rehab) are unchanged. See `Docs/CHECKINS.md`.
+
 ## [8.11.0] - 2026-12-24: Easier and harder versions, warm-ups before heavy lifts, more variants, a speed for every lift
 
 ### Added
