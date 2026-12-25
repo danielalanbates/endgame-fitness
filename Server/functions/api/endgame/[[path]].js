@@ -3,7 +3,7 @@ import {groupAction} from "../../_lib/groups.mjs";
 import * as Social from "../../_lib/social-api.mjs";
 import * as Pain from "../../_lib/pain-api.mjs";
 import { getNutrition, putNutrition } from "../../_lib/nutrition-api.mjs";
-import { packState, unpackState } from "../../_lib/state-store.mjs";
+import { packState, splitState, rowStatements, knownRows, joinRows } from "../../_lib/state-store.mjs";
 import {ensureSchema} from "../../_lib/migrate.mjs";
 import BUILD from "../../_lib/build-info.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
@@ -364,11 +364,12 @@ export async function onRequest({ request, env, params }) {
     }
     if (path === "state" && request.method === "GET") {
       const row = await env.DB.prepare(
-        "SELECT data,revision FROM ef_state WHERE user_id=?",
+        "SELECT user_id,data,revision,write_id,rows_write FROM ef_state WHERE user_id=?",
       )
         .bind(user.id)
         .first();
-      const state = row ? await unpackState(row.data) : null;
+      // Workouts kept as rows (8.13.0) are put back into the save here, so the app gets the same save as before.
+      const state = row ? (await joinRows(env.DB, [row])).get(user.id).state : null;
       if (state?.players?.[0]) state.players[0].raidRewards = await stateRewards(env.DB,user.id);
       return reply({
         state,
@@ -399,12 +400,15 @@ export async function onRequest({ request, env, params }) {
         return reply({ error: "This account was deleted and started again, so the copy on this device was not saved to it. Reload the app to update it.", code: "replaced" }, 400);
       const rewards = await stateRewards(env.DB,user.id);
       v.players[0].raidRewards = rewards;
-      const writeId = crypto.randomUUID(), epoch = now(), hour = Math.floor(epoch / 3600), data = await packState(v);
+      // Finished workouts go in ef_workouts, one row each, and the rest of the save in ef_state.data (8.13.0).
+      const { blob, rows } = await splitState(v);
+      const writeId = crypto.randomUUID(), epoch = now(), hour = Math.floor(epoch / 3600), data = await packState(blob);
       // The save and its count for this hour go in as one statement: a full hour changes nothing, like a stale revision.
       const save = b.revision === 0
-        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id,rate_hour,rate_n) VALUES(?,?,1,?,?,?,1) ON CONFLICT(user_id) DO NOTHING").bind(user.id,data,epoch,writeId,hour)
-        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=?,rate_hour=?,rate_n=CASE WHEN rate_hour=? THEN COALESCE(rate_n,0)+1 ELSE 1 END WHERE user_id=? AND revision=? AND NOT (COALESCE(rate_hour,-1)=? AND COALESCE(rate_n,0)>=?)").bind(data,epoch,writeId,hour,hour,user.id,b.revision,hour,SAVES_PER_HOUR);
-      const [result] = await env.DB.batch([save]);
+        ? env.DB.prepare("INSERT INTO ef_state(user_id,data,revision,updated_at,write_id,rows_write,rate_hour,rate_n) VALUES(?,?,1,?,?,?,?,1) ON CONFLICT(user_id) DO NOTHING").bind(user.id,data,epoch,writeId,writeId,hour)
+        : env.DB.prepare("UPDATE ef_state SET data=?,revision=revision+1,updated_at=?,write_id=?,rows_write=?,rate_hour=?,rate_n=CASE WHEN rate_hour=? THEN COALESCE(rate_n,0)+1 ELSE 1 END WHERE user_id=? AND revision=? AND NOT (COALESCE(rate_hour,-1)=? AND COALESCE(rate_n,0)>=?)").bind(data,epoch,writeId,writeId,hour,hour,user.id,b.revision,hour,SAVES_PER_HOUR);
+      // The rows are written in the same batch and only if this save landed (its write_id), so a refused save changes none.
+      const [result] = await env.DB.batch([save, ...rowStatements(env.DB, user.id, writeId, rows, await knownRows(env.DB, user.id))]);
       if (!result.meta.changes) {
         const held = await env.DB.prepare("SELECT revision,rate_hour,rate_n FROM ef_state WHERE user_id=?").bind(user.id).first();
         if (held && held.revision === b.revision && held.rate_hour === hour && held.rate_n >= SAVES_PER_HOUR)
@@ -580,6 +584,7 @@ export async function onRequest({ request, env, params }) {
           "DELETE FROM ef_friendships WHERE requester=? OR recipient=?",
         ).bind(user.id, user.id),
         env.DB.prepare("DELETE FROM ef_state WHERE user_id=?").bind(user.id),
+        env.DB.prepare("DELETE FROM ef_workouts WHERE user_id=?").bind(user.id),
         env.DB.prepare("DELETE FROM ef_kudos WHERE user_id=? OR owner=?").bind(user.id, user.id),
         env.DB.prepare("DELETE FROM ef_challenges WHERE challenger=? OR opponent=?").bind(user.id, user.id),
         env.DB.prepare("DELETE FROM ef_achievements WHERE user_id=?").bind(user.id),

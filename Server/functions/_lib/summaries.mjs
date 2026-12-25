@@ -2,7 +2,7 @@
 // What one save adds up to for other players: the week's score, lifetime totals and recent workouts (ef_summaries).
 // A board, a feed and a friends list read these rows. A row is worked out from the whole save the first time it is
 // asked for after that save changed, so a save is unpacked once per change instead of once per reader.
-import { unpackState } from "./state-store.mjs";
+import { joinRows } from "./state-store.mjs";
 import { byId, stats, completedSets, level as heroLevelForXp } from "./endgame-engine.mjs";
 import { publicName } from "./names.mjs";
 import { weekStart, weeklyScores, feedEvents } from "./social.mjs";
@@ -23,12 +23,9 @@ const NO_LIFE = { xp: 0, level: 1, sessions: 0, sets: 0 };
 export async function loadPlayers(db, ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const { results } = await q(db, "SELECT user_id,data,revision FROM ef_state WHERE user_id IN (SELECT value FROM json_each(?))", inList(ids)).all();
-  for (const r of results) {
-    let player = null;
-    try { player = (await unpackState(r.data))?.players?.[0] || null; } catch {}
-    out.set(r.user_id, { player, revision: r.revision });
-  }
+  const { results } = await q(db, "SELECT user_id,data,revision,write_id,rows_write FROM ef_state WHERE user_id IN (SELECT value FROM json_each(?))", inList(ids)).all();
+  // Workouts kept as rows (8.13.0) come back with the save, so every total below reads the same history as before.
+  for (const [id, { state, revision }] of await joinRows(db, results)) out.set(id, { player: state?.players?.[0] || null, revision });
   return out;
 }
 export const loadPlayer = async (db, id) => (await loadPlayers(db, [id])).get(id)?.player || null;

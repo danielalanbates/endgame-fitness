@@ -209,4 +209,6 @@ endgamefitness.app and open on GitHub.
 
 Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository, branch `current-main`.
 
-38. (Done 8.12.0) A skipped before-workout check-in asks again at the next workout start until a set has been done that day (`checkins.mjs` `exercisesDoneToday`). Supersedes PR #136. Still open: item 2 of the 8.4.0 backend list, workouts as rows (each finished workout as its own `ef_` row beside the save, so the save stops growing with history). Daniel's Mac session started it on local branch `work/workout-rows` in /Users/Shared/endgame-fitness-work, not pushed. Whoever picks it up: push or finish that branch first rather than starting a second version. It needs a new additive `ef_` migration and must raise `ef_state.revision` on any write to the save.
+38. (Done 8.12.0) A skipped before-workout check-in asks again at the next workout start until a set has been done that day (`checkins.mjs` `exercisesDoneToday`). Supersedes PR #136.
+
+39. (Done 8.13.0) Workouts as rows: each finished workout is its own `ef_workouts` row (migration 0015, `state-store.mjs` `splitState` / `joinState` / `rowStatements` / `joinRows`); the save keeps the rest. Rows count only while `ef_state.rows_write == write_id`. Built in the cloud on Daniel's word; his Mac branch `work/workout-rows` is superseded and should be dropped. Possible next: let the app send only new or changed workouts instead of the whole history on every save, and let boards read recent workouts by `finished` instead of the whole history.

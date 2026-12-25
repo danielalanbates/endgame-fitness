@@ -134,6 +134,7 @@ npm run moderate -- pause  <id> --dry          # print the statements, run nothi
 ## Known gaps
 - Old names are kept only where a report was made (`ef_reports.seen`).
 - A hand edit of `ef_state.data` must also raise `revision`, or boards and feeds keep showing the old numbers (`ef_summaries`).
+- Since 8.13.0 a save's finished workouts are rows in `ef_workouts`, used while `ef_state.rows_write` equals `ef_state.write_id`. A hand edit of a workout goes in its `ef_workouts.v` (and raises `ef_state.revision`). A hand edit that writes a whole save into `ef_state.data` instead must also set `write_id` to a new value, so that save is read whole and the rows are tidied at the next save.
 
 - Sign-in is the only sybil barrier. The 7-day rule raises the cost of brigading; it does not stop a determined person.
 - The quarantine notice is shown on the Community tab only, not as a push or email.
