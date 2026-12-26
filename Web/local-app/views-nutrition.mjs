@@ -9,6 +9,7 @@ import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
 import * as D from "./diet.mjs";
+import { adherenceEnd, dailyDeficit, daysText, setbackFromLog, DEFICIT_KINDS } from "./diet-adherence.mjs";
 import { AIMS, aimLabel, normalizeAims, normalizeThen } from "./diet-goals.mjs";
 import * as W from "./wearable.mjs";
 import * as NS from "./nutrition-sync.mjs";
@@ -148,7 +149,30 @@ export function dietToday() {
   if (docArg.health !== d.health) d.health = docArg.health; // a safety pause recorded on a fresh health screen
   if (out.changed) commit();
   markEnergy(d, out);
+  if (markDayGoal(d, out)) commit();
   return out;
+}
+/** Saves today's calorie target and deficit on the day, so days over target later count against what the target was then. */
+function markDayGoal(d, v) {
+  if (v.missing?.length || !DEFICIT_KINDS.includes(v.block?.kind) || !(v.targets?.kcal > 0)) return false;
+  const tk = today(), was = d.daily?.[tk] || {}, goalKcal = Math.round(v.targets.kcal), deficitKcal = dailyDeficit(v);
+  if (was.goalKcal === goalKcal && was.deficitKcal === deficitKcal) return false;
+  d.daily = { ...(d.daily || {}), [tk]: { ...was, goalKcal, deficitKcal } };
+  return true;
+}
+/** Setbacks are shown only where calorie numbers are, and never where the safety screen turns streaks off. */
+const setbacksOn = (d, v) => !!v && !v.missing?.length && !numbersOff(d, v) && v.safety?.allow?.streaks !== false;
+/** The fat-loss block's end date at 100% adherence, or null. */
+function dietEnd(d, v) {
+  if (!setbacksOn(d, v)) return null;
+  return adherenceEnd({ log: d.log, daily: d.daily, block: v.block, today: today(), now: { goalKcal: v.targets?.kcal, deficitKcal: dailyDeficit(v) } });
+}
+/** The sentence after a log that went over today's target: how many days it costs and the new end date. Empty when it cost none. */
+function setbackNote(d, v, before) {
+  const hit = setbackFromLog(before, before && dietEnd(d, v));
+  if (!hit) return "";
+  return hit.moved ? ` This will set you back ${daysText(hit.days)}, to the new date of ${longDate(hit.end)}.`
+    : ` This will set you back ${daysText(hit.days)}. Your end date is still ${longDate(hit.end)}.`;
 }
 /** Tells training what food is doing this week (program-model.mjs energyHold): written while a cut is being followed, cleared when it is not. */
 function markEnergy(d, v) {
@@ -193,6 +217,7 @@ const energy = (kcal, s) => Math.round((Number(kcal) || 0) * (s?.energyUnit === 
 const eu = s => (s?.energyUnit === "kj" ? "kJ" : "kcal");
 const volume = (ml, s) => (s?.volumeUnit === "floz" ? `${Math.round(ml / 29.5735)} fl oz` : `${Math.round(ml)} ml`);
 const shortDate = key => new Date(key + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const longDate = key => new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
 // ---------- food tables ----------
 // Every food on this page uses the same columns, in the same order, so numbers line up down the page.
@@ -271,9 +296,10 @@ function goalCard(d, v) {
     ...(v.safety.reasons || []).filter(r => !(screen && r.code === "unscreened")).map(r => r.message), ...(off ? [] : (v.plan.notes || []).filter(n => !(screen && UNSCREENED.test(n.text))).map(n => n.text))]
     .filter(x => x && !seen.has(x) && seen.add(x));
   const marks = v.markers.list.filter(m => !facts.some(f => f.includes(`${m.label} ${m.value}`))); // a figure already in the text is not listed again
+  const endLine = endDateLine(d, v);
   return `<section class="card nut-goal">${head(`<span class="inline">${auto && !base && rec.kind !== v.kind && rec.kind !== b.kind ? `<button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button> ` : ""}<button class="btn sm" data-act="nutGoalOpen">Change</button></span>`)}
   <p class="nut-headline">${esc(title)}</p>
-  <p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>
+  ${endLine ? `<p class="caption">Week ${v.weeksIn} of ${b.weeks}${rate}${auto ? "" : " · your choice"}</p>${endLine}` : `<p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>`}
   ${also.aims.length ? `<p class="caption">Also: ${esc(also.aims.map(aimLabel).join(", "))}</p>` : ""}
   ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<p>${esc(m)}</p>`).join("")}${also.tensions[0] ? `<p>${esc(also.tensions[0].text)}</p>` : ""}
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
@@ -283,6 +309,15 @@ function goalCard(d, v) {
   <details><summary>How this was worked out</summary><ul class="nut-why">${facts.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
   ${!off && marks.length ? `<dl class="nut-markers">${marks.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
   ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">A waist measurement makes this more accurate.</p><button class="btn sm" data-act="nutWaistOpen">Open weekly check-in</button></div>` : ""}</details></section>`;
+}
+/** A fat-loss or recomposition block's end date, said as "based on 100% adherence", and what days over target have added. */
+function endDateLine(d, v) {
+  const end = dietEnd(d, v);
+  if (!end) return "";
+  const s = d.settings, todayOver = end.overDays.find(o => o.date === today());
+  const added = end.setbackDays > 0 && !(todayOver && end.overDays.length === 1) ? `Days over your calorie target have added ${daysText(end.setbackDays)} to ${longDate(end.planned)}.` : "";
+  const now = todayOver ? `Today is ${energy(todayOver.overKcal, s)} ${eu(s)} over target, which sets you back ${daysText(todayOver.days)}.` : "";
+  return `<div class="nut-end"><p class="nut-end-date">${I("calendar")} Ends ${esc(longDate(end.end))}</p><p class="caption">Based on 100% adherence: every day from here at your calorie target.</p>${added || now ? `<p class="caption">${esc([added, now].filter(Boolean).join(" "))}</p>` : ""}</div>`;
 }
 const UNSCREENED = /not answered the health questions|until you answer the health check/i;
 const GOAL_BLURBS = {
@@ -818,7 +853,7 @@ Object.assign(actions, {
     const check = N.checkFood(food.name, d.settings, meal, today());
     if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
     const grams = Number(el.dataset.g) || N.defaultAmount(food, ui.nutritionGrams);
-    const targets = goalsOf(dietToday());
+    const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
     (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: el.dataset.serving || null, ...N.scaleFood(food, grams) });
@@ -827,18 +862,20 @@ Object.assign(actions, {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note(`${food.name} logged.` + (advice ? ` ${fitNote(advice)}` : "") + extra); render();
+    commit(); note(`${food.name} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
     if (!m) return;
+    const v = dietToday(), before = dietEnd(d, v);
     const meal = m.mealName || N.mealName(m.meal), log = (d.log[today()] ||= []);
     const p = cur(), f = swapFoods(d.customFoods).find(x => x.id === m.foodId);
     const counts = !!(p && f && N.isCleanPick(f)) && !log.some(e => e.meal === meal && e.planClean); // one quest step per planned meal
     log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
     commit();
-    if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`${m.name} logged: clean fuel, quest progress.`); }
-    else note(`${m.name} logged.`);
+    const back = setbackNote(d, v, before);
+    if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`${m.name} logged: clean fuel, quest progress.${back}`); }
+    else note(`${m.name} logged.${back}`);
     render();
   },
   nutRemove(el) { state().log[today()]?.splice(Number(el.dataset.i), 1); commit(); render(); },
@@ -853,8 +890,9 @@ Object.assign(actions, {
     const d = state(), m = d.savedMeals[Number(el.dataset.i)], meal = val("nutMeal") || N.defaultMeal();
     if (!m) return;
     const ok = m.items.filter(e => !d.settings.strictRules || N.checkFood(e.name, d.settings, meal, today()).ok);
+    const v = dietToday(), before = dietEnd(d, v);
     (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal })));
-    commit(); note(`${m.name} logged to ${meal}${ok.length < m.items.length ? `; ${m.items.length - ok.length} blocked by your rules` : ""}.`); render();
+    commit(); note(`${m.name} logged to ${meal}${ok.length < m.items.length ? `; ${m.items.length - ok.length} blocked by your rules` : ""}.${setbackNote(d, v, before)}`); render();
   },
   nutDropSaved(el) { state().savedMeals.splice(Number(el.dataset.i), 1); commit(); render(); },
   nutDropFood(el) { ui.nutOpen = "data"; state().customFoods.splice(Number(el.dataset.i), 1); commit(); render(); },
@@ -893,27 +931,30 @@ Object.assign(actions, {
     const rows = swapRows(sh.from), old = rows[sh.i], role = sh.role || roleOf(foodOf(old, foods), old) || "protein";
     const pick = old && swapOptions(old, { settings: d.settings, role, foods, date: today() }).find(o => String(o.food.id) === el.dataset.id);
     if (!pick) return closeSheet();
+    const v = sh.from === "log" ? dietToday() : null, before = v && dietEnd(d, v);
     rows[sh.i] = swapRow(old, pick, role);
     if (sh.from === "log") commit();
-    closeSheet(); note(`${plainName(old.name)} swapped for ${plainName(pick.food.name)}.`);
+    closeSheet(); note(`${plainName(old.name)} swapped for ${plainName(pick.food.name)}.${v ? setbackNote(d, v, before) : ""}`);
   },
   nutLogDay() {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [];
     if (!plan.length) return;
+    const v = dietToday(), before = dietEnd(d, v);
     const log = (d.log[today()] ||= []);
     for (const m of plan) {
       const meal = m.mealName || N.mealName(m.meal);
       log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
     }
     ui.nutritionPlan = []; ui.nutritionAuto = null;
-    commit(); note(`${plan.length} planned foods logged.`); render();
+    commit(); note(`${plan.length} planned foods logged.${setbackNote(d, v, before)}`); render();
   },
   nutCopyDay(el) {
     const d = state(), date = el.dataset.date, meal = el.dataset.meal;
     const rows = (d.log[date] || []).filter(e => e.meal === meal);
     if (!rows.length) return;
+    const v = dietToday(), before = dietEnd(d, v);
     (d.log[today()] ||= []).push(...rows.map(({ planClean, ...e }) => ({ ...e })));
-    commit(); note(`${meal} copied from ${date}, exactly as logged.`); render();
+    commit(); note(`${meal} copied from ${date}, exactly as logged.${setbackNote(d, v, before)}`); render();
   },
   nutMark(el, ev) {
     const side = el.dataset.side, p = (ui.nutPhoto ||= {});

@@ -212,3 +212,5 @@ Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository,
 38. (Done 8.12.0) A skipped before-workout check-in asks again at the next workout start until a set has been done that day (`checkins.mjs` `exercisesDoneToday`). Supersedes PR #136.
 
 39. (Done 8.13.0) Workouts as rows: each finished workout is its own `ef_workouts` row (migration 0015, `state-store.mjs` `splitState` / `joinState` / `rowStatements` / `joinRows`); the save keeps the rest. Rows count only while `ef_state.rows_write == write_id`. Built in the cloud on Daniel's word; his Mac branch `work/workout-rows` is superseded and should be dropped. Possible next: let the app send only new or changed workouts instead of the whole history on every save, and let boards read recent workouts by `finished` instead of the whole history.
+
+40. (Done 8.14.0) Diet end date at 100% adherence and setback days after over-target logs (`diet-adherence.mjs`, rule A9, `Docs/NUTRITION.md`). Possible next: the date on the Home fuel card, a goal-weight date within the A8 horizon, the coach reading setbacks.
