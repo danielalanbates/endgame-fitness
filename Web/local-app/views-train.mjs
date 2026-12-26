@@ -213,7 +213,7 @@ export function workoutsView() {
   ${VRH.rehabTodayCard(t, today ? plansFor(t, today, Date.now()).map(p => p.name) : [])}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions to build your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
-    : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : markTag(stateOf(page.w.workoutType, page.w))}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
+    : `<div class="wk-week-head">${cycleNav}${dayPills}</div><div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : markTag(stateOf(page.w.workoutType, page.w))}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
       ${dayCoach?.line ? coachNoteHtml(dayCoach) : ""}
       <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
       ${startable(page) ? "" : `<p class="caption center wk-preview-note">A look ahead: ${esc(RL.cycleLabel(cyc).toLowerCase())}, planned for mesocycle week ${pos?.week ?? "–"}. It opens once this microcycle is done.</p>`}
@@ -399,7 +399,7 @@ function activeWorkout(a) {
   const canFoldDone = a.exercises.some(e => !e.closed && e.sets.length > 0 && e.sets.every(s => s.completed));
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
   const nextBox = nextTick(a);
-  return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>${I("stopwatch")} <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small>${ui.nutritionHr ? ` <span class="chip">${I("heart")} <b id="live-hr">${ui.nutritionHrBpm ? `${ui.nutritionHrBpm} bpm` : "— bpm"}</b></span>` : ""} <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
+  return `<div class="page workout ${condensed ? "condensed" : ""}">${miniHead(a, done, planned)}<header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>${I("stopwatch")} <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small>${ui.nutritionHr ? ` <span class="chip">${I("heart")} <b id="live-hr">${ui.nutritionHrBpm ? `${ui.nutritionHrBpm} bpm` : "— bpm"}</b></span>` : ""} <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end"><details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">${I("more")}</span><span class="wk-menu-label">More</span></summary><div>${openWarmups ? `<button data-act="completeWarmups">Mark Warm-ups Done</button>` : ""}${canFoldDone ? `<button data-act="foldDone">Fold Completed Exercises</button>` : ""}<button data-act="expandAllEx">Expand All Exercises</button><button data-act="toggleCondensed">${condensed ? "Detailed Layout" : "Condensed Layout"}</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn" data-act="closeWorkout" title="End this workout, save it, or keep it for later">Close</button><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>${planned ? `<div class="wk-progress" role="progressbar" aria-label="Sets done" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}"><i style="width:${Math.round(done / planned * 100)}%"></i></div>` : ""}
   ${CKV.activeNote(a)}
   ${checkHint(done, a.exercises.some(e => EF.isRated(e) && !RH.isRehab(e.name)))}
@@ -511,6 +511,8 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const tensionWord = `${u} tension`;
   // An angle column only where the angle changes the exercise: how steep the body is or how the bench is set (body-angle.mjs, 8.11.0).
   // A bodyweight move loaded with a weight lets the weight do that job, as since 7.93.8; bench work keeps its bench angle.
+  // 8.17.0 (GUI idea 22): the delete crosses show only in "Remove Sets" mode, where they take the Log column, so a tap meant for Log can't delete a set.
+  const editing = ui.editSets === e.id;
   const angled = !timed && !stretch && BA.angleMatters(e) && !(e.tracking === "bodyweight" && ["barbell", "dumbbell", "kettlebell", "machine", "cable"].includes(e.implement));
   const unitHead = assisted ? `−${u.toUpperCase()} TENSION` : bandResisted ? `${u.toUpperCase()} TENSION` : e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase();
   const weightCell = (s, si) => assisted
@@ -534,10 +536,10 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
       ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`, isOpen = si === e.sets.findIndex(x => !x.completed); return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
         ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${metric ? metricInput(s, si) : ""}`
         : `${noLoad ? "" : weightCell(s, si)}<span class="rep-spin-wrap"><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><span class="rep-spin" role="group" aria-label="Adjust reps"><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="1" aria-label="One more rep">${I("chevup")}</button><button type="button" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="-1" aria-label="One fewer rep">${I("chevdown")}</button></span></span>${angled ? `<input inputmode="decimal" value="${s.angle ?? ""}" placeholder="°" data-change="setAngle" data-ei="${ei}" data-si="${si}" aria-label="Angle in degrees (optional)">` : ""}`}
-        ${effortCell(s, ei, si, isNext, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch, e.targetRir, isNext || isOpen)}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">${I("close", { cls: "ico-sm" })}</button></div>`; }).join("")}</div>
+        ${editing ? `<span></span><button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set ${si + 1}">${I("close", { cls: "ico-sm" })}</button>` : `${effortCell(s, ei, si, isNext, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch, e.targetRir, isNext || isOpen)}<span></span>`}</div>`; }).join("")}</div>
       ${metric ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Log time plus ${CL.metricLabel(metric).toLowerCase()} — that one variable is what future programming reads.`)}</p>` : ""}
       ${!condensed ? plates : ""}
-      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm ex-done${e.sets.length > 0 && e.sets.every(s => s.completed) ? " ready" : ""}" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
+      <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button>${e.sets.length ? `<button class="btn sm${editing ? " pill-on" : ""}" data-act="editSets" data-ei="${ei}" aria-pressed="${editing}">${editing ? "Done Removing" : "Remove Sets"}</button>` : ""}<button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm ex-done${e.sets.length > 0 && e.sets.every(s => s.completed) ? " ready" : ""}" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
 }
 /** Fill empty weights with a best estimate from the profile (no history yet). Reps default to 8 with 2 in reserve. */
 function withEstimates(ex, sets) {
@@ -569,7 +571,7 @@ function paceRefresh(el, e) {
   if (p) p.textContent = CL.exerciseSummary(e, unit()) || "Add distance for pace, and your average heart rate if you track it. Both are optional.";
 }
 const elapsed = t => mmss(Math.floor((Date.now() - t) / 1000));
-setInterval(() => { const a = T().active, el = document.getElementById("elapsed"); if (a && el) el.textContent = elapsed(a.startedAt); }, 1000);
+setInterval(() => { const a = T().active; if (!a) return; for (const el of document.querySelectorAll("#elapsed, [data-elapsed]")) el.textContent = elapsed(a.startedAt); }, 1000);
 // ---- Rest timers (rules in rest-timer.mjs): a short beep ends a rest between sets; three rising beeps end the break before the next exercise. ----
 /** The sound, buzz and pop-up for the end of a rest ("set" or "exercise"), following the Settings switches. */
 export function ringRest(kind, text) {
@@ -648,6 +650,14 @@ function checkHint(done, rated = true) {
   return `<section class="card tip" role="note"><span>${I("chevup")} <b>Finished a set? Tap Log.</b>${rated ? " Use − and + if you had fewer or more reps left." : ""}</span><button class="btn sm" data-act="hideCheckHint">Got it</button></section>`;
 }
 /** The rest timer and the exercise timer stack in one sticky strip, so they never cover each other. */
+/** 8.17.0 (GUI idea 17): a slim strip (name, time, sets, progress) that sticks to the top once the workout's own header scrolls away. */
+function miniHead(a, done, planned) {
+  return `<div class="wk-mini-wrap" aria-hidden="true"><div class="wk-mini"><b>${esc(a.name)}</b><span data-elapsed>${elapsed(a.startedAt)}</span><span>${done}/${planned} sets</span>${planned ? `<i class="wk-mini-bar"><i style="width:${Math.round(100 * done / planned)}%"></i></i>` : ""}</div></div>`;
+}
+export const miniShows = headBottom => headBottom < 8;
+const miniToggle = () => { const page = document.querySelector(".page.workout"), head = page?.querySelector(".wk-head"); if (head) page.classList.toggle("mini-on", miniShows(head.getBoundingClientRect().bottom)); };
+if (typeof document !== "undefined") document.addEventListener("scroll", miniToggle, { capture: true, passive: true });
+onAfterRender(miniToggle);
 function timerBars() {
   const bars = restBar() + WV.workBar();
   return bars ? `<div class="timer-bars">${bars}</div>` : "";
@@ -925,6 +935,7 @@ Object.assign(actions, {
     }
   },
   usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions)?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}, p.steps > 0 ? { steps: p.steps } : {}, p.calories > 0 ? { calories: p.calories } : {}, p.avgHr > 0 ? { avgHr: p.avgHr } : {}); persist(); render(); },
+  editSets(el) { const e = T().active?.exercises[Number(el.dataset.ei)]; if (!e) return; ui.editSets = ui.editSets === e.id ? null : e.id; render(); },
   deleteSet(el) {
     const [a, e] = exSet(el), ei = Number(el.dataset.ei), before = structuredClone(e);
     e.sets.splice(Number(el.dataset.si), 1); persist(); render();

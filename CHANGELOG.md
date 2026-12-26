@@ -5,6 +5,24 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.17.0] - 2026-12-26: GUI batch 3: Home tiles, Remove Sets, a sticky workout strip, phone sheets (not yet released)
+
+Batch 3 of Daniel's 50 GUI ideas (`Docs/GUI_IDEAS.md`): ideas 3, 6, 9, 13, 17, 20, 22, 27, 28, 33, 34, 35, 36.
+Held back from release: on Dec 26 Daniel asked that every change be fully tested in a Mac layout and in phone portrait and landscape first. See Docs/STATUS.md for what that needs.
+
+### Changed
+- Home: water, check-in, sleep and weight are one row of tap tiles; a tap opens that card under the row (idea 3).
+- Phone tabs: Progress moved under Train; Nutrition keeps its own tab (idea 6).
+- Mac sidebar: small Plan, Play and You headings, keeping Daniel's Dec 19 order (idea 9).
+- Workouts: the microcycle arrows and day pills share one row; phones show icon-only arrows (idea 13).
+- Workout: a slim strip with the name, time and sets sticks to the top once the header scrolls away (idea 17).
+- Exercise hints read as one quiet line; pain and safety chips keep their look (idea 20).
+- Set delete crosses only show after "Remove Sets", in the Log column, so a tap meant for Log can't delete a set (idea 22).
+- Type and corner tokens (`--fs-*`, `--r-*`) replace 209 font sizes and 118 corner radii (ideas 27, 28).
+- The current set row's pulse is the one glow on screen (idea 33).
+- `theme-boot.js` sets Light or Dark before the first paint, so there is no dark flash (idea 34).
+- Phone sheets slide up once with a handle, close on a downward swipe of the title bar, and keep their main buttons at the bottom (ideas 35, 36).
+
 ## [8.16.0] - 2026-12-26: GUI batch 2: a calmer Home, one menu in the workout, warmer colours
 
 Batch 2 of Daniel's 50 GUI ideas (`Docs/GUI_IDEAS.md`): ideas 2, 4, 5, 7, 8, 15, 19, 23, 30, 32, 37, 38, 42, 47, 49.

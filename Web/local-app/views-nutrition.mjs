@@ -371,6 +371,14 @@ function todayCard(d, v, totals) {
 }
 
 const CHECKS = [["hunger", "Hunger"], ["energy", "Energy"], ["mood", "Mood"]];
+/** 8.17.0 (GUI idea 3): the Home tile's one line for today's check-in, or null when the card would not show. */
+export function checkinTile(d = state()) {
+  const tr = d.settings.trackers || {}, day = d.daily?.[today()] || {}, scales = CHECKS.filter(([k]) => tr[k]);
+  if (!(tr.steps || scales.length)) return null;
+  const done = scales.filter(([k]) => day[k]).length;
+  if (tr.steps && day.steps) return { value: Number(day.steps).toLocaleString(), sub: "steps" };
+  return scales.length ? { value: `${done}/${scales.length}`, sub: "answered" } : { value: "Log", sub: "steps today" };
+}
 /** Today's check-in (steps, hunger, energy, mood). Lives on Home. */
 export function checkinCard(d = state()) {
   const tr = d.settings.trackers || {}, day = d.daily?.[today()] || {}, scales = CHECKS.filter(([k]) => tr[k]);
@@ -566,6 +574,25 @@ export function waterCard() {
   <span>${quick.map(q => `<button class="btn sm" data-act="nutWater" data-ml="${q.ml}">+ ${q.label}</button>`).join("")}</span></div></div></section>`;
 }
 
+/** 8.17.0 (GUI idea 3): the Home tile's one line for water, or null when the water card would not show. */
+export function waterTile() {
+  if (!cur()) return null;
+  const d = state(), s = d.settings;
+  if (!(s.trackers || {}).water) return null;
+  const t = goalsOf(dietToday());
+  if (!t?.waterMl) return null;
+  const have = d.daily?.[today()]?.waterMl || 0;
+  return { value: volume(have, s), sub: `of ${volume(t.waterMl, s)}`, pct: Math.min(100, Math.round(have / t.waterMl * 100)) };
+}
+/** 8.17.0 (GUI idea 3): the Home tile's one line for weight, or null when the weight card would not show. */
+export function weightTile() {
+  const d = state(), s = d.settings;
+  if (s.weighDisplay === "hidden" || s.weighEvery === "off" || !weighInAllowed()) return null;
+  const trend = N.weightTrend(allWeights(d));
+  if (!trend.n) return { value: "Log", sub: "no weigh-ins yet" };
+  if (s.weighDisplay === "trendOnly") return { value: trend.kgPerWeek == null ? "Logged" : `${trend.kgPerWeek > 0 ? "+" : ""}${unit() === "kg" ? `${trend.kgPerWeek} kg` : `${Math.round(trend.kgPerWeek * 22.0462) / 10} lb`}`, sub: "per week" };
+  return { value: dispWeight(trend.latestKg), sub: "latest" };
+}
 /** Dashboard weight card: trend + log a weigh-in, in the player's unit. */
 export function weightCard() {
   const d = state(), s = d.settings;

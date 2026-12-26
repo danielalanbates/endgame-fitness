@@ -332,3 +332,5 @@ export function statusText() {
   if (ui.user) return `Signed in as ${ui.user.display_name}` + (ui.cloudStatus ? ` · ${ui.cloudStatus}` : "");
   return "Saved on this device";
 }
+/** 8.17.0 (GUI idea 35): a downward drag on a phone sheet's title bar closes it when it is long (over 110 px) or quick (over 50 px at more than 0.6 px per ms). */
+export const swipeCloses = (dy, ms) => dy > 110 || (dy > 50 && dy / Math.max(ms, 1) > 0.6);
