@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -46,7 +46,7 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 const SIDE_SUB = {};
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workout", "dumbbell", "var(--accent)"],
+  ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workouts", "dumbbell", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Community", "Community", "people", "var(--accent)"],
   ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
@@ -247,7 +247,7 @@ function tabbar() {
 function subtabs() {
   const [, , , color, tabs] = groupOf(ui.tab);
   if (tabs.length < 2) return "";
-  return `<nav class="subtabs" style="--c:${color}" aria-label="Pages">${tabs.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="${ui.tab === id ? "on" : ""}" data-act="tab" data-tab="${id}"${ui.tab === id ? ' aria-current="page"' : ""}>${t[2]}</button>`; }).join("")}</nav>`;
+  return `<nav class="subtabs" style="--c:${color}" aria-label="Pages"><div class="subtabs-in">${tabs.map(id => { const t = TABS.find(x => x[0] === id); return `<button class="${ui.tab === id ? "on" : ""}" data-act="tab" data-tab="${id}"${ui.tab === id ? ' aria-current="page"' : ""}>${t[2]}</button>`; }).join("")}</div></nav>`;
 }
 function content() {
   switch (ui.tab) {
@@ -303,15 +303,18 @@ function setupCards() {
   const invite = ui.user && pendingInvite() && pendingInvite() !== ui.user.friend_code
     ? `<section class="card banner save-card"><div><b>A friend invited you</b><small>Send them a request to see each other's training and climb the same leaderboard.</small></div><div class="row-end"><button class="btn primary" data-act="tab" data-tab="community">Add your friend</button><button class="btn" data-act="dismissInvite">Not Now</button></div></section>` : "";
   const terms = t.settings.terms?.v === TERMS_VERSION ? "" : `<section class="card banner save-card"><div><b>Our terms changed</b><small>${NOT_A_PRO}</small></div><div class="row-end"><a class="btn" href="./terms.html" target="_blank" rel="noopener">Read</a><button class="btn primary" data-act="agreeTerms">I Agree</button></div></section>`;
-  return terms + finish + save + invite;
+  return [terms, finish, save, invite];
 }
+/** GUI idea 4 (8.16.0): Home shows one setup banner at a time, the most important first: terms, finish setup, save
+ *  progress, a friend's invite, check your answers, then pick a goal. The next one shows once that one is done or dismissed. */
+const setupBanner = () => firstBanner([...setupCards(), reviewCard(), goalPromptCard()]);
 const reviewCard = () => T().programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>Make sure your priorities, experience and injuries are right.</small></div><div class="row-end"><button class="btn primary" data-act="reviewProgramming">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : "";
 function dashboardView() {
   const t = T(), g = G(), p = cur();
   const firstName = (t.profile?.name || p?.name || "").split(" ")[0];
   const streakState = p ? L.streakNow(store, p.id) : { days: 0, freezes: 0 }, streak = streakState.days;
   if (!t.sessions.length && !t.schedule.length && !t.active) {
-    return `<div class="page">${movedBanner()}<div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${reviewCard()}${setupCards()}${goalPromptCard()}
+    return `<div class="page">${movedBanner()}<div class="getsetup"><div class="big-icon">${dragon(140)}</div><h1 class="grad center">Welcome, ${esc(firstName)}</h1><p class="muted center">One step left: build the program you'll train on.</p>${setupBanner()}
     ${hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit")}
     <div class="chips"><span class="chip">${I("flame")} ${streak}-day streak</span><span class="chip">${I("star")} Level ${g.level}</span></div></div></div>`;
   }
@@ -331,7 +334,7 @@ function dashboardView() {
   const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
-  return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Home")}${reviewCard()}${setupCards()}${goalPromptCard()}
+  return `<div class="page">${movedBanner()}<h1 class="page-title home-greet">${esc(firstName ? `Welcome back, ${firstName}` : "Home")}</h1>${setupBanner()}
   ${todayCardHtml(todayModel(t, { plan: w => plansFor(t, w) }))}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
@@ -340,16 +343,16 @@ function dashboardView() {
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
   </div><div class="dash-side">
-  <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
-    <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
-    <div class="lvl-info">${p ? `<b>${esc(g.title || R.rankBand(g.level))}</b><div class="meter"><i style="width:${Math.min(100, Math.round(xpNow / Math.max(1, xpNeed) * 100))}%"></i></div><small>${fmt(xpNow)} of ${fmt(xpNeed)} XP to level ${g.level + 1}</small>` : `<small>Pick a player to earn XP</small>`}</div>
-  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
-  ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
   <div class="dash-checkin">${checkinCard()}</div>
   <div class="dash-sleep">${sleepQuestCard()}</div>
   <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
+  ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
+  <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
+    <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
+    <div class="lvl-info">${p ? `<b>${esc(g.title || R.rankBand(g.level))}</b><div class="meter"><i style="width:${Math.min(100, Math.round(xpNow / Math.max(1, xpNeed) * 100))}%"></i></div><small>${fmt(xpNow)} of ${fmt(xpNeed)} XP to level ${g.level + 1}</small>` : `<small>Pick a player to earn XP</small>`}</div>
+  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
   </div></div>
   </div>`;
 }
@@ -517,13 +520,13 @@ function avatarSheet(s) {
   const d = s.draft, step = AV.STEPS[s.step];
   if (!step) return `<div class="sheet-wrap"><div class="sheet small center"><h2>Meet Your Avatar!</h2><p class="muted">This is your starting point. Watch it transform as you get stronger!</p>${AV.blobSvg(AV.evolved(d, G().level, G().totalVolume), 160)}<p class="caption">It gains muscle as you lift. New colours unlock with levels.</p><footer class="row-end"><button class="btn" data-act="avatarBack">Back</button><button class="btn primary" data-act="avatarSave">Save avatar</button></footer></div></div>`;
   const [key, q, sub, opts] = step;
-  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet">${I("close")}</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
+  return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Create Your Avatar</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header><p class="muted">Make your avatar roughly similar to yourself to get started!</p><div class="center">${AV.blobSvg(d, 120)}</div><h3>${q}</h3>${sub ? `<p class="caption">${sub}</p>` : ""}
   <div class="cards2">${opts.map(o => `<button class="goal ${d[key] === o ? "on" : ""}" data-act="avatarPick" data-k="${key}" data-v="${o}"><b>${o}</b></button>`).join("")}</div>
   <footer class="row-end">${s.step ? `<button class="btn" data-act="avatarBack">Back</button>` : ""}<button class="btn primary" data-act="avatarNext">${s.step === AV.STEPS.length - 1 ? "See My Avatar!" : "Next"}</button></footer></div></div>`;
 }
 function playerEditor(s) {
   const p = store.players.find(x => x.id === s.id);
-  const sym = s.symbol ?? p?.symbol ?? 0, col = s.color ?? p?.colorIndex ?? 0;
+  const sym = s.symbol ?? p?.symbol ?? 0, col = s.color ?? p?.colorIndex ?? L.DEFAULT_COLOR;
   const emoji = s.emoji !== undefined ? s.emoji : p?.avatarEmoji || "", img = s.img !== undefined ? s.img : p?.avatarImg || "";
   const badges = p ? unlockedBadges(L.game(store, p.id)) : [];
   const canGoogle = !!L.googlePictureFor(store, p, ui.user, { ignoreSetting: true }), useG = s.gpic ?? p?.useGooglePic !== false;
@@ -535,7 +538,7 @@ function playerEditor(s) {
   ${badges.length ? `<p class="caption">Achievement badges you've unlocked:</p><div class="symgrid">${badges.map(b => `<button data-act="pedBadge" data-e="${b}" aria-label="Badge ${b}">${I(b)}</button>`).join("")}</div>` : ""}
   <label class="field">Name<input name="pname" value="${esc(s.draftName ?? p?.name ?? "")}" maxlength="40"></label>${s.error ? `<p class="error">${esc(s.error)}</p>` : ""}
   <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}" aria-label="Symbol ${e}">${I(e)}</button>`).join("")}</div>
-  <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
+  <div class="dots">${L.COLOR_ORDER.map((i, n) => `<button class="${i === col ? "on" : ""}" style="--c:${L.COLORS[i]}" data-act="pedCol" data-i="${i}" aria-label="Colour ${n + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
   <label class="field pin-new">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
   ${p?.pinHash ? `<label class="field">Current PIN (to change or remove it)<input name="oldPin" inputmode="numeric" maxlength="4" autocomplete="off"></label>` : ""}
@@ -592,6 +595,11 @@ function doRender() {
   finally { rendering = false; }
   if (renderAgain) { renderAgain = false; doRender(); }
 }
+/** GUI idea 8 (8.16.0): the sub-tab strip fades at an edge that has more pages past it (core.mjs stripFades). */
+function stripEdges(strip) {
+  const f = stripFades(strip), nav = strip.parentElement;
+  nav?.classList.toggle("fade-l", f.left); nav?.classList.toggle("fade-r", f.right);
+}
 function paint() {
   const root = document.getElementById("app");
   // The launch screen (a plain "loading" line, no logo: the dragon never flashes while the app starts) never changes once
@@ -614,7 +622,8 @@ function paint() {
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
   if (winY) window.scrollTo(0, winY);
-  { const strip = document.querySelector(".subtabs"), on = strip?.querySelector(".on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2); } // the open page's name is always readable in the strip
+  { const strip = document.querySelector(".subtabs-in"), on = strip?.querySelector(".on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2); // the open page's name is always readable in the strip
+    if (strip) { const edges = () => stripEdges(strip); strip.onscroll = edges; edges(); } }
   runAfterRender();
 }
 setRender(doRender);
@@ -654,7 +663,7 @@ Object.assign(actions, {
     if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
     const existing = store.players.find(x => x.id === id);
     if (existing?.pinHash && (!usePin || pin) && !(await L.pinMatches(existing, val("oldPin")))) { Object.assign(s, { error: "Enter the current PIN to change or remove it.", draftName: name, usePin }); return render(); }
-    const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? 0;
+    const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? L.DEFAULT_COLOR;
     const avatarEmoji = (s.emoji !== undefined ? s.emoji : existing?.avatarEmoji || "").trim() || null, avatarImg = (s.img !== undefined ? s.img : existing?.avatarImg) || null;
     if (existing) {
       Object.assign(existing, { name, symbol, colorIndex, avatarEmoji, avatarImg });

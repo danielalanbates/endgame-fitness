@@ -5,6 +5,14 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 26, 2026.
 
+## 2026-12-26: GUI batch 2 (8.16.0)
+
+- Batch 2 of the 50 GUI ideas: 2 (Home order, `style.css` `.dash` orders + Mac side column order), 4 (one banner: `app.mjs` `setupBanner`, `core.mjs` `firstBanner`), 5 (`.home-greet`), 7 ("Workouts" phone label), 8 (`.subtabs-in` + `core.mjs` `stripFades`, `app.mjs` `stripEdges`), 15 (`.scheme-pill`), 19 (no duplicate swap links), 23 (workout header actions in More), 30 (display face on headings), 32 (`local-game.mjs` `COLOR_ORDER`, `DEFAULT_COLOR`), 37 (`core.mjs` `noticeTone`, `.notice-ic`), 38 (pressed look), 42 (dumbbell icon), 47 (rep arrows), 49 (Close names; rest end already spoken through `#notice`).
+- My calls, Daniel's to overrule: the date lives on the Today card, so the greeting line has no date; the banner order is terms, finish setup, save progress, invite, check answers, pick a goal; the rep arrows grew to 24 px wide with a taller touch area, because 44 px won't fit in the reps box on a small phone; "warm first" keeps colour numbers so nobody's colour changes; Log already buzzed on phones, so idea 38 only added the pressed look.
+- Guards: `tests/gui-batch-2.test.mjs` (15); `first-run.test.mjs` and `mac-workout-layout.test.mjs` updated.
+- Checked: `npm test` all pass.
+- Not checked: a real phone or Mac; how the sub-tab fade, the pills and the new message cards look on a small screen.
+
 ## 2026-12-26: Today card on Home and GUI batch 1 (8.15.0)
 
 - Daniel (Dec 26): "make a list of 50 gui adjustment ideas that would improve the usability, simplicity, and beauty of the app, to make it truly world class", then "when you're done i want you to start working on that list". The list is a Claude Doc for him and `Docs/GUI_IDEAS.md` in the repo, with the status of each idea and the batch plan.

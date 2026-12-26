@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.16.0] - 2026-12-26: GUI batch 2: a calmer Home, one menu in the workout, warmer colours
+
+Batch 2 of Daniel's 50 GUI ideas (`Docs/GUI_IDEAS.md`): ideas 2, 4, 5, 7, 8, 15, 19, 23, 30, 32, 37, 38, 42, 47, 49.
+
+### Changed
+- Home: a small "Welcome back" line replaces the big title, so the Today card leads. Only one setup banner shows at a time (terms, finish setup, save progress, a friend's invite, check your answers, pick a goal), the next once that one is done or dismissed. Cards follow one order on phones and a Mac: streak, food, water, check-in, sleep, weight, quests, recent workouts, achievements, community.
+- The phone sub-tab strip fades at an edge that has more pages past it, and the Workouts page is "Workouts" in the strip as well as in its title.
+- Every exercise row shows its sets x reps as a soft pill on the right (Workouts page, warm-ups, Today card).
+- Live workout: Warm-ups done, Fold done and the layout switch moved into the More menu, so the header holds More, Close and Finish. The exercise card no longer repeats Find substitute and Swap a move beside the name; both stay in its menu.
+- Sheet, alert and setup headings use the Forge display face.
+- New players start on the warm orange colour and the colour picker lists the warm colours first. Existing players keep the colour they picked.
+- Messages show as small cards with a green tick, or an amber warning sign when something didn't or can't happen.
+- Every button and menu row shows a press (a slight shrink, or a darker shade under Reduce Motion).
+- The dumbbell drawing is tilted with two chunky heads, so it no longer looks like the barbell.
+- The rep up and down arrows are wider, and each one's touch area reaches past the reps box.
+- The close buttons on three sheets now have a spoken name.
+
+### Checked
+- `npm test` passes, including the new `tests/gui-batch-2.test.mjs` (15). Not checked on a real phone or a Mac browser.
+
 ## [8.15.0] - 2026-12-26: A Today card on Home, and GUI batch 1
 
 Daniel, Dec 26: "make a list of 50 gui adjustment ideas that would improve the usability, simplicity, and beauty of the app, to make it truly world class", then "when you're done i want you to start working on that list". The list and where each idea stands: `Docs/GUI_IDEAS.md`. This is batch 1 (ideas 1, 11, 12, 16, 18, 21, 31, 41).

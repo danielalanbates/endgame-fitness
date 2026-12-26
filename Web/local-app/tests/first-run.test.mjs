@@ -44,7 +44,8 @@ test("Finish your setup shows after a skip and clears on a rebuild or dismiss; e
   assert.match(app, /const finish = t\.setupSkipped \?/);
   assert.match(app, /dismissSetup\(\) \{ delete T\(\)\.setupSkipped;/);
   assert.match(prog, /delete t\.setupSkipped; \/\/ a rebuild/);
-  assert.equal((app.match(/\$\{setupCards\(\)\}/g) || []).length, 2, "both Home layouts show the cards");
+  assert.equal((app.match(/\$\{setupBanner\(\)\}/g) || []).length, 2, "both Home layouts show the banner");
+  assert.match(app, /const setupBanner = \(\) => firstBanner\(\[\.\.\.setupCards\(\), reviewCard\(\), goalPromptCard\(\)\]\)/, "one banner at a time, the setup cards first (8.16.0)");
   assert.match(app, /else if \(!L\.game\(store, p\.id\)\.onboarded\) ui\.stage = /, "setup runs only for players who have not finished it");
 });
 

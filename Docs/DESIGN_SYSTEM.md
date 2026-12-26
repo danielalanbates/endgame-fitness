@@ -113,6 +113,10 @@ The Forge layer is the block "===== Forge design system (7.56.0) =====" near the
 - Progress bars (`.today-bar`, `.wk-progress`): 6 px, `--panel-3` track, `--accent` fill, no motion under Reduce Motion.
 - Undo message (`#notice.has-undo`): the usual message with an underlined UNDO button; it is the only message that takes taps.
 - No text glyphs for controls: use `more`, `chevdown`, `chevup`, `chevron`, `close`, `flip` from `icons.mjs` (8.15.0 replaced them in the live workout). Typographic marks inside text (3 × 10, ›) stay.
+- Messages (8.16.0, `#notice`): a small panel card with a mark: a green tick, or an amber warning sign when the text says something didn't or can't happen (`core.mjs` `noticeTone`). Words only; never an emoji.
+- Sets x reps (8.16.0, `.scheme-pill`): a soft ember pill on the right of every exercise row; green when that exercise is done.
+- Home (8.16.0): one setup banner at a time; cards in one order on every screen: Today, streak, food, today's tiles, quests, recent, achievements, community.
+- Pressed look (8.16.0): buttons and menu rows shrink a touch when pressed, or darken under Reduce Motion.
 
 ## Voice
 
