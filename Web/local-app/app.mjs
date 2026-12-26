@@ -21,6 +21,8 @@ import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor } from "./views-train.mjs";
 import { todayModel, todayCardHtml } from "./today-card.mjs"; // Home's Today card: today's workout and one Start button (8.15.0)
+import { countdownModel, endgameCardHtml } from "./endgame-countdown.mjs"; // Home's countdown notice toward the player's goal ("endgame")
+import { goalStanding } from "./athlete-percentiles.mjs"; // Saved historical athlete percentile benchmarks
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { rehabSheets, setupChoice, setupStep, setupReady, newIntake } from "./views-rehab.mjs";
@@ -30,7 +32,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill, dietCountdown } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -337,6 +339,7 @@ function dashboardView() {
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
   return `<div class="page">${movedBanner()}<h1 class="page-title home-greet">${esc(firstName ? `Welcome back, ${firstName}` : "Home")}</h1>${setupBanner()}
   ${todayCardHtml(todayModel(t, { plan: w => plansFor(t, w) }))}
+  ${((gid, gName) => endgameCardHtml(countdownModel(t, { mesoPos: pos, dietGoal: dietCountdown(), goalName: gName }), goalStanding(t, { goalId: gid, goalName: gName })))(ans?.pursuitGoal?.id || ans?.trackedGoal?.id || null, (gid => (gid ? GL.goalById(gid)?.name || null : null))(ans?.pursuitGoal?.id || ans?.trackedGoal?.id))}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
   ${streakCard(t, streakState)}

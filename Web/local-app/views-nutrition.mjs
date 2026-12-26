@@ -167,6 +167,17 @@ function dietEnd(d, v) {
   if (!setbacksOn(d, v)) return null;
   return adherenceEnd({ log: d.log, daily: d.daily, block: v.block, today: today(), now: { goalKcal: v.targets?.kcal, deficitKcal: dailyDeficit(v) } });
 }
+/** Read-only countdown input for Home: returns { kind, end } for an active deficit block when health rules permit, else null. */
+export function dietCountdown() {
+  try {
+    const d = state();
+    if (!d?.plan?.block || !DEFICIT_KINDS.includes(d.plan.block.kind)) return null;
+    const docArg = structuredClone({ ...d, weights: allWeights(d), plan: d.plan });
+    const v = D.runDiet(docArg, { body: nutritionProfile(), training: trainingContext() }, today());
+    const end = dietEnd(d, v);
+    return end ? { kind: v.block.kind, end: end.end } : null;
+  } catch { return null; }
+}
 /** The sentence after a log that went over today's target: how many days it costs and the new end date. Empty when it cost none. */
 function setbackNote(d, v, before) {
   const hit = setbackFromLog(before, before && dietEnd(d, v));
