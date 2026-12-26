@@ -119,11 +119,14 @@ test("every variant has a how-to guide and carries its injury areas into injuryF
   assert.ok(PG.injuryFlags("Double Kettlebell Clean and Jerk").includes("Wrist"));
 });
 
-test("Find Substitute and the circuit swap are straight lists: no search of every exercise", () => {
+test("Find Substitute and the circuit swap are straight lists: no search of every exercise, and Easier/Harder lives inside Swap", () => {
   const src = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /type="search" placeholder="Search exercises"/);
   assert.match(src, /VR\.variantOptions\(e\.baseName \|\| e\.name/);
   assert.match(src, /data-act="stepRung"/);
+  const swap = src.slice(src.indexOf('if (s.name === "swapActive")'), src.indexOf('if (s.name === "swapMove")'));
+  assert.match(swap, /<h4>Easier or harder<\/h4>/);
+  assert.match(swap, /data-act="stepRung"/);
 });
 
 test("heavy lifts never start cold: power movements and loaded lifts of 5 reps or fewer get build-up sets", () => {

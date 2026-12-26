@@ -61,13 +61,28 @@ export function repRange(ex, customRanges = {}) {
 /** A renamed lift keeps reading the history logged under its old key (7.93.11 renamed the Romanian deadlift). */
 const KEY_ALIASES = { "barbell stiff legged deadlift": ["barbell romanian deadlift"], "dumbbell stiff legged deadlift": ["dumbbell romanian deadlift"] };
 export const keysFor = key => [key, ...(KEY_ALIASES[key] || [])];
-/** lastPerformance: completed sets from the most recent session containing ex.key. */
-export function lastPerformance(key, sessions, excludingId) {
+/** Acceptable rep window around a target rep range so "Previous" compares like with like (e.g. 5s vs 5s, not 15s). */
+export function repBand(repMin, repMax) {
+  const a = Number(repMin), b = Number(repMax);
+  const hasA = Number.isFinite(a) && a > 0, hasB = Number.isFinite(b) && b > 0;
+  if (!hasA && !hasB) return null;
+  const lo = Math.min(hasA ? a : b, hasB ? b : a), hi = Math.max(hasA ? a : b, hasB ? b : a);
+  const pad = Math.max(2, Math.round((hi - lo) * 0.5));
+  return [Math.max(1, lo - pad), hi + pad];
+}
+/** lastPerformance: completed sets from the most recent session containing ex.key (filtered to a similar rep range when given). */
+export function lastPerformance(key, sessions, excludingId, opts = null) {
   const keys = keysFor(key);
+  const band = opts?.range || repBand(opts?.repMin, opts?.repMax);
+  const matches = y => {
+    if (!y.completed) return false;
+    if (!band || (y.durationSecs > 0 && !(y.reps > 0))) return true;
+    return y.reps > 0 && y.reps >= band[0] && y.reps <= band[1];
+  };
   let best = null;
   for (const s of sessions) {
     if (s.id === excludingId) continue;
-    const sets = s.exercises.filter(x => keys.includes(x.key)).flatMap(x => x.sets.filter(y => y.completed));
+    const sets = s.exercises.filter(x => keys.includes(x.key)).flatMap(x => x.sets.filter(matches));
     if (sets.length && (!best || s.date > best.date)) best = { date: s.date, sets };
   }
   return best;
@@ -87,9 +102,9 @@ export function lastLimiter(key, sessions) {
 /** ProgressionEngine.suggestion (double progression). */
 export function suggestion(ex, sessions, { unit = "lb", customRanges = {}, excludingId } = {}) {
   if (ex.tracking === "timed" || ex.protocol || ex.kind === "metcon") return null;
-  const last = lastPerformance(ex.key, sessions, excludingId);
-  if (!last) return null;
   const [lo, hi] = repRange(ex, customRanges);
+  const last = lastPerformance(ex.key, sessions, excludingId, ex.targetRepMin > 0 ? { range: repBand(lo, hi) } : null);
+  if (!last) return null;
   const top = Math.max(...last.sets.map(s => s.weight));
   const working = last.sets.filter(s => Math.abs(s.weight - top) < 0.01 && s.reps > 0);
   if (!working.length) return null;
@@ -105,11 +120,13 @@ export function suggestion(ex, sessions, { unit = "lb", customRanges = {}, exclu
 export function plannedSets(ex, sessions, excludingId) {
   const last = lastPerformance(ex.key, sessions, excludingId)?.sets || [];
   const count = Math.max(1, Math.min(ex.targetSets ?? (last.length ? last.length : ex.tracking === "timed" ? 1 : 3), 10));
+  const rxRir = ex.targetRir != null && Number.isFinite(Number(ex.targetRir)) ? Math.max(0, Math.min(5, Math.round(Number(ex.targetRir)))) : null;
+  const rxRpe = rxRir != null ? Math.max(5, Math.min(10, 10 - rxRir)) : null;
   return Array.from({ length: count }, (_, i) => {
     const prev = last[i] || last[last.length - 1];
-    if (ex.tracking === "timed") return { reps: 0, weight: 0, durationSecs: prev?.durationSecs ?? ex.targetSeconds ?? 60, completed: false };
-    if (prev) return { reps: prev.reps, weight: prev.weight, angle: prev.angle ?? null, completed: false };
-    return { reps: ex.targetRepMin ?? 0, weight: ex.targetLoadLb ?? 0, angle: null, completed: false };
+    if (ex.tracking === "timed") return { reps: 0, weight: 0, durationSecs: prev?.durationSecs ?? ex.targetSeconds ?? 60, ...(rxRir != null ? { rir: rxRir, rpe: rxRpe } : {}), completed: false };
+    if (prev) return { reps: prev.reps, weight: prev.weight, angle: prev.angle ?? null, ...(rxRir != null ? { rir: rxRir } : {}), completed: false };
+    return { reps: ex.targetRepMin ?? 0, weight: ex.targetLoadLb ?? 0, angle: null, ...(rxRir != null ? { rir: rxRir } : {}), completed: false };
   });
 }
 

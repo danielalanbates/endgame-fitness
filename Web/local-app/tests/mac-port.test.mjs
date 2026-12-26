@@ -140,6 +140,17 @@ test("lastPerformance merges every entry of the exercise in a session", () => {
   const s = [{ id: "a", date: "2026-11-20", exercises: [{ key: "sq", sets: [{ reps: 5, weight: 225, completed: true }] }, { key: "sq", sets: [{ reps: 5, weight: 235, completed: true }] }] }];
   assert.equal(X.lastPerformance("sq", s).sets.length, 2);
 });
+test("lastPerformance filters Previous to similar rep range weights and reps when given a range", () => {
+  const s = [
+    { id: "old-heavy", date: "2026-01-01", exercises: [{ key: "sq", sets: [{ reps: 5, weight: 225, completed: true }] }] },
+    { id: "new-high", date: "2026-01-10", exercises: [{ key: "sq", sets: [{ reps: 12, weight: 155, completed: true }] }] },
+  ];
+  assert.equal(X.lastPerformance("sq", s, undefined, { repMin: 4, repMax: 6 }).sets[0].weight, 225, "heavy day ignores 12-rep set");
+  assert.equal(X.lastPerformance("sq", s, undefined, { repMin: 8, repMax: 12 }).sets[0].weight, 155, "hypertrophy day matches 12-rep set");
+  assert.equal(X.lastPerformance("sq", s, undefined, { repMin: 18, repMax: 20 }), null, "no matching rep range returns null");
+  assert.deepEqual(X.repBand(4, 6), [2, 8]);
+  assert.deepEqual(X.repBand(8, 12), [6, 14]);
+});
 test("hero class uses the last 28 days only (LocalGame.affinity)", () => {
   const now = t;
   const g = { totalWorkouts: 6, sessions: {

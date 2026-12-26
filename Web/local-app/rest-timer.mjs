@@ -151,9 +151,13 @@ export function noteFor(d) {
   }
 }
 
-/** How each kind of rest ends: tones in Hz with start offsets and lengths in seconds, and the vibration pattern in ms. */
+/** How each kind of rest ends: tones in Hz with start offsets and lengths in seconds, and the vibration pattern in ms.
+ *  - set: a 3-2-1 ding-ding-dong pattern (two crisp high dings, then a resonant lower dong) at modest volume.
+ *  - exercise: three rising beeps and a longer buzz (distinct from set rest). */
+export const REST_TICK_TONE = Object.freeze([{ hz: 660, at: 0, len: 0.14, gain: 0.38 }]);
+export const REST_DONE_TONE = Object.freeze([{ hz: 494, at: 0, len: 0.36, gain: 0.5 }]);
 export const ALERTS = {
-  set: { tones: [{ hz: 660, at: 0, len: 0.2 }], vibrate: 200 },
+  set: { tones: [{ hz: 660, at: 0, len: 0.14, gain: 0.38 }, { hz: 660, at: 0.32, len: 0.14, gain: 0.38 }, { hz: 494, at: 0.64, len: 0.36, gain: 0.5 }], vibrate: [140, 80, 140, 80, 260] },
   exercise: { tones: [{ hz: 523, at: 0, len: 0.14 }, { hz: 659, at: 0.22, len: 0.14 }, { hz: 784, at: 0.44, len: 0.28 }], vibrate: [200, 100, 200, 100, 450] },
 };
 export const alertFor = kind => ALERTS[kind] || ALERTS.set;

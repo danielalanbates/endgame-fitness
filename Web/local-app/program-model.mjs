@@ -5,6 +5,8 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import * as RH from "./rehab.mjs";
 import * as PG from "./program-generator.mjs";
+import * as EF from "./effort.mjs";
+import { isBodyweightSquat, isBoxSquatMove } from "./body-angle.mjs";
 import * as GL from "./goals.mjs";
 import { goalPlan, cardioMinutesOf } from "./goal-plan.mjs";
 import * as SP from "./smart-planner.mjs";
@@ -571,6 +573,7 @@ export function dayPlan(program, dayIndex, week, { hold = null, short = null } =
     }
     if (it.kind === "stability" && it.sets) plan.restSec = 30;
     if (it.kind === "metcon") Object.assign(plan, { name: it.name, minutes: it.minutes, rounds: it.rounds, movements: it.movements, restSec: it.restSecs ?? null, sets: it.sets });
+    if (it.kind === "warmup") plan.rir = 5;
     // how to do an activity travels with the plan so the workout card can show it
     return { ...plan, kind: it.kind, ...(it.how ? { why: it.how } : {}) };
   });
@@ -612,8 +615,9 @@ function boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps 
   const back = prescribeSetsRaw({ ...ex, name: BACK_LIFT, baseName: BACK_LIFT, key: BACK_LIFT, tracking: "weighted", implement: "barbell", targetSets: n, targetRepMin: reps, protocol: undefined },
     program, pos, { sessions: backSquatHistory(sessions), profile, unit, now, implement: "barbell" });
   const top = Math.max(0, ...back.sets.map(s => s.weight || 0));
-  if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, completed: false })), note: "Pick a weight you could lift for 2 more reps." };
-  const rows = back.sets.map(s => ({ reps: s.reps, weight: roundToLoadable((s.weight || 0) * BOX_FACTOR, unit, "barbell"), completed: false }));
+  const rir = ex.targetRir ?? pos?.rir ?? 2;
+  if (!(top > 0)) return { sets: Array.from({ length: n }, () => ({ reps, weight: 0, rir, completed: false })), note: `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.` };
+  const rows = back.sets.map(s => ({ reps: s.reps, weight: roundToLoadable((s.weight || 0) * BOX_FACTOR, unit, "barbell"), rir, completed: false }));
   return { sets: rows, note: back.note };
 }
 const FIVE_RM = { bench: "benchPress5RM", squat: "squat5RM", deadlift: "deadlift5RM" };
@@ -822,8 +826,11 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   if (ex.kind === "metcon") return metconSets(ex);
   if (ex.protocol === "myo" || ex.protocol === "restpause") return intensifierSets(ex, program, pos, { sessions, profile, unit, now, implement });
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
-  const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, completed: false })), note });
-  if (ex.tracking === "timed") return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, completed: false })), note: null };
+  const blank = (weight, note) => ({ sets: Array.from({ length: n }, () => ({ reps, weight, rir, completed: false })), note });
+  if (ex.tracking === "timed") {
+    const rpe = EF.prescribedRpe({ ...ex, targetRir: ex.targetRir ?? pos?.rir ?? null });
+    return { sets: Array.from({ length: n }, () => ({ reps: 0, weight: 0, durationSecs: ex.targetSeconds ?? 60, rpe, rir: EF.rirFromRpe(rpe), completed: false })), note: null };
+  }
   if ((ex.baseName || ex.name) === BOX_LIFT) return boxSquatSets(ex, program, pos, { sessions, profile, unit, now, n, reps });
   const history = coachHistory(sessions);
   const known = history.some(s => s.exercises?.some(e => (e.key || e.exerciseID || e.name) === ex.key && e.sets?.some(x => x.completed !== false && x.reps > 0)));
@@ -839,7 +846,7 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
         const st = rows[0]; const e1 = st.weightLb > 0 && rx.targetRPE ? st.weightLb / Math.max(0.3, loadAt(1, st.reps, rx.targetRPE)) : 0;
         if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit) }));
       }
-      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, completed: false })), note: rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
+      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, rir, completed: false })), note: rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
     }
   }
   const base = ex.baseName || ex.name, seed = LOAD_SEEDS[base];
@@ -848,6 +855,8 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
   if (est) return blank(est, "An estimate to start with. Adjust it after the first set.");
   if (isBandLoaded(base, implement)) return blank(0, `Pick a band you could do ${rir} more rep${rir === 1 ? "" : "s"} with: lighter if you can't reach the reps, heavier if they feel easy. Log the band's tension if it's printed on it.`);
+  if (isBoxSquatMove({ ...ex, baseName: base, implement })) return blank(0, `Use the box height to adjust depth. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
+  if (isBodyweightSquat({ ...ex, baseName: base, implement })) return blank(0, `Use the incline angle to adjust difficulty. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   if (isBodyweightMove(base, ex.tracking)) return blank(0, `Your bodyweight is the load. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   return blank(0, `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.`);
 }

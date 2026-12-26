@@ -54,19 +54,21 @@ test("idea 15: sets x reps is a right-aligned pill on every exercise row", () =>
   assert.match(src("today-card.mjs"), /class="scheme-pill"/, "the Today card");
 });
 
-test("idea 19: one of each control on the exercise card", () => {
-  assert.doesNotMatch(train, /sub-btn" data-act="swapActive"/, "no second Find substitute link");
-  assert.doesNotMatch(train, /sub-btn" data-act="swapMove"/, "no second Swap a move link");
-  assert.match(train, /<button data-act="swapActive" data-ei="\$\{ei\}">Find Substitute…<\/button>/, "it stays in the exercise menu");
-  assert.match(train, /<button data-act="swapMove" data-ei="\$\{ei\}">Swap a Move…<\/button>/);
+test("idea 19: Swap has its own button on the exercise card (no duplicate link in the menu)", () => {
+  assert.doesNotMatch(train, /sub-btn" data-act="swapActive"/, "no old sub-btn link");
+  assert.match(train, /class="btn sm" data-act="swapActive" data-ei="\$\{ei\}"[^>]*>[\s\S]{0,60}Swap<\/button>/, "Swap has its own button");
+  assert.match(train, /class="btn sm" data-act="swapMove" data-ei="\$\{ei\}"[^>]*>[\s\S]{0,60}Swap<\/button>/, "metcon Swap has its own button");
+  const menu = train.slice(train.indexOf('class="ex-head-actions"'), train.indexOf("</details>", train.indexOf('class="ex-head-actions"')));
+  assert.doesNotMatch(menu, /data-act="swapActive"/, "Swap is not duplicated inside the menu");
 });
 
-test("idea 23: the workout header keeps Close and Finish; the rest lives in More", () => {
+test("idea 23: the workout header keeps Finish and moves the rest into More (no Close button)", () => {
   const head = train.slice(train.indexOf("function activeWorkout("), train.indexOf("</header>", train.indexOf("function activeWorkout(")));
   assert.doesNotMatch(head, /class="btn sm"[^>]*data-act="(completeWarmups|foldDone|toggleCondensed)"/, "no loose header buttons");
   const menu = head.slice(head.indexOf('class="menu wk-menu"'));
   for (const act of ["completeWarmups", "foldDone", "expandAllEx", "toggleCondensed", "discardWorkout"]) assert.match(menu, new RegExp(`data-act="${act}"`), act);
-  assert.match(head, /data-act="closeWorkout"[^>]*>Close<\/button><button class="btn primary" data-act="finishWorkout">Finish<\/button>/);
+  assert.doesNotMatch(head, /data-act="closeWorkout"/, "Close button removed");
+  assert.match(head, /data-act="finishWorkout">Finish<\/button>/);
 });
 
 test("idea 30: sheet, alert and setup headings use the Forge display face", () => {
@@ -119,6 +121,6 @@ test("idea 49: every icon-only button has a name; a rest's end is announced", ()
     const bare = [...src(f).matchAll(/<button(?![^>]*aria-label)[^>]*>\$\{I\("[a-z0-9]+"(?:, \{[^}]*\})?\)\}<\/button>/g)].map(m => m[0]);
     assert.deepEqual(bare, [], `${f}: icon-only buttons without a name`);
   }
-  assert.match(train, /export function ringRest\(kind, text\) \{[\s\S]{0,300}if \(text\) note\(text\);/, "the end of a rest goes to the spoken status line");
+  assert.match(train, /export function ringRest\(kind, text, \{ counted = false \} = \{\}\) \{[\s\S]{0,360}if \(text\) note\(text\);/, "the end of a rest goes to the spoken status line");
   assert.match(src("index.html"), /<div id="notice" role="status" aria-live="polite">/);
 });

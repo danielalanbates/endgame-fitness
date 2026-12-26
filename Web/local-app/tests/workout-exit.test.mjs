@@ -16,21 +16,22 @@ const set = done => ({ reps: 8, weight: 100, completed: done });
 const workout = (...ex) => ({ id: "w1", name: "Full Body Strength A", startedAt: Date.now(), exercises: ex });
 const ex = (name, ...sets) => ({ id: name, name, sets });
 
-test("nothing logged: the choice is End workout or Keep going, never a silent 'kept open'", () => {
+test("nothing logged: the choice is End workout or Keep going, never a silent 'kept open' or Close", () => {
   const a = workout(ex("Back Squat", set(false), set(false)));
   const x = WX.exitChoices(a, "finish");
   assert.equal(x.done, 0);
-  assert.deepEqual(x.choices.map(c => c.act), ["endWorkoutDiscard", "endWorkoutKeep"], "ending is the first, main choice");
+  assert.deepEqual(x.choices.map(c => c.act), ["endWorkoutDiscard", "closeSheet"], "ending is the first, main choice");
   assert.equal(x.choices[0].label, "End workout"); assert.equal(x.choices[0].kind, "primary");
   assert.equal(x.choices[1].label, "Keep going");
-  assert.equal(WX.exitChoices(a, "close").choices[1].label, "Keep it for later", "from Close it reads as the old Close");
+  assert.deepEqual(WX.exitChoices(a, "close").choices.map(c => c.act), ["endWorkoutDiscard", "closeSheet"], "no Close / Keep it for later option remains");
+  assert.equal(WX.exitChoices(a, "close").choices[1].label, "Keep going");
 });
 
-test("sets logged: Finish and save comes first, ending without saving says what it deletes", () => {
+test("sets logged: Finish and save comes first, ending without saving says what it deletes, and no Close option appears", () => {
   const a = workout(ex("Back Squat", set(true), set(true), set(false)), ex("Plank", set(false)));
   const x = WX.exitChoices(a, "close");
   assert.equal(x.done, 2);
-  assert.deepEqual(x.choices.map(c => c.act), ["endWorkoutSave", "endWorkoutDiscard", "endWorkoutKeep"]);
+  assert.deepEqual(x.choices.map(c => c.act), ["endWorkoutSave", "endWorkoutDiscard", "closeSheet"]);
   assert.match(x.choices[0].label, /save 2 sets/);
   assert.match(x.choices[1].label, /deletes 2 sets/); assert.equal(x.choices[1].kind, "danger");
   assert.equal(WX.setsOpen(a), 2);
@@ -55,15 +56,14 @@ test("ending without saving clears only the workout in progress: saved workouts,
   assert.equal(WX.endWithoutSaving(t), -1, "nothing to end");
 });
 
-test("the workout screen wires Close and Finish to the choice (on 7.42.0 both only hid the workout)", () => {
+test("the workout header has no Close button; Finish and End open the choice", () => {
   const v = src("views-train.mjs");
-  const close = v.match(/\n {2}closeWorkout\(\)\s*\{[^\n]*/)?.[0] || "";
-  assert.match(close, /openSheet\("endWorkout"/, "Close opens the end-workout choice");
-  assert.doesNotMatch(close, /workoutClosed = true/, "Close no longer just hides the workout");
+  const head = v.slice(v.indexOf("function activeWorkout("), v.indexOf("</header>", v.indexOf("function activeWorkout(")));
+  assert.doesNotMatch(head, /data-act="closeWorkout"/, "Close button removed from the workout header");
   const finish = v.slice(v.indexOf("\n  finishWorkout() {"), v.indexOf("\n  finishWorkoutNow() {"));
   assert.match(finish, /if \(!done\) return openSheet\("endWorkout", \{ from: "finish" \}\)/, "Finish with nothing logged offers to end it");
   assert.doesNotMatch(finish, /workoutClosed = true/);
-  for (const act of ["endWorkoutSave", "endWorkoutDiscard", "endWorkoutKeep", "endWorkoutAsk"]) assert.match(v, new RegExp(`\\n {2}${act}\\(`), `${act} action exists`);
+  for (const act of ["endWorkoutSave", "endWorkoutDiscard", "endWorkoutAsk"]) assert.match(v, new RegExp(`\\n {2}${act}\\(`), `${act} action exists`);
   assert.match(v, /s\.name === "endWorkout"/, "the choice is drawn");
   // "Workout in progress" can be ended from the Workouts page and the dashboard, without resuming first
   assert.match(v, /data-act="endWorkoutAsk">End<\/button><button class="btn primary" data-act="resumeWorkout">/);
