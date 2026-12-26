@@ -13,6 +13,10 @@ export const SYMBOLS = ["barbell", "run", "zen", "mobility", "dumbbell", "flame"
 export const COLORS = ["#9466ED", "#FF9966", "#66DEAB", "#54ABED", "#FFDE66", "#FF6FB5", "#30B0C7", "#FF453A"];
 /** Avatar colours pale enough that the symbol on them is drawn dark, not white (peach, mint and yellow). */
 export const PALE_COLORS = new Set([1, 2, 4]);
+/** GUI idea 32 (8.16.0): the colour picker starts with the warm, ember-side colours and a new player starts on ember (1).
+ *  The colours keep their numbers, so every existing player keeps the colour they picked. */
+export const COLOR_ORDER = Object.freeze([1, 7, 5, 4, 2, 6, 3, 0]);
+export const DEFAULT_COLOR = 1;
 const newId = () => crypto.randomUUID();
 
 export function freshGame() {
@@ -76,7 +80,7 @@ export function validatePlayerName(store, name, exceptId) {
   if (store.players.some(p => p.id !== exceptId && p.name.toLowerCase() === n.toLowerCase())) return "Someone on this device already uses that name.";
   return null;
 }
-export function addPlayer(store, { name, symbol = 0, colorIndex = 0, pinHash = null }, now = Date.now()) {
+export function addPlayer(store, { name, symbol = 0, colorIndex = DEFAULT_COLOR, pinHash = null }, now = Date.now()) {
   const p = { id: newId(), name: String(name).trim().slice(0, 40), symbol, colorIndex, pinHash, createdAt: now };
   store.players.push(p);
   store.games[p.id] = freshGame();

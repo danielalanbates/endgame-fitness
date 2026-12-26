@@ -161,7 +161,7 @@ export function communitySheets(s) {
     <footer class="row-end">${ui.user.public_name_custom ? `<button class="btn" data-act="visibleNameReset">Use my first name</button>` : `<button class="btn" data-act="closeSheet">Cancel</button>`}<button class="btn primary" data-act="visibleNameSave">Save</button></footer></div></div>`;
   }
   if (s.name === "onlineReport") {
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.who || "post")}</h2><button class="x" data-act="closeSheet">${I("close")}</button></header>
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Report ${esc(s.who || "post")}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
     ${["Harassment or bullying", "Hate or abuse", "Spam", "Inappropriate name or content", "Cheating or fake workouts", "Other"].map((r, i) => `<label class="check"><input type="radio" name="oreportReason" value="${esc(r)}" ${i === 0 ? "checked" : ""}> ${esc(r)}</label>`).join("")}
     <label class="field">Details (optional)<textarea name="oreportDetail" maxlength="500" rows="3"></textarea></label><label class="toggle"><span>Also block ${esc(s.who || "them")}</span><input type="checkbox" name="oreportBlock" checked></label>
     <p class="caption">Our team reviews every report.</p><footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="onlineSendReport">Report</button></footer></div></div>`;

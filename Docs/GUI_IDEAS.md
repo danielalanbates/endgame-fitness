@@ -13,60 +13,60 @@ Size: S = an hour or two, M = a day, L = several days. Status: done in a release
 | # | Idea | Size | Status |
 |---|------|------|--------|
 | 1 | Today card at the top of Home: today's workout, minutes, first exercises, one Start button; rest day = walk; mid-workout = Resume/End | M | Done 8.15.0 (`today-card.mjs`) |
-| 2 | Fixed Home card order by what matters today: Today, streak, food, then quests, achievements, community | S | Batch 2 |
+| 2 | Fixed Home card order by what matters today: Today, streak, food, then quests, achievements, community | S | Done 8.16.0 |
 | 3 | Water, check-in, sleep and weight as one row of four tap tiles | M | Batch 3 |
-| 4 | One setup banner at a time (terms, setup, save progress, invite, review answers) | S | Batch 2 |
-| 5 | Small date line instead of the big "Welcome back" title | S | Batch 2 |
+| 4 | One setup banner at a time (terms, setup, save progress, invite, review answers) | S | Done 8.16.0 (`setupBanner`) |
+| 5 | Small date line instead of the big "Welcome back" title | S | Done 8.16.0 (greeting line; the date is on the Today card) |
 | 6 | Phone tabs: Progress under Train; Quests and Achievements under Community | M | Batch 3 |
-| 7 | One name per page ("Workout" vs "Workouts") | S | Batch 2 |
-| 8 | Fade the sub-tab strip edge so it reads as scrollable | S | Batch 2 |
+| 7 | One name per page ("Workout" vs "Workouts") | S | Done 8.16.0 |
+| 8 | Fade the sub-tab strip edge so it reads as scrollable | S | Done 8.16.0 (`.subtabs-in`, `stripFades`) |
 | 9 | Mac sidebar under small headings: Train, Fuel, Game, You | S | Batch 3 |
 | 10 | Mac Settings: a side index that jumps to each section | M | Batch 4 |
 | 11 | Workouts page: the day card first, "Log a Manual Workout" below it | S | Done 8.15.0 (now in the footer row with Start Recovery Session and the gear line) |
 | 12 | One meta line on the day header; drop the repeated mesocycle caption | S | Done 8.15.0 |
 | 13 | Microcycle bar and day pills in one header row; icon-only arrows on phone | M | Batch 3 |
 | 14 | Swipe between days on a phone (arrows stay) | M | Batch 4 |
-| 15 | Sets x reps as a right-aligned pill on every exercise row | S | Batch 2 |
+| 15 | Sets x reps as a right-aligned pill on every exercise row | S | Done 8.16.0 |
 | 16 | Thin progress bar under the live workout name | S | Done 8.15.0 (`.wk-progress`) |
 | 17 | Compact sticky workout header: name, time, progress | M | Batch 3 |
 | 18 | App icons instead of text glyphs (three dots, fold arrow, rep arrows, delete cross, side arrows) | S | Done 8.15.0 in the live workout and goal cards; captions now say "menu (the three dots)" |
-| 19 | One of each control on the exercise card (drop the duplicate Find substitute link) | S | Batch 2 |
+| 19 | One of each control on the exercise card (drop the duplicate Find substitute link) | S | Done 8.16.0 |
 | 20 | Merge the small chips under an exercise title into one line; pain and safety keep their own | M | Batch 3 |
 | 21 | Undo for Delete set, Remove exercise, Skip exercise | M | Done 8.15.0 (`core.mjs` `noteUndo` / `runUndo`, `actions.undoLast`, `views-train.mjs` `putBack`) |
 | 22 | Keep a set's delete cross away from Log (edit mode or long press) | M | Batch 3 |
-| 23 | Workout header actions (Warm-ups done, Fold done, layout) into one menu | S | Batch 2 |
+| 23 | Workout header actions (Warm-ups done, Fold done, layout) into one menu | S | Done 8.16.0 |
 | 24 | Rest timer as a pill pinned above the tab bar | M | Batch 4 |
 | 25 | Quick weight chips (−5, −2.5, +2.5, +5) on a focused weight box | L | Batch 5 |
 | 26 | Cleaner finish summary on one card with one Done | M | Batch 4 |
 | 27 | Type scale: 63 font sizes down to 7 tokens | M | Batch 3 |
 | 28 | Corner radius tokens (about 12 radii down to 4) | S | Batch 3 |
 | 29 | Spacing tokens on a 4/8 px grid | M | Batch 4 |
-| 30 | Forge display face on sheet and setup headings | S | Batch 2 |
+| 30 | Forge display face on sheet and setup headings | S | Done 8.16.0 |
 | 31 | Even-width digits for weights, reps, timers, XP | S | Done 8.15.0 (`font-variant-numeric: tabular-nums`) |
-| 32 | Player colours start with ember, not purple | S | Batch 2 |
+| 32 | Player colours start with ember, not purple | S | Done 8.16.0 (new players and picker order; existing colours kept) |
 | 33 | One ember glow per screen at most | S | Batch 3 |
 | 34 | Set Light or Dark before the first paint | S | Batch 3 |
 | 35 | Phone sheets slide up with a handle, swipe down to close | M | Batch 3 |
 | 36 | Sheet title and Close stay on screen; main buttons pinned at the bottom | S | Batch 3 |
-| 37 | Messages as small cards with a done or warning icon | S | Batch 2 |
-| 38 | Pressed look on every button, buzz on Log where allowed | S | Batch 2 |
+| 37 | Messages as small cards with a done or warning icon | S | Done 8.16.0 (`noticeTone`) |
+| 38 | Pressed look on every button, buzz on Log where allowed | S | Done 8.16.0 (Log already buzzed) |
 | 39 | Shimmer placeholders instead of "Loading…" | M | Batch 4 |
 | 40 | One empty-state pattern: icon, one line, one button | M | Batch 4 |
 | 41 | Hide the PIN box until "Lock with a PIN" is ticked | S | Done 8.15.0 (CSS `:has()`; the Current PIN box still shows so a PIN can be removed) |
-| 42 | Redraw the barbell or dumbbell avatar symbol so they differ | S | Batch 2 |
+| 42 | Redraw the barbell or dumbbell avatar symbol so they differ | S | Done 8.16.0 |
 | 43 | Segmented buttons instead of drop-downs for short choices (RIR keeps its stepper) | M | Batch 4 |
 | 44 | Friends rows: badge, last workout, a ring when they trained today | M | Batch 4 |
 | 45 | Progress: records and strength rate first, one takeaway line per chart | M | Batch 4 |
 | 46 | Tap a chart point to see value and date | M | Batch 5 |
-| 47 | Rep up/down arrows as 44 px targets | S | Batch 2 |
-| 48 | Every new motion respects Reduce Motion | S | Each batch (8.15.0: the progress bars) |
-| 49 | Names for every icon-only button; rest timer announces its end | S | Batch 2 |
+| 47 | Rep up/down arrows as 44 px targets | S | Done 8.16.0 (24 px wide with a taller touch area; 44 px does not fit the reps box) |
+| 48 | Every new motion respects Reduce Motion | S | Each batch (8.15.0: the progress bars; 8.16.0: the pressed look) |
+| 49 | Names for every icon-only button; rest timer announces its end | S | Done 8.16.0 (rest end already spoken) |
 | 50 | Mac workout in two columns: list left, current exercise large right | L | Batch 5 |
 
 ## How it was checked
 Read from the code and the live sign-up screens. The live app's training screens sit behind the safety terms, which only the player can accept, so screens after that were judged from code and tests. No batch has been checked on a real phone yet; `Docs/REAL_DEVICE_CHECK.md` lists what to look at.
 
 ## Next steps for whoever continues
-1. Batch 2 (ideas 2, 4, 5, 7, 8, 15, 19, 23, 30, 32, 37, 38, 42, 47, 49), then 3, 4, 5, in that order.
+1. Batch 3 (ideas 3, 6, 9, 13, 17, 20, 22, 27, 28, 33, 34, 35, 36), then 4, 5, in that order. Batches 1 and 2 are done (8.15.0, 8.16.0).
 2. Each batch: tests in `Web/local-app/tests/`, the next free version (other threads share the repo: rebase first), CHANGELOG, `Docs/STATUS.md`, this table, the css hash in `index.html` and `sw.js`.
 3. Text glyphs still left outside the live workout: `›` in goal breadcrumbs (typographic, kept), `×` inside sets x reps text (typographic, kept).

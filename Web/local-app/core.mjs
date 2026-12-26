@@ -1,6 +1,6 @@
 // core.mjs — shared state, persistence, helpers and action registry for the web port.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { stripEmoji } from "./icons.mjs";
+import { stripEmoji, icon } from "./icons.mjs";
 import * as L from "./local-game.mjs";
 import * as AS from "./account-sync.mjs";
 import { inferTracking, normalizeName, parseTarget } from "./plan-text.mjs";
@@ -194,12 +194,21 @@ export const fmt = n => Math.round(n).toLocaleString("en-US");
 export const plural = (n, w, p = w + "s") => `${n} ${n === 1 ? w : p}`;
 
 let noticeTimer, undoFn = null;
+/** GUI idea 37 (8.16.0): a message reads as a warning when it says something didn't or can't happen; otherwise it is a done. */
+export function noticeTone(text) {
+  return /\b(can'?t|cannot|couldn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|didn'?t|doesn'?t|don'?t|won'?t|not|no|failed|error|invalid|unable|offline|missing|too (?:many|long|short|high|low|big|small))\b/i.test(String(text || "")) ? "warn" : "ok";
+}
+/** The small mark at the start of a message: a tick, or a warning sign. */
+const noticeMark = tone => `<i class="notice-ic" aria-hidden="true">${icon(tone === "warn" ? "warning" : "check", { size: 14 })}</i>`;
 export function note(text) {
   const el = globalThis.document?.getElementById("notice");
   undoFn = null;
   if (!el) return;
   el.classList.remove("has-undo");
-  el.textContent = stripEmoji(text); // plain text: any emoji in a message is dropped (7.56.0, the app draws its own icons)
+  const msg = stripEmoji(text), tone = noticeTone(msg);
+  el.textContent = msg; // plain text: any emoji in a message is dropped (7.56.0, the app draws its own icons)
+  if (msg) el.insertAdjacentHTML?.("afterbegin", noticeMark(tone));
+  el.classList.toggle("warn", tone === "warn");
   el.classList.toggle("show", !!text);
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { el.textContent = ""; el.classList.remove("show"); }, 5000);
@@ -215,7 +224,8 @@ export function noteUndo(text, undo) {
   const span = globalThis.document.createElement("span"); span.textContent = stripEmoji(text);
   const btn = globalThis.document.createElement("button"); btn.type = "button"; btn.className = "notice-undo"; btn.dataset.act = "undoLast"; btn.textContent = "Undo";
   el.replaceChildren(span, btn);
-  el.classList.add("show", "has-undo");
+  el.insertAdjacentHTML?.("afterbegin", noticeMark("ok"));
+  el.classList.remove("warn"); el.classList.add("show", "has-undo");
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); }, 6000);
 }
@@ -226,6 +236,13 @@ export function runUndo() {
   if (el) { clearTimeout(noticeTimer); el.textContent = ""; el.classList.remove("show", "has-undo"); }
   if (!fn) return false;
   fn(); return true;
+}
+
+/** GUI idea 4 (8.16.0): the first banner that has something to say (Home shows one at a time). */
+export const firstBanner = list => list.find(Boolean) || "";
+/** GUI idea 8 (8.16.0): which edges of a sideways strip have more past them. */
+export function stripFades({ scrollLeft = 0, scrollWidth = 0, clientWidth = 0 } = {}) {
+  return { left: scrollLeft > 2, right: scrollWidth - clientWidth - scrollLeft > 2 };
 }
 
 export const actions = {};

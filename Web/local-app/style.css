@@ -164,9 +164,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 html.dragon-ready .tabbar button .tab-dragon img { opacity: 1; } .tabbar button.on { color: var(--c, var(--purple)); font-weight: 700; }
 .tabbar button { position: relative; min-width: 0; padding: 0 2px; white-space: nowrap; }
 .tabbar button.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--c, var(--purple)); }
-.subtabs { position: sticky; top: 0; z-index: 15; display: flex; gap: 6px; margin: 0 -16px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; overflow-x: auto; scrollbar-width: none;
+.subtabs { position: sticky; top: 0; z-index: 15; display: block; margin: 0 -16px; padding: env(safe-area-inset-top) 0 0;
   background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-.subtabs::-webkit-scrollbar { display: none; }
+.subtabs-in { display: flex; gap: 6px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none; }
+.subtabs-in::-webkit-scrollbar { display: none; }
+/* 8.16.0 (GUI idea 8): a soft fade on the side that has more pages; app.mjs stripEdges sets the classes. */
+.subtabs.fade-r .subtabs-in { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.subtabs.fade-l .subtabs-in { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent); }
+.subtabs.fade-l.fade-r .subtabs-in { -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
 .subtabs button { flex: 1 0 auto; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .subtabs button.on { color: var(--on-accent); border-color: transparent; background: var(--c, var(--purple)); font-weight: 700; }
 /* Sidebar only on screens big enough for it; phones (portrait or landscape) keep the bottom bar. */
@@ -256,9 +261,14 @@ table.rm { width: 100%; border-collapse: collapse; } .rm td { padding: 6px; bord
 .setrow input, .setrow select { min-height: 44px; padding: 6px; text-align: center; }
 /* The ▲▼ arrows overlaid on the right edge of the reps box: tap to step, or type straight in. */
 .rep-spin-wrap { position: relative; display: block; min-width: 0; }
-.rep-spin-wrap input { width: 100%; padding-right: 22px; }
-.rep-spin { position: absolute; right: 3px; top: 4px; bottom: 4px; display: flex; flex-direction: column; width: 18px; }
-.rep-spin button { flex: 1; border: 0; background: none; color: var(--muted); font-size: .55rem; line-height: 1; padding: 0; min-height: 0; cursor: pointer; }
+.rep-spin-wrap input { width: 100%; padding-right: 26px; }
+/* 8.16.0 (GUI idea 47): wider rep arrows, and each one's tap area reaches past the box above or below it (44 px won't fit
+   inside the reps box on a small phone, so the box keeps its size and the arrow's touch area grows instead). */
+.rep-spin { position: absolute; right: 1px; top: 1px; bottom: 1px; display: flex; flex-direction: column; width: 24px; }
+.rep-spin button { position: relative; flex: 1; border: 0; background: none; color: var(--muted); font-size: .7rem; line-height: 1; padding: 0; min-height: 0; cursor: pointer; border-radius: 6px; }
+.rep-spin button::after { content: ""; position: absolute; left: -4px; right: -4px; }
+.rep-spin button:first-child::after { top: -10px; bottom: 0; } .rep-spin button:last-child::after { top: 0; bottom: -10px; }
+.rep-spin button:active { background: rgb(var(--accent-rgb) / .16); color: var(--text); }
 .setrow .prev { border: 0; background: none; color: var(--muted); font-size: .8rem; min-height: 44px; padding: 0; overflow: hidden; text-overflow: ellipsis; }
 .setrow .check { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel); font-weight: 800; }
 /* The ✓ box: a faint tick says "tap me", the next one to tap gets a purple ring, and the column is labelled DONE. */
@@ -1242,11 +1252,12 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .dash { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .dash-main, .dash-side { display: contents; }
 .dash > * > * { margin: 0; }
-.dash .streak-hero { order: 1; } .dash .dash-comm { order: 2; } .dash .dash-ach { order: 3; } .dash .dash-quests { order: 4; }
-.dash .dash-weight { order: 5; } .dash .stats3 { order: 6; } .dash .dash-recent { order: 7; }
+/* 8.16.0 (GUI idea 2): one fixed order by what matters today: streak, food, today's tiles, quests, recent, achievements, community. */
+.dash .streak-hero { order: 1; } .dash .dash-fuel { order: 2; } .dash .dash-water, .dash .dash-checkin, .dash .dash-sleep { order: 3; }
+.dash .dash-weight { order: 4; } .dash .dash-quests { order: 5; } .dash .stats3 { order: 6; } .dash .dash-recent { order: 7; } .dash .dash-ach { order: 8; } .dash .dash-comm { order: 9; }
 .dash-weight > .card, .dash-fuel > .card { margin: 0; }
 .dash-weight > .card + .card { margin-top: 12px; }
-.dash .dash-fuel { order: 3; } .dash-fuel:empty { display: none; } .dash-checkin:empty { display: none; }
+.dash-fuel:empty { display: none; } .dash-checkin:empty { display: none; }
 .lvl-row { display: flex; align-items: center; gap: 16px; }
 .lvl-ring { flex: none; display: grid; place-items: center; width: 78px; height: 78px; border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 76%, transparent 78%), conic-gradient(var(--accent) calc(var(--p) * 1%), var(--panel-3) 0); }
 .lvl-ring b { font: 800 1.9rem/1 "EF Display", "EF Text", sans-serif; }
@@ -1373,7 +1384,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .wk-credit-min { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wk-credit-min input { width: 6em; }
 .wk-plan-list li.wk-did > span { color: var(--muted); }
-.wk-plan-list li.wk-did .scheme-pill { opacity: .9; }
+.wk-plan-list li.wk-did .scheme-pill { opacity: .9; background: color-mix(in srgb, var(--scale) 12%, transparent); }
 
 /* ===== Page compositions (8.0.0) =====
    One focal point per page. Last in the file; layout for the pages the second edition rebuilt. */
@@ -1382,7 +1393,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 
 /* Home, phone order: streak, level, food and water, then quests. */
 .dash-water:empty { display: none; } .dash-water > .card, .dash-sleep > .card, .dash-checkin > .card { margin: 0; }
-@media (max-width: 1099px) { .dash .dash-water, .dash .dash-sleep, .dash .dash-checkin { order: 3; } .dash .dash-ach { order: 5; } }
 .dash-sleep .inline { display: flex; gap: 8px; align-items: center; } .dash-sleep .inline input { width: 104px; margin: 0; }
 .dash-recent h3, .dash-recent .row-between h3 { font-size: 1.08rem; }
 .dash-recent .session-row { margin: 0; border: 0; border-radius: 0; background: none; padding: 12px 2px; border-top: 1px solid var(--line); }
@@ -1412,7 +1422,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .wk-session h4 { font-size: 1.08rem; letter-spacing: -.012em; }
 .wk-plan-list li { gap: 12px; align-items: baseline; }
 .wk-plan-list li > span { min-width: 0; font-weight: 600; } .wk-plan-list .ex-idx { color: var(--muted); font-weight: 500; font-style: normal; font-variant-numeric: tabular-nums; margin-right: 4px; }
-.scheme-pill, .wk-idle.condensed .scheme-pill { background: none; padding: 0; color: var(--muted); font-size: .88rem; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; flex: 0 1 auto; min-width: max-content; white-space: normal; }
+/* 8.16.0 (GUI idea 15): sets x reps as a soft right-aligned pill on every exercise row (Workouts, Today card, warm-ups). */
+.scheme-pill, .wk-idle.condensed .scheme-pill { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--text); padding: 2px 9px; border-radius: 10px; font-size: .84rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; flex: 0 1 auto; min-width: max-content; white-space: normal; margin-left: auto; }
 @media (max-width: 899px) { .scheme-pill, .wk-idle.condensed .scheme-pill { min-width: 0; max-width: 46%; } }
 .wk-plan-list li.wk-warm { display: block; padding: 0; }
 .wk-warm summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; list-style: none; font-weight: 600; color: var(--muted); }
@@ -1570,3 +1581,22 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .notice-undo { border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; padding: 4px 2px; min-height: 36px; cursor: pointer; }
 /* The player form: the PIN box shows only once "Lock with a PIN" is ticked. */
 .toggle:has(input[name="usePin"]:not(:checked)) + .pin-new { display: none; }
+
+/* ---------- 8.16.0: GUI batch 2 (Docs/GUI_IDEAS.md) ---------- */
+/* Idea 5: Home opens with a small greeting line; the Today card under it carries the date and the big type. */
+.page-title.home-greet { font: 600 1rem/1.3 "EF Text", system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--muted); margin: 6px 0 10px; }
+/* Idea 30: sheet, alert and setup headings in the Forge display face. */
+.sheet header h2, .alert h2, .ob-body > h2, .ob-body > h1:not(.grad) { font-family: "EF Display", "EF Text", system-ui, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .01em; line-height: 1.05; }
+/* Idea 37: messages as small cards with a done or warning mark (core.mjs note). */
+#notice { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); font-weight: 600; text-align: left; display: flex; align-items: center; gap: 10px; }
+#notice .notice-ic { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--scale) 16%, transparent); color: var(--scale-text); --icon-tone: currentColor; }
+#notice.warn .notice-ic { background: color-mix(in srgb, var(--gold-mark) 18%, transparent); color: var(--gold-text); }
+#notice .notice-ic svg.ico { width: 14px; height: 14px; }
+:root[data-theme="light"] #notice { box-shadow: 0 10px 30px color-mix(in srgb, var(--black) 18%, transparent); }
+/* Idea 38: every button and menu row shows a press. */
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled), summary:active, a.btn:active { transform: scale(.97); }
+  button, summary, a.btn { transition: transform .08s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) { button:active:not(:disabled), summary:active, a.btn:active { filter: brightness(.88); } }
+.rep-spin button:active:not(:disabled) { transform: none; }
