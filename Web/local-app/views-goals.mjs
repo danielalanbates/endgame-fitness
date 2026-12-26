@@ -54,8 +54,8 @@ export function crumbs(nodes) {
 export function nodeCards(parentId, current) {
   return `<div class="cards2">${GL.childrenOf(parentId).map(n => {
     const leaf = !GL.isBranch(n), isCurrent = leaf && current?.id === n.id;
-    const meta = leaf ? "Choose a level ›" : `${GL.goalCount(n.id)} goals ›`;
-    return `<button class="goal" style="--c:var(--amber)" data-act="goalOpen" data-id="${n.id}"><span>${esc(n.icon)}</span><b>${esc(n.name)}</b><small>${esc(n.blurb)}</small>${isCurrent ? `<small><b>Current goal · ${esc(GL.levelById(current.level)?.name || "")}</b></small>` : `<small class="muted">${meta}</small>`}</button>`;
+    const meta = leaf ? "Choose a level" : `${GL.goalCount(n.id)} goals`;
+    return `<button class="goal" style="--c:var(--amber)" data-act="goalOpen" data-id="${n.id}"><span>${esc(n.icon)}</span><b>${esc(n.name)}</b><small>${esc(n.blurb)}</small>${isCurrent ? `<small><b>Current goal · ${esc(GL.levelById(current.level)?.name || "")}</b></small>` : `<small class="muted">${meta} ${I("chevron", { cls: "ico-sm" })}</small>`}</button>`;
   }).join("")}</div>`;
 }
 export function levelCards(goal, current, chosen) {

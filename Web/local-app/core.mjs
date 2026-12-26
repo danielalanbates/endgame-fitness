@@ -193,17 +193,43 @@ export const attr = esc;
 export const fmt = n => Math.round(n).toLocaleString("en-US");
 export const plural = (n, w, p = w + "s") => `${n} ${n === 1 ? w : p}`;
 
-let noticeTimer;
+let noticeTimer, undoFn = null;
 export function note(text) {
   const el = globalThis.document?.getElementById("notice");
+  undoFn = null;
   if (!el) return;
+  el.classList.remove("has-undo");
   el.textContent = stripEmoji(text); // plain text: any emoji in a message is dropped (7.56.0, the app draws its own icons)
   el.classList.toggle("show", !!text);
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { el.textContent = ""; el.classList.remove("show"); }, 5000);
 }
+/**
+ * A message with an Undo button (GUI idea 21, 8.15.0): deleting a set, removing or skipping an exercise can be taken back
+ * for 6 seconds. `undo` puts things back; the button runs it through actions.undoLast (the page's one click handler).
+ */
+export function noteUndo(text, undo) {
+  const el = globalThis.document?.getElementById("notice");
+  undoFn = typeof undo === "function" ? undo : null;
+  if (!el) return;
+  const span = globalThis.document.createElement("span"); span.textContent = stripEmoji(text);
+  const btn = globalThis.document.createElement("button"); btn.type = "button"; btn.className = "notice-undo"; btn.dataset.act = "undoLast"; btn.textContent = "Undo";
+  el.replaceChildren(span, btn);
+  el.classList.add("show", "has-undo");
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); }, 6000);
+}
+/** Runs the waiting undo once. Returns true when there was one. */
+export function runUndo() {
+  const fn = undoFn; undoFn = null;
+  const el = globalThis.document?.getElementById("notice");
+  if (el) { clearTimeout(noticeTimer); el.textContent = ""; el.classList.remove("show", "has-undo"); }
+  if (!fn) return false;
+  fn(); return true;
+}
 
 export const actions = {};
+actions.undoLast = () => { runUndo(); };
 let renderFn = () => {};
 const afterRenderHooks = [];
 export const setRender = fn => { renderFn = fn; };

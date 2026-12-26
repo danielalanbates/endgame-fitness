@@ -151,7 +151,7 @@ export function painPlan({ exercise = null, area = null, events = [], checkins =
     appDid.push(pickedArea === "Head" ? "Head pain is not blamed on the lift you were doing, so no single exercise changes. If it is serious or keeps coming back, heavy straining lifts, upside-down moves and jarring jumps are left out for your full hold." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
   } else {
     if (pickedArea && (injuries || []).includes(pickedArea)) appDid.push(`You marked your ${lower} as an injury, so your program steers around it wherever it can.`);
-    appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's ⋯ menu and the program adjusts on its own.");
+    appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's menu (the three dots) and the program adjusts on its own.");
   }
   const tips = AREA_TIPS[pickedArea] || AREA_TIPS.Other;
   // The kind named on the latest entry for this lift (or this area) picks one more paragraph.

@@ -19,7 +19,8 @@ import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
-import { workoutsView, progressView, toolsView, trainSheets, startScheduled } from "./views-train.mjs";
+import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor } from "./views-train.mjs";
+import { todayModel, todayCardHtml } from "./today-card.mjs"; // Home's Today card: today's workout and one Start button (8.15.0)
 import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { rehabSheets, setupChoice, setupStep, setupReady, newIntake } from "./views-rehab.mjs";
@@ -331,7 +332,7 @@ function dashboardView() {
   const todayName = weekdayNames[new Date().getDay()];
   const upcoming = t.schedule.filter(w => !w.dayOfWeek.startsWith(todayName)).slice(0, 6);
   return `<div class="page">${movedBanner()}${title(firstName ? `Welcome back, ${firstName}` : "Home")}${reviewCard()}${setupCards()}${goalPromptCard()}
-  ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(t.active.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
+  ${todayCardHtml(todayModel(t, { plan: w => plansFor(t, w) }))}
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
   ${streakCard(t, streakState)}
@@ -443,10 +444,10 @@ function settingsView() {
   <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
-  <p class="caption">Change one exercise's timer in its ⋯ menu during a workout.</p></section>
+  <p class="caption">Change one exercise's timer in its menu (the three dots) during a workout.</p></section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
   <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p></section>
-  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">See or cancel injury protection in the guide. To log pain, open an exercise's ⋯ menu during a workout.</p></section>
+  <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">See or cancel injury protection in the guide. To log pain, open an exercise's menu (the three dots) during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
@@ -536,7 +537,7 @@ function playerEditor(s) {
   <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}" aria-label="Symbol ${e}">${I(e)}</button>`).join("")}</div>
   <div class="dots">${L.COLORS.map((c, i) => `<button class="${i === col ? "on" : ""}" style="--c:${c}" data-act="pedCol" data-i="${i}" aria-label="Colour ${i + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
-  <label class="field">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  <label class="field pin-new">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
   ${p?.pinHash ? `<label class="field">Current PIN (to change or remove it)<input name="oldPin" inputmode="numeric" maxlength="4" autocomplete="off"></label>` : ""}
   <p class="caption">Optional. Keeps someone else from logging sets as you.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePlayer" data-id="${p?.id || ""}">${p ? "Save" : "Create"}</button></footer></div></div>`;

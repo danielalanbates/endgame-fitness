@@ -109,6 +109,11 @@ App icons and launch screens (7.58.0): `scripts/make-app-icons.py` draws them fr
 
 The Forge layer is the block "===== Forge design system (7.56.0) =====" near the end of `style.css`, followed by small fixes. It restyles, without new markup: cards (panel with a 1 px line), buttons (primary = ember gradient with `--on-accent` uppercase label; default = panel), fields, chips and tags, the sidebar (uppercase labels, ember left bar on the active page), the bottom tab bar and sub-tabs, hero cards, stat tiles, the level ring, bars, the workout set rows and effort boxes, menus, notices, the XP bubble (`.joy-xp`; star sparks are a CSS clip-path, no markup) and the update bar. The Mac blocks from 7.49.0 to 7.54.0 still come last for desktop sizes.
 
+- Today card (8.15.0, `.today-card`): ember left edge (ice on rest days, green when done), an uppercase kicker, a display-face name, a short list, one primary button.
+- Progress bars (`.today-bar`, `.wk-progress`): 6 px, `--panel-3` track, `--accent` fill, no motion under Reduce Motion.
+- Undo message (`#notice.has-undo`): the usual message with an underlined UNDO button; it is the only message that takes taps.
+- No text glyphs for controls: use `more`, `chevdown`, `chevup`, `chevron`, `close`, `flip` from `icons.mjs` (8.15.0 replaced them in the live workout). Typographic marks inside text (3 × 10, ›) stay.
+
 ## Voice
 
 Daniel, Dec 21, 2026: the site read like "a chat log that an ai made with itself while editing the web site". `tests/plain-words.test.mjs` guards this.

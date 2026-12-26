@@ -67,7 +67,9 @@ test("the workout screen wires Close and Finish to the choice (on 7.42.0 both on
   assert.match(v, /s\.name === "endWorkout"/, "the choice is drawn");
   // "Workout in progress" can be ended from the Workouts page and the dashboard, without resuming first
   assert.match(v, /data-act="endWorkoutAsk">End<\/button><button class="btn primary" data-act="resumeWorkout">/);
-  assert.match(src("app.mjs"), /data-act="endWorkoutAsk">End<\/button><button class="btn primary" data-act="resumeWorkout">/);
+  // 8.15.0: the dashboard's banner became Home's Today card, drawn by today-card.mjs
+  assert.match(src("today-card.mjs"), /data-act="endWorkoutAsk">End<\/button><button class="btn primary" data-act="resumeWorkout">/);
+  assert.match(src("app.mjs"), /todayCardHtml\(todayModel\(/);
 });
 
 test("ending with nothing logged forgets today's check-in answers, so the next start asks again (Daniel, 2026-12-18)", () => {
