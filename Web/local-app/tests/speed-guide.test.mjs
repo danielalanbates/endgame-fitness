@@ -63,14 +63,14 @@ test("the speed shows on the exercise card, the block card and How To", () => {
   assert.match(trainSrc, /<b>Speed: \$\{esc\(speedOfEx\(e\)\.label\)\}\.<\/b>/);
 });
 
-test("an angle column only where the angle changes the exercise", () => {
-  for (const n of ["Pull-ups", "Chin-ups", "Push-ups", "Bodyweight Squats", "Pistol Squats", "Ring Dips", "Toes-to-Bar", "Glute Bridges", "Handstand Push-ups", "Barbell Bench Press"])
+test("an angle column only where the angle changes the exercise (and box squats use box height instead)", () => {
+  for (const n of ["Pull-ups", "Chin-ups", "Push-ups", "Ring Dips", "Toes-to-Bar", "Glute Bridges", "Handstand Push-ups", "Barbell Bench Press", "Box Squats", "Box Pistol Squats"])
     assert.equal(BA.angleMatters({ name: n, tracking: "bodyweight" }), false, `${n} has no angle`);
-  for (const n of ["Incline Push-ups", "Wall Push-ups", "Pike Push-ups", "Feet-Elevated Pike Push-ups", "Inverted Rows", "Suspension Rows", "Doorframe Rows", "Towel Rows", "Incline Dumbbell Press", "Decline Bench Press", "Back Extensions"])
+  for (const n of ["Bodyweight Squats", "Pistol Squats", "Incline Push-ups", "Wall Push-ups", "Pike Push-ups", "Feet-Elevated Pike Push-ups", "Inverted Rows", "Suspension Rows", "Doorframe Rows", "Towel Rows", "Incline Dumbbell Press", "Decline Bench Press", "Back Extensions"])
     assert.equal(BA.angleMatters({ name: n }), true, `${n} keeps its angle`);
   assert.equal(BA.angleMatters({ name: "Incline Treadmill Walk", kind: "cardio" }), false);
   assert.equal(BA.angleMatters({ name: "Incline Push-ups", tracking: "timed" }), false);
-  assert.match(trainSrc, /const angled = !timed && !stretch && BA\.angleMatters\(e\)/);
+  assert.match(trainSrc, /const angled = !timed && !stretch && !bwBoxOnly && !bwAngleOnly && BA\.angleMatters\(e\)/);
 });
 
 test("the In-depth coaching line moves at the same speed as the card", async () => {

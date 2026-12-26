@@ -125,6 +125,109 @@ export function restOf(exercises, earlier) {
   return { exercises: kept.filter(ex => { const r = rampFor(ex); return !r || !gone.has(nameKey(r)); }), dropped };
 }
 
+const cleanNum = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
+const SET_NUM_BOUNDS = { weight: [0, 5000], reps: [0, 500], rir: [0, 10], rpe: [1, 10], angle: [0, 90], boxIn: [0, 60], durationSecs: [0, 86400], distanceM: [0, 200000], steps: [0, 1000000], calories: [0, 100000], avgHr: [30, 240], assistLb: [0, 1000] };
+/** Sanitize one saved draft set so it survives persistence and account sync cleanly. */
+function cleanDraftSet(s) {
+  if (!s || typeof s !== "object") return null;
+  const out = {};
+  for (const [k, [lo, hi]] of Object.entries(SET_NUM_BOUNDS)) {
+    if (s[k] == null || s[k] === "") continue;
+    const n = cleanNum(s[k], lo, hi);
+    if (n != null) out[k] = n;
+  }
+  return Object.keys(out).length ? out : null;
+}
+/**
+ * Snapshot of every non-skipped exercise's remaining uncompleted sets and exercise-level edits (weights, reps,
+ * ratings, notes, box height, assist tension, effort, limiter, safety) so "Save as partly done" remembers them
+ * for History and restores them when the player taps "Finish the Rest".
+ */
+export function snapshotPartialDraft(exercises) {
+  const out = [];
+  for (const e of exercises || []) {
+    if (!e || e.skipped || out.length >= 25) continue;
+    const openSets = (e.sets || []).filter(s => !s?.completed).map(cleanDraftSet).filter(Boolean).slice(0, 12);
+    const hasMeta = e.effort > 0 || (e.note && String(e.note).trim()) || e.boxIn > 0 || e.limiter || (e.safety && e.safety.length) || e.metric;
+    if (!openSets.length && !hasMeta) continue;
+    out.push({
+      name: String(e.name || "").slice(0, 120),
+      ...(e.baseName ? { baseName: String(e.baseName).slice(0, 120) } : {}),
+      ...(e.swappedFrom ? { swappedFrom: String(e.swappedFrom).slice(0, 120) } : {}),
+      ...(e.key ? { key: String(e.key).slice(0, 120) } : {}),
+      ...(e.tracking ? { tracking: String(e.tracking).slice(0, 20) } : {}),
+      ...(Number.isFinite(Number(e.targetRir)) ? { targetRir: Math.max(0, Math.min(5, Math.round(Number(e.targetRir)))) } : {}),
+      ...(Number(e.effort) > 0 ? { effort: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
+      ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
+      ...(Number(e.boxIn) > 0 ? { boxIn: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
+      ...(e.assistFrom ? { assistFrom: String(e.assistFrom).slice(0, 16) } : {}),
+      ...(e.metric ? { metric: String(e.metric).slice(0, 20) } : {}),
+      ...(e.limiter ? { limiter: String(e.limiter).slice(0, 40) } : {}),
+      ...(Array.isArray(e.safety) && e.safety.length ? { safety: e.safety.map(x => String(x).slice(0, 32)).slice(0, 10) } : {}),
+      sets: openSets,
+    });
+  }
+  return out.length ? { exercises: out, savedAt: Date.now() } : null;
+}
+/** Validate/sanitize a partialDraft coming back from sync/storage. */
+export function cleanPartialDraft(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.exercises)) return null;
+  const exercises = raw.exercises.filter(e => e && typeof e === "object" && e.name).slice(0, 25).map(e => ({
+    name: String(e.name).slice(0, 120),
+    ...(e.baseName ? { baseName: String(e.baseName).slice(0, 120) } : {}),
+    ...(e.swappedFrom ? { swappedFrom: String(e.swappedFrom).slice(0, 120) } : {}),
+    ...(e.key ? { key: String(e.key).slice(0, 120) } : {}),
+    ...(e.tracking ? { tracking: String(e.tracking).slice(0, 20) } : {}),
+    ...(Number.isFinite(Number(e.targetRir)) ? { targetRir: Math.max(0, Math.min(5, Math.round(Number(e.targetRir)))) } : {}),
+    ...(Number(e.effort) > 0 ? { effort: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
+    ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
+    ...(Number(e.boxIn) > 0 ? { boxIn: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
+    ...(e.assistFrom ? { assistFrom: String(e.assistFrom).slice(0, 16) } : {}),
+    ...(e.metric ? { metric: String(e.metric).slice(0, 20) } : {}),
+    ...(e.limiter ? { limiter: String(e.limiter).slice(0, 40) } : {}),
+    ...(Array.isArray(e.safety) && e.safety.length ? { safety: e.safety.map(x => String(x).slice(0, 32)).slice(0, 10) } : {}),
+    sets: (Array.isArray(e.sets) ? e.sets : []).map(cleanDraftSet).filter(Boolean).slice(0, 12),
+  })).filter(e => e.sets.length || e.effort > 0 || e.note || e.boxIn > 0 || e.limiter || e.safety?.length || e.metric);
+  if (!exercises.length) return null;
+  return { exercises, savedAt: Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0 };
+}
+/**
+ * Reapply a saved partialDraft onto the remaining exercises built by `restOf`, restoring every saved weight,
+ * rep count, RIR/RPE rating, cardio metric, note, box height and extra uncompleted set. Returns how many
+ * exercises had saved values restored.
+ */
+export function applyPartialDraft(exercises, draft) {
+  const clean = cleanPartialDraft(draft);
+  if (!clean || !Array.isArray(exercises)) return 0;
+  const used = new Set();
+  let matched = 0;
+  for (const ex of exercises) {
+    if (!ex) continue;
+    const keys = new Set([ex.key, ex.baseName, ex.swappedFrom, ex.name].map(nameKey).filter(Boolean));
+    const di = clean.exercises.findIndex((d, idx) => !used.has(idx) && [d.key, d.baseName, d.swappedFrom, d.name].map(nameKey).filter(Boolean).some(k => keys.has(k)));
+    if (di < 0) continue;
+    used.add(di);
+    const d = clean.exercises[di];
+    if (d.targetRir != null) ex.targetRir = d.targetRir;
+    if (d.effort > 0) ex.effort = d.effort;
+    if (d.note) ex.note = d.note;
+    if (d.boxIn > 0) { ex.boxIn = d.boxIn; ex.boxFrom = "set"; }
+    if (d.assistFrom) ex.assistFrom = d.assistFrom;
+    if (d.metric) ex.metric = d.metric;
+    if (d.limiter) ex.limiter = d.limiter;
+    if (d.safety?.length) ex.safety = [...d.safety];
+    if (d.sets.length) {
+      d.sets.forEach((ds, i) => {
+        if (i < ex.sets.length) Object.assign(ex.sets[i], ds, { completed: false });
+        else ex.sets.push({ reps: 0, weight: 0, ...ds, completed: false });
+      });
+      if (d.sets.length > (ex.sets0 ?? 0)) ex.sets0 = ex.sets.length;
+    }
+    matched++;
+  }
+  return matched;
+}
+
 /** When the player's program began (the first day a workout could be missed), or null when they have no program. */
 export function programStart(t) {
   if (!(t?.schedule || []).length) return null;

@@ -5,6 +5,19 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.19.0] - 2026-12-26: Auto-Done on final rating, prescribed RIR/RPE presets, no Close button, partly-done draft restore, bodyweight squat incline angles
+
+### Changed
+- Live workout: clicking the RIR or RPE rating on the last remaining set of a movement also presses Done (folds the card into Done with Edit to reopen; `#excard-<id>` stays anchored; AMRAP stays open).
+- Preset effort: every RIR/RPE button and exercise effort stepper now starts at the movement's prescribed number (`effort.mjs` `prescribedRpe`, `startRpe`, `stepEffort`, `syncSetEffort`; `program-model.mjs` `prescribeSetsRaw`, `boxSquatSets`, `dayPlan`; `ramp.mjs` RIR 5; `tools.mjs` `plannedSets`; `views-train.mjs` `startScheduled`, `effortStepper`, `compact-warm`, `addSet`; `views-checkin.mjs` `usePre`).
+- Ending a workout: removed the Close button from the live workout header and the "Keep it for later" option from `exitChoices`, leaving Save (or Save as partly done), End without saving (or End workout), and Keep going.
+- Save as partly done: saves uncompleted sets, weights, reps, ratings, notes, box height, assist tension, metric, limiter, and safety gear via `calendar.mjs` (`snapshotPartialDraft`, `cleanPartialDraft`, `applyPartialDraft`) and syncs them with `rpe`/`eff`/`note`/`box`/`as` in `account-sync.mjs`. Resuming via "Finish the Rest" restores saved values and shows an "Already logged earlier today" summary; History/Edit displays and preserves RIR/RPE ratings plus any "Saved for later" draft.
+- Bodyweight & box squats: unloaded `Box Squats`, `Box Pistol Squats`, and `Chair Squat` replace the load column with a `BOX IN`/`BOX CM` box height column on each set row (`setSetBox`, synced forward and saved in `partialDraft`). `Bodyweight Squats`, `Pistol Squats`, `Sissy Squats`, `Freehand Jump Squat`, and bodyweight `Split Squats` / `Bulgarian Split Squats` replace the load column with a preset incline `ANGLE°` selector (`0° (flat)`, `5°`, `10°`, `15°`, `20°`, `25°`, `30°`, `35°`, `45°`, `60°`, preserving custom logged angles). Loaded barbell/dumbbell/kettlebell squats keep their load column. All angled bodyweight movements use the same preset incline dropdown.
+- Swap button: exercise cards (and circuit blocks with swappable moves) now show a dedicated `Swap` button beside the menu instead of burying swaps in `More`. The Swap sheet includes **Easier or harder** ladder options (`stepRung`) at the top alongside substitutes and program swaps.
+- Rest timer alert: set rests now end with a modest-volume 3-2-1 ding-ding-dong sound effect (`rest-timer.mjs` `REST_TICK_TONE`, `REST_DONE_TONE`, and 3-tone `ALERTS.set` fallback when a backgrounded tab jumps to 0).
+- Previous performance matching: `tools.mjs` `lastPerformance` and `suggestion` now filter `Previous` sets to a similar rep range (`repBand`) when a target rep range is known, so heavy days only compare against similar low-rep sets and higher-rep days only compare against similar higher-rep sets.
+- Legal, landing, and Community polish: refreshed `Legal/TERMS_OF_SERVICE.md` and `Legal/LEGAL_DISCLAIMER.md` for Endgame Fitness / Bates LLC (December 2026, explicit AI escape clause, self-rehab boundaries, zero emojis); added an upfront AI/Terms link in the landing hero; replaced raw `⋯` glyphs in `views-community.mjs` with `icons.mjs` `more` and aligned the bodyweight-sync banner text with the displayed leaderboard metrics.
+
 ## [8.16.0] - 2026-12-26: GUI batch 2: a calmer Home, one menu in the workout, warmer colours
 
 Batch 2 of Daniel's 50 GUI ideas (`Docs/GUI_IDEAS.md`): ideas 2, 4, 5, 7, 8, 15, 19, 23, 30, 32, 37, 38, 42, 47, 49.

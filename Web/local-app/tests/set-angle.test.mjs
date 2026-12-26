@@ -29,9 +29,56 @@ test("the angle syncs upstairs and the server still calls the session valid", ()
   assert.ok(Number.isInteger(srv.exercises[0].sets[0].angle));
 });
 
-test("the card logs an angle on bodyweight sets", () => {
-  assert.match(trainSrc, /ANGLE°/, "angle column header on bodyweight cards");
-  assert.match(trainSrc, /data-change="setAngle"/, "angle input on the set row");
+test("the card logs an angle on bodyweight sets with preset degrees of incline", async () => {
+  const BA = await import("../body-angle.mjs");
+  assert.match(trainSrc, /ANGLE°/, "angle column header on angled cards");
+  assert.match(trainSrc, /data-change="setAngle"/, "angle control on the set row");
+  assert.match(trainSrc, /<select data-change="setAngle"/, "preset incline dropdown");
   assert.match(trainSrc, /@\$\{prev\.angle\}°/, "previous set shows its angle");
   assert.match(trainSrc, /x\.angle = \(lastSets\[i\]/, "program-path sets keep the logged angle");
+  assert.deepEqual([...BA.INCLINE_ANGLES], [0, 5, 10, 15, 20, 25, 30, 35, 45, 60]);
+  assert.deepEqual(BA.angleOptions(22), [0, 5, 10, 15, 20, 22, 25, 30, 35, 45, 60], "custom historical angle is preserved");
+});
+
+test("box squats use a box height column; bodyweight squats use preset incline angles instead of load", async () => {
+  const BA = await import("../body-angle.mjs");
+  for (const ex of [
+    { name: "Box Squats", tracking: "bodyweight" },
+    { name: "Box Pistol Squats", tracking: "bodyweight" },
+    { name: "Chair Squat", tracking: "bodyweight" },
+  ]) {
+    assert.equal(BA.isBoxSquatMove(ex), true, ex.name);
+    assert.equal(BA.isBodyweightSquat(ex), false, `${ex.name} should not show incline`);
+    assert.equal(BA.angleMatters(ex), false, `${ex.name} should not show angle`);
+  }
+  for (const ex of [
+    { name: "Bodyweight Squats", tracking: "bodyweight" },
+    { name: "Bodyweight Squat", tracking: "bodyweight" },
+    { name: "Pistol Squats", tracking: "bodyweight" },
+    { name: "Sissy Squats", tracking: "bodyweight" },
+    { name: "Bulgarian Split Squats", tracking: "bodyweight", implement: "bodyweight" },
+    { name: "Split Squats", tracking: "bodyweight", implement: "bodyweight" },
+    { name: "Freehand Jump Squat", tracking: "bodyweight" },
+  ]) {
+    assert.equal(BA.isBoxSquatMove(ex), false, ex.name);
+    assert.equal(BA.isBodyweightSquat(ex), true, ex.name);
+    assert.equal(BA.angleMatters(ex), true, ex.name);
+  }
+  for (const ex of [
+    { name: "Barbell Box Squats", tracking: "weighted", implement: "barbell" },
+    { name: "Back Squats", tracking: "weighted", implement: "barbell" },
+    { name: "Goblet Squats", tracking: "weighted", implement: "dumbbell" },
+    { name: "Bulgarian Split Squats", tracking: "weighted", implement: "dumbbell" },
+    { name: "Split Squats", tracking: "weighted", implement: "kettlebell" },
+    { name: "Box Squat", tracking: "weighted" },
+  ]) {
+    assert.equal(BA.isBoxSquatMove(ex), false, ex.name);
+    assert.equal(BA.isBodyweightSquat(ex), false, ex.name);
+  }
+  assert.match(trainSrc, /bwBoxOnly = !timed && !stretch && !assisted && !bandResisted && BA\.isBoxSquatMove\(e\)/);
+  assert.match(trainSrc, /bwBoxOnly \? `<span>BOX \$\{boxUnit\.toUpperCase\(\)\}<\/span><span>REPS<\/span>`/);
+  assert.match(trainSrc, /bwBoxOnly \? boxCell\(s, si\) : bwAngleOnly \? angleSelect\(s, si\) : noLoad \? "" : weightCell\(s, si\)/);
+  assert.match(trainSrc, /data-change="setSetBox"/);
+  assert.match(trainSrc, /bwAngleOnly = !timed && !stretch && !assisted && !bandResisted && !bwBoxOnly && BA\.isBodyweightSquat\(e\)/);
+  assert.match(trainSrc, /bwAngleOnly \? `<span>ANGLE°<\/span><span>REPS<\/span>`/);
 });

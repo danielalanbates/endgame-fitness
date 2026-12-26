@@ -113,7 +113,7 @@ test("the first set still to do in every exercise can have its reps in reserve c
   // With a warm-up left undone, set 1 of every lift must still show − and +, not Done alone.
   assert.match(trainSrc, /isOpen = si === e\.sets\.findIndex\(x => !x\.completed\)/, "each card opens its own first undone set");
   assert.match(trainSrc, /if \(!next && !open && !s\.completedAt\) return finish\("rir-quick", "Log"\)/, "only the sets after it get the quiet button");
-  assert.match(trainSrc, /e\.targetRir, isNext \|\| isOpen\)/);
+  assert.match(trainSrc, /e\.targetRir, isNext \|\| isOpen, e\)/);
 });
 
 test("the RPE stepper starts at the pick, else the target, else 7, and stays 5..10", () => {
@@ -127,4 +127,35 @@ test("the RPE stepper starts at the pick, else the target, else 7, and stays 5..
   assert.equal(EF.stepEffort(null, -1), 6);
   assert.equal(EF.stepEffort(10, 1), 10);
   assert.equal(EF.stepEffort(1, -1), 1);
+  assert.equal(EF.prescribedRpe({ kind: "cardio", name: "Zone 2 Cardio (Bike)" }), 6);
+  assert.equal(EF.prescribedRpe({ kind: "intervals", name: "VO2max Intervals: 4 min hard / 3 min easy" }), 8);
+  assert.equal(EF.prescribedRpe({ kind: "intervals", name: "Uphill Walk Intervals: 1 min brisk / 2 min easy" }), 7);
+  assert.equal(EF.prescribedRpe({ kind: "warmup", name: "Warm-up: Easy Walk" }), 5);
+  assert.equal(EF.prescribedRpe({ kind: "metcon", protocol: "emom", name: "EMOM 10" }), 8);
+  assert.equal(EF.startRpe(null, null, { kind: "cardio", name: "Zone 2 Cardio (Bike)" }), 6);
+});
+
+test("clicking the RPE or RIR rating on the last set also presses Done, and every prescribed set starts at its target effort", async () => {
+  const { placeRamps } = await import("../ramp.mjs");
+  const { plannedSets } = await import("../tools.mjs");
+  const arr = [{ name: "Warm-up: Ramp-up Sets for Back Squats", kind: "warmup", sets: [] },
+    { name: "Back Squats", kind: "lift", tracking: "weighted", implement: "barbell", targetRepMin: 5, targetRir: 2, sets: [{ weight: 225, reps: 5, rir: 2, completed: false }] }];
+  placeRamps(arr, { unit: "lb" });
+  assert.equal(arr[0].targetRir, 5);
+  assert.ok(arr[0].sets.every(s => s.rir === 5), "ramp-up sets preset to easy RIR 5");
+  const planned = plannedSets({ key: "sq", tracking: "weighted", targetSets: 2, targetRepMin: 6, targetRir: 3 }, [{ exercises: [{ key: "sq", sets: [{ reps: 6, weight: 200, rir: 0, completed: true }] }] }]);
+  assert.ok(planned.every(s => s.rir === 3), "plannedSets uses prescribed targetRir instead of stale last-session RIR");
+  const e = { kind: "lift", targetRir: 4, sets: [{ rir: 2, completed: false }, { rir: 1, completed: true }] };
+  EF.syncSetEffort(e);
+  assert.deepEqual(e.sets.map(s => s.rir), [4, 1], "syncSetEffort updates open sets without rewriting finished sets");
+  assert.match(trainSrc, /if \(el\._autoFold && exerciseDone\) e\.closed = true;/);
+  for (const name of ["finishRpe", "finishRir"]) {
+    const body = trainSrc.slice(trainSrc.indexOf(`  ${name}(el) {`), trainSrc.indexOf("\n  },", trainSrc.indexOf(`  ${name}(el) {`)));
+    assert.match(body, /_autoFold = true/, `${name} folds the card when the last set is rated`);
+  }
+  const setRpeBody = trainSrc.slice(trainSrc.indexOf("  setRpe(el) {"), trainSrc.indexOf("  exRest(el) {"));
+  assert.match(setRpeBody, /_autoFold: true/);
+  const effortBody = trainSrc.slice(trainSrc.indexOf("  exEffort(el) {"), trainSrc.indexOf("  amrapExtra(el) {"));
+  assert.match(effortBody, /_autoFold: true/);
+  assert.match(trainSrc, /<section class="card ex closed" id="excard-\$\{e\.id\}">/, "closed card keeps its anchor id");
 });

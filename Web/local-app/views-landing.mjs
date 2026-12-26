@@ -267,7 +267,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
       <h1>What's your <span>endgame?</span></h1>
       <p class="lp-lead">Run your first 5K. Pull twice your body weight. Still be hiking at 70. Name it, and Endgame builds the program, the food targets and the daily quests to get you there.</p>
       ${pickerHtml()}
-      <p class="lp-fine">Free. No card, no ads, no account needed. Already training with us? <a href="${google}">Sign in with Google</a>.</p>
+      <p class="lp-fine">Free. No card, no ads, no account needed. Already training with us? <a href="${google}">Sign in with Google</a>.<br>AI-built plans — not medical advice or a real coach, doctor, physical therapist or nutritionist. <a href="./terms.html">Terms of use</a>.</p>
       <dl class="lp-stats"><div><dt>${GL.PURSUIT_GOALS.length}</dt><dd>goals, four levels each</dd></div><div><dt>${EXERCISE_COUNT}</dt><dd>exercises</dd></div><div><dt>$0</dt><dd>for beta members, for life</dd></div></dl>
     </div>
     ${phone(plan)}

@@ -49,15 +49,48 @@ export const displayRating = s => {
   if (lab) return { text: `<b>${lab}</b> RIR`, aria: `${lab} reps in reserve` };
   return { text: "Done", aria: "done" };
 };
-/** The RPE a set's stepper starts at: what was already picked, else the exercise's target as RPE, else 7. */
-export const startRpe = (rpe, targetRir = null) => {
-  const r = Number(rpe ?? rpeFromRir(targetRir) ?? 7);
+/** The RPE a timed, cardio or conditioning movement prescribes when no explicit targetRir is set. */
+export const prescribedRpe = e => {
+  if (!e) return 7;
+  if (e.targetRir != null && Number.isFinite(Number(e.targetRir))) return rpeFromRir(e.targetRir);
+  const name = String(e.name || "");
+  if (e.kind === "warmup" || /warm-?up|cool-?down|gentle pulse/i.test(name)) return 5;
+  if (e.kind === "walk" || /easy walk/i.test(name)) return 5;
+  if (/zone\s*2/i.test(name)) return 6;
+  if (/vo2|interval/i.test(name) || e.kind === "intervals") return /uphill walk/i.test(name) ? 7 : 8;
+  if (e.kind === "metcon" || e.protocol) return 8;
+  if (e.kind === "cardio") return 6;
+  return 7;
+};
+/** The RPE a set's stepper starts at: what was already picked, else the exercise's prescribed target, else 7. */
+export const startRpe = (rpe, targetRir = null, ex = null) => {
+  const base = rpe ?? (targetRir != null ? rpeFromRir(targetRir) : ex ? prescribedRpe(ex) : 7);
+  const r = Number(base);
   return Number.isFinite(r) ? Math.max(5, Math.min(10, Math.round(r))) : 7;
 };
 /** − and + on an RPE stepper move it by one, 5..10, and never finish the set. */
-export const stepRpe = (rpe, d, targetRir = null) => Math.max(5, Math.min(10, startRpe(rpe, targetRir) + (d > 0 ? 1 : -1)));
-/** The exercise-level effort (cardio, intervals, conditioning blocks): 1..10, starting at 6 when none is set. */
-export const stepEffort = (effort, d) => Math.max(1, Math.min(10, (Number(effort) > 0 ? Math.round(Number(effort)) : d > 0 ? 5 : 7) + (d > 0 ? 1 : -1)));
+export const stepRpe = (rpe, d, targetRir = null, ex = null) => Math.max(5, Math.min(10, startRpe(rpe, targetRir, ex) + (d > 0 ? 1 : -1)));
+/** The exercise-level effort (cardio, intervals, conditioning blocks): 1..10, starting from the exercise's prescribed RPE when none is set. */
+export const stepEffort = (effort, d, ex = null) => {
+  const base = Number(effort) > 0 ? Math.round(Number(effort)) : ex ? prescribedRpe(ex) : (d > 0 ? 5 : 7);
+  return Math.max(1, Math.min(10, base + (d > 0 ? 1 : -1)));
+};
+/** Keep uncompleted sets preset to the exercise's prescribed RIR (and RPE for timed/non-rep work). */
+export const syncSetEffort = e => {
+  if (!e || !Array.isArray(e.sets)) return;
+  const rxRir = e.targetRir != null && Number.isFinite(Number(e.targetRir)) ? Math.max(0, Math.min(5, Math.round(Number(e.targetRir)))) : null;
+  const repBased = isRirExercise(e);
+  for (const s of e.sets) {
+    if (!s || s.completed) continue;
+    if (repBased) {
+      if (rxRir != null) s.rir = rxRir;
+    } else if (isRated(e)) {
+      const rpe = prescribedRpe(e);
+      s.rpe = rpe;
+      s.rir = rirFromRpe(rpe);
+    }
+  }
+};
 /** The words on a finished set: reps left in the tank (RIR). 5 or more left reads "5+". */
 export const rirText = rir => (rir == null || rir === "" || !Number.isFinite(Number(rir)) ? "" : Number(rir) >= 5 ? "5+" : String(Math.max(0, Math.round(Number(rir)))));
 /**

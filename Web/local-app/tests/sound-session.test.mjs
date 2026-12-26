@@ -75,7 +75,7 @@ test("the screens pass the player's settings to every timer sound, and Settings 
   const fs = await import("node:fs"), read = f => fs.readFileSync(new URL(f, import.meta.url), "utf8");
   assert.match(read("../views-work.mjs"), /playTones\(c\.tones, s\)/);
   assert.match(read("../views-tabata.mjs"), /playTones\(c\.tones, s\)/);
-  assert.match(read("../views-train.mjs"), /playTones\(al\.tones, s\)/);
+  assert.match(read("../views-train.mjs"), /playTones\(kind === "set" && counted \? RT\.REST_DONE_TONE : al\.tones, s\)/);
   const app = read("../app.mjs");
   assert.match(app, /"beepOnSilent", "Beep on silent \(pauses your music\)"/);
 });

@@ -4,6 +4,7 @@
 import { icon as I } from "./icons.mjs";
 import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, unit } from "./core.mjs";
 import * as CK from "./checkins.mjs";
+import * as EF from "./effort.mjs";
 import { roundToLoadable } from "./smart-coach.mjs";
 
 /** Asked unless the player turned it off in Settings. */
@@ -42,6 +43,7 @@ function usePre(pre, { reused = false } = {}) {
       if (factor < 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * factor, unit(), e.implement || "barbell");
       if (e.targetRir != null) e.targetRir = Math.max(e.targetRir + rirAdd, advice.rirFloor || 0);
       else if (advice.rirFloor) e.targetRir = advice.rirFloor;
+      EF.syncSetEffort(e);
     }
     pre.trim = advice.factor;
   }

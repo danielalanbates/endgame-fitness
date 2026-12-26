@@ -9,6 +9,7 @@ import * as L from "./local-game.mjs";
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as CK from "./checkins.mjs";
+import { cleanPartialDraft } from "./calendar.mjs";
 import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
 import { normalizeName, inferTracking } from "./plan-text.mjs";
@@ -202,6 +203,11 @@ export function mapLegacySessions(p) {
       if (Number(m.lo) > 0) Object.assign(e, { targetRepMin: Number(m.lo), targetRepMax: Number(m.hi) || Number(m.lo) });
       if (Number(m.p) > 0) e.plannedSets = Number(m.p);
       if (Array.isArray(m.u)) for (const k of m.u) if (e.sets[k]) e.sets[k].rir = null; // reps left was never answered: the account format needs a number, so the gap is listed
+      if (Array.isArray(m.rpe)) for (const [k, v] of m.rpe) if (e.sets[k] && Number.isFinite(Number(v))) e.sets[k].rpe = Math.max(5, Math.min(10, Math.round(Number(v))));
+      if (Number(m.eff) > 0) e.effort = Math.max(1, Math.min(10, Math.round(Number(m.eff))));
+      if (typeof m.note === "string" && m.note) e.note = m.note.slice(0, 120);
+      if (Number(m.box) > 0) e.boxIn = Math.round(Number(m.box) * 10) / 10;
+      if (Array.isArray(m.as)) for (const [k, v] of m.as) if (e.sets[k] && Number(v) > 0) e.sets[k].assistLb = Number(v);
       if (m.x === "myo" || m.x === "restpause") Object.assign(e, { protocol: m.x, activation: Number(m.a) || null });
       if (isObj(m.w) && Number(m.w.tm) > 0 && Array.isArray(m.w.reps)) e.wave = { tm: Number(m.w.tm), week: Number(m.w.week) || 0, reps: m.w.reps.map(Number).filter(r => r > 0) };
     });
@@ -219,6 +225,7 @@ export function mapLegacySessions(p) {
       ...(Number.isInteger(meta?.rollDay) && meta.rollDay >= 1 && meta.rollDay <= 14 ? { rollDay: meta.rollDay } : {}),
       ...(meta?.deload === true ? { deload: true } : {}),
       ...(planOf(meta?.plan) ? { plan: planOf(meta.plan) } : {}),
+      ...(cleanPartialDraft(meta?.partialDraft) ? { partialDraft: cleanPartialDraft(meta.partialDraft) } : {}),
       ...(SESSION_ID.test(meta?.continues || "") ? { continues: meta.continues } : {}),
       ...(CK.normalizeCheckin(meta?.checkin) ? { checkin: CK.normalizeCheckin(meta.checkin) } : {}),
       exercises,
@@ -384,7 +391,17 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
       if (cRev > lRev || (cRev === lRev && cAt > lAt + 1000)) {
         const { flagged, ...clean } = cs;
         // The account copy has no plan counts or skipped list, and older saves no day number: keep this device's (they place the day in the cycle).
-        for (const k of ["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned"]) if (clean[k] == null && ls[k] != null) clean[k] = ls[k];
+        for (const k of ["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned", "partialDraft"]) if (clean[k] == null && ls[k] != null) clean[k] = ls[k];
+        // Preserve per-set RPE / effort metadata when a newer cloud copy didn't carry it.
+        if (Array.isArray(clean.exercises) && Array.isArray(ls.exercises)) {
+          clean.exercises.forEach((ce, ei) => {
+            const le = ls.exercises[ei];
+            if (!le || le.name !== ce.name) return;
+            if (ce.effort == null && le.effort > 0) ce.effort = le.effort;
+            if (!ce.note && le.note) ce.note = le.note;
+            (ce.sets || []).forEach((cs, si) => { if (cs.rpe == null && le.sets?.[si]?.rpe != null) cs.rpe = le.sets[si].rpe; });
+          });
+        }
         t.sessions[idx] = clean;
         updated++;
       }
@@ -528,8 +545,11 @@ export function migrateLegacy(store, storage, now = Date.now()) {
 
 /** Which sent sets have no reps-left answer, as { u: [positions] }. Same filter and order as toServerSession. */
 const unknownRir = e => {
-  const u = (e.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0).slice(0, 30).flatMap((x, i) => (Number.isInteger(x.rir) ? [] : [i]));
-  return u.length ? { u } : {};
+  const done = (e.sets || []).filter(x => x && x.completed !== false && Number(x.reps) > 0).slice(0, 30);
+  const u = done.flatMap((x, i) => (Number.isInteger(x.rir) ? [] : [i]));
+  const rpe = done.flatMap((x, i) => (x.rpe != null && Number.isFinite(Number(x.rpe)) ? [[i, Math.max(5, Math.min(10, Math.round(Number(x.rpe))))]] : []));
+  const as = done.flatMap((x, i) => (Number(x.assistLb) > 0 ? [[i, Number(x.assistLb)]] : []));
+  return { ...(u.length ? { u } : {}), ...(rpe.length ? { rpe } : {}), ...(as.length ? { as } : {}) };
 };
 /** The port's answers, profile and sync metadata for one player, as stored in the cloud save (`players[0].port`). */
 export function exportAnswers(store, playerId) {
@@ -544,6 +564,9 @@ export function exportAnswers(store, playerId) {
     const lifts = at < detailFrom ? [] : (s.exercises || []).filter(e => e.tracking !== "timed" && (e.sets || []).some(x => x && x.completed !== false && Number(x.reps) > 0)).slice(0, 50)
       .map(e => ({ n: String(e.name || "").slice(0, 120), ...(e.targetRepMin > 0 ? { lo: e.targetRepMin, hi: e.targetRepMax ?? e.targetRepMin } : {}), ...(e.plannedSets > 0 ? { p: e.plannedSets } : {}),
         ...(e.protocol === "myo" || e.protocol === "restpause" ? { x: e.protocol, a: e.activation ?? null } : {}), ...unknownRir(e),
+        ...(Number(e.effort) > 0 ? { eff: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
+        ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
+        ...(Number(e.boxIn) > 0 ? { box: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
         ...(e.wave?.tm > 0 ? { w: { tm: Math.round(e.wave.tm * 10) / 10, week: e.wave.week, reps: (e.wave.reps || []).slice(0, 10) } } : {}) }));
     sessionsMeta[s.id] = {
       clientRev: s.clientRev || 1,
@@ -556,6 +579,7 @@ export function exportAnswers(store, playerId) {
       ...(s.deload ? { deload: true } : {}), // a lighter week on purpose, so progress is not judged by it
       // how much of the plan was done, and the workout this one finished the rest of: "partly done" reads the same on every device (calendar.mjs)
       ...(planOf(s.plan) ? { plan: planOf(s.plan) } : {}),
+      ...(cleanPartialDraft(s.partialDraft) ? { partialDraft: cleanPartialDraft(s.partialDraft) } : {}),
       ...(SESSION_ID.test(s.continues || "") ? { continues: s.continues } : {}),
       ...(lifts.length ? { lifts } : {}),
       ...(s.notes ? { notes: String(s.notes).slice(0, 1000) } : {}),

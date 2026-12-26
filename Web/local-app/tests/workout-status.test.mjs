@@ -79,7 +79,7 @@ test("Finish with planned sets open says it will be saved as partly done, and le
   assert.match(x.text, /4 of 6 planned sets are logged/); assert.match(x.text, /partly done/);
   assert.deepEqual(x.choices.map(c => c.act), ["endWorkoutSave", "closeSheet", "endWorkoutDiscard"]);
   assert.equal(x.choices[0].label, "Save as partly done (4 of 6 sets)"); assert.equal(x.choices[1].label, "Keep going");
-  assert.equal(WX.exitChoices({ exercises: [ex(3, 0), ex(1, 2)] }, "close").choices[1].act, "endWorkoutKeep", "from Close it can still be kept for later");
+  assert.equal(WX.exitChoices({ exercises: [ex(3, 0), ex(1, 2)] }, "close").choices[1].act, "closeSheet", "no Close / Keep it for later option");
   assert.ok(!WX.exitChoices({ exercises: [ex(3, 0), ex(3, 0)] }, "finish").partly, "every set done: nothing to ask");
   assert.ok(!WX.exitChoices({ exercises: [ex(3, 0), { ...ex(0, 3), skipped: true }] }, "finish").partly, "a skipped exercise is a choice already made, not an open set");
 });
@@ -121,5 +121,39 @@ test("the plan count and the link to the workout it finished come back from the 
   assert.equal(CAL.workStatus([a]).status, "partly"); assert.equal(CAL.workStatus([a, b]).status, "done");
   const a2 = src("account-sync.mjs");
   assert.match(a2, /planOf\(s\.plan\) \? \{ plan: planOf\(s\.plan\) \}/, "saved to the account with the session");
-  assert.match(a2, /\["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned"\]/, "a newer account copy keeps this device's link");
+  assert.match(a2, /\["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned", "partialDraft"\]/, "a newer account copy keeps this device's link and draft");
+});
+
+test("saving as partly done remembers remaining sets, reps, weights, ratings and notes when resumed or synced", () => {
+  const live = [
+    { name: "Back Squats", baseName: "Back Squats", key: "back_squats", tracking: "weighted", targetRir: 2, sets: [{ weight: 225, reps: 5, rir: 1, completed: true }, { weight: 235, reps: 6, rir: 2, completed: false }] },
+    { name: "Overhead Press", baseName: "Overhead Press", key: "overhead_press", tracking: "weighted", targetRir: 3, note: "belt on", boxIn: 0, sets: [{ weight: 105, reps: 8, rir: 1, completed: false }, { weight: 105, reps: 8, rir: 2, completed: false }] },
+    { name: "Zone 2 Cardio (Bike)", key: "zone_2_bike", tracking: "timed", effort: 7, sets: [{ durationSecs: 1200, rpe: 6, rir: 4, completed: false }] },
+    { name: "Skipped Curl", key: "curl", skipped: true, sets: [{ weight: 40, reps: 10, rir: 0, completed: false }] },
+  ];
+  const draft = CAL.snapshotPartialDraft(live);
+  assert.equal(draft.exercises.length, 3, "skipped exercises excluded; started and untouched exercises saved");
+  const rebuilt = [
+    { name: "Back Squats", baseName: "Back Squats", key: "back_squats", tracking: "weighted", targetRir: 2, sets: [{ weight: 225, reps: 5, rir: 2, completed: false }] },
+    { name: "Overhead Press", baseName: "Overhead Press", key: "overhead_press", tracking: "weighted", targetRir: 3, sets: [{ weight: 95, reps: 8, rir: 3, completed: false }] },
+    { name: "Zone 2 Cardio (Bike)", key: "zone_2_bike", tracking: "timed", effort: 6, sets: [{ durationSecs: 900, rpe: 6, rir: 4, completed: false }] },
+  ];
+  assert.equal(CAL.applyPartialDraft(rebuilt, draft), 3);
+  assert.deepEqual([rebuilt[0].sets[0].weight, rebuilt[0].sets[0].reps, rebuilt[0].sets[0].rir, rebuilt[0].sets[0].completed], [235, 6, 2, false]);
+  assert.equal(rebuilt[1].sets.length, 2, "extra uncompleted set kept");
+  assert.deepEqual([rebuilt[1].sets[0].weight, rebuilt[1].sets[0].rir, rebuilt[1].note], [105, 1, "belt on"]);
+  assert.deepEqual([rebuilt[2].effort, rebuilt[2].sets[0].durationSecs, rebuilt[2].sets[0].rpe], [7, 1200, 6]);
+  // Round-trip through account sync metadata (rpe, effort, note, partialDraft).
+  const NOW = new Date(2026, 11, 26, 10).getTime();
+  const cloud = { port: { sessionsMeta: {
+    "sess-part-0001": { clientRev: 1, updatedAt: new Date(NOW).toISOString(), programName: "Upper A", duration: 1800,
+      plan: { sets: 6, done: 1 }, partialDraft: draft,
+      lifts: [{ n: "Back Squats", lo: 5, hi: 8, p: 2, rpe: [[0, 9]], eff: 8, note: "felt fast" }] },
+  } }, sessions: [{ id: "sess-part-0001", name: "Upper A", started: NOW, finished: NOW + 18e5,
+    exercises: [{ id: "web:squat:Back Squats", sets: [{ reps: 5, weight: 225, rir: 1, done: true }] }] }] };
+  const [restored] = AS.mapLegacySessions(cloud);
+  assert.equal(restored.exercises[0].sets[0].rpe, 9, "set RPE restored from sync");
+  assert.equal(restored.exercises[0].effort, 8, "exercise effort restored from sync");
+  assert.equal(restored.exercises[0].note, "felt fast", "exercise note restored from sync");
+  assert.equal(restored.partialDraft.exercises.length, 3, "partialDraft restored from sync");
 });

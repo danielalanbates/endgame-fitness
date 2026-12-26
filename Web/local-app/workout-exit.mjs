@@ -1,12 +1,9 @@
-// workout-exit.mjs — how a workout in progress ends: save it, end it without saving, or keep it for later.
+// workout-exit.mjs — how a workout in progress ends: save it, end it without saving, or keep going.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 //
-// Pure logic, no screens. Daniel (2026-12-16): "there's no way to stop a workout in progress. pressing close and finish both don't
-// work". Until 7.42.0, Close only hid the workout ("kept open") and Finish with nothing ticked did the same, so the "Workout in
-// progress" banner never went away. The only way out was Discard, inside the ⋯ menu. Now:
-//  - Close asks: Finish and save (when something was done), End without saving, or Keep it for later (the old Close).
-//  - Finish with nothing done offers to end the workout instead of keeping it open.
-//  - Ending without saving only clears the workout in progress. Saved workouts, the cycle position and XP are never touched.
+// Pure logic, no screens. Ending a workout offers only Save (or Save as partly done), End without saving, and Keep going.
+// There is no Close / "Keep it for later" option. Ending without saving only clears the workout in progress; saved workouts,
+// the cycle position and XP are never touched.
 
 /** Sets done (ticked) in the workout in progress. */
 export const setsDone = a => (a?.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
@@ -22,11 +19,11 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
  * What the "End this workout?" choice shows. `from` is the button that opened it: "close" or "finish".
  * Returns { done, title, text, choices: [{ act, label, kind }] } with the first choice the one to press.
  */
-export function exitChoices(a, from = "close", { canFinishLater = true } = {}) {
+export function exitChoices(a, from = "finish", { canFinishLater = true } = {}) {
   const done = setsDone(a);
   const save = { act: "endWorkoutSave", label: `Finish and save ${plural(done, "set")}`, kind: "primary" };
   const drop = { act: "endWorkoutDiscard", label: done ? `End without saving (deletes ${plural(done, "set")})` : "End workout", kind: done ? "danger" : "primary" };
-  const keep = { act: "endWorkoutKeep", label: from === "finish" ? "Keep going" : "Keep it for later", kind: "" };
+  const keep = { act: "closeSheet", label: "Keep going", kind: "" };
   if (!done) return {
     done, title: "End this workout?",
     text: "Nothing is logged yet, so there is nothing to save. Ending it clears the workout in progress. Your saved workouts and your place in the program stay as they are.",
@@ -36,12 +33,12 @@ export function exitChoices(a, from = "close", { canFinishLater = true } = {}) {
   const plan = planCounts(a?.exercises), open = setsOpen(a);
   if (plan && open > 0 && plan.done < plan.sets) return {
     done, partly: true, title: from === "finish" ? "Finish with sets left?" : "End this workout?",
-    text: `${plan.done} of ${plan.sets} planned sets are logged. Saving now marks this workout partly done${canFinishLater ? ", and you can finish the rest later today from Workouts" : ""}.${from === "finish" ? "" : ' "Keep it for later" leaves it open so you can come back.'}`,
-    choices: [{ ...save, label: `Save as partly done (${plan.done} of ${plan.sets} sets)` }, from === "finish" ? { act: "closeSheet", label: "Keep going", kind: "" } : keep, drop],
+    text: `${plan.done} of ${plan.sets} planned sets are logged. Saving now keeps your sets, reps and ratings as partly done${canFinishLater ? ", and you can finish the rest later today from Workouts" : ""}.`,
+    choices: [{ ...save, label: `Save as partly done (${plan.done} of ${plan.sets} sets)` }, keep, drop],
   };
   return {
     done, title: "End this workout?",
-    text: `You have ${plural(done, "set")} logged. Save them as a finished workout, or end without saving. "Keep it for later" leaves it open so you can come back.`,
+    text: `You have ${plural(done, "set")} logged. Save them as a finished workout, or end without saving.`,
     choices: [save, drop, keep],
   };
 }

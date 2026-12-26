@@ -101,8 +101,8 @@ export function placeRamps(exercises, { unit = "lb" } = {}) {
     const implement = implementOf(lift);
     const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8 });
     if (!sets.length) { drop.push(e); continue; }
-    Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, implement, restOverride: sets.length > 3 ? 60 : 45,
-      sets: sets.map(s => ({ reps: s.reps, weight: s.weight, completed: false })),
+    Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, targetRir: 5, implement, restOverride: sets.length > 3 ? 60 : 45,
+      sets: sets.map(s => ({ reps: s.reps, weight: s.weight, rir: 5, completed: false })),
       coachNote: sets.length > 3 ? (first ? `Build up in small jumps to ${fmtWeight(first.weight, unit)}: smooth, fast reps, never a grind.` : `Build up in small jumps before ${lift.name}: smooth, fast reps, never a grind.`)
         : first ? `Easy sets on the way to ${fmtWeight(first.weight, unit)}.` : `2 or 3 easy sets before ${lift.name}.` });
     e.sets0 = e.sets.length;

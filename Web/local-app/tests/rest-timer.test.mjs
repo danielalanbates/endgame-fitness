@@ -97,13 +97,14 @@ test("after a set: nothing for warm-ups, a set rest mid-exercise, a break after 
   tick(folded[1]); assert.equal(RT.afterSet(folded, 1, S).next, "A");
 });
 
-test("the two rests end differently: one short beep and buzz, versus three rising beeps and a longer buzz", () => {
+test("the two rests end differently: 3-2-1 ding-ding-dong versus three rising beeps and a longer buzz", () => {
   const a = RT.alertFor("set"), b = RT.alertFor("exercise");
-  assert.equal(a.tones.length, 1); assert.equal(b.tones.length, 3);
+  assert.equal(a.tones.length, 3); assert.equal(b.tones.length, 3);
+  assert.ok(a.tones[0].hz === a.tones[1].hz && a.tones[2].hz < a.tones[1].hz && a.tones[2].len > a.tones[0].len, "ding-ding-dong");
   assert.ok(b.tones[0].hz < b.tones[1].hz && b.tones[1].hz < b.tones[2].hz, "rising");
-  assert.ok(typeof a.vibrate === "number" && Array.isArray(b.vibrate) && b.vibrate.reduce((x, y) => x + y, 0) > a.vibrate * 3);
+  assert.ok(Array.isArray(a.vibrate) && Array.isArray(b.vibrate) && b.vibrate.reduce((x, y) => x + y, 0) > a.vibrate.reduce((x, y) => x + y, 0));
   assert.notDeepEqual(a, b);
-  assert.deepEqual(RT.alertFor("nonsense"), a, "unknown kinds fall back to the short beep");
+  assert.deepEqual(RT.alertFor("nonsense"), a, "unknown kinds fall back to the set ding-ding-dong");
   const l1 = RT.labelFor({ kind: "set", setNo: 2, setTotal: 3 }), l2 = RT.labelFor({ kind: "exercise", next: "Curl" });
   assert.equal(l1.running, "Rest before set 2 of 3"); assert.equal(l1.over, "Rest over: set 2 of 3");
   assert.equal(l2.running, "Next exercise: Curl"); assert.equal(l2.over, "Next up: Curl");
