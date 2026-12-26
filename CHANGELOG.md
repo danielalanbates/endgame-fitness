@@ -5,6 +5,13 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.21.0] - 2026-12-26: Home screen endgame goal countdown and historical athlete percentile standing
+
+### Added
+- Home screen countdown notice (`Web/local-app/endgame-countdown.mjs`, wired right below the Today card in `app.mjs`, shipped in `scripts/build-web.mjs` and `sw.js`): shows **"X days until your goal of Y"** (or **"Endgame day: Y"** on day 0) with a motivating endgame message matched to how close the deadline is and a direct button to Goals, Nutrition, or Program.
+- Deadline priority: explicit `peakDate`, active fat-loss/recomposition block end date (`views-nutrition.mjs` read-only `dietCountdown()`, respecting health safety rules), then current training block end date (`mesoPosition`).
+- Historical athlete percentile standing (`Web/local-app/athlete-percentiles.mjs` + `Docs/ATHLETE_PERCENTILES.md`): saves published offline distributions (OpenPowerlifting raw full-power DOTS, RunRepeat 5K/10K/Half/Marathon, HYROX 2024–2025 Open, Strength Level 1RM BW ratios & bodyweight rep norms, and CDC/ACSM weekly aerobic minutes) and shows **"Top X% of \<goal\> athletes"** with the metric used and an unofficial-guide note whenever the player has real matching data.
+
 ## [8.20.0] - 2026-12-26: Opt-in in-depth training fatigue limiters and pause-position wording
 
 ### Added

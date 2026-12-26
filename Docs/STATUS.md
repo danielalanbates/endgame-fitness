@@ -5,6 +5,14 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 26, 2026.
 
+## 2026-12-26: Home screen endgame goal countdown and athlete percentile standing (8.21.0)
+
+- Added pure modules `Web/local-app/endgame-countdown.mjs` (`countdownModel`, `endgameCardHtml`, `pumpLine`) and `Web/local-app/athlete-percentiles.mjs` (`HISTORICAL_DATASETS`, `percentileOf`, `topPercent`, `goalStanding`), documented in `Docs/ATHLETE_PERCENTILES.md`, and registered both in `scripts/build-web.mjs` and `sw.js`.
+- Placed right below the Today card on Home (`app.mjs`), keeping GUI batch 2's card order intact and reusing `.card.banner` with `I("finish")` and `I("trophy")` (zero CSS hash churn, zero emojis).
+- Uses real deadlines in priority order: `peakDate` (when today or later), active fat-loss / recomposition diet block end date via read-only `views-nutrition.mjs` `dietCountdown()` (only when health safety allows numbers and streaks), then current training block end date (`PM.mesoPosition`).
+- Historical athlete standing rates the player as **"Top X% of \<goal\> athletes"** using saved offline distributions (OpenPowerlifting DOTS, RunRepeat 5K/10K/Half/Marathon, HYROX Open, Strength Level BW ratios and rep norms, CDC/ACSM weekly aerobic minutes) strictly when real matching data exists, else returns `null`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-26: Opt-in in-depth training fatigue limiters and pause-position wording (8.20.0)
 
 - Settings: added opt-in **In-depth training** (`inDepthTraining`, default off) beneath **In-depth coaching** (`app.mjs`), synced via `account-sync.mjs` `port.settings`.
