@@ -215,4 +215,6 @@ Optional: mirror `main` to the private `endgame-fitness.batesai.org` repository,
 
 40. (Done 8.14.0) Diet end date at 100% adherence and setback days after over-target logs (`diet-adherence.mjs`, rule A9, `Docs/NUTRITION.md`). Possible next: the date on the Home fuel card, a goal-weight date within the A8 horizon, the coach reading setbacks.
 
+42. (Done 8.18.0) Goal-weight date from the weigh-in trend under the diet end date (`diet-adherence.mjs` `trendEnd`, rule A10, `Docs/NUTRITION.md`). Week 4 onwards, 2 weigh-ins a week, at most 8 weeks ahead (A8). Possible next: a short why line (trend and pace); planned pace before week 4.
+
 41. (Done 8.15.0 and 8.16.0, batches 1 and 2 of 5) 50 GUI ideas, `Docs/GUI_IDEAS.md`. Batch 1: Home Today card (`today-card.mjs`), Undo, workout progress bar, icons for text glyphs, tabular digits, PIN box, Workouts page order. Batch 2: Home order and one banner at a time, small greeting, sub-tab fade, scheme pills, workout header actions in More, display face on headings, warm player colours, message cards with marks, pressed look, new dumbbell drawing, bigger rep arrows. Next: batch 3 (ideas 3, 6, 9, 13, 17, 20, 22, 27, 28, 33, 34, 35, 36).

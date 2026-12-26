@@ -5,6 +5,17 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.18.0] - 2026-12-26: A date for your goal weight from your weigh-in trend
+
+Daniel asked whether the diet end date also follows the weigh-in trend. It did not, so this adds a second line under it.
+
+- **Goal card (Nutrition tab), loss and recomposition blocks with a goal weight:** "If your weigh-in trend keeps its pace, you reach {goal} on {date}." It adds "That is after this block ends, so it would take another block." or "The plan moves on when your trend gets there." when the date falls after or before the block's end.
+- **When it shows a date:** from week 4 of the block (the first two weeks are mostly water and are left out of the pace), with at least two weigh-ins in each of the last three weeks and one in the last week. Before then it says when a date will come, or asks for two weigh-ins a week. A flat trend says it cannot give a date.
+- **8-week limit:** rule A8 allows forecasts at most 8 weeks ahead, so a goal further off says "more than 8 weeks away" instead of a date.
+- **Hidden** where weigh-ins or weight targets are off (the safety verdict), and wherever the 8.14.0 end date is hidden.
+- `diet-adherence.mjs` `trendEnd`, `TREND_END`; `views-nutrition.mjs` `trendLine`; rule A10 in `Docs/NUTRITION_SCIENCE.md`; tests in `tests/diet-trend-end.test.mjs` and `tests/diet-adherence.test.mjs`. No CSS change.
+- 8.17.0 is taken by the open GUI batch 3 PR (#218).
+
 ## [8.16.0] - 2026-12-26: GUI batch 2: a calmer Home, one menu in the workout, warmer colours
 
 Batch 2 of Daniel's 50 GUI ideas (`Docs/GUI_IDEAS.md`): ideas 2, 4, 5, 7, 8, 15, 19, 23, 30, 32, 37, 38, 42, 47, 49.

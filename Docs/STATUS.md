@@ -5,6 +5,11 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 26, 2026.
 
+## 2026-12-26: Goal-weight date from the weigh-in trend (8.18.0)
+
+- Goal card: a second line under the 8.14.0 end date, when the trend reaches the goal weight at its current pace (`diet-adherence.mjs` `trendEnd`, `views-nutrition.mjs` `trendLine`, rule A10). Week 4 onwards, two weigh-ins a week for three weeks, never more than 8 weeks ahead (A8).
+- Not tested on a real phone or Mac: no browser could run in the cloud session (see the PR for what was checked).
+
 ## 2026-12-26: GUI batch 2 (8.16.0)
 
 - Batch 2 of the 50 GUI ideas: 2 (Home order, `style.css` `.dash` orders + Mac side column order), 4 (one banner: `app.mjs` `setupBanner`, `core.mjs` `firstBanner`), 5 (`.home-greet`), 7 ("Workouts" phone label), 8 (`.subtabs-in` + `core.mjs` `stripFades`, `app.mjs` `stripEdges`), 15 (`.scheme-pill`), 19 (no duplicate swap links), 23 (workout header actions in More), 30 (display face on headings), 32 (`local-game.mjs` `COLOR_ORDER`, `DEFAULT_COLOR`), 37 (`core.mjs` `noticeTone`, `.notice-ic`), 38 (pressed look), 42 (dumbbell icon), 47 (rep arrows), 49 (Close names; rest end already spoken through `#notice`).

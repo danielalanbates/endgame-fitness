@@ -99,7 +99,7 @@ const clearHealth = { answeredAt: "2026-12-10T00:00:00.000Z", conditions: [], sc
 const text = html => String(html || "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const stored = () => JSON.parse(mem.get("endgamefitness.nutrition.v1.p1") || "null");
 
-function cutter({ health = {}, pursue = "lose", savedKcal = 1500 } = {}) {
+function cutter({ health = {}, pursue = "lose", savedKcal = 1500, goalWeightKg = 0 } = {}) {
   store.players = [{ id: "p1", name: "Probe" }]; store.currentPlayerId = "p1";
   const t = L.training(store, "p1"), g = L.game(store, "p1");
   g.units = "lb";
@@ -108,7 +108,7 @@ function cutter({ health = {}, pursue = "lose", savedKcal = 1500 } = {}) {
   t.programming = { priorities: ["muscle"], sex: "male", age: 38, trainingYears: 3, daysPerWeek: 4, sessionLength: 60 };
   ui.nutrition = null; ui.nutritionPlan = []; ui.nutritionAuto = null; ui.pdImportTried = true; ui.user = null;
   notice.textContent = "";
-  mem.set("endgamefitness.nutrition.v1.p1", JSON.stringify({ v: 2, settings: { ...N.defaultNutritionSettings(), pursue, skipBaseline: true, bodyFatPct: 30 }, log: {}, weights: [], wearable: [], customFoods: [],
+  mem.set("endgamefitness.nutrition.v1.p1", JSON.stringify({ v: 2, settings: { ...N.defaultNutritionSettings(), pursue, skipBaseline: true, bodyFatPct: 30, ...(goalWeightKg ? { goalWeightKg } : {}) }, log: {}, weights: [], wearable: [], customFoods: [],
     savedMeals: [{ name: "Big dinner", items: [{ name: "Pizza", grams: 600, kcal: savedKcal, protein: 60, fat: 70, carbs: 160, fiber: 8 }] }], sleep: [], daily: {}, health: { ...clearHealth, ...health }, plan: {}, body: [] }));
 }
 
@@ -158,4 +158,19 @@ test("no setbacks outside a deficit, or when the safety screen hides numbers", (
   actions.nutLogSaved({ dataset: { i: "0" } }); actions.nutLogSaved({ dataset: { i: "0" } });
   assert.doesNotMatch(notice.textContent, /set you back/, "an eating-disorder history gets no setback messages");
   assert.doesNotMatch(text(V.nutritionView()), /100% adherence/);
+});
+
+// ---- 8.18.0: a second date from the weigh-in trend ----
+test("with a goal weight, a new block says when the weigh-in trend will give a date", () => {
+  cutter({ goalWeightKg: 90 });
+  const t = text(V.nutritionView());
+  assert.match(t, /Based on 100% adherence/);
+  assert.match(t, /From \w{3} \d+, your weigh-in trend will also give a date for 198 lb\./, "90 kg read in pounds");
+});
+
+test("no trend line without a goal weight, or when the safety screen hides numbers", () => {
+  cutter();
+  assert.doesNotMatch(text(V.nutritionView()), /weigh-in trend/);
+  cutter({ goalWeightKg: 90, health: { edHistory: true } });
+  assert.doesNotMatch(text(V.nutritionView()), /weigh-in trend/);
 });
