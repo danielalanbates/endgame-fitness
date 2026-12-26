@@ -5,6 +5,15 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 26, 2026.
 
+## 2026-12-26: Opt-in in-depth training fatigue limiters and pause-position wording (8.20.0)
+
+- Settings: added opt-in **In-depth training** (`inDepthTraining`, default off) beneath **In-depth coaching** (`app.mjs`), synced via `account-sync.mjs` `port.settings`.
+- Post-exercise fatigue prompt: when enabled, folded `Done` cards for trackable strength lifts show one-tap **"What fatigued?"** buttons (target muscles, supporting muscles, forearms, lower back, breathing, core, plus **More…**), capturing the logged RIR or RPE (`fatigue-limiters.mjs`). The `limitForm` sheet groups muscles and lets players adjust the effort reached.
+- Backend programming hooks: `fatigue-limiters.mjs` drives `smart-planner.mjs` `ranked` (rotates away from repeatedly limited lifts and favors low-back-safe / lower-grip options), `program-generator.mjs` `volumeTargets` (0.9x for over-fatigued target groups, 1.1x for recurring synergist bottlenecks inside MRV caps; baseline `generateProgram` output unchanged so `MODEL_VERSION` stays `27`), `program-model.mjs` `prescribeFull` (rest, RIR, rep, set-trim, hold-set-bump adjustments with existing tip wording preserved), and `PM.refreshFatigue` on workout finish (`continueMeso: true`).
+- Persistence: `calendar.mjs` `partialDraft`, `account-sync.mjs` (`lim`/`lf` on `sessionsMeta.lifts`), and History detail keep fatigue records intact.
+- Pause wording: removed pause-second numbers in `tempo.mjs`, `speed-guide.mjs`, `views-train.mjs` (`pauseChip`), and `exercise-guides.mjs` in favor of **"Pause at the bottom"** / **"Pause at the top"**.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-26: Live workout polish, partly-done restore, bodyweight squat incline angles (8.19.0)
 
 - Live workout: clicking the final set's RIR/RPE rating (`finishRir`, `finishRpe`, `setRpe`, `exEffort`) also folds the exercise card (`e.closed = true`; `#excard-<id>` stays anchored; AMRAP untouched).

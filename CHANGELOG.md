@@ -5,6 +5,18 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.20.0] - 2026-12-26: Opt-in in-depth training fatigue limiters and pause-position wording
+
+### Added
+- Opt-in **In-depth training** setting (`t.settings.inDepthTraining`, default off) right under **In-depth coaching** in Settings, synced across devices in `account-sync.mjs`.
+- New pure module `Web/local-app/fatigue-limiters.mjs` (`canTrackFatigue`, `limiterOptions`, `classifyLimiter`, `exerciseRating`, `normalizeFatigue`, `formatFatigue`, `formatFatigueChip`, `analyzeFatigue`, `limiterPenalty`, `prescriptionAdjustment`, `fatigueChanges`), registered in `scripts/build-web.mjs` and `sw.js`.
+- Post-exercise **"What fatigued?"** quick-select pills on folded `Done` cards (plus upgraded `limitForm` sheet with grouped muscle choices and RIR/RPE effort selector) so opted-in players record which muscle or systemic bottleneck fatigued to the logged RIR or RPE.
+
+### Changed
+- Backend programming adaptation: `smart-planner.mjs` `ranked` deprioritizes lifts repeatedly limited by non-target bottlenecks and favors low-back-friendly / lower-grip variations when flagged; `program-generator.mjs` `volumeTargets` gently scales weekly sets (down `0.9x` for over-fatigued target groups, up `1.1x` for bottlenecking synergists, strictly inside MRV caps; default output with no fatigue data stays unchanged); `program-model.mjs` `prescribeFull` adapts rest, RIR, reps, set trims, and hold-set-bump rules immediately while preserving existing strap/belt/breathing tips; `refreshFatigue` rebuilds on workout completion with the mesocycle week kept (`continueMeso: true`).
+- Persistence & sync: `calendar.mjs` `partialDraft` and `account-sync.mjs` (`sessionsMeta.lifts` `lim`/`lf`, `port.settings.inDepthTraining`, `mergeCloudSessions`) preserve limiter and rating data; History detail displays `Fatigued: <muscle> (<rating>)`.
+- Pause wording: removed pause-second numbers from `tempo.mjs`, `speed-guide.mjs`, `views-train.mjs` (`pauseChip`), and `exercise-guides.mjs` dip/toes-to-bar cues so lifts simply say **"Pause at the bottom"** or **"Pause at the top"**.
+
 ## [8.19.0] - 2026-12-26: Auto-Done on final rating, prescribed RIR/RPE presets, no Close button, partly-done draft restore, bodyweight squat incline angles
 
 ### Changed
