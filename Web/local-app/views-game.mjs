@@ -87,6 +87,15 @@ export function playerProfile(id, badge, unit, fmtWeight) {
 }
 
 /** Last night's sleep, which is also a daily quest. The estimate learns from what is logged and from silence. Lives on Home. */
+/** 8.17.0 (GUI idea 3): the Home tile's one line for sleep. */
+export function sleepTile() {
+  const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
+  const nowD = new Date(), todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`;
+  const last = d.sleep.find(s => s.date === todayStr);
+  if (last) return { value: `${last.hours} h`, sub: "last night" };
+  const est = N.sleepEstimate([...d.sleep, ...d.wearable.filter(w => w.sleepHours).map(w => ({ date: w.date, hours: w.sleepHours, source: "wearable" }))], target, todayStr);
+  return est && est.known ? { value: `${est.hours} h`, sub: "a night" } : { value: "Log", sub: `aim for ${target} h` };
+}
 export function sleepQuestCard() {
   const d = loadNutrition(), target = d.settings.sleepTargetHours || 8;
   const nowD = new Date(), todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}-${String(nowD.getDate()).padStart(2, "0")}`; // local day, like the diary

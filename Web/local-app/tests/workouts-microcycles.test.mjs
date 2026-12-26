@@ -80,7 +80,7 @@ test("the Workouts page is wired to microcycles", () => {
   const v = src("views-train.mjs");
   assert.match(v, /data-act="browseCycle" data-d="-1"/, "◀ Previous microcycle");
   assert.match(v, /data-act="browseCycle" data-d="1"/, "Next microcycle ▶");
-  assert.match(v, /\$\{cycleNav\}\$\{dayPills\}/, "the bar sits above the day pills");
+  assert.match(v, /<div class="wk-week-head">\$\{cycleNav\}\$\{dayPills\}<\/div>/, "the bar and the day pills share one header (8.17.0)");
   assert.match(v, /plansFor\(t, e\.w, at[,)]/, "a future day shows that week's plan");
   assert.match(v, /RL\.stepDay\(/, "◀ ▶ cross into the next or previous microcycle");
   assert.match(v, /startable\(page\) \? `<button/, "a look ahead has no Start button (except the next workout)");

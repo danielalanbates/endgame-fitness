@@ -49,7 +49,7 @@ test("idea 8: the sub-tab strip fades at an edge with more pages past it", () =>
 });
 
 test("idea 15: sets x reps is a right-aligned pill on every exercise row", () => {
-  assert.match(css, /\.scheme-pill, \.wk-idle\.condensed \.scheme-pill \{ background: color-mix\(in srgb, var\(--accent\) 10%, transparent\);[^}]*border-radius: 10px;[^}]*text-align: right;[^}]*margin-left: auto;/);
+  assert.match(css, /\.scheme-pill, \.wk-idle\.condensed \.scheme-pill \{ background: color-mix\(in srgb, var\(--accent\) 10%, transparent\);[^}]*border-radius: var\(--r-m\);[^}]*text-align: right;[^}]*margin-left: auto;/);
   assert.ok((train.match(/class="scheme-pill"/g) || []).length >= 2, "plan rows and warm-ups");
   assert.match(src("today-card.mjs"), /class="scheme-pill"/, "the Today card");
 });

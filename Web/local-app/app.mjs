@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades, swipeCloses } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -18,7 +18,7 @@ import { updateBusy, showUpdateBar, updateBarHtml } from "./update-bar.mjs";
 import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
-import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
+import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard, sleepTile } from "./views-game.mjs";
 import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor } from "./views-train.mjs";
 import { todayModel, todayCardHtml } from "./today-card.mjs"; // Home's Today card: today's workout and one Start button (8.15.0)
 import { checkinSheets } from "./views-checkin.mjs";
@@ -30,7 +30,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, waterTile, weightTile, checkinTile, nutSheets, maybeSubscriptionFill } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -44,6 +44,8 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 // Mac/desktop sidebar order (Daniel 2026-12-19): Program, Nutrition, Goals together, then Coach and
 // Community above Quests; Equipment above Tools above Settings.
 const SIDE_SUB = {};
+// 8.17.0 (GUI idea 9): small headings in the Mac sidebar, keeping Daniel's order (2026-12-19) unchanged.
+const SIDE_HEAD = { workouts: "Plan", community: "Play", tools: "You" };
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
   ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workouts", "dumbbell", "var(--accent)"],
@@ -63,11 +65,13 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
   im.src = "./dragon-logo.webp";
   (im.decode ? im.decode() : Promise.resolve()).then(ready, ready);
 }
+// 8.17.0 (GUI idea 6): Progress sits with training, Quests and Achievements with Community; Nutrition stands alone (Daniel 2026-12-19 asked
+// for the Nutrition bottom tab; where the other three went under it was a thread's call).
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "coach", "tools"]],
-  ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition", "progress", "quests", "achievements"]],
-  ["community", "Community", "people", "var(--accent)", ["community"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "progress", "goals", "coach", "tools"]],
+  ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition"]],
+  ["community", "Community", "people", "var(--accent)", ["community", "quests", "achievements"]],
   ["settings", "Settings", "gear", "var(--accent)", ["settings", "equipment"]],
 ];
 const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
@@ -235,7 +239,7 @@ function finishOnboarding({ skipped = false } = {}) {
 // ---------- Shell ----------
 function sidebar() {
   const streak = cur() ? L.streakNow(store, cur().id).days : 0, week = L.workoutsThisWeek(T().sessions);
-  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.filter(([id]) => id !== "equipment").map(([id, label, , icon, color]) => `<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
+  return `<aside class="sidebar"><div class="side-brand"><img class="side-logo" src="./dragon-logo.webp" alt="" width="200" height="260"><b class="grad">Endgame Fitness</b></div><nav>${TABS.filter(([id]) => id !== "equipment").map(([id, label, , icon, color]) => `${SIDE_HEAD[id] ? `<div class="side-head" aria-hidden="true">${SIDE_HEAD[id]}</div>` : ""}<button class="pill ${SIDE_SUB[id] ? "sub" : ""} ${ui.tab === id ? "on" : ""}" style="--c:${color}" data-act="tab" data-tab="${id}"><span>${I(icon)}</span>${label}</button>`).join("")}</nav>
   <div class="side-foot"><div><span class="sf-ic" aria-hidden="true">${I("flame")}</span> ${streak} day streak</div><div class="green"><span class="sf-ic" aria-hidden="true">${I("bars")}</span> ${plural(week, "workout")} this week</div><div class="caption">${esc(statusText())}</div></div></aside>`;
 }
 function tabbar() {
@@ -344,10 +348,11 @@ function dashboardView() {
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
   </div><div class="dash-side">
   <div class="dash-fuel">${fuelCard()}</div>
-  <div class="dash-water">${waterCard()}</div>
-  <div class="dash-checkin">${checkinCard()}</div>
-  <div class="dash-sleep">${sleepQuestCard()}</div>
-  <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
+  ${homeTiles()}
+  <div class="dash-water${shut("water")}">${waterCard()}</div>
+  <div class="dash-checkin${shut("checkin")}">${checkinCard()}</div>
+  <div class="dash-sleep${shut("sleep")}">${sleepQuestCard()}</div>
+  <div class="dash-weight">${weeklyCheckinCard()}<div class="${shut("weight").trim()}">${weightCard()}</div></div>
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
   <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
     <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
@@ -355,6 +360,14 @@ function dashboardView() {
   </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
   </div></div>
   </div>`;
+}
+/** 8.17.0 (GUI idea 3): water, check-in, sleep and weight as one row of tap tiles; a tap opens that one card under the row. */
+const HOME_TILES = [["water", "drop", "Water", () => waterTile()], ["checkin", "check", "Check-in", () => checkinTile()], ["sleep", "moon", "Sleep", () => sleepTile()], ["weight", "scale", "Weight", () => weightTile()]];
+const shut = id => ui.homeTile === id ? " tile-open" : " tile-shut";
+function homeTiles() {
+  const tiles = HOME_TILES.map(([id, icon, label, get]) => [id, icon, label, get()]).filter(x => x[3]);
+  if (!tiles.length) return "";
+  return `<div class="dash-tiles" role="group" aria-label="Today's log">${tiles.map(([id, icon, label, v]) => `<button type="button" class="tile${ui.homeTile === id ? " on" : ""}" data-act="homeTile" data-tile="${id}" aria-expanded="${ui.homeTile === id}">${I(icon)}<small>${label}</small><b>${esc(v.value)}</b><small class="muted">${esc(v.sub)}</small>${v.pct != null ? `<i class="tile-bar"><i style="width:${v.pct}%"></i></i>` : ""}</button>`).join("")}</div>`;
 }
 /** "Today, 3:47 PM", "Yesterday, 7:10 AM", then "Tue, Dec 15" (with the year once it is not this one). */
 export function whenText(date, now = new Date()) {
@@ -600,6 +613,19 @@ function stripEdges(strip) {
   const f = stripFades(strip), nav = strip.parentElement;
   nav?.classList.toggle("fade-l", f.left); nav?.classList.toggle("fade-r", f.right);
 }
+/** 8.17.0 (GUI ideas 35, 36): a newly opened sheet slides up once (not on every redraw); on a phone, dragging its title bar down far or fast enough closes it. */
+let paintedSheet = null;
+function sheetFx() {
+  const name = ui.sheet?.name || null, sheet = document.querySelector(".sheet-wrap .sheet");
+  if (sheet && name !== paintedSheet) sheet.classList.add("sheet-in");
+  paintedSheet = sheet ? name : null;
+  const head = sheet?.querySelector(":scope > header"), x = head?.querySelector(".x");
+  if (!head || !x || !matchMedia("(max-width: 759px)").matches) return;
+  let y0 = null, t0 = 0, dy = 0;
+  head.addEventListener("touchstart", e => { if (sheet.scrollTop > 0) return; y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; sheet.style.transition = "none"; }, { passive: true });
+  head.addEventListener("touchmove", e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sheet.style.transform = dy ? `translateY(${dy}px)` : ""; }, { passive: true });
+  head.addEventListener("touchend", () => { if (y0 == null) return; const close = swipeCloses(dy, performance.now() - t0); y0 = null; sheet.style.transition = ""; sheet.style.transform = ""; if (close) x.click(); }, { passive: true });
+}
 function paint() {
   const root = document.getElementById("app");
   // The launch screen (a plain "loading" line, no logo: the dragon never flashes while the app starts) never changes once
@@ -624,6 +650,7 @@ function paint() {
   if (winY) window.scrollTo(0, winY);
   { const strip = document.querySelector(".subtabs-in"), on = strip?.querySelector(".on"); if (on) strip.scrollLeft = Math.max(0, on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2); // the open page's name is always readable in the strip
     if (strip) { const edges = () => stripEdges(strip); strip.onscroll = edges; edges(); } }
+  sheetFx();
   runAfterRender();
 }
 setRender(doRender);
@@ -641,6 +668,7 @@ Object.assign(actions, {
   },
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
+  homeTile(el) { ui.homeTile = ui.homeTile === el.dataset.tile ? null : el.dataset.tile; render(); },
   tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
   reloadApp() { location.reload(); },
   async installApp() { const r = await NV.promptInstall(); if (r === "accepted") note("Endgame Fitness is going on your home screen."); render(); },
