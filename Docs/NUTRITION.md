@@ -46,6 +46,19 @@ Daily import read unchanged. Seed foods: Kirkland Signature and Quest protein ba
 (1/4-cup servings), homemade peanut-butter cookie and hazelnut chocolate treat. Follow-ups: show the
 serving label on diary rows (entries would need to carry it), and per-serving custom foods.
 
+## End date at 100% adherence (8.14.0)
+
+| Piece | Rule |
+|---|---|
+| Module | `diet-adherence.mjs` (pure; tests in `tests/diet-adherence.test.mjs`): `dailyDeficit(v)`, `adherenceEnd(...)`, `setbackFromLog`, `daysText` |
+| Shown | Goal card on the Nutrition tab, loss and recomposition blocks only: "Ends {date}", "Based on 100% adherence", days added so far, today's overage |
+| After a log | Every logging action that adds calories to today (food, planned food, saved meal, whole plan, copied meal, swap in the log) appends "This will set you back X days, to the new date of Y." when the day goes further over target |
+| Per-day snapshot | `daily[date].goalKcal` and `daily[date].deficitKcal`, written by `dietToday()` in deficit blocks and synced with the day. A day with nothing saved uses today's figures |
+| Hidden | Gain and maintenance blocks, diet-break and time-off weeks, safety pauses, hidden numbers, and any safety verdict with `dailyNumber` or `streaks` off |
+| Formula | Rule A9 in [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md) |
+
+Possible next: show the date on the Home "Fuel for your goal" card; for a cut with a goal weight, also show when the goal weight is reached at the planned pace (an A8-bounded forecast, so it would need the 8-week horizon); let the coach read the setback.
+
 ## Choosing the block
 
 Body figures, best first: measured body fat; else an estimate from waist and height; else BMI (marked rough, and the

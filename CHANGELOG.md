@@ -5,7 +5,20 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [8.13.0] - 2026-12-25: Workouts saved as their own rows
+## [8.14.0] - 2026-12-26: The diet's end date, and what days over target cost
+
+Daniel, Dec 26: "I want the end date to be visible for the diet on the nutrition screen and it needs to say based on 100% adherence and it needs to say to the user after every time they log excessive calories, this will set you back x days to the new date of y".
+
+### Added
+- In a fat-loss or recomposition block, the Nutrition tab's goal card shows when the block ends ("Ends Tue, Mar 23, 2027"), with the line "Based on 100% adherence: every day from here at your calorie target."
+- Every log that takes the day over its calorie target says what it cost: "This will set you back 1.5 days, to the new date of Sat, Mar 20, 2027." It applies to logging a food, a planned food, a saved meal, the whole plan, a meal copied from yesterday, and a swap in the day's log. When a small overage leaves the rounded date where it was, it says so.
+- The goal card also says how many days the days over target have added so far, and what today's overage costs.
+
+### How it is worked out
+- The block's planned deficit is days × the daily deficit (energy use minus the week's average target). Calories over a day's target cancel part of it, so the block needs that many more days: calories over ÷ daily deficit. The end date is the block's planned last day plus those days, rounded to whole days. Each day counts against the target and deficit it had on that day, kept with the day.
+- Nothing changes for gain or maintenance blocks, in diet-break and time-off weeks, or when numbers are hidden. People whose health answers turn off numbers or streaks never see setbacks.
+
+
 
 Item 2 of the 8.4.0 backend list ("workouts as rows"). Daniel, Dec 25: "you can't do it here?", when asked whether to build it here or leave it to his Mac session.
 

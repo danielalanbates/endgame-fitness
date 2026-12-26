@@ -3,7 +3,18 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://endgamefitness.app/ · Support: help@batesai.org
 
-Updated December 24, 2026.
+Updated December 26, 2026.
+
+## 2026-12-26: The diet's end date and setback days (8.14.0)
+
+- Daniel (Dec 26): "I want the end date to be visible for the diet on the nutrition screen and it needs to say based on 100% adherence and it needs to say to the user after every time they log excessive calories, this will set you back x days to the new date of y".
+- "The diet's end date" is read as the current block's planned last day (`roadmap[0].end`, already shown in the caption as "to {date}"), because blocks are how this app runs a diet. Loss and recomposition only: over-target calories don't set back a gain or a maintenance block.
+- `diet-adherence.mjs`: `dailyDeficit(v)` = `tdee.kcal − weekTargets.kcal`, 0 outside deficit weeks. `adherenceEnd({ log, daily, block, today, now })` sums `(day kcal − day goal) ÷ day deficit` over logged block days up to today; end = planned + round(sum). `setbackFromLog(before, after)` gives one log's days and whether the rounded date moved. Rule A9 in Docs/NUTRITION_SCIENCE.md.
+- `views-nutrition.mjs`: `markDayGoal` keeps today's goal and deficit in `daily[today]` (synced per day) so a later change of target doesn't rewrite past days; `endDateLine` on the goal card; `setbackNote` appended to the notice in `nutLog`, `nutLogPlan`, `nutLogSaved`, `nutLogDay`, `nutCopyDay` and `nutSwapPick` (log rows). `setbacksOn` hides it all where numbers are hidden or the safety verdict turns streaks off. `style.css` `.nut-end` (cache hash updated).
+- My calls, Daniel's to overrule: under-target days don't pull the date forward; dates round to the nearest day; days logged before 8.14.0 use today's target and deficit.
+- Guards: `tests/diet-adherence.test.mjs` (13).
+- Checked: `npm test` all pass.
+- Not checked: a real phone; how the longer notice reads on a small screen.
 
 ## 2026-12-25: Workouts saved as their own rows (8.13.0)
 
