@@ -10,6 +10,7 @@ import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as CK from "./checkins.mjs";
 import { cleanPartialDraft } from "./calendar.mjs";
+import { normalizeFatigue } from "./fatigue-limiters.mjs";
 import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
 import { normalizeName, inferTracking } from "./plan-text.mjs";
@@ -207,6 +208,11 @@ export function mapLegacySessions(p) {
       if (Number(m.eff) > 0) e.effort = Math.max(1, Math.min(10, Math.round(Number(m.eff))));
       if (typeof m.note === "string" && m.note) e.note = m.note.slice(0, 120);
       if (Number(m.box) > 0) e.boxIn = Math.round(Number(m.box) * 10) / 10;
+      if (typeof m.lim === "string" && m.lim) e.limiter = m.lim.slice(0, 40);
+      if (isObj(m.lf) || typeof m.lim === "string") {
+        const nf = normalizeFatigue(isObj(m.lf) ? { muscle: m.lim || m.lf.mu, mode: m.lf.m === "rpe" ? "rpe" : m.lf.m === "rir" ? "rir" : null, value: m.lf.v, rir: m.lf.r, role: m.lf.ro } : null, m.lim);
+        if (nf) { e.fatigue = nf; if (!e.limiter) e.limiter = nf.muscle; }
+      }
       if (Array.isArray(m.as)) for (const [k, v] of m.as) if (e.sets[k] && Number(v) > 0) e.sets[k].assistLb = Number(v);
       if (m.x === "myo" || m.x === "restpause") Object.assign(e, { protocol: m.x, activation: Number(m.a) || null });
       if (isObj(m.w) && Number(m.w.tm) > 0 && Array.isArray(m.w.reps)) e.wave = { tm: Number(m.w.tm), week: Number(m.w.week) || 0, reps: m.w.reps.map(Number).filter(r => r > 0) };
@@ -279,6 +285,7 @@ export function applyMapped(store, playerId, mapped) {
   if (avatar) g.avatar = avatar;
   if (typeof isPublic === "boolean") g.isPublic = isPublic;
   if (isObj(mapped.portMeta?.prefs)) t.prefs = mapped.portMeta.prefs;
+  if (typeof mapped.portMeta?.settings?.inDepthTraining === "boolean") t.settings = { ...(t.settings || {}), inDepthTraining: mapped.portMeta.settings.inDepthTraining };
   if (Array.isArray(mapped.portMeta?.deletedSessions)) t.deletedSessions = [...mapped.portMeta.deletedSessions];
   const restoredWeighins = cleanWeighins(mapped.portMeta?.weighins);
   if (restoredWeighins.length) t.weighins = restoredWeighins;
@@ -342,6 +349,7 @@ export function adoptAnswers(store, playerId, mapped) {
   if (cosmetic !== undefined) g.cosmetic = cosmetic;
   if (avatar) g.avatar = avatar;
   if (typeof isPublic === "boolean") g.isPublic = isPublic;
+  if (typeof mapped.portMeta?.settings?.inDepthTraining === "boolean") t.settings = { ...(t.settings || {}), inDepthTraining: mapped.portMeta.settings.inDepthTraining };
   return true;
 }
 
@@ -399,6 +407,8 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
             if (!le || le.name !== ce.name) return;
             if (ce.effort == null && le.effort > 0) ce.effort = le.effort;
             if (!ce.note && le.note) ce.note = le.note;
+            if (!ce.limiter && le.limiter) ce.limiter = le.limiter;
+            if (!ce.fatigue && le.fatigue) ce.fatigue = le.fatigue;
             (ce.sets || []).forEach((cs, si) => { if (cs.rpe == null && le.sets?.[si]?.rpe != null) cs.rpe = le.sets[si].rpe; });
           });
         }
@@ -567,6 +577,8 @@ export function exportAnswers(store, playerId) {
         ...(Number(e.effort) > 0 ? { eff: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
         ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
         ...(Number(e.boxIn) > 0 ? { box: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
+        ...(e.limiter ? { lim: String(e.limiter).slice(0, 40) } : {}),
+        ...((nf => (nf ? { lf: { ...(nf.mode ? { m: nf.mode, v: nf.value } : {}), ...(nf.rir != null ? { r: nf.rir } : {}), ...(nf.role ? { ro: nf.role } : {}) } } : {}))(normalizeFatigue(e.fatigue, e.limiter))),
         ...(e.wave?.tm > 0 ? { w: { tm: Math.round(e.wave.tm * 10) / 10, week: e.wave.week, reps: (e.wave.reps || []).slice(0, 10) } } : {}) }));
     sessionsMeta[s.id] = {
       clientRev: s.clientRev || 1,
@@ -598,6 +610,7 @@ export function exportAnswers(store, playerId) {
     game: Object.fromEntries(pick.filter(k => g[k] != null).map(k => [k, g[k]])),
     progress: progressOf(g),
     ...(t.prefs ? { prefs: t.prefs } : {}),
+    ...(typeof t.settings?.inDepthTraining === "boolean" ? { settings: { inDepthTraining: t.settings.inDepthTraining } } : {}),
     ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
     ...(deletedSessions.length ? { deletedSessions } : {}),
     ...(weighins.length ? { weighins } : {}),

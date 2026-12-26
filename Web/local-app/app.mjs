@@ -34,6 +34,7 @@ import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearab
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
+import * as FL from "./fatigue-limiters.mjs";
 import * as JOY from "./joy.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
@@ -449,7 +450,9 @@ function settingsView() {
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   <p class="caption">Change one exercise's timer in its menu (the three dots) during a workout.</p></section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
-  <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p></section>
+  <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p>
+  <label class="toggle"><span>In-depth training</span><input type="checkbox" name="inDepthTraining" ${s.inDepthTraining ? "checked" : ""} data-change="setting"></label>
+  <p class="caption">After each exercise, asks which muscle group fatigued to your RIR or RPE. Your choices guide future exercises, sets, reps, and rest.</p></section>
   <section class="card form"><h3>Injury and pain</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">See or cancel injury protection in the guide. To log pain, open an exercise's menu (the three dots) during a workout.</p></section>
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
@@ -720,11 +723,38 @@ Object.assign(actions, {
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); saveSoon(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   logPain(el) { const ei = Number(el.dataset.ei), e = T().active?.exercises?.[ei]; if (e) openSheet("logPain", { exercise: e.baseName || e.name, ei }); }, // from a workout: "during this exercise" is the default and the exercise (and later ones that load the joint) are skipped or swapped
   limitEx(el) { const ei = Number(el.dataset.ei); if (T().active?.exercises?.[ei]) openSheet("limitForm", { ei }); },
+  quickLimiter(el) {
+    const ei = Number(el.dataset.ei), e = Number.isInteger(ei) ? T().active?.exercises?.[ei] : null; if (!e) return;
+    const muscle = el.dataset.muscle || "";
+    if (!muscle) return;
+    const cls = FL.classifyLimiter(muscle, e);
+    const rating = FL.exerciseRating(e);
+    e.limiter = muscle;
+    e.fatigue = FL.normalizeFatigue({ muscle, ...(rating || {}), role: cls.role, target: cls.role === "target" }, muscle);
+    persist(); render();
+    note(`Logged: ${FL.formatFatigue(e.fatigue, e.limiter)}.`);
+  },
   saveLimiter() {
     const ei = ui.sheet?.ei, e = Number.isInteger(ei) ? T().active?.exercises?.[ei] : null; if (!e) return;
     const v = val("limiter") || "";
-    if (v) e.limiter = v; else delete e.limiter;
-    persist(); closeSheet(); note(v ? "Logged. The program will suggest a fix next time — nothing changes today." : "Cleared.");
+    if (v) {
+      const cls = FL.classifyLimiter(v, e);
+      const rawEff = val("limiterEffort") || "";
+      let rating = FL.exerciseRating(e);
+      if (rawEff.startsWith("rir:")) {
+        const n = Math.max(0, Math.min(5, Math.round(Number(rawEff.slice(4)))));
+        if (Number.isFinite(n)) rating = { mode: "rir", value: n, rir: n };
+      } else if (rawEff.startsWith("rpe:")) {
+        const n = Math.max(5, Math.min(10, Math.round(Number(rawEff.slice(4)))));
+        if (Number.isFinite(n)) rating = { mode: "rpe", value: n, rir: Math.max(0, Math.min(5, 10 - n)) };
+      }
+      e.limiter = v;
+      e.fatigue = FL.normalizeFatigue({ muscle: v, ...(rating || {}), role: cls.role, target: cls.role === "target" }, v);
+    } else {
+      delete e.limiter;
+      delete e.fatigue;
+    }
+    persist(); closeSheet(); note(v ? `Logged: ${FL.formatFatigue(e.fatigue, e.limiter)}. Future workouts will adapt from this.` : "Cleared.");
   },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
@@ -805,6 +835,7 @@ const changes = {
     const s = T().settings; s[el.name] = el.type === "checkbox" ? el.checked : Math.max(0, Number(el.value) || 0); persist();
     if (el.name === "bgAlerts" && el.checked) askForAlerts(); // the phone's own permission question, from this tap (7.58.0)
     if (el.name === "keepAwake" || el.name === "deepCoaching") render();
+    if (el.name === "inDepthTraining") { if (el.checked) PM.refreshFatigue(T()); saveSoon(); render(); }
   },
   isPublic(el) { G().isPublic = el.checked; saveAnswersToAccount(); }, // the board reads it from the account, so it has to get there
   avColor(el) { if (G().avatar) { G().avatar.skinColor = el.value; G().avatar = AV.evolved(G().avatar, G().level, G().totalVolume); persist(); render(); } },

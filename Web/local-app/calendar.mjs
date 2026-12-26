@@ -143,12 +143,23 @@ function cleanDraftSet(s) {
  * ratings, notes, box height, assist tension, effort, limiter, safety) so "Save as partly done" remembers them
  * for History and restores them when the player taps "Finish the Rest".
  */
+function cleanFatigue(raw) {
+  if (!raw || typeof raw !== "object" || !raw.muscle) return null;
+  const muscle = String(raw.muscle).trim().slice(0, 40);
+  if (!muscle) return null;
+  const mode = raw.mode === "rpe" ? "rpe" : raw.mode === "rir" ? "rir" : null;
+  const value = raw.value != null && Number.isFinite(Number(raw.value)) ? Math.max(0, Math.min(10, Math.round(Number(raw.value)))) : null;
+  const rir = raw.rir != null && Number.isFinite(Number(raw.rir)) ? Math.max(0, Math.min(5, Math.round(Number(raw.rir)))) : null;
+  const role = raw.role === "target" || raw.role === "secondary" || raw.role === "systemic" ? raw.role : null;
+  return { muscle, ...(mode && value != null ? { mode, value } : {}), ...(rir != null ? { rir } : {}), ...(role ? { role } : {}) };
+}
 export function snapshotPartialDraft(exercises) {
   const out = [];
   for (const e of exercises || []) {
     if (!e || e.skipped || out.length >= 25) continue;
     const openSets = (e.sets || []).filter(s => !s?.completed).map(cleanDraftSet).filter(Boolean).slice(0, 12);
-    const hasMeta = e.effort > 0 || (e.note && String(e.note).trim()) || e.boxIn > 0 || e.limiter || (e.safety && e.safety.length) || e.metric;
+    const fatigue = cleanFatigue(e.fatigue);
+    const hasMeta = e.effort > 0 || (e.note && String(e.note).trim()) || e.boxIn > 0 || e.limiter || fatigue || (e.safety && e.safety.length) || e.metric;
     if (!openSets.length && !hasMeta) continue;
     out.push({
       name: String(e.name || "").slice(0, 120),
@@ -163,6 +174,7 @@ export function snapshotPartialDraft(exercises) {
       ...(e.assistFrom ? { assistFrom: String(e.assistFrom).slice(0, 16) } : {}),
       ...(e.metric ? { metric: String(e.metric).slice(0, 20) } : {}),
       ...(e.limiter ? { limiter: String(e.limiter).slice(0, 40) } : {}),
+      ...(fatigue ? { fatigue } : {}),
       ...(Array.isArray(e.safety) && e.safety.length ? { safety: e.safety.map(x => String(x).slice(0, 32)).slice(0, 10) } : {}),
       sets: openSets,
     });
@@ -172,22 +184,26 @@ export function snapshotPartialDraft(exercises) {
 /** Validate/sanitize a partialDraft coming back from sync/storage. */
 export function cleanPartialDraft(raw) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.exercises)) return null;
-  const exercises = raw.exercises.filter(e => e && typeof e === "object" && e.name).slice(0, 25).map(e => ({
-    name: String(e.name).slice(0, 120),
-    ...(e.baseName ? { baseName: String(e.baseName).slice(0, 120) } : {}),
-    ...(e.swappedFrom ? { swappedFrom: String(e.swappedFrom).slice(0, 120) } : {}),
-    ...(e.key ? { key: String(e.key).slice(0, 120) } : {}),
-    ...(e.tracking ? { tracking: String(e.tracking).slice(0, 20) } : {}),
-    ...(Number.isFinite(Number(e.targetRir)) ? { targetRir: Math.max(0, Math.min(5, Math.round(Number(e.targetRir)))) } : {}),
-    ...(Number(e.effort) > 0 ? { effort: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
-    ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
-    ...(Number(e.boxIn) > 0 ? { boxIn: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
-    ...(e.assistFrom ? { assistFrom: String(e.assistFrom).slice(0, 16) } : {}),
-    ...(e.metric ? { metric: String(e.metric).slice(0, 20) } : {}),
-    ...(e.limiter ? { limiter: String(e.limiter).slice(0, 40) } : {}),
-    ...(Array.isArray(e.safety) && e.safety.length ? { safety: e.safety.map(x => String(x).slice(0, 32)).slice(0, 10) } : {}),
-    sets: (Array.isArray(e.sets) ? e.sets : []).map(cleanDraftSet).filter(Boolean).slice(0, 12),
-  })).filter(e => e.sets.length || e.effort > 0 || e.note || e.boxIn > 0 || e.limiter || e.safety?.length || e.metric);
+  const exercises = raw.exercises.filter(e => e && typeof e === "object" && e.name).slice(0, 25).map(e => {
+    const fatigue = cleanFatigue(e.fatigue);
+    return {
+      name: String(e.name).slice(0, 120),
+      ...(e.baseName ? { baseName: String(e.baseName).slice(0, 120) } : {}),
+      ...(e.swappedFrom ? { swappedFrom: String(e.swappedFrom).slice(0, 120) } : {}),
+      ...(e.key ? { key: String(e.key).slice(0, 120) } : {}),
+      ...(e.tracking ? { tracking: String(e.tracking).slice(0, 20) } : {}),
+      ...(Number.isFinite(Number(e.targetRir)) ? { targetRir: Math.max(0, Math.min(5, Math.round(Number(e.targetRir)))) } : {}),
+      ...(Number(e.effort) > 0 ? { effort: Math.max(1, Math.min(10, Math.round(Number(e.effort)))) } : {}),
+      ...(e.note ? { note: String(e.note).slice(0, 120) } : {}),
+      ...(Number(e.boxIn) > 0 ? { boxIn: Math.round(Number(e.boxIn) * 10) / 10 } : {}),
+      ...(e.assistFrom ? { assistFrom: String(e.assistFrom).slice(0, 16) } : {}),
+      ...(e.metric ? { metric: String(e.metric).slice(0, 20) } : {}),
+      ...(e.limiter ? { limiter: String(e.limiter).slice(0, 40) } : {}),
+      ...(fatigue ? { fatigue } : {}),
+      ...(Array.isArray(e.safety) && e.safety.length ? { safety: e.safety.map(x => String(x).slice(0, 32)).slice(0, 10) } : {}),
+      sets: (Array.isArray(e.sets) ? e.sets : []).map(cleanDraftSet).filter(Boolean).slice(0, 12),
+    };
+  }).filter(e => e.sets.length || e.effort > 0 || e.note || e.boxIn > 0 || e.limiter || e.fatigue || e.safety?.length || e.metric);
   if (!exercises.length) return null;
   return { exercises, savedAt: Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0 };
 }
@@ -215,6 +231,7 @@ export function applyPartialDraft(exercises, draft) {
     if (d.assistFrom) ex.assistFrom = d.assistFrom;
     if (d.metric) ex.metric = d.metric;
     if (d.limiter) ex.limiter = d.limiter;
+    if (d.fatigue) ex.fatigue = { ...d.fatigue };
     if (d.safety?.length) ex.safety = [...d.safety];
     if (d.sets.length) {
       d.sets.forEach((ds, i) => {

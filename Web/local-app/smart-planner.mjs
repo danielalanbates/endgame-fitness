@@ -8,6 +8,7 @@ import { LANDMARKS } from "./smart-coach.mjs";
 import * as J from "./joints.mjs";
 import { painKey } from "./pain-rules.mjs";
 import * as CM from "./cardio-modality.mjs";
+import { limiterPenalty } from "./fatigue-limiters.mjs";
 
 export const VERSION = 3;
 export const COMPOUND = new Set(["squat", "hinge", "lunge", "hPush", "vPush", "hPull", "vPull"]);
@@ -225,6 +226,7 @@ export function makeCtx(config) {
     painAreas: Array.isArray(c.painAreas) ? [...c.painAreas] : [], // the areas those stops cover: warm-ups route around them and add extra prep
     goalId: c.goalId || null, age: Number.isFinite(c.age) ? c.age : null, // cardio-modality.mjs: the pursuit goal decides which activity the cardio uses; age gives an estimated heart-rate band
     modalityDay: c.modalityDay || null, // cardio-modality.mjs daysAround(): the leg training around this day and its place in the week's cardio
+    fatigue: c.fatigue && !c.fatigue.empty ? c.fatigue : null, // fatigue-limiters.mjs: opt-in in-depth training limiters
   };
 }
 /** Ticked injuries plus the areas a pain log stops: what warm-ups, drills, cardio choice and intervals stay away from. */
@@ -339,6 +341,10 @@ export function ranked(q, ctx, intensity, used) {
     const sa = disjoint(a.safeFor, ctx.injuries) ? 1 : 0, sb = disjoint(b.safeFor, ctx.injuries) ? 1 : 0;
     if (sa !== sb) return sa - sb;
     if (lon && a.longevity !== b.longevity) return b.longevity - a.longevity;
+    if (ctx.fatigue) {
+      const fa = limiterPenalty(a, ctx.fatigue, intensity), fb = limiterPenalty(b, ctx.fatigue, intensity);
+      if (fa !== fb) return fa - fb;
+    }
     // Rotate: an exercise not yet used this week beats a repeat; under joint care the lower joint stress wins next.
     if (seen(a) !== seen(b)) return seen(a) - seen(b);
     if (care) { const pa = J.peakStress(a), pb = J.peakStress(b); if (Math.abs(pa - pb) >= 0.25) return pa - pb; }

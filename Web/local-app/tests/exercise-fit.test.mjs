@@ -58,10 +58,12 @@ test("a swapped-in or added movement gets a reason too", () => {
 
 test("how to move: pause or not, and whether to stop or keep going when it breaks", () => {
   const paused = tempoLine({ name: "Barbell Bench Press", kind: "lift", reps: "8-12" }, { pause: true });
-  assert.match(paused, /^Pause: hold for one second at the bottom/);
+  assert.match(paused, /^Pause at the bottom of every rep/);
+  assert.doesNotMatch(paused, /\b(one|two|1|2)[-\s]*second/i);
   assert.match(paused, /finish the set/); assert.match(paused, /stop and take about 10% off/);
-  assert.match(tempoLine({ name: "Seated Cable Rows", kind: "lift", reps: "10" }, { pause: true }), /squeezed at the end of every rep/);
-  assert.match(tempoLine({ name: "Deadlifts", kind: "lift", reps: "5" }, { pause: true }), /settle on the floor/);
+  assert.match(tempoLine({ name: "Seated Cable Rows", kind: "lift", reps: "10" }, { pause: true }), /^Pause at the top of every rep/);
+  assert.match(tempoLine({ name: "Deadlifts", kind: "lift", reps: "5" }, { pause: true }), /^Pause at the bottom: let the weight settle on the floor/);
+  assert.match(tempoLine({ name: "Barbell Box Squats", kind: "lift", reps: "5" }, { pause: true }), /^Pause at the bottom: sit fully on the box/);
   const plain = tempoLine({ name: "Back Squats", kind: "lift", reps: "8-10" }, { pause: false });
   assert.match(plain, /^No pause\./); assert.match(plain, /stop/);
   assert.match(tempoLine({ name: "Power Clean", kind: "power", reps: "3" }, { pause: false }), /stop the set there/);

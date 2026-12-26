@@ -39,6 +39,9 @@ test("speed follows what the movement is for", () => {
   assert.equal(label("Plank"), "Hold");
   assert.equal(label({ name: "Dead Hang", tracking: "timed" }), "Hold");
   assert.equal(label({ name: "Back Squats", pause: true }), "Slow");
+  assert.match(TP.speedOf({ name: "Back Squats", pause: true }).line, /pause at the bottom/i);
+  assert.match(TP.speedOf({ name: "Seated Cable Rows", pause: true }).line, /pause at the top/i);
+  assert.doesNotMatch(TP.speedOf({ name: "Back Squats", pause: true }).line, /\b\d+[-\s]*second/i);
   assert.equal(label("Warm-up: Cat-Cow"), "Slow");
   assert.equal(label({ name: "Warm-up: Ramp-up Sets for Clean and Jerk", ramp: true }), "Medium");
   assert.equal(label("Rehab: Banded External Rotation"), "Slow");

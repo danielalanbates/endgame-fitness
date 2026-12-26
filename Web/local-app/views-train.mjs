@@ -43,6 +43,8 @@ import * as MC from "./manual-credit.mjs";
 import * as LD from "./ladders.mjs";
 import * as VR from "./variants.mjs"; // dumbbell, kettlebell and odd-object versions of power movements (variants.mjs) // easier and harder rungs of bodyweight and skill moves (ladders.mjs)
 import * as SPD from "./speed-guide.mjs"; // how fast to move on every exercise, in one plain line (speed-guide.mjs)
+import * as TP from "./tempo.mjs";
+import * as FL from "./fatigue-limiters.mjs";
 import * as BA from "./body-angle.mjs"; // which exercises log an angle (body-angle.mjs)
 import * as RP from "./ramp.mjs"; // ramp-up warm-up sets with weights, placed above their lift (ramp.mjs)
 import * as PP from "./pain-plan.mjs"; // area and pain-kind names for the pain sheet
@@ -306,6 +308,8 @@ export function startScheduled(w) {
         if (p.superset) ex.superset = p.superset; // a superset label or true: no rest between the partners (rest-timer.mjs)
         const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
         ex.sets = rx.sets; ex.coachNote = rx.note;
+        if (rx.restDelta > 0) ex.restSec = Math.min(240, (ex.restSec || 90) + rx.restDelta);
+        if (rx.rirDelta > 0) ex.targetRir = Math.min(5, (ex.targetRir ?? 2) + rx.rirDelta);
         ex.sets.forEach((x, i) => { if (x.angle == null) x.angle = (lastSets[i] || lastSets[lastSets.length - 1])?.angle ?? null; }); // the logged angle sticks
       } else {
         if (p.rir != null) ex.targetRir = p.rir;
@@ -458,8 +462,8 @@ function putBack(a, ei, ex, replace) {
 }
 /** The ⋯ menu entries every exercise card shares: Skip, Note, Move, Remove. */
 function menuTail(e, ei) {
-  const limitable = e.tracking === "weighted" || e.tracking === "bodyweight";
-  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${limitable ? `<button data-act="limitEx" data-ei="${ei}">What gave out…</button>` : ""}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
+  const limitable = FL.canTrackFatigue(e);
+  return `<button data-act="skipEx" data-ei="${ei}">Skip Exercise</button>${limitable ? `<button data-act="limitEx" data-ei="${ei}">What fatigued…</button>` : ""}<button data-act="moveEx" data-ei="${ei}" data-d="-1">Move Up</button><button data-act="moveEx" data-ei="${ei}" data-d="1">Move Down</button><button data-act="removeEx" data-ei="${ei}" class="danger">Remove Exercise</button>`;
 }
 /** Setup fields under an exercise's title: the box height (box work) and a short note, on every exercise. The note
  *  carries over from last time on its own (setup.mjs remembers it at save and restores it on a fresh card). */
@@ -504,7 +508,14 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     const n = e.sets.filter(x => x.completed).length;
     if (e.skipped) return `<section class="card ex closed skipped" id="excard-${e.id}"><div class="row-between"><div class="ex-closed-line"><b>${esc(e.name)}</b><small>Skipped${e.skipReason === "pain" ? " because of pain" : e.skipReason === "injury" ? " because of your injury" : e.skipReason === "conditions" ? " for how you feel today" : ""}. It is not counted. You can undo this.</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Undo skip</button></div></section>`;
     const bits = [`${n} set${n === 1 ? "" : "s"} logged`, ...(CL.logsDistance(e) && CL.exerciseSummary(e, u) ? [esc(CL.exerciseSummary(e, u))] : []), ...(timed ? [] : n ? [e.sets.filter(x => x.completed).map(x => BA.isBoxSquatMove(e) && !x.weight ? `${x.reps} reps${(x.boxIn ?? e.boxIn) > 0 ? ` @${SU.boxDisplay(x.boxIn ?? e.boxIn, u)}${u === "kg" ? "cm" : "in"}` : ""}` : BA.isBodyweightSquat(e) && !x.weight ? `${x.reps} reps${x.angle != null ? ` @${x.angle}°` : ""}` : (assisted && x.assistLb ? `−${disp(x.assistLb)} ${u} tension` : !assisted && e.implement === "band" && x.weight ? `${disp(x.weight)} ${u} tension` : disp(x.weight)) + `×${x.reps}`).join(", ")] : []), ...(e.boxIn > 0 && !BA.isBoxSquatMove(e) ? [`${SU.boxDisplay(e.boxIn, u)} ${u === "kg" ? "cm" : "in"} box`] : []), ...(e.note ? [esc(e.note)] : [])];
-    return `<section class="card ex closed" id="excard-${e.id}"><div class="row-between"><div class="ex-closed-line"><b><span class="tag green">Done</span> ${esc(shown)}</b><small>${bits.join(" · ")}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div></section>`;
+    const inDepth = !!T().settings?.inDepthTraining && FL.canTrackFatigue(e);
+    const fatText = FL.formatFatigueChip(e.fatigue, e.limiter);
+    const fatPrompt = inDepth
+      ? (fatText
+        ? `<div class="row-wrap"><span class="chip hint">${esc(fatText)}</span><button type="button" class="linkish" data-act="limitEx" data-ei="${ei}">Change</button></div>`
+        : `<div class="row-wrap"><small class="caption">What fatigued${(() => { const rt = FL.exerciseRating(e); return rt ? ` (${rt.mode === "rir" ? `${rt.value} RIR` : `RPE ${rt.value}`})` : ""; })()}?</small>${FL.limiterOptions(e).slice(0, 5).map(o => `<button type="button" class="btn sm" data-act="quickLimiter" data-ei="${ei}" data-muscle="${esc(o.id)}">${esc(o.label)}</button>`).join("")}<button type="button" class="btn sm" data-act="limitEx" data-ei="${ei}">More…</button></div>`)
+      : (fatText ? `<div class="row-wrap"><span class="chip hint">${esc(fatText)}</span></div>` : "");
+    return `<section class="card ex closed" id="excard-${e.id}"><div class="row-between"><div class="ex-closed-line"><b><span class="tag green">Done</span> ${esc(shown)}</b><small>${bits.join(" · ")}</small></div><button class="btn sm" data-act="reopenEx" data-ei="${ei}">Edit</button></div>${fatPrompt}</section>`;
   }
   if (e.kind === "metcon") return metconCard(e, ei);
   const howTo = `<button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button>`;
@@ -514,9 +525,9 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   }
   const goal = EF.targetText(e), restText = e.restSec ? `rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : "";
   const targetChip = goal ? `<span class="chip hint">Target: ${[goal, restText].filter(Boolean).join(" · ")}</span>` : "";
-  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint">Pause each rep</span>` : "";
+  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint">Pause at the ${TP.pausePosition(e.baseName || e.name)}</span>` : "";
   const speedChip = speedChipHtml(e);
-  const limitChip = e.limiter && !timed && !isWarm ? `<span class="chip hint">Gave out: ${esc(e.limiter.charAt(0).toUpperCase() + e.limiter.slice(1))}</span>` : "";
+  const limitChip = (e.fatigue || e.limiter) && !timed && !isWarm ? `<span class="chip hint">${esc(FL.formatFatigueChip(e.fatigue, e.limiter))}</span>` : "";
   const sugChip = sug && !e.coachNote && !assisted ? `<span class="chip hint">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
@@ -768,10 +779,15 @@ function finishSession(a) {
   session.xpEarned = res.xpGained || 0;
   if (t.customProgram) { // the program learns from what was added, skipped and substituted (engine-approved only)
     const lr = LN.learnFromWorkout(t.customProgram, a, t.prefs);
-    t.prefs = lr.prefs; res.learned = lr.notes;
+    t.prefs = lr.prefs; res.learned = [...(lr.notes || [])];
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
   t.active = null; ui.rest = null; NV.cancelAlert("rest"); // the finish celebration buzzes on its own (joy.mjs)
+  const fatNotes = PM.refreshFatigue(t, Date.now());
+  if (fatNotes.length) {
+    res.learned = [...(res.learned || []), ...fatNotes];
+    if (t.customProgram) { const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
+  }
   // A manual workout finishes a day only if its contents cover it (manual-credit.mjs).
   if (ui.library?.length) MC.settle(t, creditCtx());
   const credit = ui.library?.length ? MC.todayCredit(t, creditCtx()) : null;
@@ -1444,12 +1460,20 @@ export function trainSheets(s) {
   }
   if (s.name === "limitForm") {
     const e = T().active?.exercises?.[s.ei]; if (!e) return "";
-    const seen = new Set();
-    const opts = [...(e.primaryMuscles || []), "forearms", "lower back", "breathing"].filter(m => { const k = m.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-    const cap = m => m.charAt(0).toUpperCase() + m.slice(1);
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>What gave out first?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-      <p class="caption">Next time you do ${esc(e.name)}, you'll get a tip for this.</p>
-      <label class="field">Muscle<select name="limiter"><option value="">Nothing — clear it</option>${opts.map(m => `<option value="${esc(m)}" ${e.limiter === m ? "selected" : ""}>${esc(cap(m))}</option>`).join("")}</select></label>
+    const opts = FL.limiterOptions(e);
+    const curLim = e.fatigue?.muscle || e.limiter || "";
+    const rating = e.fatigue?.mode && e.fatigue?.value != null ? e.fatigue : FL.exerciseRating(e);
+    const effVal = rating ? `${rating.mode}:${rating.value}` : "";
+    const groupOf = r => opts.filter(o => o.role === r);
+    const optHtml = list => list.map(o => `<option value="${esc(o.id)}" ${curLim.toLowerCase() === o.id.toLowerCase() ? "selected" : ""}>${esc(o.label)}</option>`).join("");
+    const effOpts = [
+      ...Array.from({ length: 6 }, (_, i) => [`rir:${i}`, `${i} RIR`]),
+      ...Array.from({ length: 6 }, (_, i) => [`rpe:${i + 5}`, `RPE ${i + 5}`]),
+    ];
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>What fatigued?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+      <p class="caption">Pick the muscle group that hit your effort limit on ${esc(e.name)}. Future exercises, sets, reps, and rest adapt from this.</p>
+      <label class="field">Muscle or bottleneck<select name="limiter"><option value="">Nothing — clear it</option>${groupOf("target").length ? `<optgroup label="Target muscles">${optHtml(groupOf("target"))}</optgroup>` : ""}${groupOf("secondary").length ? `<optgroup label="Supporting muscles">${optHtml(groupOf("secondary"))}</optgroup>` : ""}${groupOf("systemic").length ? `<optgroup label="Other limiters">${optHtml(groupOf("systemic"))}</optgroup>` : ""}</select></label>
+      <label class="field">Effort reached<select name="limiterEffort"><option value="">Use logged set rating</option>${effOpts.map(([v, l]) => `<option value="${v}" ${effVal === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <button class="btn primary" data-act="saveLimiter">Save</button>
     </div></div>`;
   }
@@ -1497,7 +1521,7 @@ export function trainSheets(s) {
     };
     const draft = CAL.cleanPartialDraft(ses.partialDraft);
     const savedMore = draft?.exercises?.length ? `<h4>Saved for later</h4>${draft.exercises.map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${e.sets.length ? e.sets.map(x => esc(fmtSet(e, x))).join(", ") : ""}${e.effort > 0 ? `${e.sets.length ? " · " : ""}RPE ${e.effort}` : ""}${e.note ? ` · ${esc(e.note)}` : ""}</p>`).join("")}` : "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${CKV.checkinBlock(ses)}${ses.exercises.map(e => `<h4>${esc(e.name)}${e.effort > 0 ? ` <small class="muted">· RPE ${e.effort}</small>` : ""}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${esc(fmtSet(e, x))}</b></li>`).join("")}</ul>`).join("")}${savedMore}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${esc(ses.programName || "Workout")}</h2><button class="btn sm" data-act="closeSheet">Close</button></header><p class="caption">${new Date(ses.date).toLocaleString()}</p>${CKV.checkinBlock(ses)}${ses.exercises.map(e => `<h4>${esc(e.name)}${e.effort > 0 ? ` <small class="muted">· RPE ${e.effort}</small>` : ""}${e.fatigue || e.limiter ? ` <small class="muted">· ${esc(FL.formatFatigueChip(e.fatigue, e.limiter))}</small>` : ""}</h4><ul class="list">${e.sets.map((x, i) => `<li><span>${i + 1}</span><b>${esc(fmtSet(e, x))}</b></li>`).join("")}</ul>`).join("")}${savedMore}${ses.notes ? `<p class="muted">${esc(ses.notes)}</p>` : ""}<div class="row-end"><button class="btn" data-act="editSession" data-id="${ses.id}">Edit Workout</button><button class="btn danger" data-act="deleteSession" data-id="${ses.id}">Delete Workout</button></div></div></div>`;
   }
   if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {

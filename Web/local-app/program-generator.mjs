@@ -314,7 +314,7 @@ export function sexFactors(sex) {
 
 // ---------- Weekly targets ----------
 /** Blended weekly set range per group: Σ weight × SmartPlanner.targetRange(goal), then age/sex, capped at the adjusted MRV. */
-export function volumeTargets(answers, weights = priorityWeights(answers.priorities), cal) {
+export function volumeTargets(answers, weights = priorityWeights(answers.priorities), cal, fatigue = null) {
   const a = normalizeAnswers(answers), exp = experienceFor(yearsOf(a)), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const covered = coveredGroups(a.priorities[0]);
   const out = {};
@@ -329,7 +329,9 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     const mev = covered.includes(lm.group) ? lm.mev * tier.volume : 0;
     // Individual calibration (WORLD_CLASS_GAPS Objective 2): the user's own response scales the population
     // targets. MRV caps and MEV floors stay population — safety limits are not personalized.
-    const f = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
+    const calF = Number(cal?.[lm.group]?.factor ?? cal?.[lm.group] ?? 1) || 1;
+    const fatF = Number(fatigue?.byGroup?.[lm.group]?.volumeFactor ?? 1) || 1;
+    const f = calF * fatF;
     hi = Math.min(cap, Math.max(hi * tier.volume * sx.volumeHi * f * (focus ? 1.5 : 1), mev + 2));
     // All-out (Daniel, 2026-12-19): weekly volume targets sit at the MRV caps — the maximum recoverable workload.
     if (a.intensity === "allOut" || a.intensity === "maxTraining") hi = cap;
@@ -790,15 +792,16 @@ export function generateProgram(answers, opts = {}) {
   }
   return program;
 }
-function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [], rehab = {} } = {}) {
+function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [], rehab = {}, fatigue = null } = {}) {
   // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
   // painAreas: the areas those stops cover — warm-ups route around them and add extra prep instead of just skipping lifts.
-  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas], rehabPlans: rehab }, w = priorityWeights(a.priorities), floors = lapTargets(volumeTargets(a, w, calibration), a);
+  const activeFatigue = fatigue && !fatigue.empty ? fatigue : null;
+  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas], rehabPlans: rehab }, w = priorityWeights(a.priorities), floors = lapTargets(volumeTargets(a, w, calibration, activeFatigue), a);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
   const deficit = p => { const v = weeklySets(p); return SP.MUSCLE_GROUPS.reduce((s, g) => s + Math.max(0, floors[g].lo - v[g]), 0); };
-  const build = (len, how) => buildProgram(len == null ? a : { ...a, sessionLength: len }, w, calibration, zone2, how);
+  const build = (len, how) => buildProgram(len == null ? a : { ...a, sessionLength: len }, w, calibration, zone2, { ...how, fatigue: activeFatigue });
   // A week that still leaves a muscle group a set or more under its weekly minimum is built again: first with the minutes the
   // day's other sessions left unused, then arranged around the minimums (see fitVolume). A week that already delivers its
   // minimums is never touched by either, so nobody's program is rearranged to fix what was not short.
@@ -823,10 +826,11 @@ function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [],
   if (short(q) && p !== best) { const r = settle(best, top); if (better(r, q)) q = r; }
   return q;
 }
-function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force = false } = {}) {
+function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force = false, fatigue = null } = {}) {
   const tier = ageTier(a.age), sx = sexFactors(a.sex);
   const cfg = plannerConfig(a, w), stored = { ...cfg };
   cfg.flagsFor = injuryFlags; // drills and warm-ups too (audit E3); kept out of the saved program (functions don't serialise)
+  if (fatigue && !fatigue.empty) cfg.fatigue = fatigue; // opt-in in-depth training limiters guide exercise picks
   const { slots: all } = SP.slots(a.scheduleMode === "rolling" ? { scheduleMode: "rolling", daysOn: a.daysOn, daysOff: a.daysOff }
     : { scheduleMode: "weekly", daysPerWeek: a.daysPerWeek, weekdays: trainingDays(a) });
   const week = all.filter(s => s.cycle === 0);
@@ -928,7 +932,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   });
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
-  const targets = timeScaled(lapTargets(volumeTargets(a, w, calibration), a), days, a.sessionLength);
+  const targets = timeScaled(lapTargets(volumeTargets(a, w, calibration, fatigue), a), days, a.sessionLength);
   const zFull = zone2Minutes(a, w, zone2?.delta || 0);
   const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, dayLimits: dayLimits(a), days, config: stored, calibration: calibration || null, zone2: zone2?.delta ? { minutes: zFull, meanEffort: zone2.meanEffort, sessions: zone2.sessions } : null };
   // With a daily limit and several sessions a day the minimums are settled once the day's other sessions are known (reclaim).

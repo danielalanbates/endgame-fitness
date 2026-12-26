@@ -48,6 +48,10 @@ const coreOnly = it => {
  * `pause`: whether reps are paused (ex.pause, or program-model.mjs pauseFor for a planned movement).
  * Returns "" for cardio, where there are no reps to pace.
  */
+/** Where the pause belongs for a lift: "top" for squeeze-focused pulls/raises/isolations, "bottom" otherwise. */
+export function pausePosition(name) {
+  return SQUEEZE.test(String(name || "")) ? "top" : "bottom";
+}
 export function tempoLine(it, { pause = false } = {}) {
   if (!it || CARDIO_KINDS.has(it.kind)) return "";
   if (it.kind === "metcon" || it.protocol === "amrap" || it.protocol === "emom") {
@@ -69,14 +73,14 @@ export function tempoLine(it, { pause = false } = {}) {
     return "No pause. Move as fast as you can on every rep. If a rep slows down or your position breaks, stop the set there: slow reps don't build power.";
   }
   if (pause && DEAD_STOP.test(name)) {
-    return "Pause: let the weight settle on the floor for a moment every rep, with no bounce. Lift fast and lower under control. If you can't reset cleanly between reps, stop the set.";
+    return "Pause at the bottom: let the weight settle on the floor with no bounce. Lift fast and lower under control. If you can't reset cleanly between reps, stop the set.";
   }
   if (pause && BOX.test(name)) {
-    return "Pause: sit fully on the box for a moment every rep, staying tight, then stand up fast. If you start dropping onto the box or rocking off it, stop the set.";
+    return "Pause at the bottom: sit fully on the box, staying tight, then stand up fast. If you start dropping onto the box or rocking off it, stop the set.";
   }
   if (pause) {
-    const where = SQUEEZE.test(name) ? "with the muscle squeezed at the end of every rep" : "at the bottom of every rep, still tight";
-    return `Pause: hold for one second ${where}, then carry on. Lower over about two seconds. If the pause slips only on the last rep or two, finish the set; if it slips earlier, stop and take about 10% off the next set.`;
+    const pos = pausePosition(name);
+    return `Pause at the ${pos} of every rep, staying tight, then carry on. Lower under control. If the pause slips only on the last rep or two, finish the set; if it slips earlier, stop and take about 10% off the next set.`;
   }
   if (coreOnly(it) || speed === "slow") {
     return "No pause. Move slowly, about two seconds each way, keeping your back still. If you can't stay that slow or your back starts to arch, stop the set.";

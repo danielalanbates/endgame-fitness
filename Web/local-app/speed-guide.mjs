@@ -2,6 +2,7 @@
 // or speed easy to understand guide statement"). The speed is set by what the movement is for (power work is explosive,
 // isolation work is slow, holds are held) and, for the big lifts, by the player's top goal.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. Questions: help@batesai.org · batesai.org
+import { pausePosition } from "./tempo.mjs";
 
 /** The four speeds, plus holds. Each label reads on its own; the line under it says what to do. */
 export const SPEEDS = ["Slow", "Medium", "Fast", "Explosive", "Hold"];
@@ -50,7 +51,7 @@ export function speedOf(ex, goal = {}) {
   if (CARRY.test(name)) return S("Fast", "Quick, short steps. Stay tall and braced the whole way.");
   if (POWER.test(name) || (kind === "power" && !GRIND.test(name))) return S("Explosive", "Move as fast and hard as you can on every rep. Reset fully before the next one.");
   if (HOLD.test(name)) return S("Hold", "Hold still and breathe steadily. Stop when your position slips.");
-  if (e.pause || PAUSED.test(name)) return S("Slow", "Lower under control, pause 2 seconds without bouncing, then drive up.");
+  if (e.pause || PAUSED.test(name)) return S("Slow", `Lower under control, pause at the ${pausePosition(name)} without bouncing, then drive up.`);
   if (CORE.test(name)) return S("Slow", "Move slowly and keep your middle still. Breathe out as you reach or curl.");
   if (ISOLATION.test(name)) return S("Slow", "Lift in about 1 second and lower in about 3. No swinging.");
   // The big lifts follow what the player is training for.

@@ -20,7 +20,8 @@ import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { workStatus } from "./calendar.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
-import { lastLimiter, barLb } from "./tools.mjs";
+import { barLb } from "./tools.mjs";
+import * as FL from "./fatigue-limiters.mjs";
 import { dayKey } from "./diet-dates.mjs";
 import * as ST from "./short-on-time.mjs"; // Short on Time: one day cut to the minutes the player has (short-on-time.mjs)
 
@@ -308,6 +309,14 @@ export function easeProtection(t, ids, now = Date.now()) {
   if (generated) t.lastRebuild = { at: now, changes: explainChanges(before, after) };
   return labels;
 }
+/** Compact signature of active fatigue programming overrides so rebuilds happen only when signals change. */
+function fatigueSig(fatigue) {
+  if (!fatigue || fatigue.empty) return "";
+  const avoid = Object.entries(fatigue.avoidMoves || {}).sort(([a], [b]) => a.localeCompare(b));
+  const vols = Object.entries(fatigue.byGroup || {}).filter(([, g]) => g.volumeFactor !== 1).map(([k, g]) => [k, g.volumeFactor]);
+  const sys = Object.entries(fatigue.systemic || {}).filter(([, n]) => n >= 2);
+  return avoid.length || vols.length || sys.length ? JSON.stringify({ avoid, vols, sys }) : "";
+}
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
 export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   // "Workouts are too hard" skips in the last 4 weeks scale every muscle's weekly sets down (skip-reasons.mjs volumeFactor); MEV floors
@@ -315,15 +324,40 @@ export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   const skipVolume = volumeFactor(t.workoutSkips, now);
   const calibration = scaleCalibration(PG.calibrateGroups(t.sessions), skipVolume);
   const zone2 = PG.zone2Adjustment(t.sessions);
+  const fatigue = t.settings?.inDepthTraining ? FL.analyzeFatigue(t.sessions, { now }) : null;
+  const activeFatigue = fatigue && !fatigue.empty ? fatigue : null;
   // Movements with a pain "stop" flag never come back in a rebuild, and the flag list travels with the program so
   // swap and substitute suggestions respect it too (tests: program-pain.test.mjs). The stop areas travel too so
   // warm-ups route around them and add extra prep (tests: warmup-personal.test.mjs).
   const avoid = holdAvoidKeys(t, now);
   const painAreas = holdPainAreas(t, now);
-  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid, painAreas });
+  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid, painAreas, fatigue: activeFatigue });
   built.avoid = avoid;
   if (skipVolume !== 1) built.skipVolume = skipVolume;
+  const fSig = fatigueSig(activeFatigue);
+  if (fSig) built.fatigueSig = fSig;
   return installProgram(t, applyLearned(built, t.prefs), now, opts);
+}
+/**
+ * When opt-in In-depth training logs shift what should be rotated or scaled (repeated non-target bottlenecks,
+ * over-fatigued target groups, or systemic limiters), rebuild the program keeping the current mesocycle week.
+ * Returns plain-words notes for the program-learned log.
+ */
+export function refreshFatigue(t, now = Date.now()) {
+  const before = t.customProgram;
+  if (!t.settings?.inDepthTraining || before?.source !== "generated" || !t.programming || t.active) return [];
+  const fatigue = FL.analyzeFatigue(t.sessions, { now });
+  const sig = fatigueSig(fatigue);
+  if ((before.fatigueSig || "") === sig) return [];
+  const after = buildFromAnswers(t, t.programming, now, { continueMeso: true });
+  const notes = FL.fatigueChanges(before, after, fatigue);
+  if (notes.length) {
+    t.prefs ||= {}; t.prefs.log ||= [];
+    for (const text of notes) t.prefs.log.unshift({ at: now, kind: "fatigue", text });
+    t.prefs.log = t.prefs.log.slice(0, 20);
+    t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  }
+  return notes;
 }
 /** Plain-words lines for what a pain accommodation changed, for the "What your program learned" log.
  *  Only pain-driven changes are blamed on pain: a lift goes out because its own reports stopped it, or
@@ -751,13 +785,27 @@ function prescribeFull(ex, program, pos, opts = {}) {
   }
   if (imp === "barbell" && !/landmine/i.test(ex.baseName || ex.name)) barFloor(rx, opts.unit || "lb");
   if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);
-  const lim = lastLimiter(ex.key, opts.sessions || []);
-  if (lim && !(ex.primaryMuscles || []).includes(lim.muscle) && LIMITER_TIPS[lim.muscle])
-    rx.note = `${rx.note || ""} Your ${lim.muscle} gave out first last time: ${LIMITER_TIPS[lim.muscle]}.`.trim();
+  const fat = FL.prescriptionAdjustment(ex, opts.sessions || [], { now: opts.now ?? Date.now() });
+  if (fat.note) rx.note = `${rx.note || ""} ${fat.note}`.trim();
+  if (!pos?.deload && !ex.protocol && ex.kind !== "metcon" && ex.tracking !== "timed") {
+    if (fat.holdSetBump) {
+      const prevSets = MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now())?.sets?.length || 0;
+      if (prevSets > 0 && rx.sets.length > prevSets) rx.sets = rx.sets.slice(0, Math.max(2, prevSets));
+    }
+    if (fat.trimSet && rx.sets.length > 2) rx.sets = rx.sets.slice(0, rx.sets.length - 1);
+    if (fat.rirDelta > 0) {
+      rx.sets = rx.sets.map(s => ({ ...s, rir: Math.min(5, (s.rir ?? ex.targetRir ?? 2) + fat.rirDelta) }));
+      rx.rirDelta = fat.rirDelta;
+    }
+    if (!rx.wave && fat.maxReps > 0) {
+      rx.sets = rx.sets.map(s => (s.reps >= 12 ? { ...s, reps: fat.maxReps } : s));
+    } else if (!rx.wave && fat.repShift > 0) {
+      rx.sets = rx.sets.map(s => (s.reps > 0 && s.reps < 15 ? { ...s, reps: Math.min(15, s.reps + fat.repShift) } : s));
+    }
+  }
+  if (fat.restDelta > 0) rx.restDelta = fat.restDelta;
   return rx;
 }
-/** What to suggest when a non-target muscle gives out first: named once, the next time the lift is programmed. */
-const LIMITER_TIPS = { forearms: "bring lifting straps", "lower back": "wear a belt and brace hard", breathing: "take longer rests between sets" };
 /** Pause or no pause, programmed per lift: dead-stop work always pauses, Olympic and ballistic work never
  *  does, everything else pauses only when the goal is building muscle. */
 export function pauseFor(base, goal) {
