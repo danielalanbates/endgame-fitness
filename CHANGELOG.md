@@ -5,6 +5,25 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.15.0] - 2026-12-26: A Today card on Home, and GUI batch 1
+
+Daniel, Dec 26: "make a list of 50 gui adjustment ideas that would improve the usability, simplicity, and beauty of the app, to make it truly world class", then "when you're done i want you to start working on that list". The list and where each idea stands: `Docs/GUI_IDEAS.md`. This is batch 1 (ideas 1, 11, 12, 16, 18, 21, 31, 41).
+
+### Added
+- Home opens with a Today card: today's workout, its minutes, the first three exercises (warm-up drills left out) and one Start Workout button. On a rest day it shows the easy walk; when today is done it says so; when part is done it offers Finish the Rest; during a workout it shows Resume and End with a progress bar. It replaces the old "Workout in progress" banner.
+- Undo: deleting a set, removing an exercise or skipping one shows a message with Undo for 6 seconds.
+- A thin progress bar under the live workout's name (sets done of planned).
+
+### Changed
+- Workouts page: the day and its Start button come first. Log a Manual Workout, Start Recovery Session and the "Training with" line moved into one row under the day.
+- The day header says the mesocycle week and RIR once; the repeated "Mesocycle week ... reps in reserve" caption under it is gone (the coach note still shows when there is one).
+- The live workout uses the app's own icons for the exercise menu, the More menu, the fold arrow, the rep arrows, the delete crosses and the each-side hint, instead of text symbols that look different on every phone. Help text now says "menu (the three dots)".
+- Weights, reps, timers, chips and tags use even-width digits, so numbers don't shift as they change.
+- The player form shows the PIN box only once "Lock with a PIN" is ticked.
+
+### Checked
+- `npm test` passes, including the new `tests/today-card.test.mjs` (10). Not checked on a real phone or a Mac browser.
+
 ## [8.14.0] - 2026-12-26: The diet's end date, and what days over target cost
 
 Daniel, Dec 26: "I want the end date to be visible for the diet on the nutrition screen and it needs to say based on 100% adherence and it needs to say to the user after every time they log excessive calories, this will set you back x days to the new date of y".

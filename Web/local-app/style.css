@@ -1548,3 +1548,25 @@ button:focus-visible, a:focus-visible, summary:focus-visible, label.btn:focus-vi
 .save-bar { position: sticky; bottom: 12px; z-index: 6; display: flex; gap: 8px; padding: 8px; margin-top: 12px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px color-mix(in srgb, var(--bg) 60%, transparent); }
 .save-bar .btn { min-height: 46px; } .save-bar .primary { flex: 1; }
 @media (max-width: 899px) { .save-bar { bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + 8px); } }
+/* GUI batch 1 (8.15.0). Home's Today card: what today is, and one button for it. */
+.today-card { border-left: 4px solid var(--accent); display: grid; gap: 8px; }
+.today-card.today-rest { border-left-color: var(--ice); } .today-card.today-done { border-left-color: var(--scale); }
+.today-kicker { color: var(--accent-text); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: .75rem; }
+.today-name { font-family: "EF Display", "EF Text", system-ui, sans-serif; text-transform: uppercase; font-weight: 800; font-size: clamp(1.6rem, 4.5vw, 2rem); line-height: 1; margin: 0; letter-spacing: .005em; text-wrap: balance; }
+.today-meta { color: var(--muted); margin: 0; font-variant-numeric: tabular-nums; }
+.today-list { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 2px; }
+.today-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.today-list li:first-child { border-top: 0; } .today-list .today-more { color: var(--muted); justify-content: flex-start; }
+.today-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.today-actions .btn { min-height: 46px; } .today-actions .btn.primary { flex: 1 1 12rem; }
+.today-bar, .wk-progress { height: 6px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+.today-bar i, .wk-progress i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s ease; }
+.workout .wk-progress { margin: 2px 0 12px; }
+@media (prefers-reduced-motion: reduce) { .today-bar i, .wk-progress i { transition: none; } }
+/* Numbers that change (sets, timers, weights) keep the same width, so nothing jumps as they tick. */
+input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .tstat b, .stat b, .chip, .tag, .setrow, .tb-clock, .wb-clock { font-variant-numeric: tabular-nums; }
+/* The Undo button in the message at the bottom of the screen (deleted set, removed or skipped exercise). */
+#notice.has-undo { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+.notice-undo { border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; padding: 4px 2px; min-height: 36px; cursor: pointer; }
+/* The player form: the PIN box shows only once "Lock with a PIN" is ticked. */
+.toggle:has(input[name="usePin"]:not(:checked)) + .pin-new { display: none; }

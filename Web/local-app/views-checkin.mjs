@@ -74,7 +74,7 @@ export function checkinSheets(s) {
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">${I("close")}</button></header>
     <p class="caption">All optional.</p>
     <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
-    ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's ⋯ menu, and see a clinician if it doesn't settle.</p>` : ""}
+    ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's menu (the three dots), and see a clinician if it doesn't settle.</p>` : ""}
     <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
     <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}

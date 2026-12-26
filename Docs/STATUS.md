@@ -5,6 +5,15 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 26, 2026.
 
+## 2026-12-26: Today card on Home and GUI batch 1 (8.15.0)
+
+- Daniel (Dec 26): "make a list of 50 gui adjustment ideas that would improve the usability, simplicity, and beauty of the app, to make it truly world class", then "when you're done i want you to start working on that list". The list is a Claude Doc for him and `Docs/GUI_IDEAS.md` in the repo, with the status of each idea and the batch plan.
+- Batch 1: ideas 1 (Today card, `today-card.mjs` `todayModel` / `todayCardHtml`), 11 (Workouts page order), 12 (one meso line), 16 (`.wk-progress`), 18 (icons for glyphs in the live workout), 21 (Undo: `core.mjs` `noteUndo` / `runUndo` / `actions.undoLast`, `views-train.mjs` `putBack`), 31 (tabular digits), 41 (PIN box via CSS `:has()`).
+- My calls, Daniel's to overrule: the Today card links to the Workouts page with "See the Day"; Undo lasts 6 seconds; skipping the last exercise still starts the 4-second auto-finish, so Undo after that finds the workout saved and does nothing.
+- Guards: `tests/today-card.test.mjs` (10); `workout-exit.test.mjs` and `mac-workout-layout.test.mjs` updated for the new markup.
+- Checked: `npm test` all pass. The live app's screens after the safety terms could not be opened from the cloud (the terms are the player's to accept), and no browser could be installed here for screenshots.
+- Not checked: a real phone or Mac; how the Today card reads on a small screen; the Undo message on iPhone.
+
 ## 2026-12-26: The diet's end date and setback days (8.14.0)
 
 - Daniel (Dec 26): "I want the end date to be visible for the diet on the nutrition screen and it needs to say based on 100% adherence and it needs to say to the user after every time they log excessive calories, this will set you back x days to the new date of y".

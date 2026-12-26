@@ -13,7 +13,7 @@ const desktop = css.slice(css.indexOf("/* Active workout on a Mac / wide screen 
 
 test("the workout menu is a labelled, framed button: '⋯ More' on a Mac, a framed ⋯ on a phone", () => {
   const v = src("views-train.mjs");
-  assert.match(v, /<details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">⋯<\/span><span class="wk-menu-label">More<\/span><\/summary>/);
+  assert.match(v, /<details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">\$\{I\("more"\)\}<\/span><span class="wk-menu-label">More<\/span><\/summary>/);
   assert.match(v, /class="menu wk-menu">[\s\S]{0,400}data-act="discardWorkout"/, "Discard stays in that menu");
   assert.ok(desktop.length > 0, "the 7.44.0 block is in style.css");
   assert.match(desktop, /\.menu\.wk-menu summary \{[^}]*border: 1px solid var\(--line\)/, "framed like the buttons beside it");
