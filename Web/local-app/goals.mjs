@@ -6,7 +6,7 @@
 // Pure (no DOM): tree lookups, goal+level → benchmarks, goal → answers derivation and the assessment from
 // the data the app already has (5RMs, logged sessions, skills, schedule). No coach chat involved.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { normalizeAnswers, PRIORITY_IDS, PRIORITIES } from "./program-generator.mjs";
+import { normalizeAnswers, PRIORITY_IDS, PRIORITIES, percentsFromOrder, normalizePercents } from "./program-generator.mjs";
 import { e1RM } from "./smart-coach.mjs";
 import { GOAL_TREE, LEVELS, LEVEL_IDS, LEGACY_GOALS, RACES } from "./goal-catalog.mjs";
 import { isEventName } from "./strongman.mjs";
@@ -155,8 +155,12 @@ export function applyGoalToAnswers(answers, goal) {
   a.pursuitGoal = g;
   if (!g) return a;
   // Picking a goal is choosing "Follow my goal" (7.63.0): the player's own ranking is remembered, not lost.
-  if (a.priorityMode === "custom") a.customPriorities = [...a.priorities];
+  if (a.priorityMode === "custom") {
+    a.customPriorities = [...a.priorities];
+    if (a.priorityPercents) a.customPriorityPercents = normalizePercents(a.priorityPercents, a.priorities);
+  }
   a.priorityMode = "goal";
+  a.priorityPercents = null;
   a.parkedGoal = null;
   const top = goalById(g.id).priorities;
   a.priorities = [...new Set([...top, ...PRIORITY_IDS])]; // the goal alone decides the order
@@ -181,12 +185,16 @@ export function trackGoalInAnswers(answers, goal) {
 export function setPriorityMode(answers, mode) {
   const a = normalizeAnswers(answers || {});
   if (mode === "custom") {
-    if (a.priorityMode === "custom") return a;
+    if (a.priorityMode === "custom") {
+      return a.priorityPercents ? a : normalizeAnswers({ ...a, priorityPercents: a.customPriorityPercents || percentsFromOrder(a.priorities) });
+    }
     const own = a.customPriorities.join() === PRIORITY_IDS.join() ? a.priorities : a.customPriorities;
-    return normalizeAnswers({ ...a, priorityMode: "custom", priorities: [...own] });
+    const pct = a.customPriorityPercents ? normalizePercents(a.customPriorityPercents, own) : percentsFromOrder(own);
+    return normalizeAnswers({ ...a, priorityMode: "custom", priorities: [...own], priorityPercents: pct, customPriorityPercents: pct });
   }
   if (a.priorityMode === "goal") return a;
-  return normalizeAnswers({ ...a, priorityMode: "goal", customPriorities: [...a.priorities] });
+  const savedPct = a.priorityPercents ? normalizePercents(a.priorityPercents, a.priorities) : a.customPriorityPercents;
+  return normalizeAnswers({ ...a, priorityMode: "goal", customPriorities: [...a.priorities], customPriorityPercents: savedPct || null, priorityPercents: null });
 }
 /** One plain-words line for the Program page: what the goal changed and what it didn't. */
 export function goalDirectionText(goal) {

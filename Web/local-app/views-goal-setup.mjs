@@ -55,7 +55,7 @@ export function onboardingGoalStep(o) {
     <p class="caption">Tracking only: your ranking sets the program.</p>
     <div class="row-end"><button class="btn" data-act="obTrackBrowse">Change</button><button class="btn link" data-act="obTrackClear">Stop tracking</button></div></section>`
     : `<h3>Track a goal for benchmarks? (optional)</h3><p class="muted">Tracking only: your ranking sets the program.</p>${trackBrowser(tracked)}`;
-    return `<h2>${I("grip")} What matters most to you?</h2><p class="muted">Follow a goal, or rank your own priorities.</p>${choice}${prioritiesStep(o)}${styleChips(o)}${trackSec}`;
+    return `<h2>${I("sliders")} What matters most to you?</h2><p class="muted">Follow a goal, or dial exact percentages for your program.</p>${choice}${prioritiesStep(o)}${styleChips(o)}${trackSec}`;
   }
   const head = `<h2>${I("target")} What's your goal?</h2><p class="muted">What do you want to get good at?</p>${choice}`;
   if (o.pursuit) {

@@ -23,7 +23,7 @@ import { schemeText, todaysWorkout } from "./plan-text.mjs";
 import { toDisplay, fromDisplay } from "./tools.mjs";
 
 export const programmingDefaults = () => PG.defaultAnswers();
-const form = () => (ui.sheet?.name === "builder" ? ui.sheet.a : ui.onboarding);
+const form = () => (ui.sheet?.name === "builder" || ui.sheet?.name === "reprogramMix" ? ui.sheet.a : ui.onboarding);
 const label = id => PG.PRIORITIES.find(p => p.id === id);
 const SHORT = d => (d || "").slice(0, 3);
 
@@ -78,42 +78,96 @@ function strengthFields(a) {
   <div class="row3">${[["bench5", "Bench press"], ["squat5", "Squat"], ["dead5", "Deadlift"]].map(([k, l]) => `<label class="field">${l} (${u})<input name="${k}" data-change="pf5" inputmode="decimal" placeholder="Not sure" value="${a[k] ? esc(a[k]) : ""}"></label>`).join("")}</div>`;
 }
 
-// ---------- Goal or custom priorities (7.63.0: "What matters most?" restored) ----------
-// Daniel, Dec 18 2026: "the user has to pick between a goal or customizing it themselves? That way the goal programming
-// can be accurate". Follow my goal: the goal alone sets the order (read-only here). Set my own priorities: the player ranks
-// them (drag the handle, or the arrows) and can add training styles; the goal is parked, not deleted.
+// ---------- Goal or custom percentage priorities ----------
+const PRIO_COLOR = {
+  muscle: "var(--accent)",
+  strength: "var(--orange)",
+  longevity: "var(--green)",
+  mobility: "var(--purple)",
+  fatloss: "var(--red, #e5534b)",
+  conditioning: "var(--blue)",
+  sport: "var(--cyan)",
+};
 const pIcon = id => I(iconName(label(id)?.icon) || "target");
-const move = (arr, i, j) => { if (i < 0 || j < 0 || i >= arr.length || j >= arr.length) return arr; const [x] = arr.splice(i, 1); arr.splice(j, 0, x); return arr; };
+const fmtPct = v => { const n = Math.round((Number(v) || 0) * 10) / 10; return Number.isInteger(n) ? String(n) : n.toFixed(1); };
 const ensureRank = a => { if (!Array.isArray(a.priorities) || a.priorities.length !== PG.PRIORITY_IDS.length) a.priorities = PG.normalizeAnswers(a).priorities; return a.priorities; };
+export function ensurePercents(a) {
+  if (!a.priorityPercents || typeof a.priorityPercents !== "object") {
+    a.priorityPercents = a.customPriorityPercents
+      ? PG.normalizePercents(a.customPriorityPercents, ensureRank(a))
+      : PG.percentsFromOrder(ensureRank(a));
+  } else {
+    a.priorityPercents = PG.normalizePercents(a.priorityPercents, ensureRank(a));
+  }
+  a.priorities = PG.orderFromPercents(a.priorityPercents, ensureRank(a));
+  return a.priorityPercents;
+}
+/** Custom SVG stacked allocation bar representing exact priority percentages. */
+export function allocationBar(percents, { id = "", compact = false } = {}) {
+  const p = PG.normalizePercents(percents);
+  let x = 0;
+  const width = 280;
+  const rects = PG.PRIORITY_IDS.map(pid => {
+    const share = p[pid] || 0;
+    const w = (share / 100) * width;
+    const r = w > 0.1 ? `<rect data-pct-seg="${pid}" x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${compact ? 8 : 12}" style="fill:${PRIO_COLOR[pid]}"><title>${esc(label(pid).label)}: ${fmtPct(share)}%</title></rect>` : `<rect data-pct-seg="${pid}" x="${x.toFixed(2)}" y="0" width="0" height="${compact ? 8 : 12}" style="fill:${PRIO_COLOR[pid]}"></rect>`;
+    x += w;
+    return r;
+  }).join("");
+  const summary = PG.PRIORITY_IDS.filter(pid => p[pid] >= 1).sort((a, b) => p[b] - p[a]).map(pid => `${label(pid).label} ${fmtPct(p[pid])}%`).join(", ");
+  return `<div class="pct-bar-wrap${compact ? " compact" : ""}"${id ? ` id="${id}"` : ""}><svg class="pct-bar-svg" viewBox="0 0 ${width} ${compact ? 8 : 12}" preserveAspectRatio="none" role="img" aria-label="Training priority allocation: ${esc(summary)}">${rects}</svg></div>`;
+}
 /** The two-way choice, used by Build Your Program and by onboarding (act names the action that handles a pick). */
 export function priorityModeChoice(mode, { act = "pfPriorityMode", goalName = "" } = {}) {
-  const opts = [["goal", "target", "Follow my goal", goalName ? `${goalName} sets the order` : "Your goal sets the order"], ["custom", "grip", "Set my own priorities", "You rank what matters most"]];
+  const opts = [["goal", "target", "Follow my goal", goalName ? `${goalName} sets the mix` : "Your goal sets the mix"], ["custom", "sliders", "Set my own mix", "Dial exact percentages"]];
   return `<div class="cards2 sched" role="radiogroup" aria-label="How your program sets priorities">${opts.map(([v, i, l, d]) => {
     const on = (mode === "custom") === (v === "custom");
     return `<button class="goal ${on ? "on" : ""}" style="--c:var(--accent)" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${esc(d)}</small></button>`; }).join("")}</div>`;
 }
-/** Drag-to-rank list of the seven priorities (the 7.17.0 screen, redrawn with Forge icons). */
-export function prioritiesStep(a) {
-  const list = ensureRank(a);
-  return `<p class="caption">Drag to reorder. Your top 3 matter most.</p>
-  <ol class="rank-list" data-rank-list aria-label="Priorities, most important first">${list.map((id, i) => { const p = label(id); return `<li class="rank-item ${i < 3 ? "top" : ""}" data-rank="${i}" data-id="${id}">
-    <button type="button" class="rank-handle" data-rank-handle="${i}" aria-label="Reorder ${esc(p.label)}, position ${i + 1} of ${list.length}. Drag, or press the up and down arrow keys.">${I("grip")}</button>
-    <span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${pIcon(id)}</span><b>${esc(p.label)}</b>
-    <span class="rank-btns"><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(p.label)} up">${I("chevup")}</button><button class="btn sm" data-act="pfRank" data-i="${i}" data-d="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move ${esc(p.label)} down">${I("chevdown")}</button></span></li>`; }).join("")}</ol>`;
+/** Percentage-based priority customizer with quick presets, custom SVG allocation bar, sliders, exact inputs, and lock toggles. */
+export function prioritiesStep(a, { showPresets = true } = {}) {
+  const pct = ensurePercents(a);
+  const locked = new Set(Array.isArray(a._pctLocked) ? a._pctLocked : []);
+  const total = Math.round(PG.PRIORITY_IDS.reduce((s, id) => s + (pct[id] || 0), 0) * 10) / 10;
+  const presets = showPresets ? `<div class="pct-presets" role="group" aria-label="Priority mix presets">${PG.PRIORITY_PRESETS.map(pr => {
+    const on = PG.PRIORITY_IDS.every(id => Math.abs((pct[id] || 0) - pr.percents[id]) < 0.2);
+    return `<button type="button" class="chip${on ? " on" : ""}" data-act="pfPctPreset" data-v="${pr.id}">${esc(pr.label)}</button>`;
+  }).join("")}</div>` : "";
+  const rows = PG.PRIORITIES.map(p => {
+    const v = pct[p.id] ?? 0, isLocked = locked.has(p.id);
+    return `<div class="pct-row${v >= 25 ? " hot" : ""}${isLocked ? " locked" : ""}" data-pct-row="${p.id}">
+      <div class="pct-head">
+        <span class="pct-dot" style="background:${PRIO_COLOR[p.id]}" aria-hidden="true"></span>
+        <span class="pct-ic" aria-hidden="true">${pIcon(p.id)}</span>
+        <b class="pct-lab">${esc(p.label)}</b>
+        <label class="pct-num-wrap" aria-label="${esc(p.label)} percentage"><input type="number" class="pct-num" inputmode="decimal" min="0" max="100" step="0.5" value="${fmtPct(v)}" data-change="pfPctNum" data-k="${p.id}" aria-label="${esc(p.label)} percent"><span>%</span></label>
+        <button type="button" class="pct-lock${isLocked ? " on" : ""}" data-act="pfPctLock" data-k="${p.id}" aria-pressed="${isLocked}" aria-label="${isLocked ? `Unlock ${esc(p.label)}` : `Lock ${esc(p.label)}`}" title="${isLocked ? "Locked" : "Lock this value"}">${I(isLocked ? "lock" : "unlock", { size: 15 })}</button>
+      </div>
+      <input type="range" class="pct-slider" min="0" max="100" step="0.5" value="${v}" style="--pct-c:${PRIO_COLOR[p.id]}" data-pct-slider="${p.id}" data-change="pfPctCommit" data-k="${p.id}" aria-label="${esc(p.label)} allocation slider">
+    </div>`;
+  }).join("");
+  return `<div class="pct-customizer" data-pct-root>
+    <div class="row-between pct-top"><small class="caption">Drag sliders to allocate training focus. Unlocked goals rebalance to 100%.</small><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span></div>
+    ${allocationBar(pct, { id: "pct-bar-live" })}
+    ${presets}
+    <div class="pct-list" role="group" aria-label="Priority percentages">${rows}</div>
+    <p class="caption">Example: set Build muscle to 90% and everything else around 1–2% to dedicate the week to hypertrophy while keeping joints safe.</p>
+  </div>`;
 }
 /** Optional training styles a custom program can add (strongman events, Olympic lifts, metcons). */
 export function styleChips(a) {
   const on = a.styles || [];
   return `<p><b>Add training styles (optional)</b></p><div class="style-picks">${STYLES.map(([id, name, ic, blurb]) => `<button type="button" class="goal ${on.includes(id) ? "on" : ""}" style="--c:var(--accent)" data-act="pfStyle" data-v="${id}" aria-pressed="${on.includes(id)}"><span>${I(ic)}</span><b>${esc(name)}</b><small>${esc(blurb)}</small></button>`).join("")}</div>`;
 }
-/** Build Your Program, first section: goal or custom, then the goal's order (read-only) or the player's ranking. */
+/** Build Your Program, first section: goal or custom percentages. */
 function prioritySection(a) {
   const n = PG.normalizeAnswers(a), custom = n.priorityMode === "custom", goal = n.pursuitGoal || n.parkedGoal, g = goal && GL.goalById(goal.id);
-  const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal, or rank your own priorities.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
-  if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. Switch back to Follow my goal and it sets the order again.</p>` : ""}`;
-  const order = `<ol class="rank-list readonly" aria-label="Priority order set by your goal">${n.priorities.slice(0, 3).map((id, i) => `<li class="rank-item top"><span class="rank-n">${i + 1}</span><span class="rank-ic" aria-hidden="true">${pIcon(id)}</span><b>${esc(label(id).label)}</b></li>`).join("")}</ol>`;
-  return g ? `${head}<p class="caption"><b>${esc(g.name)}</b> sets this order:</p>${order}<p class="caption"><button class="btn link" data-act="goalChange">Pick a different goal</button></p>`
-    : `${head}<p class="card soft caption">You haven't picked a goal yet, so the program uses the order below until you do. <button class="btn link" data-act="goalChange">Pick a goal</button></p>${order}`;
+  const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal, or dial your exact percentage mix.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
+  if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. Switch back to Follow my goal and it sets the mix again.</p>` : ""}`;
+  const implied = PG.percentsFromOrder(n.priorities);
+  const chips = `<div class="pct-readonly">${allocationBar(implied, { compact: true })}<p class="prio">${n.priorities.slice(0, 4).map(id => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${pIcon(id)} ${esc(label(id).label)} ${fmtPct(implied[id])}%</span>`).join("")}</p></div>`;
+  return g ? `${head}<p class="caption"><b>${esc(g.name)}</b> sets this mix:</p>${chips}<p class="caption"><button class="btn link" data-act="goalChange">Pick a different goal</button></p>`
+    : `${head}<p class="card soft caption">You haven't picked a goal yet, so the program uses the default mix below until you do. <button class="btn link" data-act="goalChange">Pick a goal</button></p>${chips}`;
 }
 
 /** Onboarding finish: save the answers and build the program from them. */
@@ -173,7 +227,7 @@ function mesoCard(t, program, pos) {
   ${groups.map(g => `<tr><th scope="row">${g}</th>${rows.map(r => cell(r, Math.round(r.sets[g] * 10) / 10)).join("")}</tr>`).join("")}
   <tr class="sum"><th scope="row">Total</th>${rows.map(r => cell(r, total(r))).join("")}</tr></tbody></table></div>
   <p class="caption">Sets per muscle each week. DL is your lighter deload week.${held ? " The later weeks hold their sets while you eat in a deficit; weights stay heavy." : ""}</p>
-  <div class="row-end"><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
+  <div class="row-end"><button class="btn sm primary" data-act="mixOpen">${I("sliders", { size: 15 })} Adjust mix &amp; reprogram</button><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
 }
 /** Banners for a program built around a goal: preferences the goal overrode, and what safety limits keep out of it. */
 const injuryWord = area => (area === "Head" ? "Head pain" : `${area} injury`);
@@ -203,7 +257,8 @@ export function programView(title) {
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
   return `<div class="page">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Custom program" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · Intensity: ${INTENSITY_LABEL[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
-  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">Your priorities, most important first: </span>` : ""}${(a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map((id, i) => `<span class="chip">${i + 1}. ${pIcon(id)} ${esc(label(id).label)}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
+  ${a.priorityMode === "custom" && a.priorityPercents ? allocationBar(a.priorityPercents, { compact: true }) : ""}
+  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button>
   ${(a.sessionsPerDay ?? 1) <= 1 ? `<p class="caption">One session a day. <button class="btn link" data-act="pfEdit">Add a Second Session</button></p>` : ""}</section>
   ${goalBanners(a, program)}
@@ -262,8 +317,43 @@ function swapSheet(s) {
   <p class="caption">Sets and reps stay the same.</p>
   ${opts.length ? opts.map(n => `<button class="row-btn" data-act="swapPick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, p)))}</button>`).join("") : `<p class="muted">No approved alternative for this one.</p>`}</div></div>`;
 }
+function mixPreviewHtml(currentProgram, draftAnswers) {
+  if (!currentProgram) return "";
+  try {
+    const custom = GL.setPriorityMode(draftAnswers, "custom");
+    const nextPct = PG.normalizePercents(draftAnswers.priorityPercents, custom.priorities);
+    const preview = PG.generateProgram({ ...custom, priorityMode: "custom", priorityPercents: nextPct, customPriorityPercents: nextPct, priorities: PG.orderFromPercents(nextPct, custom.priorities) });
+    const d = PM.explainMixDiff(currentProgram, preview);
+    if (!d) return "";
+    const deltaTag = (n, unit = "") => n === 0 ? `<small class="muted">same</small>` : `<small class="${n > 0 ? "pos" : "neg"}">${n > 0 ? "+" : ""}${n}${unit}</small>`;
+    const topDeltas = d.groupDeltas.slice(0, 4).map(g => `<span class="chip">${esc(g.group)} ${g.before} → ${g.after} (${g.delta > 0 ? "+" : ""}${g.delta})</span>`).join("");
+    return `<section class="card soft mix-preview" id="mix-preview"><h3>Projected impact</h3>
+      <div class="mix-preview-grid">
+        <div class="mix-stat"><span>Weekly sets</span><b>${d.totalSetsAfter}</b>${deltaTag(d.setsDelta)}</div>
+        <div class="mix-stat"><span>Cardio/wk</span><b>${d.cardioMinAfter} min</b>${deltaTag(d.cardioMinAfter - d.cardioMinBefore, "m")}</div>
+        <div class="mix-stat"><span>Mobility/wk</span><b>${d.mobMinAfter} min</b>${deltaTag(d.mobMinAfter - d.mobMinBefore, "m")}</div>
+        <div class="mix-stat"><span>Mesocycle</span><b>${d.loadingWeeksAfter} wk</b><small class="muted">end ${d.endRirAfter} RIR</small></div>
+      </div>
+      ${topDeltas ? `<div class="mix-deltas">${topDeltas}</div>` : `<p class="caption">Weekly muscle set counts stay similar with your current schedule and equipment.</p>`}
+    </section>`;
+  } catch { return ""; }
+}
+function mixSheet(s) {
+  const t = T(), pos = PM.mesoPosition(t);
+  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Adjust Priority Mix</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  <p class="muted">${pos ? `Currently on week ${pos.week} of ${pos.total}. ` : ""}Tune exact percentages and reprogram without losing history, XP, or records.</p>
+  ${prioritiesStep(s.a)}
+  ${mixPreviewHtml(t.customProgram, s.a)}
+  <p class="caption not-a-pro">${NOT_A_PRO} Injury, pain, rehab, and equipment limits are always preserved.</p>
+  <footer class="rebuild-choice sticky-foot">
+    <button class="btn primary wide" data-act="mixApply" data-meso="continue">Reprogram current mesocycle${pos ? ` (keep week ${pos.week})` : ""}</button>
+    <button class="btn wide" data-act="mixApply" data-meso="restart">Start fresh mesocycle (week 1)</button>
+    <button class="btn wide" data-act="closeSheet">Cancel</button>
+  </footer></div></div>`;
+}
 export function progSheets(s) {
   if (s.name === "builder") return builderSheet(s);
+  if (s.name === "reprogramMix") return mixSheet(s);
   if (s.name === "swap") return swapSheet(s);
   return "";
 }
@@ -294,10 +384,44 @@ Object.assign(actions, {
   pfPriorityMode(el) {
     const a = form(); if (!a) return;
     const n = GL.setPriorityMode(a, el.dataset.v === "custom" ? "custom" : "goal");
-    for (const k of ["priorityMode", "priorities", "customPriorities", "pursuitGoal", "parkedGoal", "styles"]) a[k] = n[k];
+    for (const k of ["priorityMode", "priorities", "priorityPercents", "customPriorities", "customPriorityPercents", "pursuitGoal", "parkedGoal", "styles"]) a[k] = n[k];
+    delete a._pctLocked;
     render();
   },
-  pfRank(el) { const a = form(); ensureRank(a); move(a.priorities, Number(el.dataset.i), Number(el.dataset.i) + Number(el.dataset.d)); a.ranked = true; render(); },
+  pfPctPreset(el) {
+    const a = form(); if (!a) return;
+    const pr = PG.PRIORITY_PRESETS.find(x => x.id === el.dataset.v);
+    if (!pr) return;
+    a.priorityPercents = { ...pr.percents };
+    a.customPriorityPercents = { ...pr.percents };
+    a.priorities = PG.orderFromPercents(a.priorityPercents, a.priorities);
+    a._pctLocked = [];
+    render();
+  },
+  pfPctLock(el) {
+    const a = form(); if (!a) return;
+    const k = el.dataset.k, list = new Set(Array.isArray(a._pctLocked) ? a._pctLocked : []);
+    list.has(k) ? list.delete(k) : list.add(k);
+    a._pctLocked = [...list];
+    render();
+  },
+  mixOpen() {
+    const t = T(), base = structuredClone(t.programming || PM.answersFor(t, {}).answers);
+    const custom = GL.setPriorityMode(base, "custom");
+    custom.priorityPercents = base.priorityPercents ? PG.normalizePercents(base.priorityPercents, base.priorities) : PG.percentsFromOrder(base.priorities);
+    custom._pctLocked = [];
+    openSheet("reprogramMix", { a: custom });
+  },
+  mixApply(el) {
+    const t = T(), a = ui.sheet?.a;
+    if (!a) return;
+    const continueMeso = el?.dataset?.meso !== "restart";
+    PM.reprogramMix(t, ensurePercents(a), { continueMeso });
+    t.programmingReview = null;
+    persist(); closeSheet(); saveAnswersToAccount(); syncSocialProfile(); ui.tab = "programs"; render();
+    thinking("Reprogramming mesocycle");
+    note(continueMeso ? `Mesocycle reprogrammed (week ${PM.mesoPosition(t)?.week ?? 1} kept).` : "New mesocycle started at week 1.");
+  },
   pfStyle(el) { const a = form(), v = el.dataset.v, on = a.styles || []; a.styles = on.includes(v) ? on.filter(x => x !== v) : [...on, v]; render(); },
   pfRebuild(el) {
     const t = T(), a = ui.sheet.a, before = t.customProgram, continueMeso = el?.dataset?.meso === "continue";
@@ -344,48 +468,57 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     render();
   },
   pf5(el) { const a = form(); a[el.name] = el.value.trim(); },
+  pfPctNum(el) {
+    const a = form(); if (!a) return;
+    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, a._pctLocked || []);
+    a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
+    render();
+  },
+  pfPctCommit(el) {
+    const a = form(); if (!a) return;
+    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, a._pctLocked || []);
+    a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
+    render();
+  },
 });
 
-// ---------- Drag-to-rank: pointer events (mouse, pen and touch) on the grip handle, plus arrow keys ----------
-if (globalThis.document && !globalThis.__rankDrag) {
-  globalThis.__rankDrag = true;
-  let drag = null;
-  const commit = () => {
-    const order = [...drag.list.querySelectorAll("[data-rank]")].map(x => x.dataset.id), moved = drag.moved;
-    drag.li.classList.remove("dragging"); drag = null;
-    const a = form();
-    if (moved && a) { a.priorities = order; a.ranked = true; }
-    render();
+// ---------- Live percentage slider updates (smooth drag without tearing down active input) ----------
+if (globalThis.document && !globalThis.__pctInput) {
+  globalThis.__pctInput = true;
+  const syncDom = (root, pct) => {
+    let x = 0; const width = 280;
+    for (const id of PG.PRIORITY_IDS) {
+      const v = pct[id] ?? 0;
+      const sl = root.querySelector(`[data-pct-slider="${id}"]`);
+      if (sl && document.activeElement !== sl) sl.value = String(v);
+      const num = root.querySelector(`[data-change="pfPctNum"][data-k="${id}"]`);
+      if (num && document.activeElement !== num) num.value = fmtPct(v);
+      const row = root.querySelector(`[data-pct-row="${id}"]`);
+      if (row) row.classList.toggle("hot", v >= 25);
+      const seg = root.querySelector(`[data-pct-seg="${id}"]`);
+      const w = (v / 100) * width;
+      if (seg) { seg.setAttribute("x", x.toFixed(2)); seg.setAttribute("width", Math.max(0, w).toFixed(2)); }
+      x += w;
+    }
+    const totEl = root.querySelector("[data-pct-total]");
+    if (totEl) { const tot = Math.round(PG.PRIORITY_IDS.reduce((s, id) => s + (pct[id] || 0), 0) * 10) / 10; totEl.textContent = `Total ${fmtPct(tot)}%`; }
   };
-  document.addEventListener("pointerdown", e => {
-    const h = e.target.closest?.("[data-rank-handle]");
-    if (!h || e.button > 0) return;
-    const li = h.closest("[data-rank]");
-    e.preventDefault();
-    drag = { li, list: li.parentElement, id: e.pointerId, moved: false };
-    li.classList.add("dragging");
-    try { h.setPointerCapture(e.pointerId); } catch {}
-  });
-  document.addEventListener("pointermove", e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    e.preventDefault();
-    const over = [...drag.list.querySelectorAll("[data-rank]")].find(x => { if (x === drag.li) return false; const r = x.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; });
-    if (!over) return;
-    const r = over.getBoundingClientRect(), ref = e.clientY > r.top + r.height / 2 ? over.nextElementSibling : over;
-    if (ref !== drag.li && ref !== drag.li.nextElementSibling) { drag.list.insertBefore(drag.li, ref); drag.moved = true; }
-    else if (ref === null && drag.list.lastElementChild !== drag.li) { drag.list.appendChild(drag.li); drag.moved = true; }
-  }, { passive: false });
-  const end = e => { if (drag && e.pointerId === drag.id) commit(); };
-  document.addEventListener("pointerup", end);
-  document.addEventListener("pointercancel", end);
-  document.addEventListener("keydown", e => {
-    const h = e.target.closest?.("[data-rank-handle]");
-    if (!h || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
-    e.preventDefault();
-    const a = form(), i = Number(h.dataset.rankHandle), j = i + (e.key === "ArrowUp" ? -1 : 1);
-    if (!a || j < 0 || j >= ensureRank(a).length) return;
-    move(a.priorities, i, j); a.ranked = true; render();
-    document.querySelector(`[data-rank-handle="${j}"]`)?.focus();
+  let previewTimer = null;
+  document.addEventListener("input", e => {
+    const sl = e.target.closest?.("[data-pct-slider]");
+    if (!sl) return;
+    const a = form(); if (!a) return;
+    const next = PG.rebalancePercents(ensurePercents(a), sl.dataset.k, sl.value, a._pctLocked || []);
+    a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
+    const root = sl.closest("[data-pct-root]");
+    if (root) syncDom(root, next);
+    if (ui.sheet?.name === "reprogramMix") {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const curEl = document.getElementById("mix-preview");
+        if (curEl && ui.sheet?.name === "reprogramMix") curEl.outerHTML = mixPreviewHtml(T().customProgram, a);
+      }, 120);
+    }
   });
 }
 
@@ -412,7 +545,7 @@ export function equipmentView(title) {
   <div class="cards2 equip-presets" role="group" aria-label="Quick equipment setups">${PRESETS.map(([name, icon, label]) => `<button type="button" class="goal ${current?.[0] === name ? "on" : ""}" style="--c:var(--cyan)" data-act="gearPreset" data-p="${name}" aria-pressed="${current?.[0] === name}"><span>${I(icon)}</span><b>${label}</b></button>`).join("")}</div>
   <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}</p></section>
   <section class="card"><p class="muted">Tick what you have. Bodyweight is always included.</p>
-  ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${icon}</span><span>${esc(name)}</span></label>
+  ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${I(iconName(icon) || "box", { size: 18 })}</span><span>${esc(name)}</span></label>
     ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
   <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
   <div class="weights skills" role="group" aria-label="Bodyweight skills">${GY.SKILLS.map(([id, name]) => `<button type="button" class="wchip ${d.skills.includes(id) ? "on" : ""}" data-act="skillToggle" data-id="${id}" aria-pressed="${d.skills.includes(id)}">${esc(name)}</button>`).join("")}</div>

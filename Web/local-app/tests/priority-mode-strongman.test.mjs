@@ -32,7 +32,7 @@ test("custom mode: the player's ranking drives the program and the goal is parke
   assert.equal(custom.priorityMode, "custom");
   assert.equal(custom.pursuitGoal, null);
   assert.equal(custom.parkedGoal.id, "general-strength");
-  const ranked = PG.normalizeAnswers({ ...custom, priorities: mine });
+  const ranked = PG.normalizeAnswers({ ...custom, priorities: mine, priorityPercents: PG.percentsFromOrder(mine) });
   assert.deepEqual(ranked.priorities, mine, "normalizing keeps the custom order");
   assert.deepEqual(gen(ranked).answers.priorities, mine);
   const back = GL.setPriorityMode(ranked, "goal");
@@ -116,10 +116,10 @@ test("the priority screens use Forge icons, not emoji", () => {
     if (f !== "strongman.mjs") assert.ok(!hasEmoji(src), `${f} has emoji`);
   }
   const src = readFileSync(new URL("../views-programming.mjs", import.meta.url), "utf8");
-  assert.ok(src.includes('I("grip")') && src.includes('I("chevup")') && src.includes('I("chevdown")'));
+  assert.ok(src.includes('I("sliders"') && src.includes('"lock"') && src.includes('"unlock"') && src.includes('iconName(icon)'));
 });
 
-test("Build Your Program opens on the goal-or-custom choice, and the ranking and style actions edit the answers", async () => {
+test("Build Your Program opens on the goal-or-custom choice, and the percentage sliders and style actions edit the answers", async () => {
   const { store, ui, actions } = await import("../core.mjs");
   const L = await import("../local-game.mjs");
   const PM = await import("../program-model.mjs");
@@ -132,26 +132,28 @@ test("Build Your Program opens on the goal-or-custom choice, and the ranking and
   let html = progSheets(ui.sheet);
   assert.match(html, /How should your program set priorities\?/);
   assert.match(html, /Follow my goal/);
-  assert.match(html, /Strongman \(all-round\)<\/b> sets this order/);
-  assert.doesNotMatch(html, /data-act="pfRank"/, "goal mode shows the order read-only");
+  assert.match(html, /Strongman \(all-round\)<\/b> sets this mix/);
+  assert.doesNotMatch(html, /data-pct-slider=/, "goal mode shows the mix read-only");
   actions.pfPriorityMode({ dataset: { v: "custom" } });
   assert.equal(ui.sheet.a.priorityMode, "custom");
   assert.equal(ui.sheet.a.parkedGoal.id, "strongman");
   html = progSheets(ui.sheet);
-  assert.match(html, /data-rank-handle="0"/);
+  assert.match(html, /data-pct-slider="muscle"/);
+  assert.match(html, /data-act="pfPctPreset" data-v="hypertrophy90"/);
   assert.match(html, /data-act="pfStyle" data-v="strongman"/);
-  const second = ui.sheet.a.priorities[1];
-  actions.pfRank({ dataset: { i: "1", d: "-1" } });
-  assert.equal(ui.sheet.a.priorities[0], second);
+  actions.pfPctPreset({ dataset: { v: "hypertrophy90" } });
+  assert.equal(ui.sheet.a.priorityPercents.muscle, 90);
+  assert.equal(ui.sheet.a.priorities[0], "muscle");
   actions.pfStyle({ dataset: { v: "olympic" } });
   assert.deepEqual(ui.sheet.a.styles, ["olympic"]);
   const p = PM.buildFromAnswers(t, ui.sheet.a);
   assert.equal(p.answers.priorityMode, "custom");
-  assert.equal(p.answers.priorities[0], second);
+  assert.equal(p.answers.priorityPercents.muscle, 90);
+  assert.equal(p.answers.priorities[0], "muscle");
   ui.sheet = null;
 });
 
-test("first-run setup offers Set my own priorities on the goal step", async () => {
+test("first-run setup offers Set my own mix on the goal step", async () => {
   const { ui, actions } = await import("../core.mjs");
   const { onboardingGoalStep } = await import("../views-goal-setup.mjs");
   ui.onboarding = { ...PG.defaultAnswers(), pursuit: null, goalSkipped: false, medicalShown: true };
@@ -159,6 +161,7 @@ test("first-run setup offers Set my own priorities on the goal step", async () =
   actions.obPriorityMode({ dataset: { v: "custom" } });
   const html = onboardingGoalStep(ui.onboarding);
   assert.match(html, /What matters most to you\?/);
-  assert.match(html, /data-rank-handle="6"/);
+  assert.match(html, /data-pct-slider="muscle"/);
+  assert.match(html, /data-pct-total/);
   ui.onboarding = null;
 });

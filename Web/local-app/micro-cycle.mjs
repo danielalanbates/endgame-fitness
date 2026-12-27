@@ -35,7 +35,7 @@ export function lastExposure(sessions, ex, now = Date.now()) {
  * rx: { sets: [{ reps, weight, completed }], note } from prescribeSets. ex: the planned lift. last: lastExposure().
  * pain: "clear" | "watch" | "stop" for this lift. Returns a new rx; the input is not changed.
  */
-export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = "lb", equipment = "barbell" } = {}) {
+export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = "lb", equipment = "barbell", snap = null } = {}) {
   if (!rx?.sets?.length || deload || !last || ex.kind === "metcon" || ex.tracking === "timed" || ex.protocol) return rx;
   // 5/3/1 waves plan their own reps (a 3 or a 1 is not a miss) and move their own training max: only pain changes them here.
   if (rx.wave && pain !== "watch" && pain !== "stop") return rx;
@@ -54,14 +54,16 @@ export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = 
   const cap = Math.max(ex.targetSets ?? 0, ex.baseSets ?? 0, rx.sets.length) + 1;
   const fewer = watch || missed, count = Math.min(cap, Math.max(MIN_SETS, rx.sets.length + (fewer ? -1 : raise ? 1 : 0)));
   const stepLb = fromDisplay(increment(equipment, unit), unit);
-  const raisedTo = raise ? roundToLoadable(heaviest, unit, equipment) + stepLb * (bigRaise ? 2 : 1) : null;
-  const droppedTo = shortReps && !watch ? roundToLoadable(heaviest, unit, equipment) - stepLb : null;
+  const snapFn = typeof snap === "function" ? snap : w => w;
+  const raisedTo = raise ? snapFn(roundToLoadable(heaviest, unit, equipment) + stepLb * (bigRaise ? 2 : 1)) : null;
+  const droppedTo = shortReps && !watch ? snapFn(roundToLoadable(heaviest, unit, equipment) - stepLb) : null;
   const rows = Array.from({ length: count }, (_, i) => {
     const r = rx.sets[Math.min(i, rx.sets.length - 1)];
     let weight = r.weight || 0;
     if (weight > 0 && raisedTo) weight = Math.max(weight, raisedTo);
     if (weight > 0 && hold) weight = Math.min(weight, heaviest);
     if (weight > 0 && droppedTo != null && droppedTo > 0) weight = Math.min(weight, droppedTo);
+    if (weight > 0) weight = snapFn(weight);
     return { ...r, weight, completed: false };
   });
 

@@ -19,26 +19,35 @@ export const rampTarget = name => (RAMP.exec(String(name || ""))?.[1] || "").tri
 
 /**
  * The warm-up sets for a first working weight: about half, 70% and 85% of it, building to the load without ever reaching it.
- * Rounded to what can be loaded; repeats and anything at or above the working weight are dropped. With no working weight the
- * sets come back with no weight, for the player to fill in.
+ * Rounded to what can be loaded (and snapped to owned fixed-size weights when provided); repeats and anything at or above
+ * the working weight are dropped. With no working weight the sets come back with no weight, for the player to fill in.
  * @returns {{reps:number, weight:number}[]}
  */
-export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps = 8 } = {}) {
+export function rampSets(workWeight, { unit = "lb", implement = "barbell", reps = 8, ownedWeights = null, weightsUnit = unit } = {}) {
   const w = Number(workWeight);
   // Heavy sets of 1 to 3 (a 2-rep clean and jerk, a heavy single): more, smaller jumps, so the last warm-up set is close to the work.
   const steps = reps <= 3 ? HEAVY_STEPS : [[0.5, Math.max(5, reps)], [0.7, 5], [0.85, 3]];
   if (!(w > 0)) return steps.map(([, r]) => ({ reps: r, weight: 0 }));
   const bar = implement === "barbell" ? barLb(unit) : 0;
+  const fixedOwned = Array.isArray(ownedWeights) && ownedWeights.length && implement !== "barbell"
+    ? ownedWeights.map(Number).filter(n => Number.isFinite(n) && n > 0).map(n => (weightsUnit === "kg" ? n * 2.20462 : n)).sort((a, b) => a - b)
+    : null;
+  const snap = lb => {
+    if (!fixedOwned) return roundToLoadable(lb, unit, implement);
+    const under = fixedOwned.filter(x => x <= lb + 0.01);
+    return under.length ? Math.round(Math.max(...under) * 100) / 100 : Math.round(fixedOwned[0] * 100) / 100;
+  };
   const out = [];
   for (const [pct, r] of steps) {
-    let x = roundToLoadable(w * pct, unit, implement);
+    let x = snap(w * pct);
     if (bar && x < bar) x = bar; // a barbell warm-up starts from the empty bar
-    if (x >= w || out.some(o => o.weight === x)) continue;
+    if (x >= w - 0.01 || out.some(o => Math.abs(o.weight - x) < 0.01)) continue;
     out.push({ reps: r, weight: x });
   }
   if (out.length) return out;
   if (bar) return w > bar ? [{ reps: 5, weight: bar }] : []; // the lift itself starts at the empty bar: nothing lighter to load
-  return [{ reps: 5, weight: roundToLoadable(w * 0.6, unit, implement) }];
+  const fb = snap(w * 0.6);
+  return fb > 0 && fb < w - 0.01 ? [{ reps: 5, weight: fb }] : [];
 }
 
 const HEAVY_STEPS = [[0.4, 5], [0.55, 3], [0.7, 2], [0.8, 1], [0.9, 1]];
@@ -92,14 +101,15 @@ export function rampLiftIndex(exercises, i) {
  * Turns every ramp-up line of a freshly built workout into real sets and moves it directly above its lift (the lines whose lift is
  * not in the workout are left where they are, as a plain drill). Mutates and returns the same array.
  */
-export function placeRamps(exercises, { unit = "lb" } = {}) {
+export function placeRamps(exercises, { unit = "lb", ownedFor = null, weightsUnit = unit } = {}) {
   const ramps = exercises.map((e, i) => (isRampName(e?.name) ? i : -1)).filter(i => i >= 0);
   const pairs = [], drop = []; // [ramp, the lift it prepares]; ramps with nothing lighter to load
   for (const i of ramps) {
     const e = exercises[i], j = rampLiftIndex(exercises, i); if (j < 0) continue;
     const lift = exercises[j], first = (lift.sets || []).find(s => s.weight > 0);
     const implement = implementOf(lift);
-    const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8 });
+    const ownedWeights = typeof ownedFor === "function" ? ownedFor(implement) : null;
+    const sets = rampSets(first?.weight, { unit, implement, reps: lift.targetRepMin ?? 8, ownedWeights, weightsUnit });
     if (!sets.length) { drop.push(e); continue; }
     Object.assign(e, { ramp: true, rampFor: lift.baseName || lift.name, tracking: "weighted", kind: "warmup", targetSeconds: null, targetRir: 5, implement, restOverride: sets.length > 3 ? 60 : 45,
       sets: sets.map(s => ({ reps: s.reps, weight: s.weight, rir: 5, completed: false })),
