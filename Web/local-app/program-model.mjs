@@ -20,7 +20,8 @@ import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { workStatus } from "./calendar.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
-import { barLb } from "./tools.mjs";
+import { barLb, fmtWeight } from "./tools.mjs";
+import * as BW from "./bodyweight.mjs";
 import * as FL from "./fatigue-limiters.mjs";
 import { dayKey } from "./diet-dates.mjs";
 import * as ST from "./short-on-time.mjs"; // Short on Time: one day cut to the minutes the player has (short-on-time.mjs)
@@ -846,6 +847,22 @@ function prescribeFull(ex, program, pos, opts = {}) {
     }
   }
   if (fat.restDelta > 0) rx.restDelta = fat.restDelta;
+  const bwSpec = BW.bwMoveSpec(ex.baseName || ex.name);
+  if (bwSpec && (bwSpec.highRisk || isBodyweightMove(ex.baseName || ex.name, ex.tracking)) && !pos?.deload) {
+    const est = BW.estimateBodyweight({ profile: opts.profile, weighins: opts.weighins, answers: program?.answers, bwMemory: opts.bwMemory });
+    const eff = BW.effectiveBodyweightLoad(ex, est.lb, { addedLb: Math.max(0, ...rx.sets.map(s => Number(s.weight) || 0)) });
+    const hadRecent = !!MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
+    const baseRir = Number.isFinite(ex.targetRir) ? ex.targetRir : (pos?.rir ?? 2);
+    const safeRir = BW.safeBodyweightRir(ex, baseRir, { hasRecentHistory: hadRecent, bwConfidence: est.confidence });
+    if (safeRir > baseRir) {
+      rx.sets = rx.sets.map(s => ({ ...s, rir: Math.max(s.rir ?? 0, safeRir) }));
+      rx.rirDelta = Math.max(rx.rirDelta || 0, safeRir - baseRir);
+    }
+    if (bwSpec.highRisk && !/warm-up ramp|est\. bodyweight|bodyweight/i.test(rx.note || "")) {
+      const bwText = est.confidence === "exact" ? `${fmtWeight(est.lb, opts.unit || "lb")} bodyweight` : `~${fmtWeight(est.lb, opts.unit || "lb")} est. bodyweight`;
+      rx.note = `${rx.note || ""} (${bwText}, ~${fmtWeight(eff.lb, opts.unit || "lb")} effective — complete the warm-up ramp right above before working sets.)`.trim();
+    }
+  }
   return rx;
 }
 /** Pause or no pause, programmed per lift: dead-stop work always pauses, Olympic and ballistic work never
@@ -912,7 +929,7 @@ function intensifierSets(ex, program, pos, opts) {
     ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
   return { sets: rows, note: `${first} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
 }
-function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now(), implement = null } = {}) {
+function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, weighins = null, bwMemory = null, unit = "lb", now = Date.now(), implement = null } = {}) {
   if (ex.kind === "metcon") return metconSets(ex);
   if (ex.protocol === "myo" || ex.protocol === "restpause") return intensifierSets(ex, program, pos, { sessions, profile, unit, now, implement });
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
@@ -947,7 +964,17 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   if (isBandLoaded(base, implement)) return blank(0, `Pick a band you could do ${rir} more rep${rir === 1 ? "" : "s"} with: lighter if you can't reach the reps, heavier if they feel easy. Log the band's tension if it's printed on it.`);
   if (isBoxSquatMove({ ...ex, baseName: base, implement })) return blank(0, `Use the box height to adjust depth. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   if (isBodyweightSquat({ ...ex, baseName: base, implement })) return blank(0, `Use the incline angle to adjust difficulty. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
-  if (isBodyweightMove(base, ex.tracking)) return blank(0, `Your bodyweight is the load. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
+  if (isBodyweightMove(base, ex.tracking)) {
+    const est = BW.estimateBodyweight({ profile, weighins, answers: program?.answers, bwMemory });
+    const eff = BW.effectiveBodyweightLoad(base, est.lb);
+    const bwSpec = BW.bwMoveSpec(base);
+    const safeRir = BW.safeBodyweightRir(ex, rir, { hasRecentHistory: false, bwConfidence: est.confidence });
+    const bwTxt = est.confidence === "exact" ? `${fmtWeight(est.lb, unit)} bodyweight` : `~${fmtWeight(est.lb, unit)} est. bodyweight`;
+    const note = bwSpec?.highRisk
+      ? `${bwTxt} (~${fmtWeight(eff.lb, unit)} effective). Complete the warm-up ramp above first, and stop with about ${safeRir} rep${safeRir === 1 ? "" : "s"} left.`
+      : `Your bodyweight is the load. ${bwTxt} (~${fmtWeight(eff.lb, unit)} effective). Stop with about ${safeRir} rep${safeRir === 1 ? "" : "s"} left.`;
+    return { ...blank(0, note), sets: blank(0, note).sets.map(s => ({ ...s, rir: safeRir })) };
+  }
   return blank(0, `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.`);
 }
 

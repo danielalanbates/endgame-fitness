@@ -96,7 +96,8 @@ test("views-train and views-checkin use strategic autoregulation and pass ownedF
   const train = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
   const checkin = readFileSync(new URL("../views-checkin.mjs", import.meta.url), "utf8");
   assert.match(train, /CK\.strategicTrim\(exercises/);
-  assert.match(train, /RP\.placeRamps\(exercises,\s*\{\s*unit:\s*unit\(\),\s*ownedFor:/);
+  assert.match(train, /ownedFor:\s*imp\s*=>\s*PM\.ownedList\(imp,\s*oa\)/);
+  assert.match(train, /RP\.placeRamps\(exercises,\s*rampCtx\(/);
   assert.match(train, /data-act="missingWeight"/);
   assert.match(checkin, /CK\.strategicAdjust\(a\.exercises/);
   assert.match(checkin, /RP\.rampSets\(first\.weight/);

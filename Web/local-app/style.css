@@ -1670,4 +1670,8 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .sethead .done-col.col-rir { color: var(--accent-text); }
 .sethead .done-col.col-rpe { color: var(--ice-text); }
 .sethead .done-col.col-done { color: var(--scale-text); }
+.ramp-stages { list-style: none; margin: 6px 0 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--gold-mark) 8%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--gold-mark) 28%, var(--line)); display: grid; gap: 6px; font-size: .84rem; }
+.ramp-stages li { display: grid; gap: 1px; }
+.ramp-stages b { color: var(--gold-text); font-weight: 700; }
+.ramp-stages small { color: var(--muted); line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) { .pct-bar-svg rect { transition: none; } }

@@ -14,6 +14,7 @@ import { normalizeFatigue } from "./fatigue-limiters.mjs";
 import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
 import { normalizeName, inferTracking } from "./plan-text.mjs";
+import { cleanBodyweightMemory } from "./bodyweight.mjs";
 const SESSION_ID = /^[\w-]{8,64}$/;
 /** A saved workout's plan count ({ sets, done }) as whole numbers in range, or null. */
 const planOf = p => {
@@ -289,6 +290,8 @@ export function applyMapped(store, playerId, mapped) {
   if (Array.isArray(mapped.portMeta?.deletedSessions)) t.deletedSessions = [...mapped.portMeta.deletedSessions];
   const restoredWeighins = cleanWeighins(mapped.portMeta?.weighins);
   if (restoredWeighins.length) t.weighins = restoredWeighins;
+  const restoredBwMem = cleanBodyweightMemory(mapped.portMeta?.bodyweightMemory);
+  if (restoredBwMem) t.bodyweightMemory = restoredBwMem;
   const restoredSkips = cleanSkips(mapped.portMeta?.workoutSkips), restoredRoll = cleanRollSkips(mapped.portMeta?.rollSkips);
   if (restoredSkips.length) t.workoutSkips = restoredSkips;
   if (restoredRoll.length) t.rollSkips = restoredRoll;
@@ -366,6 +369,23 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
   t.deletedSessions = [...allDeleted].slice(-500);
   const mergedWeighins = cleanWeighins([...(t.weighins || []), ...cleanWeighins(cloudPlayer.port?.weighins)]);
   if (mergedWeighins.length || (t.weighins || []).length) t.weighins = mergedWeighins;
+  const locBw = cleanBodyweightMemory(t.bodyweightMemory), cldBw = cleanBodyweightMemory(cloudPlayer.port?.bodyweightMemory);
+  if (locBw || cldBw) {
+    const base = !locBw ? cldBw : !cldBw ? locBw : (cldBw.updatedAt > locBw.updatedAt ? cldBw : locBw);
+    const movements = {};
+    for (const key of new Set([...Object.keys(locBw?.movements || {}), ...Object.keys(cldBw?.movements || {})])) {
+      const lm = locBw?.movements?.[key], cm = cldBw?.movements?.[key];
+      if (!lm || !cm) { movements[key] = lm || cm; continue; }
+      const newer = (cm.lastDoneAt || 0) > (lm.lastDoneAt || 0) ? cm : lm;
+      movements[key] = {
+        ...newer,
+        ...(Math.max(lm.minWarmupSets || 0, cm.minWarmupSets || 0) > 0 ? { minWarmupSets: Math.max(lm.minWarmupSets || 0, cm.minWarmupSets || 0) } : {}),
+        ...(Math.max(lm.workingTopReps || 0, cm.workingTopReps || 0) > 0 ? { workingTopReps: Math.max(lm.workingTopReps || 0, cm.workingTopReps || 0) } : {}),
+        ...(Math.max(lm.maxLoadLb || 0, cm.maxLoadLb || 0) > 0 ? { maxLoadLb: Math.max(lm.maxLoadLb || 0, cm.maxLoadLb || 0) } : {}),
+      };
+    }
+    t.bodyweightMemory = cleanBodyweightMemory({ ...base, movements });
+  }
   // Skipped workouts (skip-workout.mjs) and skipped days-on/off days (rolling.mjs): a skip on one device is a skip on every device.
   const skips = mergeByTime(cleanSkips(t.workoutSkips), cleanSkips(cloudPlayer.port?.workoutSkips), 60);
   if (skips.length) t.workoutSkips = skips;
@@ -601,6 +621,7 @@ export function exportAnswers(store, playerId) {
   }
   const deletedSessions = Array.isArray(t.deletedSessions) ? t.deletedSessions.slice(-500) : [];
   const weighins = cleanWeighins(t.weighins), workoutSkips = cleanSkips(t.workoutSkips), rollSkips = cleanRollSkips(t.rollSkips);
+  const bodyweightMemory = cleanBodyweightMemory(t.bodyweightMemory);
   return {
     version: 2,
     profile: t.profile,
@@ -614,6 +635,7 @@ export function exportAnswers(store, playerId) {
     ...(Object.keys(sessionsMeta).length ? { sessionsMeta } : {}),
     ...(deletedSessions.length ? { deletedSessions } : {}),
     ...(weighins.length ? { weighins } : {}),
+    ...(bodyweightMemory ? { bodyweightMemory } : {}),
     ...(workoutSkips.length ? { workoutSkips } : {}),
     ...(rollSkips.length ? { rollSkips } : {}),
   };

@@ -4,6 +4,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { stalledNow, creepingNow } from "./coach-summary.mjs";
 import { LB_PER_KG, toDisplay, fromDisplay, PLATES, isLowerBody, progressionStepLb, repRange as engineRepRange } from "./tools.mjs";
+import { bwMoveSpec } from "./bodyweight.mjs";
 
 const DAY = 86400;
 
@@ -239,7 +240,12 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
   switch (model) {
     case "linear": case "auto": {
       const reps = range[0];
-      if (bw) { const best = Math.max(reps, ...working.map(s => s.reps)); return P("linear", "bodyweight", rows(Math.min(best + 1, range[1] + 5), 0), effortCap, `Add a rep to each set. Your best is ${best}.`); }
+      if (bw) {
+        const highRiskBw = !!bwMoveSpec(exercise)?.highRisk;
+        const best = Math.max(reps, ...working.map(s => s.reps));
+        const cap = highRiskBw ? range[1] : range[1] + 5;
+        return P("linear", "bodyweight", rows(Math.min(best + 1, cap), 0), highRiskBw ? Math.min(effortCap ?? 8, 8.5) : effortCap, highRiskBw ? `Warm up first, then aim for ${Math.min(best + 1, cap)} controlled reps (leave 1–2 in reserve).` : `Add a rep to each set. Your best is ${best}.`);
+      }
       const light = jumpTo(reps); if (light) return P("linear", "increase", rows(reps, light), effortCap, tooLight(light));
       if (st.isStalled && rnd(top * 0.9) < top) { const l = rnd(top * 0.9); return P("linear", "reset", rows(reps, l), effortCap, `Down to ${wtxt(l, unit)} to build past your old best.`); }
       if (working.every(s => s.reps >= reps)) { const l = rnd(top + jump); return P("linear", "increase", rows(reps, l), effortCap, `Up ${wtxt(l - top, unit)}: you hit every set last time.`); }
@@ -272,7 +278,12 @@ export function prescribe(exercise, history, ctx, { excluding = null, now = Date
       return P("rpe", "autoregulated", rows(reps, l), rpe, `Aim for ${reps} reps, stopping with about ${Math.max(0, Math.round(10 - rpe))} left.`);
     }
     case "waves": {
-      if (bw) { const best = Math.max(range[0], ...working.map(s => s.reps)); return P("waves", "bodyweight", rows(best + 1, 0), null, "Add a rep to each set."); }
+      if (bw) {
+        const highRiskBw = !!bwMoveSpec(exercise)?.highRisk;
+        const best = Math.max(range[0], ...working.map(s => s.reps));
+        const nextReps = highRiskBw ? Math.min(best + 1, range[1]) : best + 1;
+        return P("waves", "bodyweight", rows(nextReps, 0), highRiskBw ? Math.min(effortCap ?? 8, 8.5) : null, highRiskBw ? "Warm up first, then crisp reps stopping with 1–2 left." : "Add a rep to each set.");
+      }
       const { tm, note } = wv;
       if (ctx.cycleWeeks >= 8) {
         const b = block(ctx.weekInCycle, ctx.cycleWeeks), s = blockScheme(b), l = rnd(tm * s.pct);
