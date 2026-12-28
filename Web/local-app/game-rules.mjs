@@ -1,7 +1,6 @@
 // game-rules.mjs — web port of GameRules.swift (pure, deterministic).
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 export { applySessionDay, effectiveStreak, MAX_STREAK_FREEZES, localDayKey, daysBetween } from "./streaks.mjs";
-export { TALENT_TREE, validateSpend, applyTalentEffects, streakShieldDays, bonusTalentPoints, pointsSpent, pointsSpentInBranch, nodeById } from "./talents.mjs";
 export { seasonAt, seasonNumberAt, seasonDefinition, xpRequiredForTier, tierForXp, rewardFor, tiersFor, SEASON_ONE_START, TIER_COUNT } from "./seasons.mjs";
 import { GOAL_TREE, LEVEL_IDS } from "./goal-catalog.mjs";
 

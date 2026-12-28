@@ -1,6 +1,5 @@
 import {seasonAt, tierForXp, rewardFor} from "./seasons.mjs";
 import {applySessionDay, effectiveStreak} from "./streaks.mjs";
-import {streakShieldDays,nodeById, validateSpend, pointsSpent, applyTalentEffects, bonusTalentPoints} from "./talents.mjs";
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // batesai.org · help@batesai.org · See ../../LICENSE.
 import { LEGACY_CATALOG_MOVEMENTS } from "./legacy-movement-ids.mjs";
@@ -284,10 +283,8 @@ export function claim(p, id) {
   const q = quests(p).find((q) => q.id === id);
   if (!q || q.claimed || q.current < q.target)
     throw Error("This quest is not ready to claim.");
-  const before = level(xp(p));
   p.claimed.push(id);
   (p.questTimes ||= {})[id] = Date.now();
-  p.bonusPoints = (p.bonusPoints || 0) + bonusTalentPoints(p.ranks || {}, before, level(xp(p)));
 }
 export function seasonProgress(p, now = Date.now()) {
   const season = seasonAt(now / 1000);
@@ -304,22 +301,12 @@ export function claimTier(p, tier, now = Date.now()) {
   const reward = rewardFor(season.number, tier);
   if (reward.type === "streak_freeze" && (p.freezes || 0) >= 3) throw Error("Your three streak freezes are full.");
   if (reward.type === "streak_freeze") p.freezes = (p.freezes || 0) + 1;
-  if (reward.type === "talent_point") p.rewardPoints = (p.rewardPoints || 0) + 1;
   if (reward.type === "title" || reward.type === "cosmetic") {
     const key = reward.type === "title" ? "titles" : "auras";
     p[key] = [...new Set([...(p[key] || []), reward.value])];
   }
   (p.seasonClaims ||= {})[season.id] = [...claims, tier];
   return reward.label;
-}
-export function unspentPoints(p) {
-  return level(xp(p)) - 1 + (p.rewardPoints || 0) + (p.bonusPoints || 0) - pointsSpent(p.ranks || {});
-}
-export function spendTalent(p, id) {
-  const ranks = p.ranks || {};
-  const result = validateSpend(ranks, unspentPoints(p), id);
-  if (!result.ok) throw Error(result.error);
-  p.ranks = {...ranks, [id]: (ranks[id] || 0) + 1};
 }
 export function nextLoad(p, id, low, high) {
   const last = p.sessions.filter(session => session.exercises.some(exercise =>
@@ -477,14 +464,12 @@ export function finishWorkout(p) {
     done.earnedXP = 0;
     done.flagged = true;
   } else {
-    const streak = applySessionDay(storedStreak(p), done.day, streakShieldDays(p.ranks || {}));
+    const streak = applySessionDay(storedStreak(p), done.day, 0);
     p.streak = {lastDate: streak.lastDate, current: streak.current, longest: streak.longest};
     p.freezes = streak.freezes;
-    const base = Math.max(10, Math.round(volume ** 0.8 * 0.35 + reps * 0.5 + Math.min(duration / 60, 120) * 1.5));
-    done.earnedXP = applyTalentEffects(base, p.ranks || {}, {volume, streak: streak.current, friends:p.community?.friends || 0, inGroup:p.community?.inGroup === true});
+    done.earnedXP = Math.max(10, Math.round(volume ** 0.8 * 0.35 + reps * 0.5 + Math.min(duration / 60, 120) * 1.5));
   }
   p.sessions.push(done);
-  p.bonusPoints = (p.bonusPoints || 0) + bonusTalentPoints(p.ranks || {}, before, level(xp(p)));
   p.active = null;
   return done;
 }
@@ -580,11 +565,8 @@ export function validateState(v) {
     if (p.streak != null && (!record(p.streak) || !/^\d{4}-\d{2}-\d{2}$/.test(p.streak.lastDate) ||
         !intBetween(p.streak.current,1,20000) || !intBetween(p.streak.longest,p.streak.current,20000))) throw Error("Invalid streak.");
     if (p.raidRewards != null && (!Array.isArray(p.raidRewards) || p.raidRewards.some(r=>!r || !intBetween(r.xp,0,100000) || !Number.isSafeInteger(r.week)))) throw Error("Invalid raid rewards.");
-    if (p.ranks != null && (!record(p.ranks) || Object.entries(p.ranks).some(([id,n]) =>
-      !nodeById(id) || !intBetween(n,0,nodeById(id).max_rank)))) throw Error("Invalid talent ranks.");
-    for (const key of ["rewardPoints","bonusPoints","freezes"]) {
-      if (p[key] != null && !intBetween(p[key],0,key === "freezes" ? 3 : 100000)) throw Error("Invalid reward balance.");
-    }
+    delete p.ranks; delete p.rewardPoints; delete p.bonusPoints; // talent points removed in 8.24.0; legacy fields stripped cleanly
+    if (p.freezes != null && !intBetween(p.freezes,0,3)) throw Error("Invalid reward balance.");
     if (p.seasonClaims != null && (!record(p.seasonClaims) || Object.entries(p.seasonClaims).some(([id,tiers]) =>
       !/^s[1-9]\d*$/.test(id) || !Array.isArray(tiers) || tiers.length > 30 ||
       tiers.some(n => !intBetween(n,1,30)) || new Set(tiers).size !== tiers.length))) throw Error("Invalid season claims.");

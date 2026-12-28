@@ -355,13 +355,6 @@ export async function onRequest({ request, env, params }) {
         "Set-Cookie": clearSessionCookie,
       });
     }
-    if (path === "talents/community" && request.method === "GET") {
-      const context = await env.DB.prepare(`SELECT
-        (SELECT count(*) FROM ef_friendships WHERE accepted=1 AND (requester=? OR recipient=?)) AS friends,
-        EXISTS(SELECT 1 FROM ef_group_members WHERE user_id=?) AS inGroup`)
-        .bind(user.id,user.id,user.id).first();
-      return reply({friends:context.friends,inGroup:Boolean(context.inGroup)});
-    }
     if (path === "state" && request.method === "GET") {
       const row = await env.DB.prepare(
         "SELECT user_id,data,revision,write_id,rows_write FROM ef_state WHERE user_id=?",

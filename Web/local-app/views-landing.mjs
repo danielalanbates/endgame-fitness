@@ -243,7 +243,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
       <div class="lp-card"><h4>${I("medal")} Achievements</h4><div class="lp-medals">${medal("bolt", "First Blood")}${medal("flame", "One Week Strong")}${medal("dumbbell", "Volume King")}${medal("crown", "Legend", false)}</div></div>
       <div class="lp-card"><h4>${I("trophy")} Leaderboard <small>sample</small></h4><ol class="lp-board">${[["Sam", "14 days", ""], ["You", "12 days", "you"], ["Riley", "11 days", ""], ["Jordan", "9 days", ""]].map(([n, v, c], i) => `<li class="${c}"><span>${i + 1}</span><b>${n}</b><em>${v} trained</em></li>`).join("")}</ol></div>
     </div>
-    <ul class="lp-checks">${["XP and levels earned by work you actually did", "A talent tree for your hero", "Daily and weekly quests", "Achievements that unlock titles and badges", "Friends, a training feed and kudos", "Leaderboards scaled to body weight, plus groups and seasons"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>`;
+    <ul class="lp-checks">${["XP and levels earned by work you actually did", "Daily and weekly quests", "Achievements that unlock titles and badges", "Friends, a training feed and kudos", "Leaderboards scaled to body weight, plus groups and seasons"].map(x => `<li>${I("check")}<span>${x}</span></li>`).join("")}</ul>`;
 
   const fuel = `<div class="lp-fuel">
       <div class="lp-card lp-kcal">${ring(.62, 150, 9, "910", "KCAL LEFT")}<div class="lp-macros">${[["Protein", 96, 150], ["Fat", 48, 70], ["Carbs", 180, 260]].map(([n, a, b]) => `<div><b>${n}</b><div class="lp-bar"><i style="width:${Math.round(a / b * 100)}%"></i></div><small>${a} / ${b} g</small></div>`).join("")}</div></div>

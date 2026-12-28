@@ -37,9 +37,10 @@ test("streak shield + freeze cover, past, break", () => {
   assert.equal(R.applySessionDay(covered, "2026-10-01", 0).transition, "past");
   assert.equal(R.applySessionDay(covered, "2026-11-09", 0).current, 1);
 });
-test("talents gate and multiplier", () => {
-  assert.ok(R.validateSpend({}, 3, "heavy_hands"));
-  assert.equal(R.applyTalentEffects(100, { momentum: 2, iron_foundation: 1 }, { volume: 6000, streak: 0, friends: 0, inGroup: false }), 112);
+test("talent points are removed from game rules", () => {
+  assert.equal(R.TALENT_TREE, undefined);
+  assert.equal(R.validateSpend, undefined);
+  assert.equal(R.applyTalentEffects, undefined);
 });
 test("PR baseline then beaten", () => {
   const rec = {};
