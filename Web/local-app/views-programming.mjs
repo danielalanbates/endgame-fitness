@@ -268,7 +268,7 @@ function goalBanners(a, program) {
 export function programView(title) {
   const t = T(), program = t.customProgram;
   if (!program) {
-    return `<div class="page">${title("Program")}<section class="card center build-card"><div class="big-icon">${I("compass")}</div><h2>Build Your Program</h2>
+    return `<div class="page">${title("Program")}<section class="card center build-card"><img class="page-art hero-art" src="./dragon-plan.webp" alt="" width="112" height="132" loading="lazy" decoding="async"><h2>Build Your Program</h2>
     <p class="muted">A few questions about you, your week and your equipment.</p>
     <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
@@ -280,7 +280,7 @@ export function programView(title) {
   const nowSec = Math.floor(Date.now() / 1000), hold = PH.holdInputs(t, nowSec * 1000); // hold length by goal level (pain-hold.mjs)
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
-  return `<div class="page">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}
+  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-plan.webp" alt="" width="56" height="66" loading="lazy" decoding="async">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}</div>
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Custom program" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · Intensity: ${INTENSITY_LABEL[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
   ${a.priorityMode === "custom" && a.priorityPercents ? allocationBar(a.priorityPercents, { compact: true }) : ""}
   <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>

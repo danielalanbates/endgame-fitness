@@ -5,6 +5,17 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Custom logo-based dragon illustrations across app pages and landing page (8.25.0)
+
+- Generated 5 cohesive transparent `.webp` dragon illustrations with Nano Banana matched to `dragon-logo.webp` (31–45 KB each, pure-white background flood-fill keyed with clean alpha edges and zero text):
+  - `dragon-train.webp` (`384x331`): Workouts idle header and landing showcase.
+  - `dragon-plan.webp` (`324x384`): Program header (active + empty Build Your Program card) and landing showcase.
+  - `dragon-progress.webp` (`272x384`): Progress header and landing showcase.
+  - `dragon-nutrition.webp` (`362x384`): Nutrition header and landing showcase.
+  - `dragon-community.webp` (`384x266`): Community header and landing showcase.
+- Registered all 5 assets in `scripts/build-web.mjs` and `Web/local-app/sw.js`, styled responsively in `style.css` (`.page-head-art`, `.page-art`) and `landing.css` (`.lp-mascots`), lazy-loaded with `loading="lazy" decoding="async"` and decorative `alt=""`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Talent points removed completely (8.24.0)
 
 - Removed talent points, talent tree UI, spend/respec actions, talent XP/level point awards, talent streak shields, talent season rewards, and the `GET /api/endgame/talents/community` endpoint across client and server:

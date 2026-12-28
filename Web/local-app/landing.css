@@ -392,3 +392,11 @@
 .lp-related a { display: flex; align-items: center; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-bg); color: var(--text); font-weight: 700; text-decoration: none; }
 .lp-related a:hover { border-color: var(--accent); }
 .lp .lp-search:focus-within { border-color: var(--accent); }
+/* Logo-based dragon mascot showcase across Workouts, Program, Progress, Nutrition, and Community */
+.lp-mascots-sec { padding: 72px 0; }
+.lp-mascots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.lp-mascots li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 18px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--card-bg); }
+.lp-mascots img { height: 112px; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .28)); }
+.lp-mascots b { font: 800 1.05rem/1.1 "EF Display", sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+.lp-mascots small { font-size: .82rem; color: var(--muted); line-height: 1.35; }
+@media (max-width: 960px) { .lp-mascots { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .lp-mascots img { height: 96px; } }

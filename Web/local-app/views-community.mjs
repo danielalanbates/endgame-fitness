@@ -150,7 +150,7 @@ export function communityView() {
   if (!cur()) return `<div class="page"><p>Pick a player first.</p></div>`;
   const panes = { friends: friendsPane, feed: feedPane, leaderboard: leaderboardPane, group: groupPane, quests: questsPane };
   const active = panes[ui.community] ? ui.community : "friends";
-  return `<div class="page">${title("Community")}${header()}${seenAsRow()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
+  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-community.webp" alt="" width="86" height="60" loading="lazy" decoding="async">${title("Community")}</div>${header()}${seenAsRow()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
 }
 
 export function communitySheets(s) {
