@@ -39,37 +39,37 @@ const BASICS = [
   ["cookies", "Cookies, chocolate chip", 490, 5, 24, 66, 2, 38, 9, 350, "1 cookie", 30, ["cookies", "cookie", "chocolate chip cookies", "homemade cookies"]],
 ];
 
-// [basicId, junk name, extra phrases people type for the restaurant / store version]
+// [basicId, junk name, extra phrases people type for the restaurant / store version, optional serving override [label, grams]]
 const TWINS = [
-  ["chicken-breast", "Chicken nuggets, fast food", ["chicken nuggets", "nuggets", "mcnuggets", "fast food chicken", "fried chicken", "chicken tenders", "popcorn chicken", "kfc chicken", "chicken sandwich"]],
+  ["chicken-breast", "Chicken nuggets, fast food", ["chicken nuggets", "nuggets", "mcnuggets", "fast food chicken", "fried chicken", "chicken tenders", "popcorn chicken", "kfc chicken", "chicken sandwich"], [["6 nuggets", 96]]],
   ["chicken-wings", "Chicken wings, fast food (fried)", ["fast food wings", "buffalo wings", "buffalo wild wings", "wingstop", "fried wings", "takeout wings", "restaurant wings", "hot wings"]],
   ["eggs", "Eggs, fast-food breakfast", ["fast food eggs", "egg mcmuffin", "breakfast sandwich eggs", "mcdonalds breakfast"]],
-  ["greek-yogurt", "Yogurt, sweetened store cup", ["flavored yogurt", "yoplait", "chobani flip", "store yogurt", "sweet yogurt", "fruit yogurt", "parfait"]],
-  ["milk", "Milkshake, fast food", ["milkshake", "wendys frosty", "frosty", "fast food shake", "chocolate milk", "flavored milk", "mcdonalds shake"]],
-  ["salmon", "Salmon, restaurant (butter sauce)", ["restaurant salmon", "salmon with butter", "creamy salmon"]],
-  ["tuna", "Tuna melt, deli", ["tuna melt", "tuna salad sandwich", "subway tuna", "deli tuna"]],
-  ["turkey-breast", "Deli turkey, processed", ["deli meat", "processed turkey", "lunch meat", "cold cuts", "deli slices"]],
-  ["ground-beef-90", "Burger, fast food", ["burger", "hamburger", "big mac", "whopper", "cheeseburger", "fast food burger", "mcdonalds", "burger king", "wendys", "five guys"]],
+  ["greek-yogurt", "Yogurt, sweetened store cup", ["flavored yogurt", "yoplait", "chobani flip", "store yogurt", "sweet yogurt", "fruit yogurt", "parfait"], [["1 cup", 170]]],
+  ["milk", "Milkshake, fast food", ["milkshake", "wendys frosty", "frosty", "fast food shake", "chocolate milk", "flavored milk", "mcdonalds shake"], [["1 shake", 300]]],
+  ["salmon", "Salmon, restaurant (butter sauce)", ["restaurant salmon", "salmon with butter", "creamy salmon"], [["1 fillet", 170]]],
+  ["tuna", "Tuna melt, deli", ["tuna melt", "tuna salad sandwich", "subway tuna", "deli tuna"], [["1 sandwich", 200]]],
+  ["turkey-breast", "Deli turkey, processed", ["deli meat", "processed turkey", "lunch meat", "cold cuts", "deli slices"], [["3 slices", 60]]],
+  ["ground-beef-90", "Burger, fast food", ["burger", "hamburger", "big mac", "whopper", "cheeseburger", "fast food burger", "mcdonalds", "burger king", "wendys", "five guys"], [["1 burger", 210]]],
   ["tofu", "Tofu, fried restaurant-style", ["fried tofu", "restaurant tofu"]],
   ["lentils", "Lentils, restaurant (oily)", ["restaurant dal", "creamy lentils"]],
-  ["whey", "Protein bar, store-bought", ["protein bar", "clif bar", "quest bar", "kirkland protein bar", "premier protein", "kind bar", "granola bar", "protein cookie"]],
-  ["potato", "French fries, fast food", ["french fries", "fries", "potato chips", "mcdonalds fries", "fast food fries", "chips", "loaded fries", "hash browns", "tater tots", "loaded baked potato", "potato wedges", "crisps"]],
-  ["sweet-potato", "Sweet potato fries", ["sweet potato fries", "candied yams", "marshmallow yams"]],
+  ["whey", "Protein bar, store-bought", ["protein bar", "clif bar", "quest bar", "kirkland protein bar", "premier protein", "kind bar", "granola bar", "protein cookie"], [["1 bar", 60]]],
+  ["potato", "French fries, fast food", ["french fries", "fries", "potato chips", "mcdonalds fries", "fast food fries", "chips", "loaded fries", "hash browns", "tater tots", "loaded baked potato", "potato wedges", "crisps"], [["1 serving", 117]]],
+  ["sweet-potato", "Sweet potato fries", ["sweet potato fries", "candied yams", "marshmallow yams"], [["1 serving", 117]]],
   ["rice-cooked", "Fried rice, restaurant", ["fried rice", "restaurant rice", "hibachi rice", "panda express", "takeout rice"]],
-  ["oats", "Oatmeal, instant flavored", ["instant oatmeal", "quaker oatmeal", "flavored oatmeal", "maple oatmeal"]],
+  ["oats", "Oatmeal, instant flavored", ["instant oatmeal", "quaker oatmeal", "flavored oatmeal", "maple oatmeal"], [["1 packet", 35]]],
   ["bread", "Bread, white store-bought", ["white bread", "wonder bread", "store bread", "texas toast", "garlic bread", "dinner rolls", "hawaiian rolls"]],
   ["pasta", "Pasta, restaurant alfredo", ["alfredo", "fettuccine alfredo", "mac and cheese", "kraft dinner", "olive garden", "restaurant pasta", "carbonara", "lasagna", "baked ziti"]],
-  ["banana", "Banana bread / fried banana", ["banana bread", "fried banana", "banana chips"]],
-  ["apple", "Apple pie, fast food", ["apple pie", "mcdonalds apple pie", "apple fritter", "caramel apple", "apple turnover"]],
-  ["blueberries", "Blueberry muffin, store", ["blueberry muffin", "blueberry pie", "store muffins", "bakery muffin"]],
+  ["banana", "Banana bread / fried banana", ["banana bread", "fried banana", "banana chips"], [["1 slice", 60]]],
+  ["apple", "Apple pie, fast food", ["apple pie", "mcdonalds apple pie", "apple fritter", "caramel apple", "apple turnover"], [["1 pie", 80]]],
+  ["blueberries", "Blueberry muffin, store", ["blueberry muffin", "blueberry pie", "store muffins", "bakery muffin"], [["1 muffin", 110]]],
   ["broccoli", "Broccoli, cheesy / fried", ["cheesy broccoli", "broccoli cheese", "broccoli cheddar", "fried broccoli", "broccoli cheddar soup"]],
-  ["spinach", "Spinach dip, creamy", ["spinach dip", "spinach artichoke dip", "creamed spinach"]],
+  ["spinach", "Spinach dip, creamy", ["spinach dip", "spinach artichoke dip", "creamed spinach"], [["1/4 cup", 60]]],
   ["carrots", "Carrots, glazed / cake", ["glazed carrots", "honey carrots", "carrot cake", "carrot fries"]],
   ["olive-oil", "Cooking oil, fast-food fryer", ["vegetable oil", "fryer oil", "canola oil", "fast food oil"]],
   ["peanut-butter", "Peanut butter, sugary store", ["jif", "skippy", "sweet peanut butter", "nutella", "peanut butter cups", "reeses"]],
   ["almonds", "Nuts, flavored / chocolate", ["flavored almonds", "chocolate almonds", "honey roasted nuts", "trail mix", "candied nuts"]],
   ["avocado", "Avocado, fried / loaded", ["fried avocado", "loaded guacamole", "bacon avocado"]],
-  ["cheese-cheddar", "Cheese, processed fast food", ["american cheese", "velveeta", "nacho cheese", "cheese sauce", "kraft singles", "fast food cheese", "queso"]],
+  ["cheese-cheddar", "Cheese, processed fast food", ["american cheese", "velveeta", "nacho cheese", "cheese sauce", "kraft singles", "fast food cheese", "queso"], [["1 slice", 21]]],
   ["turkey-sandwich", "Sandwich, fast-food deli", ["subway sandwich", "subway", "fast food sandwich", "deli sub", "panera", "jimmy johns", "club sandwich", "blt", "philly cheesesteak", "sandwich shop"]],
   ["cookies", "Cookies, store-bought", ["oreos", "oreo", "chips ahoy", "store bought cookies", "store cookies", "bakery cookies", "mcdonalds cookies", "frosted cookies", "double stuf"]],
 ];
@@ -86,8 +86,9 @@ function basicFood(row) {
   };
 }
 
-/** The restaurant / store version: more calories, fat, carbs and sugar, less protein and fiber. */
-function junkTwin(basic, junkName, junkPhrases) {
+/** The restaurant / store version: more calories, fat, carbs and sugar, less protein and fiber.
+ *  Store-bought food comes in servings, not scoops or cans: an override portion replaces the basic's. */
+function junkTwin(basic, junkName, junkPhrases, portions) {
   const kcal = Math.round(basic.kcal * 1.6);
   const fat = r1(basic.fat * 2.2);
   const carbs = r1(basic.carbs * 1.25);
@@ -97,14 +98,14 @@ function junkTwin(basic, junkName, junkPhrases) {
     protein: r1(basic.protein * 0.8), fat, carbs,
     fiber: r1(basic.fiber * 0.4), sugar,
     satFat: r1(num(basic.satFat, basic.fat * 0.35) * 2.5), sodiumMg: Math.round(num(basic.sodiumMg, 450) * 3),
-    portions: basic.portions.map(p => ({ ...p })),
+    portions: portions ? portions.map(([label, grams]) => ({ label, grams })) : basic.portions.map(p => ({ ...p })),
     phrases: [...basic.phrases, ...junkPhrases], junk: true, basicId: basic.id,
   };
 }
 
 export const SIMPLE_BASICS = BASICS.map(basicFood);
 const byId = new Map(SIMPLE_BASICS.map(f => [f.id, f]));
-export const SIMPLE_FOODS = [...SIMPLE_BASICS, ...TWINS.map(([id, name, phrases]) => junkTwin(byId.get(id), name, phrases))];
+export const SIMPLE_FOODS = [...SIMPLE_BASICS, ...TWINS.map(([id, name, phrases, portions]) => junkTwin(byId.get(id), name, phrases, portions))];
 export const SIMPLE_BY_ID = new Map(SIMPLE_FOODS.map(f => [f.id, f]));
 export const isJunkFood = f => !!(f && (f.junk || (typeof f === "string" && f.endsWith("-junk"))));
 export const basicOf = f => {
