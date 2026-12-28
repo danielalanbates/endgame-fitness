@@ -1736,3 +1736,6 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
   .nut-row-qty select { max-width: 132px; }
   .nut-ds-badge { margin-left: 0; margin-top: 3px; }
 }
+/* Eating-disorder safe no-numbers mode */
+.nut-ed-safe { border-left: 3px solid var(--ice); background: color-mix(in srgb, var(--ice) 8%, var(--panel)); }
+.nut-help { margin-top: 8px; padding-left: 18px; color: var(--muted); font-size: .9rem; }
