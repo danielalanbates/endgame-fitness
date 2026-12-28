@@ -10,6 +10,8 @@ import * as SC from "./smart-coach.mjs";
 import * as AS from "./account-sync.mjs";
 import { dayKey } from "./engine.mjs";
 import { coachSummary, factCheckFlags } from "./coach-summary.mjs";
+import { nutritionSafety } from "./views-nutrition.mjs";
+import { HELP_RESOURCES, MESSAGES } from "./diet-safety.mjs";
 
 const KEY = "endgamefitness.coach.v1";
 const MAX_HISTORY = 4; // turns sent with each question
@@ -85,6 +87,15 @@ function importSection() {
 
 export function coachView() {
   const s = state(), t = T(), g = G(), p = cur();
+  const safety = nutritionSafety();
+  const chatOff = safety?.allow?.chat === false;
+  if (chatOff) {
+    const why = safety.mode === "edSafe" ? MESSAGES.edSafe : safety.mode === "minor" ? MESSAGES.minor : safety.mode === "paused" ? MESSAGES.paused : "Chat coaching is paused right now.";
+    const help = `<ul class="nut-why">${HELP_RESOURCES.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
+    return `<div class="page"><h1 class="page-title">Coach</h1>
+    <section class="card nut-ed-safe"><h3>${I("chat")} Coach chat is paused</h3><p>${esc(why)}</p>${help}</section>
+    ${safety.mode === "edSafe" ? "" : `<section class="card"><h3>SmartCoach notes</h3>${smartCoachNotes(t).map(n => `<p>${esc(n)}</p>`).join("")}</section>`}</div>`;
+  }
   const input = inputFromTraining(t, g);
   const preview = coachSummary(input);
   const summaryText = s.serverSummary || preview;
@@ -113,7 +124,7 @@ export function coachView() {
 Object.assign(actions, {
   async coachSend() {
     const s = state();
-    if (s.busy || !ui.user) return;
+    if (s.busy || !ui.user || nutritionSafety()?.allow?.chat === false) return;
     const text = (globalThis.document?.querySelector(`[name="coachMsg"]`)?.value || "").trim();
     if (!text) return;
     s.draft = ""; s.busy = true; s.error = "";

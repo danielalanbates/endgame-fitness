@@ -13,7 +13,7 @@ import { adherenceEnd, dailyDeficit, daysText, setbackFromLog, DEFICIT_KINDS } f
 import { AIMS, aimLabel, normalizeAims, normalizeThen } from "./diet-goals.mjs";
 import * as W from "./wearable.mjs";
 import * as NS from "./nutrition-sync.mjs";
-import { CONDITIONS, SCOFF_ITEMS } from "./diet-safety.mjs";
+import { CONDITIONS, SCOFF_ITEMS, HELP_RESOURCES, MESSAGES, edSafeReview } from "./diet-safety.mjs";
 import { DIET_STYLES, waterWhy, waterContextFor } from "./diet-targets.mjs";
 import * as DB from "./diet-body.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
@@ -200,7 +200,12 @@ const goalsOf = v => (v && !v.missing.length && v.targets.kcal > 0 ? v.targets :
 const numbersOff = (d, v) => d.settings.tracking === "hidden" || v?.safety?.allow?.dailyNumber === false || v?.kind === "habits";
 /** Weigh-ins follow the safety verdict (off under 18 and in ED-safe mode), whatever the display settings say. */
 export function weighInAllowed() { return !cur() || dietToday().safety?.allow?.weighIn !== false; }
+/** Current nutrition safety verdict for other tabs (e.g. Coach chat enforces rule N7). */
+export function nutritionSafety() { return cur() ? dietToday()?.safety || null : null; }
 const bodyCheckinsAllowed = v => v?.safety?.allow?.bodyCheckins !== false;
+const isEdSafe = v => v?.safety?.mode === "edSafe";
+const edHelpHtml = () => `<ul class="nut-why nut-help">${HELP_RESOURCES.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
+const edServingOnly = row => (typeof row?.serving === "string" ? row.serving : row?.serving?.label) || "";
 
 /** Portion Daily, same origin: the localStorage mirror first, then its IndexedDB durable copy. */
 function readPortionDaily() {
@@ -309,11 +314,11 @@ const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => 
 const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")} Swap</button>`;
 /** Today's food: one table for the whole day, a row group per meal, with meal subtotals, the day total and the target.
  *  copyFrom ({ date, short, byMeal }) offers each meal's copy of that day, exactly as it was logged. */
-export function mealsTable(entries, targets, settings = null, copyFrom = null) {
+export function mealsTable(entries, targets, settings = null, copyFrom = null, edMode = false) {
   const names = settings ? N.mealNames(settings) : N.MEALS, width = columns(settings).length + 3, foods = swapFoods(ui.nutrition?.data?.customFoods);
   const groups = N.groupByMeal(entries, names).filter(g => g.name !== "Other" || g.entries.length);
   const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(g.name)}${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="btn link sm" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${esc(copyFrom.short)}</button>` : ""}</th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map(() => `<td class="n none">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${
-    g.entries.map(e => foodRow(e.name, N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${entries.indexOf(e)}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", entries.indexOf(e), e.name) : "")).join("")
+    g.entries.map(e => foodRow(e.name, edMode ? edServingOnly(e) : N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${entries.indexOf(e)}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", entries.indexOf(e), e.name) : "")).join("")
     || `<tr class="empty"><td colspan="${width}">Nothing logged yet.</td></tr>`}</tbody>`).join("");
   const goal = targets ? { kcal: targets.kcal, protein: targets.proteinG, fat: targets.fatG, carbs: targets.carbsG } : null;
   const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Day total</th>${numCells(N.dayTotals(entries), settings)}<td></td></tr>${goal ? `<tr class="target"><th scope="row" colspan="2">Target</th>${numCells(goal, settings)}<td></td></tr>` : ""}</tfoot>` : "";
@@ -354,6 +359,12 @@ const LIMITS = { sugar: ["Sugar", "sugar", kcal => kcal * 0.18 / 4, "g"], satFat
  *  as a switch, never shown as a second goal. */
 function goalCard(d, v) {
   const s = d.settings, head = more => `<div class="row-between"><h3>${I("target")} Your nutrition goal</h3>${more}</div>`;
+  if (isEdSafe(v)) {
+    return `<section class="card nut-goal nut-ed-safe">${head(`<button class="btn sm" data-act="nutHealthOpen">Health check</button>`)}
+    <p class="nut-headline">Supportive mode: numbers are off</p>
+    <p>${esc(MESSAGES.edSafe)}</p>
+    ${edHelpHtml()}</section>`;
+  }
   if (!v || v.missing?.length) return `<section class="card nut-goal">${head("")}<p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
   const b = v.block, rec = v.rec, off = numbersOff(d, v), auto = (s.pursue || "auto") === "auto", base = b.kind === "baseline";
   const title = v.rapid ? "Slow down: maintenance this week" : v.kind === "break" ? "Diet break this week" : v.kind === "holiday" ? "Time off: eat at maintenance" : base ? "Two weeks at maintenance first" : b.kind === rec.kind ? rec.headline : D.BLOCK_NAMES[b.kind];
@@ -406,7 +417,12 @@ const GOAL_BLURBS = {
   habits: "No numbers. Steps, sleep and protein habits only.",
 };
 function nutGoalSheet() {
-  const s = state().settings, cur = s.pursue || "auto";
+  const s = state().settings, cur = s.pursue || "auto", v = dietToday();
+  if (isEdSafe(v)) {
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Nutrition goal</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+    <p>${esc(MESSAGES.edSafe)}</p>${edHelpHtml()}
+    <div class="row-end"><button class="btn primary" data-act="closeSheet">Done</button></div></div></div>`;
+  }
   return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Nutrition goal</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   <p class="caption">Separate from your training goal: you can train for strength while eating to cut, or any mix. The app's pick follows your training, priorities and body figures.</p>
   ${D.PURSUE.map(([id, label]) => `<button class="row-btn${cur === id ? " on" : ""}" data-act="nutGoalPick" data-v="${id}" aria-pressed="${cur === id}"><div><b>${esc(label)}</b><small>${esc(GOAL_BLURBS[id] || "")}</small></div></button>`).join("")}
@@ -437,6 +453,9 @@ export function nutSheets(s) {
 
 function todayCard(d, v, totals) {
   const s = d.settings, t = goalsOf(v), tr = s.trackers || {};
+  if (isEdSafe(v)) {
+    return `<section class="card nut-today nut-ed-safe"><h3>${I("plate")} Today</h3><p class="muted">Regular meals and snacks matter more than numbers. Log foods by name whenever it helps you keep a steady routine — calorie, macro and weight numbers stay off.</p>${edHelpHtml()}</section>`;
+  }
   if (numbersOff(d, v)) {
     const safetyOff = v?.safety?.allow?.dailyNumber === false && d.settings.tracking !== "hidden" && v?.kind !== "habits";
     return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${safetyOff ? "Numbers are off because of your health answers. You can still log what you eat." : "Numbers are hidden. You can still log what you eat."}</p></section>`;
@@ -467,9 +486,10 @@ const fitNote = a => {
   else if (!a.fitGrams) bits.push("Tomorrow's plan has room for the full amount.");
   return bits.join(" ");
 };
-function searchResults(d, s = d.settings) {
+function searchResults(d, s = d.settings, edMode = false) {
   const found = ui.nutritionSearch || [];
   const topUnit = ui.nutritionUnit || "serving", topQty = Number(ui.nutritionGrams) || 0;
+  const hideGrams = edMode || s.tracking === "hidden";
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
@@ -482,8 +502,12 @@ function searchResults(d, s = d.settings) {
     const mergedNote = food.mergedCount > 1 ? ` · ${food.mergedCount} merged` : "";
     const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="Dataset source${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
     const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
-    const qtyCtl = `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
-    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(resolved.label)}" aria-label="Log ${esc(resolved.label)} of ${esc(food.name)}" title="Log ${esc(resolved.label)}">${I("plus")}</button>`;
+    const portionOpts = opts.filter(o => o.value.startsWith("p:"));
+    const qtyCtl = edMode
+      ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : "")
+      : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
+    const logLabel = edMode ? (resolved.unitValue.startsWith("p:") ? resolved.label : "") : resolved.label;
+    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(logLabel)}" aria-label="Log ${logLabel ? esc(logLabel) + " of " : ""}${esc(food.name)}" title="Log ${logLabel ? esc(logLabel) : esc(food.name)}">${I("plus")}</button>`;
     return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span> ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
@@ -501,7 +525,7 @@ export function nutritionView() {
       if (merged !== state()) { put(merged); render(); }
     }).catch(() => {});
   }
-  const d = state(), s = d.settings, v = dietToday(), targets = numbersOff(d, v) ? null : goalsOf(v);
+  const d = state(), s = d.settings, v = dietToday(), edMode = isEdSafe(v), targets = numbersOff(d, v) ? null : goalsOf(v);
   const sEff = numbersOff(d, v) ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = targets ? N.nextFoodHint(entries, targets, s, allFoods(d)) : null;
   const meals = N.mealNames(s), current = N.defaultMeal();
@@ -527,13 +551,13 @@ export function nutritionView() {
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
-  <div id="foodResults">${searchResults(d, sEff)}</div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…">${edMode ? "" : `<span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span>`}<select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div id="foodResults">${searchResults(d, sEff, edMode)}</div>
   <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
-  <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom)}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">Set calorie targets to build a meal plan.</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets, settings: sEff }) : null)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom, edMode)}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">${edMode ? "Target-based meal plans are off right now. Focus on regular meals and snacks." : "Set calorie targets to build a meal plan."}</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets, settings: sEff }) : null)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
   <p class="caption">Always read the label for allergies. Food values: USDA FoodData Central.</p></div>`;
 }
@@ -779,9 +803,10 @@ const SHEET_BODY = {
       ${toggle("Hide foods I avoid", `data-nut-setting="strictRules"`, s.strictRules)}`)}`;
   },
   health({ d }) {
-    const h = d.health || {}, conds = new Set(h.conditions || []), need = dietToday().safety?.needs?.statement || null, signed = !need && h.statement?.date ? h.statement : null;
+    const h = d.health || {}, conds = new Set(h.conditions || []), v = dietToday(), edMode = isEdSafe(v), need = v.safety?.needs?.statement || null, signed = !need && h.statement?.date ? h.statement : null;
+    const edBanner = edMode ? `<div class="card soft nut-ed-safe"><b>No-numbers mode is on</b><p>${esc(MESSAGES.edSafe)}</p>${edHelpHtml()}</div>` : "";
     const review = need || signed ? `<fieldset class="field rules"><legend>Your clinician</legend>${toggle((need || signed.kind) === "advised" ? "A clinician advised me to lose weight" : "A clinician has reviewed my eating plan", `data-nut-clinician="${need || signed.kind}"`, !!signed)}<p class="caption">${signed ? `Recorded ${esc(shortDate(signed.date))}. ` : ""}Needed for a calorie cut. Lasts six months.</p></fieldset>` : "";
-    return `<p class="caption">Keeps your targets safe for you. Private, and not medical advice.</p>
+    return `${edBanner}<p class="caption">Keeps your targets safe for you. Private, and not medical advice.</p>
     ${[["pregnant", "I am pregnant"], ["breastfeeding", "I am breastfeeding"], ["postnatal8w", "I gave birth in the last eight weeks"], ["edHistory", "I have had an eating disorder"], ["unwell", "I am unwell right now"]].map(([k, l]) => toggle(l, `data-nut-health="${k}"`, h[k])).join("")}
     <fieldset class="field rules"><legend>Conditions</legend>${CONDITIONS.map(c => toggle(c.label, `data-nut-condition value="${c.id}"`, conds.has(c.id))).join("")}</fieldset>
     <fieldset class="field rules"><legend>You and food</legend>${SCOFF_ITEMS.map((q, i) => toggle(q, `data-nut-scoff="${i}"`, h.scoff?.[i])).join("")}</fieldset>
@@ -790,16 +815,17 @@ const SHEET_BODY = {
   },
   more({ d, s, metric }) {
     const waist = s.waistCm ? Math.round((metric ? s.waistCm : s.waistCm / 2.54) * 10) / 10 : "";
+    const edMode = isEdSafe(dietToday());
     return `${group("body", "Body and activity", `
       ${pick("Activity outside training", "activity", ACTIVITY_LEVELS.map(a => [a.id, a.label]), s.activity)}${hintOf(ACTIVITY_LEVELS, s.activity)}
-      ${numField("Body fat %", "bodyFatPct", s.bodyFatPct, `step="0.5" min="3" max="70" placeholder="Optional"`)}
-      <label class="field">Waist (${metric ? "cm" : "in"})<input type="number" name="nut_waist" data-change="nutSetting" data-nut-waist value="${waist}" step="0.5" placeholder="Optional"></label>
+      ${edMode ? `<p class="caption">Body fat and waist check-ins are off while no-numbers mode is active.</p>` : `${numField("Body fat %", "bodyFatPct", s.bodyFatPct, `step="0.5" min="3" max="70" placeholder="Optional"`)}
+      <label class="field">Waist (${metric ? "cm" : "in"})<input type="number" name="nut_waist" data-change="nutSetting" data-nut-waist value="${waist}" step="0.5" placeholder="Optional"></label>`}
       ${toggle("I track a menstrual cycle", `data-nut-setting="cycle"`, s.cycle)}`)}
     ${group("track", "What you see", `
-      ${pick("Food numbers", "tracking", [["full", "Calories and all macros"], ["simple", "Calories and protein"], ["hidden", "No numbers"]], s.tracking)}
+      ${edMode ? `<p class="caption">Food numbers and weigh-ins are off for your safety right now.</p>` : `${pick("Food numbers", "tracking", [["full", "Calories and all macros"], ["simple", "Calories and protein"], ["hidden", "No numbers"]], s.tracking)}
       ${pick("Body weight", "weighDisplay", [["full", "Readings and trend"], ["trendOnly", "Trend only"], ["hidden", "Hidden"]], s.weighDisplay)}
       ${pick("Weigh in", "weighEvery", [["daily", "Most days"], ["weekly", "Weekly"], ["off", "Not at all"]], s.weighEvery)}
-      ${s.tracking === "full" ? `<fieldset class="field rules"><legend>Also track</legend>${N.TRACKERS.map(([id, l]) => toggle(l, `data-nut-tracker="${id}"`, s.trackers[id])).join("")}</fieldset>` : ""}
+      ${s.tracking === "full" ? `<fieldset class="field rules"><legend>Also track</legend>${N.TRACKERS.map(([id, l]) => toggle(l, `data-nut-tracker="${id}"`, s.trackers[id])).join("")}</fieldset>` : ""}`}
       ${numField("Sleep target (hours)", "sleepTargetHours", s.sleepTargetHours, `min="4" max="12" step="0.5"`)}`)}
     ${group("units", "Units", `
       ${seg("Energy", "energyUnit", [["kcal", "kcal"], ["kj", "kJ"]], s.energyUnit)}
@@ -978,7 +1004,7 @@ Object.assign(actions, {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note(`${food.name}${serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
+    commit(); note(`${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
@@ -1258,7 +1284,15 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     else if (ds.nutHealth) d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, [ds.nutHealth]: input.checked };
     else if (ds.nutCondition != null) { const cur = new Set(d.health?.conditions || []); input.checked ? cur.add(input.value) : cur.delete(input.value); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, conditions: [...cur] }; }
     else if (ds.nutClinician) d.health = { ...(d.health || {}), statement: input.checked ? { kind: ds.nutClinician, date: today() } : null };
-    else if (ds.nutScoff != null) { const scoff = [...(d.health?.scoff || [])]; scoff[Number(ds.nutScoff)] = input.checked; d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, scoff }; }
+    else if (ds.nutScoff != null) {
+      const scoff = Array.from({ length: 5 }, (_, i) => d.health?.scoff?.[i] === true);
+      scoff[Number(ds.nutScoff)] = input.checked;
+      d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false, scoff };
+      if (d.health.edSafe?.since && !d.health.edSafe.permanent && !d.health.edHistory && edSafeReview(d.health, today(), { scoff }).ends) {
+        d.health.edSafe = null;
+        d.health.edSafeEnded = today();
+      }
+    }
     else if (["nut_goalW", "nut_waist", "nutWaist", "nutBf"].includes(input.name)) {
       const metric = unit() === "kg", v = Number(input.value) || 0;
       if (input.name === "nut_goalW") s.goalWeightKg = v ? (metric ? v : v / 2.20462) : 0;

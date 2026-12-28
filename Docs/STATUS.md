@@ -5,6 +5,22 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Restored eating-disorder safe no-numbers mode for questionnaire answers (8.27.0)
+
+- Restored pre–Dec 14, 2026 `D5` / `S9` ED-safe no-numbers behavior in `diet-safety.mjs`:
+  - `SCOFF >= 2` ("You and food" questionnaire), `edHistory`, `compensatory`, and any stored `edSafe` entry (`rescreen`, `repeatPause`, or older entries) now enter full `mode: "edSafe"` instead of `S9a` `guarded` with numbers on.
+  - A second pause within 90 days (`startPause`) now enters `edSafe` and returns `"edSafe"`.
+  - Unanswered or declined health checks (for known 18+ adults) remain on `S9a` extra-care guardrails until answered.
+  - `edSafeReview` requires all five SCOFF answers to be explicit booleans with `< 2` `"yes"` to lift non-permanent entries (`rescreen`, `repeatPause`); diagnosis history and compensatory disclosures remain permanent.
+- Full UI enforcement (`views-nutrition.mjs`, `views-coach.mjs`, `style.css`):
+  - Hides calorie/macro targets, food-weight gram badges (`nut-g-eq` and `(g)` suffixes in diary/search/toast), top qty/unit bar, body markers, weigh-ins, body/photo check-ins, and target-based meal planning.
+  - Displays `MESSAGES.edSafe` and `HELP_RESOURCES` (`S23`, no hardcoded country phone numbers) in Nutrition's goal card, Today card, Nutrition goal sheet, Health check sheet, and Coach chat.
+  - Enforces rule `N7` in `views-coach.mjs`: disables generative AI chat UI and `coachSend()` whenever `safety.allow.chat === false` (`edSafe`, under 18, paused).
+  - Replaces broken `"Food numbers"` / `"Body weight"` / `"Weigh in"` / body-fat / waist controls in Settings -> Nutrition -> More with clear safety notices while `edSafe` is active.
+  - Wires `edSafeReview` into `data-nut-scoff` so non-permanent entries lift cleanly on a clear 5-item re-screen while keeping `edSafeEnded` caution group active.
+- Updated `Docs/NUTRITION_SCIENCE.md` (`D5`, `D6`, `S9`, `S9a`) and expanded `Web/local-app/tests/nutrition-safety-views.test.mjs`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Skip-workout upgrades, food unit selectors, and dataset-ranked consolidation (8.26.0)
 
 - Skip workout upgrades (`skip-reasons.mjs`, `skip-workout.mjs`, `views-skip.mjs`, `today-card.mjs`, `views-train.mjs`, `style.css`):

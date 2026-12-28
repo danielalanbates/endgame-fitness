@@ -277,9 +277,10 @@ export function evaluate(state, today, trendKg = null) {
     return result();
   }
 
-  // D5, S9 — ED-safe mode, now only for a past eating-disorder diagnosis or disclosed
-  // purging (permanent): every number hidden; generative chat off. (Dec 14 2026.)
-  if (sc.edHistory || (sc.edSafe && sc.edSafe.since && sc.edSafe.permanent)) {
+  // D5, S9 — ED-safe no-numbers mode: past eating-disorder diagnosis, positive SCOFF screen
+  // (>= 2 "yes"), disclosed purging/compensatory use, or any recorded ED-safe entry (including
+  // positive re-screen or repeated pause). Every number is hidden; generative chat is off.
+  if (sc.edHistory || scoffPositive(sc.scoff) || (sc.edSafe && sc.edSafe.since)) {
     mode = 'edSafe';
     flagged = true;
     block(reason('D5', 'edSafe', MESSAGES.edSafe));
@@ -287,17 +288,10 @@ export function evaluate(state, today, trendKg = null) {
     return result();
   }
 
-  // S9a — extra care (Dec 14 2026): a positive SCOFF screen, a non-permanent
-  // ED-safe entry from before this change, or an unanswered or declined health check no
-  // longer hides numbers. Numbers stay on with the S9a guardrails applied at the end.
-  // (This comes after the under-18 lock and ED-safe mode, so that choosing "I would rather not
-  // answer" can never undo either of them.)
+  // S9a — extra care: an unanswered or declined health check (age known, 18+) keeps numbers on
+  // with extra-care guardrails applied at the end. (This comes after the under-18 lock and
+  // ED-safe mode, so choosing "I would rather not answer" can never undo either of them.)
   let guarded = false;
-  if ((sc.edSafe && sc.edSafe.since) || scoffPositive(sc.scoff)) {
-    guarded = true;
-    flagged = true;
-    reasons.push(reason('S9a', 'guarded', MESSAGES.guarded));
-  }
   // S3 — age unknown: the under-18 rule cannot be applied, so no numbers until a date of birth is given.
   if (age === null) {
     needs.screen = true;
@@ -588,31 +582,29 @@ export function monitor({ state, today, bmi = null, weeklyRates = [], dayInPhase
 
 /**
  * Start a pause (mutates the screen record). A second pause within 90 days
- * also turns extra care (S9a) on for good; it returns 'guarded' then.
+ * enters ED-safe no-numbers mode (D6, S9, S10); it returns 'edSafe' then.
  * @science S10
  */
 export function startPause(screen, today, reasons) {
   const pauses = Array.isArray(screen.pauses) ? screen.pauses : [];
   const repeat = pauses.some((d) => isDayKey(d) && diffDays(d, today) < SAFETY.REPEAT_PAUSE_DAYS && d !== today);
   screen.pauses = [...pauses.filter((d) => d !== today), today].slice(-10);
-  // A second pause within 90 days still pauses, and extra care (S9a) stays on after it.
+  // A second pause within 90 days still pauses, and enters ED-safe no-numbers mode.
   if (repeat) enterEdSafe(screen, today, 'repeatPause');
   if (!screen.paused || !screen.paused.since) screen.paused = { since: today, reasons };
-  return repeat ? 'guarded' : 'paused';
+  return repeat ? 'edSafe' : 'paused';
 }
 
 /**
- * Record an ED-safe entry (mutates the screen record). Permanent after a diagnosis history or
- * disclosed purging: that is ED-safe mode, numbers off (S9). Any other entry (a positive
- * re-screen during a pause, a second pause) is extra care with numbers on (S9a).
- * @science S9, S9a
+ * Record an ED-safe entry (mutates the screen record). Every entry enters full ED-safe
+ * no-numbers mode (S9). Entries from a diagnosis history or disclosed purging are permanent;
+ * entries from a positive re-screen or repeated pause can be lifted only by a clear re-screen.
+ * @science S9
  */
 export function enterEdSafe(screen, today, via) {
   if (screen.edSafe && screen.edSafe.since) return;
   const permanent = via === 'history' || via === 'compensatory';
   screen.edSafe = { since: today, via, permanent };
-  // A permanent entry ends any pause (the numbers are off anyway). A non-permanent one is
-  // extra care (S9a) and leaves a running pause in place.
   if (permanent) screen.paused = null;
 }
 
@@ -631,16 +623,16 @@ export function resumeCheck(screen, today, rescreenAnswers, { newTriggers = fals
 }
 
 /**
- * May extra care (S9a) from an earlier entry be lifted? Never when the entry is permanent
- * (that is ED-safe mode, S9). Otherwise, at any time, when the five questions are answered
- * again with fewer than two "yes". (Dec 14 2026: no 90-day wait and no clinician statement.)
- * @science S9a
+ * May a non-permanent ED-safe entry (positive re-screen or repeated pause) be lifted?
+ * Never when the entry is permanent (diagnosis history or disclosed purging, S9).
+ * Otherwise, only when all five SCOFF questions are explicitly answered with fewer than two "yes".
+ * @science S9
  */
 export function edSafeReview(screen, today, { scoff = null } = {}) {
   const ed = screen.edSafe;
   if (!ed || !ed.since) return { eligible: false, ends: false };
   if (ed.permanent || screen.edHistory) return { eligible: false, ends: false };
-  const ends = Array.isArray(scoff) && scoff.every((a) => a === true || a === false) && scoffScore(scoff) < SAFETY.SCOFF_CUTOFF;
+  const ends = Array.isArray(scoff) && scoff.length >= 5 && scoff.slice(0, 5).every((a) => a === true || a === false) && scoffScore(scoff) < SAFETY.SCOFF_CUTOFF;
   return { eligible: true, ends };
 }
 

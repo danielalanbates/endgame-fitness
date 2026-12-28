@@ -268,3 +268,53 @@ test("a clinician's review is asked for when it is needed, recorded once, and le
   globalThis.__changes.nutSetting({ ...input(false), dataset: { nutClinician: kind } });
   assert.equal(V.dietToday().safety.needs.statement, kind, "taking it back asks again");
 });
+
+test("answering 2+ 'You and food' (SCOFF) items turns on full ED-safe no-numbers mode everywhere", async () => {
+  const safety = await import("../diet-safety.mjs");
+  const coach = await import("../views-coach.mjs");
+  hiddenNumbersPlayer(29, { scoff: [true, true, false, false, false] });
+  const v = V.dietToday();
+  assert.equal(v.safety.mode, "edSafe");
+  assert.equal(v.safety.allow.dailyNumber, false);
+  assert.equal(v.safety.allow.weighIn, false);
+  assert.equal(v.safety.allow.bodyPhoto, false);
+  assert.equal(v.safety.allow.chat, false);
+  assert.equal(v.safety.allow.streaks, false);
+  const nv = V.nutritionView(), nt = text(nv);
+  assert.doesNotMatch(nt, /Calories/, "no calorie column");
+  assert.doesNotMatch(nt, /Day total/, "no day total");
+  assert.doesNotMatch(nt, /150 g/, "no gram weight shown in diary rows");
+  assert.doesNotMatch(nv, /name="nutGrams"/, "top numeric amount/unit picker hidden in ED-safe mode");
+  assert.doesNotMatch(nv, /nut-g-eq/, "no gram-equivalent badge in search results");
+  assert.match(nt, /eating-disorder service/i, "shows professional support text");
+  assert.match(nt, /eating disorder helpline/i, "shows S23 help resources");
+  assert.equal(text(V.weightCard()), "", "weight card hidden");
+  assert.equal(text(V.weeklyCheckinCard()), "", "Home check-in card hidden");
+  assert.doesNotMatch(V.nutritionSheets({ name: "nutSettings", g: "more" }), /data-nut-setting="tracking"/, "Food numbers picker replaced with safety notice");
+  assert.match(text(V.nutritionSheets({ name: "nutSettings", g: "health" })), /No-numbers mode is on/);
+  assert.doesNotMatch(V.nutSheets({ name: "nutGoal" }), /data-v="lose"/, "goal sheet does not offer fat loss");
+  const cv = coach.coachView();
+  assert.doesNotMatch(cv, /name="coachMsg"/, "generative AI coach chat disabled (rule N7)");
+  assert.match(text(cv), /Coach chat is paused/);
+  assert.match(text(cv), /eating disorder helpline/i);
+  // 1 'yes' on SCOFF keeps numbers on with caution group guardrails (no stakes/fasting).
+  hiddenNumbersPlayer(29, { scoff: [true, false, false, false, false] });
+  const one = V.dietToday();
+  assert.notEqual(one.safety.mode, "edSafe");
+  assert.equal(one.safety.caution, true);
+  assert.equal(one.safety.allow.dailyNumber, true);
+  assert.equal(one.safety.allow.stakes, false);
+  assert.equal(one.safety.allow.fasting, false);
+  // Second pause within 90 days enters non-permanent ED-safe no-numbers mode; clear 5-item SCOFF lifts it.
+  const sc = { answeredAt: "2026-12-01T00:00:00.000Z", conditions: [], scoff: [false, false, false, false, false], pauses: ["2026-11-20"] };
+  assert.equal(safety.startPause(sc, "2026-12-10", ["rapidLoss"]), "edSafe");
+  assert.equal(sc.edSafe?.via, "repeatPause");
+  assert.equal(sc.edSafe?.permanent, false);
+  assert.equal(safety.evaluate({ profile: { birthDate: "1995-01-01", heightCm: 170, screen: sc }, goal: {} }, "2026-12-10", 70).mode, "edSafe");
+  assert.equal(safety.edSafeReview(sc, "2026-12-10", { scoff: [false, false, false] }).ends, false, "incomplete re-screen does not lift");
+  assert.equal(safety.edSafeReview(sc, "2026-12-10", { scoff: [false, false, false, false, false] }).ends, true, "clear 5-item re-screen lifts non-permanent entry");
+  // Permanent entry (diagnosis history or compensatory) never lifts on clean SCOFF.
+  const perm = { answeredAt: "2026-12-01T00:00:00.000Z", conditions: [], scoff: [false, false, false, false, false] };
+  safety.enterEdSafe(perm, "2026-12-10", "compensatory");
+  assert.equal(safety.edSafeReview(perm, "2026-12-10", { scoff: [false, false, false, false, false] }).eligible, false);
+});
