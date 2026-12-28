@@ -5,6 +5,15 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Pixel-art dragon illustrations matched to main logo (8.28.0)
+
+- Converted all 5 page/landing dragon sprites (`dragon-train.webp`, `dragon-plan.webp`, `dragon-progress.webp`, `dragon-nutrition.webp`, `dragon-community.webp`) to crisp lossless pixel-art WebPs matching `dragon-logo.webp`'s chunky pixel blocks, hard binary alpha, limited non-dithered palette (`36–42` colors), and 1-logical-px dark outer ink outline (`4×` integer nearest-neighbor upscale, `4.5–6.3 KB` each — ~7× smaller than the previous lossy versions).
+- Removed the stray floating puff artifact from `dragon-train.webp` while preserving clean chalk-dust accents beside the barbell.
+- Added `image-rendering: pixelated;` on `.page-art` (`style.css`) and `.lp-mascots img` (`landing.css`).
+- Removed duplicated `HELP_RESOURCES` block from Nutrition's `Today` card in ED-safe mode (kept once in the nutrition goal card on the same screen, plus inside modal sheets and the Coach tab).
+- Added a rotating safety-aware Nutrition tip banner at the top of the Nutrition page (`pickNutritionTip`): general adults see practical tips including `"Log before you eat when you can"`, while ED-safe, caution (`SCOFF === 1`), minor, pregnant/breastfeeding, paused/unwell, no-deficit, and hidden-numbers users only see gentle regular-eating / self-care tips with no pre-meal gatekeeping, oil/sauce guilt, or pre-meal water cues.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Restored eating-disorder safe no-numbers mode for questionnaire answers (8.27.0)
 
 - Restored pre–Dec 14, 2026 `D5` / `S9` ED-safe no-numbers behavior in `diet-safety.mjs`:
