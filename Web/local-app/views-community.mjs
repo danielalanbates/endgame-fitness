@@ -11,6 +11,7 @@ import { fmtWeight } from "./tools.mjs";
 import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs";
 import { HOME, inviteLink, share, shareNote, pendingInvite, clearInvite } from "./share.mjs";
 import { badge, title, questRow } from "./app.mjs";
+import { shadowRivalsCard } from "./shadow-rivals.mjs";
 
 const SECTIONS = [["friends", "Friends", "people"], ["feed", "Feed", "bolt"], ["leaderboard", "Leaderboard", "trophy"], ["group", "Group", "castle"], ["quests", "Quests", "check"]];
 /** Simplified in 7.60.0: player cards, QR share, Gym Party, raid bosses and challenges were removed. Old saved values
@@ -55,14 +56,15 @@ function feedPane() {
   }
 }
 function leaderboardPane() {
-  if (!ui.user) return `<section class="card"><h3>${I("trophy")} Leaderboard</h3><p class="muted">Sign in with BatesAI to see the friends, group and public leaderboards.</p></section>`;
+  const shadows = shadowRivalsCard({ myBadgeHtml: cur() ? badge({ ...cur(), useGooglePic: false }, 38) : "" });
+  if (!ui.user) return `${shadows}<section class="card"><h3>${I("trophy")} Leaderboard</h3><p class="muted">Sign in with BatesAI to see the friends, group and public leaderboards.</p></section>`;
   const scope = ["friends", "group", "public"].includes(ui.lbScope) ? ui.lbScope : "public";
   const scopeBar = `<div class="seg">${[["friends", "Friends"], ["group", "Group"], ["public", "Public"]].map(([v, l]) => `<label><input type="radio" name="lbScope" value="${v}" ${v === scope ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>`;
   const metric = ["relVolume", "days"].includes(ui.lbOnlineMetric) ? ui.lbOnlineMetric : "relVolume", key = `lb:${scope}:${metric}`, r = srv(key, `social/leaderboard?scope=${scope}&metric=${metric}`);
   const fmtV = v => metric === "relVolume" ? (Number(v) || 0).toFixed(1) + "×" : fmt(v || 0);
   const needBw = r?.entries?.some(e => e.me && e.scores?.normalized === false) && T().profile?.weight > 0;
   const who = scope === "friends" ? "you and your accepted friends" : scope === "group" ? "group members" : "the top trainers on Endgame";
-  return `<section class="card">${scopeBar}<div class="seg">${BOARD.map(([v, l]) => `<label><input type="radio" name="lbOnlineMetric" value="${v}" ${v === metric ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
+  return `${shadows}<section class="card">${scopeBar}<div class="seg">${BOARD.map(([v, l]) => `<label><input type="radio" name="lbOnlineMetric" value="${v}" ${v === metric ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
   ${needBw ? `<div class="banner"><div><b>Fair scoring</b><small>Sync your bodyweight (${fmtWeight(T().profile.weight, unit())}) so relative volume normalizes accurately.</small></div><button class="btn sm primary" data-act="syncSocialBody">Sync now</button></div>` : ""}
   ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGroup === false ? `<p class="muted">You're not in an online group yet. Join or start one in Group.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}${e.scores?.prs ? ` <small class="tag">${I("trophy")} ${e.scores.prs}</small>` : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : `<p class="muted">No one on this board yet.</p>`}
   <p class="caption">This week's ${who}, from BatesAI accounts. ${SYNC_NOTE}</p></section>`;

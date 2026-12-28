@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Private Shadow Rivals on Leaderboard with pixel-art dragon portraits (8.30.0)
+
+- Added `Web/local-app/shadow-rivals.mjs` rendered at the top of Community -> Leaderboard (private to the device/player, works signed in or signed out, never uploaded or shown to others, preserves `tests/community-names.test.mjs` guarantee that real leaderboard rows never render server images).
+- Two shadow rivals compare directly against your real logged week across both `Volume ÷ bodyweight` and `Training days`:
+  - **You (Perfect Adherence)** with custom lossless pixel-art badge `dragon-perfect.webp` (`176x176`, `1,528 B`): 100% of programmed sessions and 100% on plan.
+  - **You (Slightly Off-Plan)** with custom lossless pixel-art badge `dragon-drift.webp` (`176x176`, `1,378 B`): ~1 missed workout every 2 weeks plus 1 extra dessert/day (`~250 kcal/day`, `+21,000 kcal` / `~6.0 lb` simple calorie-math difference over 12 weeks, or exact extra cut days from `dailyDeficit`).
+- Strict safety gate (`shadowRivalsBlocked`): completely hidden in `edSafe`, `minor`, `caution` (`SCOFF === 1`), `tracking === "hidden"`, or when `allow.leaderboards`, `allow.streaks`, or `allow.dailyNumber` is `false`.
+- Registered `shadow-rivals.mjs`, `dragon-perfect.webp`, and `dragon-drift.webp` in `scripts/build-web.mjs` and `Web/local-app/sw.js`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Real USDA fruits & vegetables added to meal planner (8.29.0)
 
 - Added 9 USDA SR Legacy non-starchy vegetables and 2 extra fruits to `STAPLE_ROWS` (`food-swaps.mjs`, exact values from `foods-usda.json`): Broccoli, Spinach, Carrots, Bell pepper (red), Green beans, Asparagus, Cucumber, Zucchini, Cauliflower, Raspberries, and Mango.
