@@ -27,8 +27,9 @@ export function benchmarkLine(b, level) {
 /** { "goals/run-5k.html": html, "goals/index.html": html, "sitemap.xml": xml } */
 export async function goalPages() {
   const load = name => import(new URL(name, APP));
-  const [GL, { GOAL_TREE, LEVELS }, landing, { icon, iconizeHtml }, { esc }] = await Promise.all(
-    ["goals.mjs", "goal-catalog.mjs", "views-landing.mjs", "icons.mjs", "core.mjs"].map(load));
+  const [GL, { GOAL_TREE, LEVELS }, landing, { icon, iconizeHtml }, { esc }, { dragonSprite }] = await Promise.all(
+    ["goals.mjs", "goal-catalog.mjs", "views-landing.mjs", "icons.mjs", "core.mjs", "dragon-sprites.mjs"].map(load));
+  const areaDragon = id => ({ running: "run", strength: "lift", physique: "flex", bodycomp: "flex", functional: "fight", endurance: "ride", combat: "fight", sports: "run", outdoors: "run", mobility: "stretch", health: "stretch", tactical: "fight" }[id] || "lift");
   const hash = async name => createHash("sha256").update(await readFile(new URL(name, APP))).digest("hex").slice(0, 8);
   const css = `<link rel="stylesheet" href="../style.css?v=css-${await hash("style.css")}"><link rel="stylesheet" href="../landing.css?v=css-${await hash("landing.css")}">`;
   const areaOf = g => GL.pathTo(g.id)[0];
@@ -86,6 +87,7 @@ ${body}
       data: crumbs([["Endgame Fitness", ""], ["Goals", "goals/"], [goal.name, path]]),
       body: `<header class="lp-hero lp-goal-hero"><div class="lp-wrap">
 <p class="lp-crumbs"><a href="./">Goals</a> ${icon("arrow", { size: 14 })} ${esc(area.name)}</p>
+<div class="lp-goal-dragon">${dragonSprite(areaDragon(area.id), `${esc(area.name)} dragon`)}</div>
 <h1>${esc(goal.name)}</h1>
 <p class="lp-lead">${esc(goal.blurb)} Endgame builds the program for it around your days, your time, your equipment and your injuries, then adjusts as you train.</p>
 <div class="lp-cta"><a class="lp-btn primary lg" href="${start}">Program this for me ${icon("arrow")}</a></div>
@@ -105,7 +107,7 @@ ${related.length ? section(`More ${esc(area.name.toLowerCase())} goals`, "", `<u
     data: crumbs([["Endgame Fitness", ""], ["Goals", "goals/"]]),
     body: `<header class="lp-hero lp-goal-hero"><div class="lp-wrap"><h1>Pick your endgame</h1>
 <p class="lp-lead">${GL.PURSUIT_GOALS.length} goals, each with four levels and a program built around you. Open one to see what it trains.</p></div></header>
-${GOAL_TREE.map((area, i) => section(esc(area.name), "", `<ul class="lp-related">${goalsIn(area).map(g => `<li><a href="./${g.id}">${esc(g.name)}</a></li>`).join("")}</ul>`, i % 2 ? "alt" : "")).join("\n")}`,
+${GOAL_TREE.map((area, i) => section(esc(area.name), "", `<div class="lp-goal-dragon sm">${dragonSprite(areaDragon(area.id), `${esc(area.name)} dragon`)}</div><ul class="lp-related">${goalsIn(area).map(g => `<li><a href="./${g.id}">${esc(g.name)}</a></li>`).join("")}</ul>`, i % 2 ? "alt" : "")).join("\n")}`,
   });
 
   pages["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>

@@ -16,6 +16,19 @@ const NOW = Date.UTC(2026, 11, 21, 12);
 const memory = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 const page = () => L.landingPage({ google: "https://example.test/google", apple: "" });
 
+test("every goal category has a pixel dragon on the splash page, in theme colours only", () => {
+  const html = page();
+  assert.match(html, /Every goal has a dragon/);
+  const buttons = [...html.matchAll(/data-act="lpDragon" data-v="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(buttons, ["strength", "running", "endurance", "functional", "mobility", "physique"]);
+  for (const cat of buttons) assert.ok(GL.GOAL_TREE.some(c => c.id === cat), `${cat} is a real goal category`);
+  for (const kw of ["Powerlifting", "ultramarathon", "triathlon", "CrossFit", "HYROX", "bodybuilding"]) assert.match(html, new RegExp(kw), `advertises ${kw}`);
+  assert.equal((html.match(/<svg viewBox="0 0 120 100"/g) || []).length, 6, "six dragon sprites");
+  for (const fill of [...html.matchAll(/fill="(#[0-9A-Fa-f]{6}|none)"/g)].map(m => m[1])) {
+    assert.ok(["#26130A", "#FF6A1A", "#C4470A", "#FFD9B8", "#8FD8FF", "none"].includes(fill), `theme colour ${fill}`);
+  }
+});
+
 test("the exercise count on the page is the library's", () => {
   const lib = JSON.parse(read("exercise_library.json"));
   assert.equal(L.EXERCISE_COUNT, (Array.isArray(lib) ? lib : lib.exercises).length);
