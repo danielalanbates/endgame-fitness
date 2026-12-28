@@ -164,6 +164,15 @@ test("simplified seeds exist and servings are the default amount", () => {
   assert.equal(N.servingOf(chicken), null);
   assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
   assert.equal(N.scaleFood(N.FOODS.find(f => f.id === "cookies"), 30).kcal, 147); // 30 g = 1 serving
+  // Store-bought twins default to their serving, not the basic's scoop/can/cup.
+  const bar = N.FOODS.find(f => f.id === "whey-junk");
+  assert.deepEqual(N.servingOf(bar), { label: "1 bar", grams: 60 });
+  assert.equal(N.defaultAmount(bar), 60); // one tap logs one bar
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "milk-junk")), { label: "1 shake", grams: 300 });
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "cookies-junk")), { label: "1 cookie", grams: 30 });
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "ground-beef-90-junk")), { label: "1 burger", grams: 210 });
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "potato-junk")), { label: "1 serving", grams: 117 });
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "blueberries-junk")), { label: "1 muffin", grams: 110 });
 });
 
 test("7.93.1: a diary file import adds log rows and keeps your settings", () => {

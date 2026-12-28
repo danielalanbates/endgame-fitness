@@ -312,6 +312,7 @@ const PORTION_WORDS = {
   eggs: g => `${Math.max(1, Math.round(g / 50))} large egg${Math.round(g / 50) === 1 ? "" : "s"}`,
   "egg-white": () => "1 cup egg whites",
   whey: g => `${Math.max(1, Math.round(g / 31))} scoop${Math.round(g / 31) === 1 ? "" : "s"}`,
+  "whey-junk": g => `${Math.max(1, Math.round(g / 60))} bar${Math.round(g / 60) === 1 ? "" : "s"}`,
   "olive-oil": g => `${Math.max(1, Math.round(g / 14))} tbsp`,
   butter: g => `${Math.max(1, Math.round(g / 14))} tbsp`,
   "peanut-butter": g => `${Math.max(1, Math.round(g / 16))} tbsp`,
