@@ -30,8 +30,8 @@ const selfPaced = e => !!e && (SELF_PACED.has(e.kind) || (e.kind == null && need
 
 /**
  * Seconds to rest after a set of `e` before its next set. 0 = no timer.
- * A player's own choice (`restOverride`) wins, then the program's number for the exercise (0 counts), then the exercise's
- * type, then the Default Rest Time setting.
+ * The program's number for the exercise (0 counts) wins, then the exercise's type, then the program default (90s).
+ * `restOverride` is program-set (warm-ups, ramps); players no longer set rest anywhere.
  */
 export function setRestSecs(e, defaultSecs = 90) {
   if (finite(e?.restOverride)) return clamp(e.restOverride);
@@ -97,8 +97,8 @@ export function nextOpen(exercises, i) {
 
 /**
  * Seconds for the break between exercise `done` and `next`. 0 = no timer.
- * The Rest Between Exercises setting, or half of the finished exercise's own rest when that is longer (heavy squats still get
- * time), never above two minutes. None after an easy exercise or before an easy one, or when the setting is 0.
+ * Half of the finished exercise's own rest when that is longer (heavy squats still get time), never above two minutes.
+ * None after an easy exercise or before an easy one.
  */
 export function breakSecs(done, next, { restSeconds = 90, exerciseRestSeconds = 60 } = {}) {
   const base = finite(exerciseRestSeconds) ? exerciseRestSeconds : 60;

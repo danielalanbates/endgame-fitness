@@ -457,11 +457,11 @@ function settingsView() {
   ${phoneAppCard(s)}
   <section class="card form"><h3>Units</h3><label class="field">Weight${segmented("units", [["lb", "Pounds (lb)"], ["kg", "Kilograms (kg)"]], unit())}</label></section>
   <section class="card form"><h3>Equipment</h3><button class="row-btn" data-act="tab" data-tab="equipment">${I("barbell")}Where you train and what you have<em>Manage</em></button></section>
-  <section class="card form"><h3>Workout Settings</h3><label class="field">Rest between sets<span class="inline"><input type="number" name="restSeconds" min="0" max="900" value="${s.restSeconds}" data-change="setting"> seconds</span></label>
-  <label class="field">Rest between exercises (0 = off)<span class="inline"><input type="number" name="exerciseRestSeconds" min="0" max="600" value="${s.exerciseRestSeconds ?? 60}" data-change="setting"> seconds</span></label>
+  <section class="card form"><h3>Workout Settings</h3>
+  <p class="caption">Rest is set by your program: heavy compounds rest longer, supersets flow, easy work skips the timer.</p>
   <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
-  <p class="caption">Change one exercise's timer in its menu (the three dots) during a workout.</p></section>
+  </section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
   <p class="caption">Shows the reason above each movement in your workouts and each food in your meal plan. ${NOT_A_PRO}</p>
   <label class="toggle"><span>In-depth training</span><input type="checkbox" name="inDepthTraining" ${s.inDepthTraining ? "checked" : ""} data-change="setting"></label>

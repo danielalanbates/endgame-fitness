@@ -583,7 +583,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : `<input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">`;
   const prevText = prev => !prev ? "—" : noLoad ? plural(prev.reps, "rep") : bwBoxOnly ? `${plural(prev.reps, "rep")}${prev.boxIn > 0 ? ` @${SU.boxDisplay(prev.boxIn, u)}${boxUnit}` : ""}` : bwAngleOnly ? `${plural(prev.reps, "rep")}${prev.angle != null ? ` @${prev.angle}°` : ""}` : metric ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) + " " + tensionWord : bandResisted && prev.weight ? disp(prev.weight) + " " + tensionWord : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle != null ? ` @${prev.angle}°` : ""}`;
   return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}">${deepCoaching() ? whyLine(whyText(e, T().active?.dayIndex ?? null)) : ""}<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">${I("chevdown", { cls: "ico-sm" })}</button><b>${esc(shown)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + rirChip + pauseChip + limitChip + assistChip : ""}</div>
-      <div class="ex-head-actions">${swapBtn}${howTo}<details class="menu"><summary aria-label="Exercise menu">${I("more")}</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${rehab ? "" : `<button data-act="repRange" data-ei="${ei}">Rep Range…</button>`}${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
+      <div class="ex-head-actions">${swapBtn}${howTo}<details class="menu"><summary aria-label="Exercise menu">${I("more")}</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${rehab ? "" : `<button data-act="repRange" data-ei="${ei}">Rep Range…</button>`}${menuTail(e, ei)}</div></details></div></div>
       <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${rungChip(e)}${speedChip}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">${I("flip")} ${esc(SD.sideHint(e.name))}</span>` : ""}${!condensed ? targetChip + rirChip + pauseChip + limitChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `${effortStepper(e, ei)}` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${rehab ? "" : setupRow(e, ei, { hideBox: bwBoxOnly })}</div>${e.coachNote ? `<p class="caption coach ${coachTone(e.coachNote)}">${esc(e.coachNote)}</p>` : ""}${e.bodyweightRamp && e.sets.some(x => x.label || x.cue) ? `<ol class="ramp-stages">${e.sets.map((x, si) => `<li><b>${si + 1}. ${esc(x.label || `Stage ${si + 1}`)}${x.assistLb > 0 ? ` (−${disp(x.assistLb)} ${u} help)` : x.weight > 0 ? ` (+${disp(x.weight)} ${u})` : ""}</b>${x.cue ? `<small>${esc(x.cue)}</small>` : ""}</li>`).join("")}</ol>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed || noLoad ? "timed" : "rated"}${metric ? " cardio" : ""}${angled ? " angled" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : noLoad ? "<span>REPS</span>" : bwBoxOnly ? `<span>BOX ${boxUnit.toUpperCase()}</span><span>REPS</span>` : bwAngleOnly ? `<span>ANGLE°</span><span>REPS</span>` : `<span>${unitHead}</span><span>REPS</span>${angled ? "<span>ANGLE°</span>" : ""}`}<span class="done-col ${EF.isRirExercise(e) ? "col-rir" : rated && !stretch ? "col-rpe" : "col-done"}">${EF.isRirExercise(e) ? "RIR" : rated && !stretch ? "RPE" : "DONE"}</span><span></span></div>
@@ -742,15 +742,6 @@ function restBar() {
   const r = ui.rest; if (!r) return "";
   if (r.kind === "superset") return `<div class="restbar superset" role="status"><span>${I("swap")} ${esc(r.label)}</span><button class="btn sm" data-act="rest" data-d="0">OK</button></div>`;
   return `<div class="restbar ${r.kind === "exercise" ? "between" : ""}" role="timer"><b id="restLeft">${r.left}</b>s <span>${I(r.kind === "exercise" ? "arrow" : "stopwatch")} ${esc(r.label)}</span><span class="rest-btns"><button class="btn sm" data-act="rest" data-d="-15">−15</button><button class="btn sm" data-act="rest" data-d="15">+15</button><button class="btn sm" data-act="rest" data-d="0">Skip</button></span></div>`;
-}
-/** ⋯ menu field: Automatic, Off, or a set time for this exercise's rest timer. */
-function restField(e, ei) {
-  const s = T().settings, auto = RT.setRestSecs({ ...e, restOverride: undefined }, s.restSeconds);
-  const fmtS = n => (n === 0 ? "off" : n >= 120 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
-  const opts = [30, 45, 60, 90, 120, 180, 300];
-  if (Number.isFinite(e.restOverride) && e.restOverride > 0 && !opts.includes(e.restOverride)) opts.push(e.restOverride);
-  const cur = Number.isFinite(e.restOverride) ? String(e.restOverride) : "";
-  return `<label class="menu-field">Rest timer<select data-change="exRest" data-ei="${ei}" aria-label="Rest timer for ${esc(e.name)}"><option value="" ${cur === "" ? "selected" : ""}>Automatic (${fmtS(auto)})</option><option value="0" ${cur === "0" ? "selected" : ""}>Off</option>${opts.sort((x, y) => x - y).map(n => `<option value="${n}" ${cur === String(n) ? "selected" : ""}>${fmtS(n)}</option>`).join("")}</select></label>`;
 }
 /** Safety gear bar: chips for what's on, "+ Safety gear" opens a quick pick list. Pre-filled from last time for this lift. */
 function safetyBar(e, ei) {
@@ -1322,12 +1313,6 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const ei = el.dataset.ei, si = el.dataset.si;
     holdRow(SA.setRowSelectors(ei, si, T().active?.exercises?.[Number(ei)]?.id));
     if (!s.completed) actions.toggleSet({ dataset: { ei, si }, _stay: true, _autoFold: true }); else { persist(); render(); }
-  },
-  exRest(el) {
-    const e = T().active?.exercises?.[Number(el.dataset.ei)]; if (!e) return;
-    if (el.value === "") delete e.restOverride; else e.restOverride = Math.max(0, Number(el.value) || 0);
-    if (ui.rest?.endsAt) stopRest();
-    persist(); render(); defuseAutoFinish(); note(el.value === "" ? "Rest timer: automatic" : e.restOverride ? `Rest timer: ${e.restOverride >= 120 && e.restOverride % 60 === 0 ? e.restOverride / 60 + " min" : e.restOverride + " s"}` : "Rest timer: off");
   },
   exEffort(el) {
     const e = T().active.exercises[el.dataset.ei]; if (!e) return; e.effort = el.value === "" ? null : Number(el.value); defuseAutoFinish(); persist();

@@ -206,7 +206,7 @@ export function prioritiesStep(a, { showPresets = true } = {}) {
       <p class="caption">Prefer a numbered ranking or exact percentages? Choose <b>Rank order</b> or <b>Expert: custom sliders</b> above.</p>
     </div>`;
   }
-  const rows = PG.PRIORITIES.map(p => {
+  const rows = PG.PRIORITIES.filter(p => !gone.has(p.id)).map(p => {
     const v = pct[p.id] ?? 0, isLocked = locked.has(p.id);
     return `<div class="pct-row${v >= 25 ? " hot" : ""}${isLocked ? " locked" : ""}" data-pct-row="${p.id}">
       <div class="pct-head">
@@ -214,16 +214,18 @@ export function prioritiesStep(a, { showPresets = true } = {}) {
         <span class="pct-ic" aria-hidden="true">${pIcon(p.id)}</span>
         <b class="pct-lab">${esc(p.label)}</b>
         <label class="pct-num-wrap" aria-label="${esc(p.label)} percentage"><input type="number" class="pct-num" inputmode="decimal" min="0" max="100" step="0.5" value="${fmtPct(v)}" data-change="pfPctNum" data-k="${p.id}" aria-label="${esc(p.label)} percent"><span>%</span></label>
+        ${delBtn(p.id, p.label)}
         <button type="button" class="pct-lock${isLocked ? " on" : ""}" data-act="pfPctLock" data-k="${p.id}" aria-pressed="${isLocked}" aria-label="${isLocked ? `Unlock ${esc(p.label)}` : `Lock ${esc(p.label)}`}" title="${isLocked ? "Locked" : "Lock this value"}">${I(isLocked ? "lock" : "unlock", { size: 15 })}</button>
       </div>
       <input type="range" class="pct-slider" min="0" max="100" step="0.5" value="${v}" style="--pct-c:${PRIO_COLOR[p.id]}" data-pct-slider="${p.id}" data-change="pfPctCommit" data-k="${p.id}" aria-label="${esc(p.label)} allocation slider">
     </div>`;
   }).join("");
   return `<div class="pct-customizer" data-pct-root>
-    <div class="row-between pct-top"><small class="caption">Expert mode: drag sliders to allocate focus. Unlocked goals rebalance to 100%.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${rankBtn}${modeBtn}</div></div>
+    <div class="row-between pct-top"><small class="caption">Expert mode: drag sliders to allocate focus. Unlocked goals rebalance to 100%. Press the X to take a goal out entirely.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${rankBtn}${modeBtn}</div></div>
     ${allocationBar(pct, { id: "pct-bar-live" })}
     ${presets}
     <div class="pct-list" role="group" aria-label="Priority percentages">${rows}</div>
+    ${removedTray(a)}
     <p class="caption">Example: set Build muscle to 90% and everything else around 1–2% to dedicate the week to hypertrophy while keeping joints safe.</p>
   </div>`;
 }
