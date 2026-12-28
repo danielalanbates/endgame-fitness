@@ -285,6 +285,9 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
   const byDay = new Map();
   for (const x of sessions) { const k = dayKey(x.at); (byDay.get(k) || byDay.set(k, []).get(k)).push(x.s); }
   const skips = new Set([...(t?.rollSkips || []), ...(t?.workoutSkips || [])].map(x => dayKey(x.at))); // days-on/off skips and skips with a reason (skip-workout.mjs)
+  // Planned time off never counts as missed, however the week was scheduled.
+  const off = new Set();
+  for (const w of t?.timeOff || []) { const f = new Date(w.from); f.setHours(0, 0, 0, 0); for (let d = f.getTime(); d <= w.to; d += 864e5) off.add(dayKey(d)); }
   const weekdays = t?.scheduleMode === "rolling" ? null : plannedWeekdays(t);
   for (let d = dayStart(fromMs); d <= toMs && d <= today; d = addDays(d, 1)) {
     const k = dayKey(d), list = byDay.get(k);
@@ -293,6 +296,7 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
       out.set(k, { status: fills.some(f => f.planned > 0 && f.done < f.planned) ? STATUS.partly : STATUS.done, sets: planned ? `${done} of ${planned} sets` : "", count: list.length });
       continue;
     }
+    if (off.has(k)) continue; // planned time off: the plan waited, nothing was missed
     if (start == null || d < start || d >= today) { if (skips.has(k)) out.set(k, { status: STATUS.missed, skipped: true }); continue; } // today is not over; before the program there was nothing to miss
     if (skips.has(k)) { out.set(k, { status: STATUS.missed, skipped: true }); continue; }
     if (weekdays) { if (weekdays.has(new Date(d).getDay())) out.set(k, { status: STATUS.missed }); continue; }

@@ -487,6 +487,21 @@ export function mesoPosition(t, now = Date.now()) {
 }
 /** "Repeat this week": the mesocycle slides one week later (a missed or rough week does not count). */
 export function pushBackWeek(t) { t.cycleStartDay = addDays(weekStart(t.cycleStartDay ?? Date.now()), 7); }
+/** A planned time-off window: { id, label, from, to } in local-midnight ms, both ends inclusive. */
+export const timeOffAt = (t, ms) => {
+  const day = new Date(ms); day.setHours(0, 0, 0, 0); const d = day.getTime();
+  return (t.timeOff || []).find(w => d >= w.from && d <= w.to) || null;
+};
+/** Next Christmas (Dec 24–26), Thanksgiving (Thu–Sun) and Independence Day (Jul 3–5) from now, for one-tap planning. */
+export function timeOffPresets(now = Date.now()) {
+  const at = new Date(now); at.setHours(0, 0, 0, 0);
+  const mk = (label, y, m, d, len) => { const f = new Date(y, m, d).getTime(); return { id: `preset-${label}`, label, from: f, to: f + (len - 1) * 864e5 }; };
+  const christmas = y => mk("Christmas", y, 11, 24, 3);
+  const july = y => mk("Fourth of July", y, 6, 3, 3);
+  const thanks = y => { const first = new Date(y, 10, 1); const off = (4 - first.getDay() + 7) % 7; return mk("Thanksgiving", y, 10, 1 + off + 21, 4); };
+  const y = at.getFullYear();
+  return [christmas(y), thanks(y), july(y), christmas(y + 1), thanks(y + 1), july(y + 1)].filter(w => w.to >= at.getTime()).slice(0, 3);
+}
 /** "Skip to deload": shifts cycleStartDay so the current calendar week lands on the mesocycle's deload week. */
 export function skipToDeload(t, now = Date.now()) {
   const p = t.customProgram;
@@ -494,6 +509,25 @@ export function skipToDeload(t, now = Date.now()) {
   if (idx < 0) return false;
   t.cycleStartDay = addDays(weekStart(now), -idx * 7);
   return true;
+}
+/** Structure the meso around real life: shift the cycle so the deload week covers the next planned time off.
+ *  Only fires when the window would otherwise land on a loading week. Returns the covered window or null. */
+export function alignDeloadToTimeOff(t, now = Date.now()) {
+  const p = t.customProgram;
+  const idx = p?.meso?.weeks?.findIndex(w => w.deload) ?? -1;
+  if (idx < 0 || !Array.isArray(t.timeOff) || !t.timeOff.length) return null;
+  const day = new Date(now); day.setHours(0, 0, 0, 0);
+  const win = t.timeOff.map(w => ({ ...w })).filter(w => w.to >= day.getTime()).sort((x, y) => x.from - y.from)[0];
+  if (!win) return null;
+  // Only the current mesocycle bends: far-future windows wait for their own cycle.
+  const span = (p.meso.weeks?.length || 4) * 7 * 864e5;
+  if (win.from > (t.cycleStartDay || day.getTime()) + span) return null;
+  const deloadStart = addDays(weekStart(win.from), -idx * 7);
+  if (deloadStart === t.cycleStartDay) return null;
+  // Already a deload/off week over the window: nothing to move.
+  if (mesoPosition({ ...t, cycleStartDay: t.cycleStartDay }, win.from + 432e5)?.deload) return null;
+  t.cycleStartDay = deloadStart;
+  return win;
 }
 /** After a saved workout the program reads the room: three poor check-ins in a
  *  row pull the deload week forward on their own — the cycle follows recovery,

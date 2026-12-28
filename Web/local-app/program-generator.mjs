@@ -1091,6 +1091,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     // The second sessions add cardio, so the goal's gaps are measured again with them in.
     if (a.pursuitGoal) program.audit.deficiencies = [...program.audit.deficiencies.filter(x => !x.startsWith("Goal:")), ...goalGaps(program)];
   }
+  capVeteranFrequency(program); // last: veterans keep two hard days a muscle, the rest turns light
   settleTrail(program);
   return program;
 }
@@ -1133,7 +1134,7 @@ export function reclaim(program, { force = false } = {}) {
   const left = d => Math.min(a.dailyMinutes - others(d), SESSION_MAX_MINUTES);
   fitVolume(program, { roomOf: d => (main(d) ? left(d) : minutesOf(d)), force, floorsOnly: !["maxTime", "allOut", "maxTraining"].includes(a.intensity) });
   if (shape() === before) return false;
-  tidy(program); capDays(program); regulateRepeats(program); clearHeld(days, heldAreas(a), ctx); consolidate(program, d => (main(d) ? left(d) : minutesOf(d))); tidyDays(days.filter(main), ctx);
+  tidy(program); capDays(program); regulateRepeats(program); capVeteranFrequency(program); clearHeld(days, heldAreas(a), ctx); consolidate(program, d => (main(d) ? left(d) : minutesOf(d))); tidyDays(days.filter(main), ctx);
   // An accessory session whose lifts all went back into the main session is not left behind as an empty block.
   for (let i = days.length - 1; i >= 0; i--) if (days[i].kind === "accessory" && !days[i].items.some(it => it.kind === "lift")) { for (const g of groups) { const k = g.indexOf(days[i]); if (k >= 0) g.splice(k, 1); } days.splice(i, 1); }
   // The main session's cap is what the rest of the day leaves it, so later weeks of the block stay inside the limit too.
@@ -2123,6 +2124,26 @@ const mobilityMinutes = w => Math.round(clamp(w.mobility * 25, 5, 12));
 
 /** Joint-limit options carried in the saved config (old saves: no joint care unless the answers say so). */
 export const jointOpts = cfg => ({ jointCare: !!cfg.jointCare, strengthFirst: !!cfg.strengthFirst });
+/**
+ * Veterans (10+ years) train a muscle hard twice a week at most: the two biggest days stay hard and any
+ * further day for that muscle turns into light pump work (halved sets). Fewer hammerings, more intensity
+ * where it counts — tenderness two days later stops being scheduled in.
+ */
+export function capVeteranFrequency(program) {
+  if ((program.answers?.trainingYears ?? 0) < 10) return program;
+  for (const g of SP.MAJOR_GROUPS) {
+    const days = program.days
+      .filter(d => d.items.some(it => it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5))
+      .map(d => ({ d, sets: d.items.filter(it => it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5).reduce((n, it) => n + (it.sets || 0), 0) }))
+      .sort((a, b) => b.sets - a.sets);
+    for (const { d } of days.slice(2)) {
+      for (const it of d.items) {
+        if (it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5 && (it.sets || 0) > 2) it.sets = 2; // light pump work, not a hammering
+      }
+    }
+  }
+  return program;
+}
 /**
  * Final pass: any exercise over its weekly joint limit (or an isolation pattern over the joint-care limit) is swapped,
  * on its later days, for the lowest-stress alternative of the same pattern the player can do; with no alternative an

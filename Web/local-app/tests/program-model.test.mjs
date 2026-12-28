@@ -138,6 +138,59 @@ test("answer sensitivity: onboarding goals pre-order the ranking; experience set
   assert.ok(PM.seedLoad("Dumbbell Bench Press", { benchPress5RM: 225 }, 10, 2) < seeded / 2, "per-dumbbell loads");
 });
 
+test("planned time off bends the mesocycle: the deload week moves to cover the window", () => {
+  const t = {};
+  PM.buildFromAnswers(t, base, NOW);
+  const total = t.customProgram.meso.weeks.length;
+  const di = t.customProgram.meso.weeks.findIndex(w => w.deload);
+  const winFrom = NOW + 14 * DAY, winTo = winFrom + 3 * DAY; // two weeks out, mid-meso
+  assert.equal(PM.mesoPosition(t, winFrom + DAY).deload, false, "the window starts on a loading week");
+  t.timeOff = [{ id: "xmas", label: "Christmas", from: winFrom, to: winTo }];
+  assert.deepEqual(PM.timeOffAt(t, winFrom + DAY).label, "Christmas");
+  assert.equal(PM.timeOffAt(t, winTo + 2 * DAY), null, "outside the window");
+  const win = PM.alignDeloadToTimeOff(t, NOW);
+  assert.equal(win.label, "Christmas", "the next window is covered");
+  assert.equal(PM.mesoPosition(t, winFrom + DAY).deload, true, "the deload week moved onto the window");
+  assert.equal(PM.alignDeloadToTimeOff(t, NOW), null, "already covered: no second move");
+  t.timeOff = [];
+  assert.equal(PM.alignDeloadToTimeOff(t, NOW), null, "no windows: nothing to do");
+  const far = NOW + total * 7 * DAY + 60 * DAY;
+  t.timeOff = [{ id: "far", label: "Far away", from: far, to: far + 2 * DAY }];
+  assert.equal(PM.alignDeloadToTimeOff(t, NOW), null, "far-future windows wait for their own cycle");
+});
+
+test("veterans (10+ years) train a muscle hard at most twice a week; younger lifters keep every day", () => {
+  const hardDays = (p, g) => p.days.filter(d => d.items.some(it => it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5 && (it.sets || 0) > 2)).length;
+  const mk = years => PG.generateProgram({ ...PG.defaultAnswers(), trainingYears: years, daysPerWeek: 6, gear: ["barbell", "dumbbell"] });
+  const vet = mk(10), young = mk(3);
+  for (const g of ["Chest", "Back", "Quads", "Hamstrings"]) {
+    assert.ok(hardDays(vet, g) <= 2, `veteran ${g}: ${hardDays(vet, g)} hard days`);
+  }
+  assert.ok(["Chest", "Back", "Quads", "Hamstrings"].some(g => hardDays(young, g) >= 2), "a younger lifter still stacks hard days");
+});
+
+test("the Program page offers holidays, custom ranges and removal; the calendar marks the days", () => {
+  const v = readFileSync(new URL("../views-programming.mjs", import.meta.url), "utf8");
+  assert.match(v, /Planned time off/);
+  assert.match(v, /data-act="timeOffPreset"/);
+  assert.match(v, /data-act="timeOffAdd"/);
+  assert.match(v, /data-act="timeOffDelete"/);
+  const c = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
+  assert.match(c, /Planned time off · \$/);
+  assert.match(c, /d-off/);
+  const cal = readFileSync(new URL("../calendar.mjs", import.meta.url), "utf8");
+  assert.match(cal, /never counts as missed/);
+});
+
+test("holiday presets land on real dates", () => {
+  const pres = PM.timeOffPresets(Date.UTC(2026, 5, 1));
+  const byId = Object.fromEntries(pres.map(p => [p.id, p]));
+  assert.deepEqual([new Date(byId["preset-Christmas"].from).getMonth(), new Date(byId["preset-Christmas"].from).getDate()], [11, 24]);
+  const th = new Date(byId["preset-Thanksgiving"].from);
+  assert.equal(th.getDay(), 4, "Thanksgiving is a Thursday");
+  assert.ok(pres.every(p => p.to > p.from), "windows span days");
+});
+
 // ---------- Mesocycle on the calendar ----------
 test("mesocycle position follows the calendar, ends in a deload, rolls into a new cycle and can repeat a week", () => {
   const t = {};

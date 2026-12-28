@@ -6,7 +6,7 @@
 import { icon as I, iconName } from "./icons.mjs";
 import { STYLES } from "./goal-plan.mjs";
 import { thinking, STEPS } from "./thinking.mjs";
-import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit, plural } from "./core.mjs";
+import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit, plural, val } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as PG from "./program-generator.mjs";
@@ -302,6 +302,19 @@ function mesoCard(t, program, pos) {
   <p class="caption">Sets per muscle each week. DL is your lighter deload week.${held ? " The later weeks hold their sets while you eat in a deficit; weights stay heavy." : ""}</p>
   <div class="row-end"><button class="btn sm primary" data-act="mixOpen">${I("sliders", { size: 15 })} Adjust mix &amp; reprogram</button><button class="btn sm" data-act="pushBackWeek">Repeat this week</button></div></section>`;
 }
+const fmtDay = ms => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+/** Planned time off: holidays and vacations up front, so the mesocycle bends around real life. */
+function timeOffSection(t) {
+  const off = [...(t.timeOff || [])].sort((x, y) => x.from - y.from);
+  const presets = PM.timeOffPresets().filter(p => !off.some(w => w.id === p.id));
+  return `<section class="card"><div><b>Planned time off</b><small>Holidays, vacations, rough patches marked ahead of time: the deload week moves to cover the next one, and those days never count as missed.</small></div>
+  ${off.length ? `<ul class="list">${off.map(w => `<li><span>${esc(w.label)} · ${fmtDay(w.from)}${w.to > w.from ? `–${fmtDay(w.to)}` : ""}</span><button class="btn sm" data-act="timeOffDelete" data-v="${esc(w.id)}">Remove</button></li>`).join("")}</ul>` : ""}
+  ${presets.length ? `<div class="chips" role="group" aria-label="Upcoming holidays">${presets.map(p => `<button type="button" class="chip" data-act="timeOffPreset" data-v="${esc(p.id)}">${esc(p.label)} · ${fmtDay(p.from)}</button>`).join("")}</div>` : ""}
+  <div class="row2"><label class="field">Label<input name="timeOffLabel" maxlength="40" placeholder="e.g. Beach week" aria-label="Time off label"></label></div>
+  <div class="row2"><label class="field">From<input name="timeOffFrom" type="date" aria-label="Time off starts"></label><label class="field">To<input name="timeOffTo" type="date" aria-label="Time off ends"></label></div>
+  <div class="row-end"><button class="btn sm primary" data-act="timeOffAdd">Mark time off</button></div></section>`;
+}
+const parseDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; };
 /** Banners for a program built around a goal: preferences the goal overrode, and what safety limits keep out of it. */
 const injuryWord = area => (area === "Head" ? "Head pain" : `${area} injury`);
 const CAUSE = { injury: area => (area === "Head" ? "your head pain" : `your ${String(area).toLowerCase()} injury`), pain: () => "a movement you marked as painful", equipment: () => "your equipment" };
@@ -339,6 +352,7 @@ export function programView(title) {
   ${stoppedNames.length ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button></div></section>` : ""}
   ${fatigue.length ? `<section class="card banner"><div><b>Time for a lighter week?</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue.</small></div><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button></section>` : ""}
   ${t.deloadOffer && !t.deloadOffer.dismissed && !pos?.deload && a.peakDate ? `<section class="card banner"><div><b>Deload due — peak date holds the plan</b><small>Three rough ones in a row, so a deload week is due, but training through toward ${esc(a.peakDate)} keeps the peak. Your call either way.</small></div><div class="row-end"><button class="btn sm primary" data-act="deloadAnyway">Take Deload Anyway</button><button class="btn sm" data-act="keepPeakPlan">Stick to Peak Plan</button></div></section>` : ""}
+  ${timeOffSection(t)}
   ${PM.coachFlags(t, program).map(f => f.kind === "pain"
     ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
     : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
@@ -581,6 +595,24 @@ Object.assign(actions, {
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
   skipToDeload() { const t = T(); if (PM.skipToDeload(t)) { persist(); render(); note("Switched to deload week: sets halved so fatigue clears."); } },
   deloadAnyway() { const t = T(); if (PM.skipToDeload(t)) { t.autoDeloadAt = Date.now(); t.deloadOffer = null; persist(); render(); note("Deload week pulled forward: half the sets, easy loads. The peak plan resumes after it clears."); } },
+  timeOffPreset(el) {
+    const t = T(), p = PM.timeOffPresets().find(x => x.id === el.dataset.v); if (!p) return;
+    t.timeOff = [...(t.timeOff || []).filter(w => w.id !== p.id), { ...p }];
+    const win = PM.alignDeloadToTimeOff(t);
+    persist(); render();
+    note(win ? `Marked ${p.label}: the deload week moved to cover it.` : `Marked ${p.label}.`);
+  },
+  timeOffAdd() {
+    const t = T(), label = (val("timeOffLabel") || "Time off").trim().slice(0, 40);
+    const from = parseDay(val("timeOffFrom")), to = parseDay(val("timeOffTo") || val("timeOffFrom"));
+    if (from == null || to == null || to < from) return note("Pick a start and end date for the time off.");
+    const w = { id: `off-${Date.now()}`, label, from, to };
+    t.timeOff = [...(t.timeOff || []), w];
+    const moved = PM.alignDeloadToTimeOff(t);
+    persist(); render();
+    note(moved ? `Marked ${label}: the deload week moved to cover it.` : `Marked ${label}.`);
+  },
+  timeOffDelete(el) { const t = T(); t.timeOff = (t.timeOff || []).filter(w => w.id !== el.dataset.v); persist(); render(); note("Time off removed. The mesocycle stays where it is."); },
   keepPeakPlan() { const t = T(); if (t.deloadOffer) t.deloadOffer.dismissed = true; persist(); render(); note("Holding the peak plan through. If the next ones go poorly too, I'll ask again."); },
   progHowTo(el) {
     const p = T().customProgram, di = Number(el.dataset.di), ii = Number(el.dataset.ii), pos = PM.mesoPosition(T());

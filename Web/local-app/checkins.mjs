@@ -20,6 +20,22 @@ export const SLEEP = [["lt5", "Under 5 h"], ["5-6", "5 to 6 h"], ["7-8", "7 to 8
 export const SORE = [["none", "Feeling fresh"], ["muscles", "Muscles sore"], ["joints", "Joints sore"]];
 /** Muscle groups the pre-workout check-in offers when muscles (not joints) are sore. Exactly the catalog's muscle keys. */
 export const MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+/** Muscles trained hard in the last `days` days: any completed set at 2 or fewer reps in reserve
+ *  (or RPE 9+), outside recovery sessions. Tenderness reported two days later usually starts here,
+ *  so the day's lifts ease off even when the check-in says fresh. */
+export function recentlyHardMuscles(sessions, { now = Date.now(), days = 3 } = {}) {
+  const out = new Set(), since = now - days * 864e5;
+  for (const s of sessions || []) {
+    if (!s || s.programName === "Recovery Session") continue;
+    if (new Date(s.date).getTime() < since) continue;
+    for (const e of s.exercises || []) {
+      const hard = (e.sets || []).some(x => x?.completed && ((x.rir != null && x.rir <= 2) || (x.rpe != null && x.rpe >= 9)));
+      if (!hard) continue;
+      for (const m of musclesOf(e.baseName || e.name)) out.add(m);
+    }
+  }
+  return [...out];
+}
 export const STRESS = [["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 export const EFFORT = [["easy", "Easy"], ["right", "About right"], ["hard", "Hard"], ["brutal", "Brutal"]];
 export const PAIN = [["none", "No pain"], ["mild", "Mild ache"], ["sharp", "Sharp pain"]];
@@ -363,7 +379,7 @@ const appendNote = (e, msg) => { if (msg && !String(e.coachNote || "").includes(
  * percentage multiplier across all weights. Decides per exercise what to keep, reduce in volume (sets),
  * strip of failure intensifiers, step down discretely (owned weights only), or skip for today.
  */
-export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null } = {}) {
+export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null, sessions = [], recoveryDays = 3, now = Date.now() } = {}) {
   const list = Array.isArray(exercises) ? exercises : [];
   const res = { skipped: [], trimmedSets: [], trimmedCardio: [], heldWeight: [], steppedDown: [], strippedIntensifiers: [], keptUntouched: 0, summary: "" };
   if (!pre && !advice) return res;
@@ -376,12 +392,13 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
   const sore = pre?.sore ?? "none";
   const soreAreas = Array.isArray(pre?.areas) && sore === "joints" ? pre.areas : [];
   const soreMusclesHit = Array.isArray(pre?.areas) && sore === "muscles" ? pre.areas : [];
+  const memHard = recentlyHardMuscles(sessions, { now, days: recoveryDays });
   const highStress = pre?.stress === "high";
   const tired = (energy != null && energy <= 2) || sleep === "lt5" || sleep === "5-6" || (score != null && score < 70);
   const wiped = (energy === 1 && sleep === "lt5") || (score != null && score < 30);
   const soreMuscles = sore === "muscles";
   const mode = adv.mode || null;
-  const needEase = !!mode || tired || soreMuscles || highStress || soreAreas.length > 0;
+  const needEase = !!mode || tired || soreMuscles || highStress || soreAreas.length > 0 || memHard.length > 0;
   if (!needEase) { res.summary = adv.text || "Ready to go: train as planned."; return res; }
 
   const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
@@ -520,6 +537,8 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
     // Tender from two days ago counts the same as a sore joint today: the muscle's lifts are protected, not repeated into.
     const muscleHit = !jointHit && soreMusclesHit.length > 0 && musclesOf(name).some(m => soreMusclesHit.includes(m));
     const hitNames = jointHit ? soreAreas : soreMusclesHit;
+    // No report needed: a muscle hammered in the last few days eases off on its own (never skipped, just eased).
+    const memHit = !jointHit && !muscleHit && musclesOf(name).some(m => memHard.includes(m));
     if (isHardCardio(kind)) {
       if (jointHit || tired || wiped || (highStress && kind === "metcon")) {
         skipEx(e, jointHit ? `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.` : `Skipped today (${whyLabel}): saves recovery for your main lifts.`);
@@ -531,9 +550,10 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
 
     if (kind !== "lift") { res.keptUntouched++; continue; }
 
-    if (jointHit || muscleHit) {
+    if (jointHit || muscleHit || memHit) {
+      const why = (jointHit || muscleHit) ? `protects your sore ${hitNames.join(" and ").toLowerCase()}` : "hit hard in the last few days";
       if (energy === 1 || wiped) {
-        skipEx(e, `Skipped today: protects your sore ${hitNames.join(" and ").toLowerCase()}.`);
+        skipEx(e, `Skipped today: ${why}.`);
       } else {
         if (e.protocol === "myo" || e.protocol === "restpause") { delete e.protocol; res.strippedIntensifiers.push(e.name); }
         const cut = dropOneSet(e);
@@ -543,7 +563,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
           if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
         }
         addRir(e, 2, 3);
-        const bits = [`protects sore ${hitNames.join("/").toLowerCase()}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
+        const bits = [`${(jointHit || muscleHit) ? `protects sore ${hitNames.join("/").toLowerCase()}` : "hit hard recently"}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
         appendNote(e, `Adjusted (${bits[0]}): ${bits.slice(1).join(", ")}.`);
         if (cut) res.trimmedSets.push(e.name);
         if (moved) res.steppedDown.push(e.name); else res.heldWeight.push(e.name);

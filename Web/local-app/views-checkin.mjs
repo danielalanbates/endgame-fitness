@@ -41,10 +41,14 @@ function usePre(pre, { reused = false } = {}) {
   const ownedFor = imp => PM.ownedList(imp, ans);
   const weightsUnit = ans?.weightsUnit || unit();
   let summary = advice?.text || "";
-  if (advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) {
+  // Veterans get an extra recovery day; a recently hammered muscle eases the day even when the check-in says fresh.
+  const memDays = PG.yearsOf(ans) >= 10 ? 4 : 3;
+  const mem = CK.recentlyHardMuscles(T().sessions, { days: memDays });
+  if ((advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) || mem.length) {
     const strat = CK.strategicAdjust(a.exercises, pre, {
       advice: done.factor < 1 && !advice.mode ? { ...advice, rirAdd: Math.max(0, (advice.rirAdd || 0) - done.rirAdd) } : advice,
       ownedFor, weightsUnit, unit: unit(), flagsOf: n => PG.injuryFlags(n), roundFallback: roundToLoadable,
+      sessions: T().sessions, recoveryDays: memDays,
     });
     for (const e of a.exercises) EF.syncSetEffort(e);
     a.exercises.forEach((e, i) => {
