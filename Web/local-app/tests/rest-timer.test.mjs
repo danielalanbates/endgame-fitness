@@ -6,6 +6,7 @@ import * as RT from "../rest-timer.mjs";
 import * as PG from "../program-generator.mjs";
 import * as PM from "../program-model.mjs";
 import * as GL from "../goals.mjs";
+import { readFileSync } from "node:fs";
 
 const ex = (name, kind, sets, more = {}) => ({ name, kind, sets: Array.from({ length: sets }, () => ({ completed: false })), ...more });
 const tick = (e, n = 1) => { let k = 0; for (const s of e.sets) if (!s.completed && k < n) { s.completed = true; k++; } };
@@ -182,4 +183,12 @@ test("a superset still goes to its partner, and back to its first exercise for t
   assert.equal(RT.nextStop(list, 2), 1, "back to the first of the pair");
   list[1] = part(3, 3, { superset: true }); list[2] = part(3, 3, { superset: true });
   assert.equal(RT.nextStop(list, 2), 3, "pair done: the next exercise down, not the undone one above");
+});
+
+test("rest is program-set: no seconds anywhere in settings or the exercise menu", () => {
+  const src = ["../app.mjs", "../views-train.mjs"].map(f => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
+  assert.ok(!src.includes('name="restSeconds"'), "no Rest between sets input");
+  assert.ok(!src.includes('name="exerciseRestSeconds"'), "no Rest between exercises input");
+  assert.ok(!src.includes("exRest"), "no per-exercise rest override picker");
+  assert.ok(!src.includes("restField"), "no rest menu field");
 });

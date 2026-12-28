@@ -318,6 +318,12 @@ export function normalizeAnswers(a = {}) {
       o.priorities = orderFromPercents(o.priorityPercents, o.priorities);
       o.customPriorityPercents = { ...o.priorityPercents };
     }
+    // Removed with the X is out of the ranking too, so order-based weights and "your list" never revive it.
+    if (o.pctOff.length) {
+      const gone = new Set(o.pctOff);
+      o.priorities = o.priorities.filter(id => !gone.has(id));
+      o.customPriorities = o.customPriorities.filter(id => !gone.has(id));
+    }
     o.customPriorities = [...o.priorities];
   } else {
     if (!o.pursuitGoal && o.parkedGoal) o.pursuitGoal = o.parkedGoal; // back to following the goal they had

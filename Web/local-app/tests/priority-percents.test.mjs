@@ -138,6 +138,16 @@ test("the X deletes a goal from every custom-mix mode, with restore and a last-o
   rankCut.priorityUi = "rank";
   rankCut.pctOff = ["sport"];
   assert.ok(!prioritiesStep(rankCut).includes("data-k=\"sport\" data-d="), "rank skips removed goals");
+  const expCut = fresh();
+  expCut.priorityUi = "sliders";
+  expCut.pctOff = ["mobility"];
+  const expHtml = prioritiesStep(expCut);
+  assert.ok(expHtml.includes("data-act=\"pfPctOff\" data-k=\"muscle\""), "expert sliders have an X on every kept goal");
+  assert.ok(!expHtml.includes("data-pct-row=\"mobility\""), "the removed goal leaves the sliders list");
+  assert.ok(expHtml.includes("data-act=\"pfPctBack\" data-k=\"mobility\""), "the tray restores it in expert mode too");
+  const norm = PG.normalizeAnswers({ priorityMode: "custom", priorityPercents: { muscle: 50, strength: 30, longevity: 10, mobility: 0, fatloss: 4, conditioning: 4, sport: 2 }, pctOff: ["mobility"] });
+  assert.ok(!norm.priorities.includes("mobility"), "a removed goal leaves the ranking entirely");
+  assert.equal(PG.priorityWeights(norm.priorities, norm.priorityPercents).mobility, 0, "and gets no weight in the built program");
   const w = PG.priorityWeights(PG.PRIORITY_IDS, PG.zeroOff(PG.DEFAULT_CUSTOM_PERCENTS, ["sport", "conditioning"]));
   assert.equal(w.sport + w.conditioning, 0, "removed goals get no volume in the built program");
 });
