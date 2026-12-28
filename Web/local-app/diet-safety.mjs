@@ -442,8 +442,8 @@ export function evaluate(state, today, trendKg = null) {
     }
   }
 
-  // D10, S4 — "see a clinician first": a dated statement unlocks the gentlest plan.
-  if (has(STATEMENT_UNLOCKS) || (bmi !== null && bmi >= SAFETY.BMI_CLINICIAN)) {
+  // D10, S4 — "see a clinician first": triggered by declared medical conditions (high BMI alone is not physical danger).
+  if (has(STATEMENT_UNLOCKS) || (Number.isFinite(SAFETY.BMI_CLINICIAN) && bmi !== null && bmi >= SAFETY.BMI_CLINICIAN)) {
     flagged = true;
     if (!needStatement) needStatement = 'reviewed';
   }

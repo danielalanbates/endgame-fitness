@@ -35,7 +35,7 @@ test("imported history with no game streak still counts its days", () => {
   assert.equal(L.streakNow(store, id, NOW).days, 3);
 });
 test("no page prints the stored streak, which never runs down on its own", () => {
-  for (const f of ["app.mjs", "views-game.mjs", "views-train.mjs", "views-social.mjs"]) {
+  for (const f of ["app.mjs", "views-game.mjs", "views-train.mjs", "views-social.mjs", "views-community.mjs"]) {
     let src = ""; try { src = read(f); } catch { continue; }
     assert.ok(!/streak\.current\}/.test(src), `${f} shows streak.current`);
   }

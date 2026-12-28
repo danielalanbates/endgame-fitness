@@ -147,21 +147,20 @@ test("a planned day lands near the targets instead of stacking protein", () => {
   }
 });
 
-test("7.93.0: breakfast seeds exist and servings are the default amount", () => {
-  for (const id of ["kirkland-protein-bar", "quest-protein-bar", "coconut-milk-canned", "pb-cookie-homemade", "hazelnut-chocolate-treat"]) {
+test("simplified seeds exist and servings are the default amount", () => {
+  for (const id of ["potato", "broccoli", "bread", "cookies", "turkey-sandwich", "milk", "potato-junk", "cookies-junk", "milk-junk"]) {
     assert.ok(N.FOODS.some(f => f.id === id), "seed missing: " + id);
   }
-  assert.ok(N.searchFoods("kirkland", {}).some(r => r.food.id === "kirkland-protein-bar"));
-  assert.ok(N.searchFoods("quest", {}).some(r => r.food.id === "quest-protein-bar"));
-  const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
-  assert.deepEqual(N.servingOf(kirkland), { label: "1 bar", grams: 60 });
-  assert.deepEqual(N.scaleFood(kirkland, 60), { kcal: 190, protein: 21, fat: 7, carbs: 16, fiber: 10, sugar: 2 });
-  assert.equal(N.defaultAmount(kirkland), 60); // one serving, unless an amount is typed
-  assert.equal(N.defaultAmount(kirkland, 150), 150);
+  assert.ok(N.searchFoods("oreos", {}).some(r => r.food.id === "cookies-junk"), "brand words find the junk twin");
+  const whey = N.FOODS.find(f => f.id === "whey");
+  assert.deepEqual(N.servingOf(whey), { label: "1 scoop", grams: 31 });
+  assert.deepEqual(N.scaleFood(whey, 31), { kcal: 120, protein: 24, fat: 1, carbs: 3, fiber: 0, sugar: 0.9, satFat: 0.3, sodiumMg: 62 });
+  assert.equal(N.defaultAmount(whey), 31); // one serving, unless an amount is typed
+  assert.equal(N.defaultAmount(whey, 150), 150);
   const chicken = N.FOODS.find(f => f.id === "chicken-breast");
   assert.equal(N.servingOf(chicken), null);
   assert.equal(N.defaultAmount(chicken, 150), 150); // weight-only foods keep the grams box
-  assert.equal(N.scaleFood(N.FOODS.find(f => f.id === "coconut-milk-canned"), 150).kcal, 296); // 150 g = 2.5 servings
+  assert.equal(N.scaleFood(N.FOODS.find(f => f.id === "cookies"), 30).kcal, 147); // 30 g = 1 serving
 });
 
 test("7.93.1: a diary file import adds log rows and keeps your settings", () => {
@@ -185,27 +184,35 @@ test("7.93.1: a diary file import adds log rows and keeps your settings", () => 
   assert.equal(twice.log["2026-12-20"].length, 2, "importing twice adds nothing");
 });
 
-test("7.93.1: search ranks by relevance, any word order", () => {
-  assert.equal(N.searchFoods("kirkland protein bar", {})[0].food.id, "kirkland-protein-bar");
-  assert.equal(N.searchFoods("quest protein bar", {})[0].food.id, "quest-protein-bar");
-  assert.equal(N.searchFoods("coconut milk", {})[0].food.id, "coconut-milk-canned");
-  assert.equal(N.searchFoods("hazelnut chocolate", {})[0].food.id, "hazelnut-chocolate-treat");
+test("search ranks by relevance, junk twins read first, any word order", () => {
+  assert.equal(N.searchFoods("whey protein", {})[0].food.id, "whey");
+  assert.equal(N.searchFoods("chocolate milk", {})[0].food.id, "milk-junk");
+  const wings = N.searchFoods("chicken wing", {}).map(r => r.food.id);
+  assert.equal(wings[0], "chicken-wings-junk", "junk wings read before regular wings");
+  assert.ok(wings.includes("chicken-wings"), "regular wings still offered");
+  const oreos = N.searchFoods("oreos", {}).map(r => r.food.id);
+  assert.equal(oreos[0], "cookies-junk", "a brand word finds junk cookies");
+  assert.ok(oreos.includes("cookies"), "plain cookies ride along");
+  const sub = N.searchFoods("turkey sandwich", {}).map(r => r.food.id);
+  assert.ok(sub[0] === "turkey-sandwich" && sub[1] === "turkey-sandwich-junk", "the exact name wins; the deli twin rides right behind");
   const rows = N.searchFoods("protein bar", {});
   assert.ok(rows.length > 1, "several foods match");
   assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].score >= r.score, "best first"));
-  assert.ok(N.searchFoods("kirkland", {}).some(r => r.food.id === "kirkland-protein-bar"));
+  assert.ok(N.searchFoods("milkshake", {}).some(r => r.food.id === "milk-junk"));
   assert.equal(N.searchFoods("xyznosuchfood", {}).length, 0);
 });
 
-test("7.93.7: psyllium husk ranks first and the spell-checker only fills after", async () => {
-  const { searchFoods, scaleFood, defaultAmount } = await import("../nutrition.mjs");
-  assert.equal(searchFoods("psyllium husk", {})[0].food.id, "psyllium-husk");
-  const seed = searchFoods("psyllium husk", {})[0].food;
-  assert.deepEqual(scaleFood(seed, 9), { kcal: 17, protein: 0, fat: 0, carbs: 8, fiber: 7 });
-  assert.equal(defaultAmount(seed), 9);
-  const { preferTyped } = await import("../diet-food-search.mjs");
-  assert.deepEqual(preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
-  assert.deepEqual(preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");
+test("misspellings still find food, and the spell-checker only fills after", async () => {
+  const { searchFoods } = await import("../nutrition.mjs");
+  const dfs = await import("../diet-food-search.mjs");
+  assert.equal(await dfs.loadGeneric(), true);
+  assert.deepEqual(dfs.searchGeneric("chiken wings", 5).slice(0, 2).map(f => f.id), ["chicken-wings", "chicken-wings-junk"], "a typo'd exact name still finds the plain food first");
+  assert.equal(dfs.searchGeneric("chicken wing", 5)[0].id, "chicken-wings-junk", "the common phrase leads with junk, plain right behind");
+  assert.ok(dfs.searchGeneric("chicken wing", 5).some(f => f.id === "chicken-wings"), "regular wings ride along");
+  assert.equal(dfs.searchGeneric("brocoli", 5)[0].id, "broccoli", "typo finds broccoli");
+  assert.deepEqual(dfs.preferTyped([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }], 3).map(r => r.id), ["a", "b", "c"]);
+  assert.deepEqual(dfs.preferTyped([], [{ id: "hush-puppies" }], 3).map(r => r.id), ["hush-puppies"], "no typed hits reads as before");
+  assert.ok(searchFoods("wings", {}).length > 1, "short queries match twins and basics");
 });
 
 test("miss streak counts days missing any named meal, ending yesterday", () => {
@@ -264,12 +271,12 @@ test("amounts list as servings by default, grams when picked", () => {
 });
 
 test("exact serving labels fire only on exact serving multiples", () => {
-  const kirkland = N.FOODS.find(f => f.id === "kirkland-protein-bar");
-  assert.equal(N.exactServing(kirkland, 60), "1 bar");
-  assert.equal(N.exactServing(kirkland, 120), null, "multiples are not labeled, only single servings");
-  assert.equal(N.exactServing(kirkland, 61), null);
-  assert.equal(N.exactServing({ name: "x" }, 60), null, "no portions, no label");
-  assert.equal(N.qtyText({ grams: 60, serving: N.exactServing(kirkland, 60) }, {}), "1 bar (60 g)");
+  const whey = N.FOODS.find(f => f.id === "whey");
+  assert.equal(N.exactServing(whey, 31), "1 scoop");
+  assert.equal(N.exactServing(whey, 62), null, "multiples are not labeled, only single servings");
+  assert.equal(N.exactServing(whey, 32), null);
+  assert.equal(N.exactServing({ name: "x" }, 31), null, "no portions, no label");
+  assert.equal(N.qtyText({ grams: 31, serving: N.exactServing(whey, 31) }, {}), "1 scoop (31 g)");
 });
 
 test("settings save themselves: no dropdowns, no save button", () => {

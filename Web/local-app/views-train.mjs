@@ -64,11 +64,12 @@ import * as ST from "./short-on-time.mjs"; // "Short on Time": today's day cut t
 
 /** How fast to move (speed-guide.mjs): set by what the movement is for and, on the big lifts, by the player's top goal. */
 export const speedOfEx = e => SPD.speedOf(e, SPD.goalOf(T().customProgram?.answers));
-/** The speed as a chip on the exercise card: "Speed: Fast · Lower under control, then drive up as fast as you can." */
+/** The pace as a chip on the exercise card: just the word ("Slow"). The full
+ *  sentence lives in the in-depth How to move box above the card and in How To. */
 export function speedChipHtml(e) {
   const sp = speedOfEx(e);
   if (!sp) return "";
-  return `<span class="chip hint speed-chip">${I(sp.label === "Explosive" || sp.label === "Fast" ? "bolt" : "clock")} <b>${esc(sp.label)}</b> · ${esc(sp.line)}</span>`;
+  return `<span class="chip hint speed-chip">${I(sp.label === "Explosive" || sp.label === "Fast" ? "bolt" : "clock")} <b>${esc(sp.label)}</b></span>`;
 }
 
 /** Status chip for an exercise with a pain flag (stop or watch); empty when the lift is clear. */
@@ -209,7 +210,7 @@ export function workoutsView() {
       ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>${!done && !rest && !short ? shortButton(t, e.w, e.idx) : ""}` : ""}</div>`;
   };
   const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(plans.get(e.w)?.short?.after ?? e.w.estimatedDuration) || 0), 0)) : 0;
-  return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top"><div class="page-head-art"><img class="page-art" src="./dragon-train.webp" alt="" width="64" height="55" loading="lazy" decoding="async">${title("Workouts")}</div><button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout" aria-label="Layout: ${condensed ? "condensed" : "detailed"}">${I(condensed ? "list" : "menu")}<span class="wk-lay"> ${condensed ? "Condensed" : "Detailed"}</span></button></div>
+  return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top"><div class="page-head-art"><img class="page-art" src="./dragon-train.webp?v=px831" alt="" width="74" height="64" loading="lazy" decoding="async">${title("Workouts")}</div><button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout" aria-label="Layout: ${condensed ? "condensed" : "detailed"}">${I(condensed ? "list" : "menu")}<span class="wk-lay"> ${condensed ? "Condensed" : "Detailed"}</span></button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
   ${credit && page?.entries.some(e => covered(e.w)) ? creditCard(credit) : ""}
@@ -520,7 +521,6 @@ function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false,
 }
 /** One exercise on the workout screen. */
 function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
-  const sug = X.suggestion(e, T().sessions, { unit: u, customRanges: T().customRanges });
   const last = X.lastPerformance(e.key, T().sessions, undefined, { repMin: e.targetRepMin, repMax: e.targetRepMax })?.sets || [];
   const timed = e.tracking === "timed", rated = EF.isRated(e), assisted = SU.isAssisted(e), isWarm = /^(warm-?up|skill:)/i.test(e.name);
   const rehab = RH.isRehab(e.name), noLoad = rehab && !timed && !RH.usesWeight(e.name), shown = rehab ? e.name.slice(RH.PREFIX.length) : e.name; // rehab sets: reps or time, then Done
@@ -550,10 +550,9 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const baseGoal = goalParts.filter(x => x !== rirPart).join(" · ");
   const targetChip = (baseGoal || restText) ? `<span class="chip hint chip-target">Target: ${[baseGoal, restText].filter(Boolean).join(" · ")}</span>` : "";
   const rirChip = rirPart ? `<span class="chip hint chip-rir">${esc(rirPart)}</span>` : "";
-  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause at the ${TP.pausePosition(e.baseName || e.name)}</span>` : "";
+  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause</span>` : "";
   const speedChip = speedChipHtml(e);
   const limitChip = (e.fatigue || e.limiter) && !timed && !isWarm ? `<span class="chip hint chip-fatigue">${esc(FL.formatFatigueChip(e.fatigue, e.limiter))}</span>` : "";
-  const sugChip = sug && !e.coachNote && !assisted ? `<span class="chip hint chip-prog">${sug.kind === "increaseLoad" ? `Next: ${disp(sug.weightLb)} ${u} × ${sug.targetReps}` : sug.kind === "addReps" ? `Aim for ${sug.targetReps} reps${sug.weightLb ? ` at ${disp(sug.weightLb)} ${u}` : ""}` : "Top of range: make it harder"}</span>` : "";
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint chip-assist">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
   const coachTone = note => /\b(pain|sore|headache|migraine|skipped today|clinician|stop)\b/i.test(note || "") ? "coach-pain" : /\b(adjusted|held working|eased|lighter|deload|heaviest|light day|strategic)\b/i.test(note || "") ? "coach-adj" : "coach-tip";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
@@ -582,9 +581,9 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
     : metric === "calories" ? `<input inputmode="numeric" value="${s.calories || ""}" placeholder="0" data-change="setCalories" data-ei="${ei}" data-si="${si}" aria-label="Calories in kcal (optional)">`
     : `<input inputmode="numeric" value="${s.avgHr || ""}" placeholder="–" data-change="setHr" data-ei="${ei}" data-si="${si}" aria-label="Average heart rate in beats per minute (optional)">`;
   const prevText = prev => !prev ? "—" : noLoad ? plural(prev.reps, "rep") : bwBoxOnly ? `${plural(prev.reps, "rep")}${prev.boxIn > 0 ? ` @${SU.boxDisplay(prev.boxIn, u)}${boxUnit}` : ""}` : bwAngleOnly ? `${plural(prev.reps, "rep")}${prev.angle != null ? ` @${prev.angle}°` : ""}` : metric ? CL.prevLine(prev, u) : timed ? mmss(prev.durationSecs || 0) : `${assisted && prev.assistLb ? "−" + disp(prev.assistLb) + " " + tensionWord : bandResisted && prev.weight ? disp(prev.weight) + " " + tensionWord : disp(prev.weight)}×${prev.reps}${e.tracking === "bodyweight" && prev.angle != null ? ` @${prev.angle}°` : ""}`;
-  return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}">${deepCoaching() ? whyLine(whyText(e, T().active?.dayIndex ?? null)) : ""}<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">${I("chevdown", { cls: "ico-sm" })}</button><b>${esc(shown)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + rirChip + pauseChip + limitChip + sugChip + assistChip : ""}</div>
+  return `<section class="card ex ${e.ramp ? "ramp" : ""}" id="excard-${e.id}">${deepCoaching() ? whyLine(whyText(e, T().active?.dayIndex ?? null)) : ""}<div class="row-between ex-head-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">${I("chevdown", { cls: "ico-sm" })}</button><b>${esc(shown)}</b>${e.primaryMuscles.length ? `<small class="ex-muscles">${esc(e.primaryMuscles.join(", "))}</small>` : ""}${condensed ? targetChip + rirChip + pauseChip + limitChip + assistChip : ""}</div>
       <div class="ex-head-actions">${swapBtn}${howTo}<details class="menu"><summary aria-label="Exercise menu">${I("more")}</summary><div><button data-act="howTo" data-ei="${ei}">How To</button>${rehab ? "" : `<button data-act="repRange" data-ei="${ei}">Rep Range…</button>`}${restField(e, ei)}${menuTail(e, ei)}</div></details></div></div>
-      <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${rungChip(e)}${speedChip}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">${I("flip")} ${esc(SD.sideHint(e.name))}</span>` : ""}${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${!condensed ? targetChip + rirChip + pauseChip + limitChip + sugChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `${effortStepper(e, ei)}` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${rehab ? "" : setupRow(e, ei, { hideBox: bwBoxOnly })}</div>${e.coachNote ? `<p class="caption coach ${coachTone(e.coachNote)}">${esc(e.coachNote)}</p>` : ""}${e.bodyweightRamp && e.sets.some(x => x.label || x.cue) ? `<ol class="ramp-stages">${e.sets.map((x, si) => `<li><b>${si + 1}. ${esc(x.label || `Stage ${si + 1}`)}${x.assistLb > 0 ? ` (−${disp(x.assistLb)} ${u} help)` : x.weight > 0 ? ` (+${disp(x.weight)} ${u})` : ""}</b>${x.cue ? `<small>${esc(x.cue)}</small>` : ""}</li>`).join("")}</ol>` : ""}
+      <div class="ex-setup"><div class="ex-meta-row">${rehab ? "" : implChips(e, ei)}${rungChip(e)}${speedChip}${painChip(e)}${SD.sideHint(e.name) ? `<span class="chip hint side-hint">${I("flip")} ${esc(SD.sideHint(e.name))}</span>` : ""}${!condensed ? targetChip + rirChip + pauseChip + limitChip + assistChip : ""}${timed && (e.kind === "cardio" || e.kind === "intervals" || e.kind === "metcon") ? `${effortStepper(e, ei)}` : ""}${metric ? `<span class="effort-pick">Track <select data-change="setMetric" data-ei="${ei}" aria-label="Which variable to log">${CL.CARDIO_METRICS.filter(([v]) => v !== "distance" || cardio).map(([v, l]) => `<option value="${v}" ${metric === v ? "selected" : ""}>${l}</option>`).join("")}</select></span>` : ""}</div>${isWarm || timed || rehab ? "" : safetyBar(e, ei)}${rehab ? "" : setupRow(e, ei, { hideBox: bwBoxOnly })}</div>${e.coachNote ? `<p class="caption coach ${coachTone(e.coachNote)}">${esc(e.coachNote)}</p>` : ""}${e.bodyweightRamp && e.sets.some(x => x.label || x.cue) ? `<ol class="ramp-stages">${e.sets.map((x, si) => `<li><b>${si + 1}. ${esc(x.label || `Stage ${si + 1}`)}${x.assistLb > 0 ? ` (−${disp(x.assistLb)} ${u} help)` : x.weight > 0 ? ` (+${disp(x.weight)} ${u})` : ""}</b>${x.cue ? `<small>${esc(x.cue)}</small>` : ""}</li>`).join("")}</ol>` : ""}
       ${WV.startButton(e, ei)}
       <div class="sets ${timed || noLoad ? "timed" : "rated"}${metric ? " cardio" : ""}${angled ? " angled" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : noLoad ? "<span>REPS</span>" : bwBoxOnly ? `<span>BOX ${boxUnit.toUpperCase()}</span><span>REPS</span>` : bwAngleOnly ? `<span>ANGLE°</span><span>REPS</span>` : `<span>${unitHead}</span><span>REPS</span>${angled ? "<span>ANGLE°</span>" : ""}`}<span class="done-col ${EF.isRirExercise(e) ? "col-rir" : rated && !stretch ? "col-rpe" : "col-done"}">${EF.isRirExercise(e) ? "RIR" : rated && !stretch ? "RPE" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`, isOpen = si === e.sets.findIndex(x => !x.completed); return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
@@ -625,7 +624,7 @@ function paceRefresh(el, e) {
   if (p) p.textContent = CL.exerciseSummary(e, unit()) || "Add distance for pace, and your average heart rate if you track it. Both are optional.";
 }
 const elapsed = t => mmss(Math.floor((Date.now() - t) / 1000));
-setInterval(() => { const a = T().active; if (!a) return; const clock = elapsed(a.startedAt); const el = document.getElementById("elapsed"); if (el) el.textContent = clock; const rel = document.getElementById("resumeElapsed"); if (rel) rel.textContent = clock; }, 1000);
+setInterval(() => { const a = T().active; if (!a) return; const clock = elapsed(a.startedAt); const el = document.getElementById("elapsed"); if (el) el.textContent = clock; const rel = document.getElementById("resumeElapsed"); if (rel) rel.textContent = clock; }, 1000)?.unref?.();
 // ---- Rest timers (rules in rest-timer.mjs): 3-2-1 ding-ding-dong ends a set rest; three rising beeps end the break before the next exercise. ----
 /** The sound, buzz and pop-up for the end of a rest ("set" or "exercise"), following the Settings switches. */
 export function ringRest(kind, text, { counted = false } = {}) {
@@ -692,6 +691,28 @@ onAfterRender(() => {
 function scrollToNextBox(a, ei) {
   const ni = RT.nextStop(a.exercises, ei); if (ni == null || ni === ei) return;
   const card = document.getElementById(`excard-${a.exercises[ni]?.id}`);
+  if (!card) return;
+  try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
+}
+const resumeOpen = x => x && !x.skipped && x.kind !== "metcon" && (x.sets || []).some(s => !s.completed);
+/** Which exercise to show when coming back: the one last worked, or the first
+ *  with sets still open when that one is finished. -1 when nothing is open. */
+export function resumeIndex(exercises, workAt, startedAt) {
+  if (workAt?.at === startedAt) {
+    const at = RT.nextStop(exercises, workAt.ei);
+    if (at != null && resumeOpen(exercises[at])) return at;
+  }
+  return (exercises || []).findIndex(resumeOpen);
+}
+/** Coming back to a live workout (another tab, the Resume button): put the
+ *  screen where the player was — the exercise last worked, or the first one
+ *  with sets still open when that one is finished. */
+export function resumeScroll() {
+  const a = T().active;
+  if (!a || typeof document === "undefined") return;
+  const idx = resumeIndex(a.exercises, ui.workAt, a.startedAt);
+  if (idx < 0) return;
+  const card = document.getElementById(`excard-${a.exercises[idx]?.id}`);
   if (!card) return;
   try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
 }
@@ -957,8 +978,8 @@ Object.assign(actions, {
     ui.sheet = null; ui.workoutClosed = false; persist(); render();
     if (dropped >= 0) note(dropped ? `Workout ended. ${plural(dropped, "logged set")} not saved.` : "Workout ended. Nothing was saved.");
   },
-  resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); },
-  resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); },
+  resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); resumeScroll(); },
+  resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); resumeScroll(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
   /** Log every set that has data, then fold the exercise away. */
   hideCheckHint() { T().settings.hintCheck = false; persist(); render(); },
@@ -1161,6 +1182,12 @@ Object.assign(actions, {
     finishSession(a);
     // Pain named in the after-workout check-in counts at once: what loads that area leaves the program now (pain-hold.mjs).
     try { if (PM.refreshRehab(T()).length) persist(); if (PM.refreshPainExpiry(T())) persist(); } catch { /* rebuilt at the next launch */ }
+    // Three poor workouts in a row pull the deload week forward on their own (a peak date holds the plan instead).
+    try {
+      const r = PM.maybeAutoDeload(T());
+      if (r === "auto") { persist(); note("Three rough ones in a row — I pulled your deload week forward early: half the sets, easy loads. Push again next week."); }
+      else if (r === "offer") persist();
+    } catch { /* the saved workout still counts; the deload check retries next save */ }
   },
   summaryDone() {
     const lv = ui.sheet?.res?.levelUp, sore = ui.sheet?.session ? VRH.scoreDue(ui.sheet.session) : [];
@@ -1196,7 +1223,7 @@ Object.assign(actions, {
     persist(); closeSheet(); saveAnswersToAccount({ edited: false, reason: "workouts" });
   },
   /** The up and down arrows on the reps box: tap to step, or type any number straight into the box. Never finishes the set. */
-  repStep(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, (Number(s.reps) || 0) + Number(el.dataset.d))); persist(); render(); },
+  repStep(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, (Number(s.reps) || 0) + Number(el.dataset.d))); s.tweaked = true; persist(); render(); },
   /** − and + beside a rep-based set: change the reps left. They never finish the set. */
   setRirStep(el) {
     const [, e, s] = exSet(el);
@@ -1247,19 +1274,19 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const [, e, s] = exSet(el), si = Number(el.dataset.si), typed = el.value.trim() === "" ? 0 : X.typedNumber(el.value);
     if (!Number.isFinite(typed)) { el.value = s.weight ? disp(s.weight) : ""; return note(`Type a weight like ${unit() === "kg" ? "62.5" : "135"}.`); }
     const w = Math.max(0, X.fromDisplay(typed, unit()));
-    s.weight = w;
+    s.weight = w; s.tweaked = true;
     // Going up or down: the sets after this one (same exercise, not yet ticked) follow, so one edit is enough.
     const later = w > 0 ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
-    later.forEach(x => { x.weight = w; });
+    later.forEach(x => { x.weight = w; x.tweaked = true; });
     persist();
     if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} ${disp(w)} ${unit()}`); }
   },
   /** Help on an assisted lift, typed as a plain number (the screen puts the minus in front): kept as pounds of help; the later sets follow. */
   setAssist(el) {
     const [, e, s] = exSet(el), si = Number(el.dataset.si), w = Math.max(0, X.fromDisplay(X.typedNumber(el.value) || 0, unit()));
-    s.assistLb = w; s.weight = 0;
+    s.assistLb = w; s.weight = 0; s.tweaked = true;
     const later = w > 0 ? e.sets.filter((x, j) => j > si && !x.completed && x.assistLb !== w) : [];
-    later.forEach(x => { x.assistLb = w; x.weight = 0; });
+    later.forEach(x => { x.assistLb = w; x.weight = 0; x.tweaked = true; });
     e.assistFrom = "set"; rememberSetup(e); persist();
     if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} −${disp(w)} ${unit()} of help`); }
   },
@@ -1280,7 +1307,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     } else render();
   },
   setExNote(el) { const e = T().active.exercises[Number(el.dataset.ei)]; if (!e) return; e.note = String(el.value || "").slice(0, 120); rememberSetup(e); defuseAutoFinish(); persist(); },
-  setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); persist(); },
+  setReps(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, Math.floor(Number(el.value) || 0))); s.tweaked = true; persist(); },
   /** The RPE drop-down: picking how hard the set was finishes it. Stored both ways: the RPE as picked (what the
    *  finished set shows — RIR means nothing on cardio, distance or calorie work) and reps in reserve for the
    *  readiness and coaching math that still speaks RIR. The placeholder picks nothing. */
@@ -1385,7 +1412,7 @@ export function progressView() {
     { has: days.some(d => d.n > 0), html: `<section class="card"><h3>Workouts, Last 7 Days</h3><div class="bars">${days.map(d => `<div><span style="height:${(d.n / maxN) * 100}%"></span><small>${d.label}</small></div>`).join("")}</div></section>` },
     { has: last12.length >= 2, html: `<section class="card"><h3>Volume per Workout (${u})</h3>${last12.length >= 2 ? `${CH.lineChart(volPoints, { unit: u, yTitle: `Volume (${u})`, xTitle: "Workout date (latest 12)", aria: "Volume per workout over time" })}<p class="caption">Reps × weight, one dot per workout.</p>` : `<p class="muted">Log two or more workouts to see the trend.</p>`}</section>` },
   ].sort((a, b) => (b.has ? 1 : 0) - (a.has ? 1 : 0)).map(c => c.html).join("");
-  return `<div class="page"><div class="row-between"><div class="page-head-art"><img class="page-art" src="./dragon-progress.webp" alt="" width="52" height="72" loading="lazy" decoding="async">${title("Progress")}</div><button class="btn link" data-act="openHistory">${I("clock")} History</button></div>
+  return `<div class="page"><div class="row-between"><div class="page-head-art"><img class="page-art" src="./dragon-progress.webp?v=px831" alt="" width="45" height="64" loading="lazy" decoding="async">${title("Progress")}</div><button class="btn link" data-act="openHistory">${I("clock")} History</button></div>
   <section class="card"><h3>Total</h3><div class="stats4"><div class="stat"><small>Workouts</small><b>${sessions.length}</b></div><div class="stat"><small>Day Streak</small><b>${L.streakNow(store, cur().id).days}</b></div><div class="stat"><small>Total Volume</small><b>${fmt(X.toDisplay(total, u))} ${u}</b></div><div class="stat"><small>Avg per Workout</small><b>${fmt(X.toDisplay(sessions.length ? total / sessions.length : 0, u))} ${u}</b></div></div></section>
   ${VP.recapCard(t)}
   ${calendar}
@@ -1507,6 +1534,7 @@ export function trainSheets(s) {
       ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
       <p class="caption">One entry changes nothing by itself unless you say so below. Severe or repeated pain takes a lift out of your program. Not medical advice.</p>
       <label class="field">Where<select name="painArea" data-change="painField" data-k="area"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(PP.areaLabel(a))}</option>`).join("")}</select></label>
+      ${area === "Head" ? `<p class="caption">Head pain is treated as a same-day headache: today's headache-trigger moves adjust, and your future programming stays as written.</p>` : ""}
       ${area === "Chest" ? `<p class="caption safety-note">${I("warning")} Pressure, tightness or heaviness in the chest, or pain spreading to your arm, neck or jaw, with breathlessness, sweating or nausea: stop and call emergency services. A sore rib or chest muscle that hurts when you press on it or twist belongs under Ribs or chest wall.</p>` : ""}
       <label class="field">What kind of pain<select name="painKind" data-change="painField" data-k="kind"><option value="">Not sure</option>${PP.KINDS.map(([v, name, feel]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${esc(name)}: ${esc(feel)}</option>`).join("")}</select></label>
       ${inWorkout && e.sets.length ? `<label class="field">Which set it came on<select name="painSet" data-change="painField" data-k="set"><option value="">Not sure</option>${e.sets.map((_, i) => `<option value="${i + 1}" ${String(i + 1) === setNo ? "selected" : ""}>Set ${i + 1}</option>`).join("")}</select></label>` : ""}

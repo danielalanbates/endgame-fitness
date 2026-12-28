@@ -1,7 +1,7 @@
 // food-swaps.mjs: what a food in a meal plan or the diary can be swapped for. Pure, no DOM.
 // Every option plays a role (protein, carbs or fat) and is rated for each meal, so breakfast offers eggs and yogurt before
 // salmon, and lunch offers chicken and tuna before eggs. Foods the player's rules block never appear.
-// Values per 100 g: USDA FoodData Central, taken from this app's own table (foods-usda.json).
+// Values per 100 g agree with the simplified database (foods-simple.mjs) wherever the two overlap.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import { FOODS, checkFood, mealName, mealNames, scaleFood } from "./nutrition.mjs";
 
@@ -51,7 +51,7 @@ const STAPLE_ROWS = [
   ["cream-cheese", "Cream cheese", 350, 6.2, 34.4, 5.5, 0, 3.8, 20.2, 314, "tbsp", 14.5, 58],
   ["butter", "Butter, salted", 717, 0.9, 81.1, 0.1, 0, 0.1, 51.4, 643, "tbsp", 14.2, 43],
   ["feta", "Feta cheese", 265, 14.2, 21.5, 3.9, 0, 0, 13.3, 1140, null, 0, 80],
-  // USDA SR Legacy non-starchy vegetables and additional fruits (exact values from foods-usda.json).
+  // Non-starchy vegetables and additional fruits the planner cooks with.
   ["broccoli", "Broccoli", 34, 2.8, 0.4, 6.6, 2.6, 1.7, 0.1, 33, "cup chopped", 91, 273],
   ["spinach", "Spinach", 23, 2.9, 0.4, 3.6, 2.2, 0.4, 0.1, 79, "cup", 30, 120],
   ["carrots", "Carrots", 41, 0.9, 0.2, 9.6, 2.8, 4.7, 0, 69, "medium carrot", 61, 244],

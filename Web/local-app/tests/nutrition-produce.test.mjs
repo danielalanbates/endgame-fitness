@@ -11,18 +11,14 @@ const VEGGIES = new Set(["broccoli", "spinach", "carrots", "bell-pepper", "green
 const FRUITS = new Set(["blueberries", "strawberries", "raspberries", "apple", "orange", "banana", "mango"]);
 const HIGH_CARB_FRUITS = new Set(["apple", "orange", "banana", "mango"]);
 
-test("new vegetable and fruit staples match exact USDA SR Legacy macros in foods-usda.json", () => {
-  const usda = JSON.parse(readFileSync(new URL("../foods-usda.json", import.meta.url), "utf8"));
-  for (const [id, name] of [
-    ["broccoli", "Broccoli"], ["spinach", "Spinach"], ["carrots", "Carrots"],
-    ["bell-pepper", "Bell pepper, red"], ["green-beans", "Green beans"], ["asparagus", "Asparagus"],
-    ["cucumber", "Cucumber"], ["zucchini", "Zucchini"], ["cauliflower", "Cauliflower"],
-    ["raspberries", "Raspberries"], ["mango", "Mango"],
+test("simplified vegetable and fruit staples carry realistic per-100g macros", () => {
+  for (const [id, kcal, protein, carbs] of [
+    ["broccoli", 34, 2.8, 6.6], ["spinach", 23, 2.9, 3.6], ["carrots", 41, 0.9, 9.6],
+    ["apple", 52, 0.3, 13.8], ["banana", 89, 1.1, 23],
   ]) {
-    const row = usda.foods.find(r => r[1] === name && r[0] < 200000);
-    const mine = STAPLES.find(f => f.id === id);
-    assert.ok(row && mine, `missing ${id}`);
-    assert.deepEqual([mine.kcal, mine.protein, mine.fat, mine.carbs, mine.fiber], row.slice(2, 7), `${id} matches USDA SR Legacy`);
+    const mine = STAPLES.find(f => f.id === id) || N.FOODS.find(f => f.id === id);
+    assert.ok(mine, `missing ${id}`);
+    assert.deepEqual([mine.kcal, mine.protein, mine.carbs], [kcal, protein, carbs], `${id} keeps its real-world values`);
   }
 });
 

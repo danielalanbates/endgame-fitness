@@ -19,7 +19,7 @@ import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
-import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor } from "./views-train.mjs";
+import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor, resumeScroll } from "./views-train.mjs";
 import { todayModel, todayCardHtml } from "./today-card.mjs"; // Home's Today card: today's workout and one Start button (8.15.0)
 import { countdownModel, endgameCardHtml } from "./endgame-countdown.mjs"; // Home's countdown notice toward the player's goal ("endgame")
 import { goalStanding } from "./athlete-percentiles.mjs"; // Saved historical athlete percentile benchmarks
@@ -661,7 +661,7 @@ Object.assign(actions, {
   },
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
-  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
+  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); if (ui.tab === "workouts" && T().active) resumeScroll(); else { document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); } },
   reloadApp() { location.reload(); },
   async installApp() { const r = await NV.promptInstall(); if (r === "accepted") note("Endgame Fitness is going on your home screen."); render(); },
   dismissUpdate() { ui.updateDismissed = true; render(); },

@@ -65,7 +65,7 @@ export function stopReason(entries, holdDays = DEFAULT_HOLD_DAYS) {
   return moderate.length >= need ? `moderate pain ${need === 3 ? "three times" : "twice"} in the last ${span(holdDays)}` : null;
 }
 export function restrictionFor(events, now, { holdDays = DEFAULT_HOLD_DAYS } = {}) {
-  // Head pain (a migraine, say) is not caused by the exercise it was logged on, so it never stops that one lift; it acts through its area (stopAreas).
+  // Head pain is a same-day headache, not caused by the exercise it was logged on, so it never stops that one lift — and, like stopAreas, it never routes future programs either.
   const mine = events.filter(e => e.area !== "Head" && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
   const within = days => mine.filter(e => now - e.at <= days * DAY);
   const last4 = within(holdDays), reasons = [];
@@ -101,7 +101,10 @@ export const avoidKeys = restrictions => Object.values(restrictions).filter(r =>
  * lift: every movement that loads it is routed around, not just the one named lift.
  */
 export function stopAreas(events, now, { holdDays = DEFAULT_HOLD_DAYS } = {}) {
-  const mine = (events || []).filter(e => e.area && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
+  // Head pain is a same-day headache, circumstantial to the day rather than the lift:
+  // it adjusts today (pain-skip.mjs headache triggers, check-in headache tiers) and never
+  // routes future programs on its own. A ticked Head injury still avoids those moves.
+  const mine = (events || []).filter(e => e.area && e.area !== "Head" && now - e.at <= PAIN_WINDOW_DAYS * DAY && e.at <= now + 300);
   return [...new Set(mine.map(e => e.area))].filter(area => {
     const last4 = mine.filter(e => e.area === area && now - e.at <= holdDays * DAY);
     return !!stopReason(last4, holdDays);

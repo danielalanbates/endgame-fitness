@@ -90,8 +90,16 @@ const PRIO_COLOR = {
 };
 const pIcon = id => I(iconName(label(id)?.icon) || "target");
 const fmtPct = v => { const n = Math.round((Number(v) || 0) * 10) / 10; return Number.isInteger(n) ? String(n) : n.toFixed(1); };
-const ensureRank = a => { if (!Array.isArray(a.priorities) || a.priorities.length !== PG.PRIORITY_IDS.length) a.priorities = PG.normalizeAnswers(a).priorities; return a.priorities; };
+const offIds = a => new Set(PG.offList(a));
+const ensureRank = a => {
+  const off = offIds(a);
+  const keep = (Array.isArray(a.priorities) ? a.priorities : []).filter(id => PG.PRIORITY_IDS.includes(id) && !off.has(id));
+  const missing = PG.PRIORITY_IDS.filter(id => !off.has(id) && !keep.includes(id));
+  if (!Array.isArray(a.priorities) || keep.length !== a.priorities.length || missing.length || a.priorities.some(id => off.has(id))) a.priorities = [...keep, ...missing];
+  return a.priorities;
+};
 export function ensurePercents(a) {
+  const off = PG.offList(a);
   if (!a.priorityPercents || typeof a.priorityPercents !== "object") {
     a.priorityPercents = a.customPriorityPercents
       ? PG.normalizePercents(a.customPriorityPercents, ensureRank(a))
@@ -99,9 +107,18 @@ export function ensurePercents(a) {
   } else {
     a.priorityPercents = PG.normalizePercents(a.priorityPercents, ensureRank(a));
   }
+  if (off.length) a.priorityPercents = PG.zeroOff(a.priorityPercents, off, ensureRank(a));
   a.priorities = PG.orderFromPercents(a.priorityPercents, ensureRank(a));
   return a.priorityPercents;
 }
+/** Goals deleted with the X, rendered as a restore tray under every custom-mix mode. */
+function removedTray(a) {
+  const off = PG.offList(a);
+  if (!off.length) return "";
+  return `<div class="pct-removed" role="group" aria-label="Removed goals"><small class="caption">Out of your program:</small>${off.map(id => `<button type="button" class="chip" data-act="pfPctBack" data-k="${id}" aria-label="Bring back ${esc(label(id).label)}">${I("plus", { size: 13 })} ${esc(label(id).label)}</button>`).join("")}</div>`;
+}
+/** Every remaining goal deleted: the X refuses, since a program needs at least one goal. */
+const canDrop = a => PG.PRIORITY_IDS.filter(id => !offIds(a).has(id)).length > 1;
 /** Custom SVG stacked allocation bar representing exact priority percentages. */
 export function allocationBar(percents, { id = "", compact = false } = {}) {
   const p = PG.normalizePercents(percents);
@@ -124,38 +141,69 @@ export function priorityModeChoice(mode, { act = "pfPriorityMode", goalName = ""
     const on = (mode === "custom") === (v === "custom");
     return `<button class="goal ${on ? "on" : ""}" style="--c:var(--accent)" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${esc(d)}</small></button>`; }).join("")}</div>`;
 }
-/** Focus Tiers (default) or Expert custom percentage sliders, sharing the exact same normalized weight engine. */
+/** Focus Tiers (default), Rank 1-7 ordering, or Expert custom percentage sliders, sharing the exact same normalized weight engine. */
 export function prioritiesStep(a, { showPresets = true } = {}) {
   const pct = ensurePercents(a);
-  const expert = a.priorityUi === "sliders";
+  const mode = ["sliders", "rank"].includes(a.priorityUi) ? a.priorityUi : "tiers";
+  const gone = offIds(a), dropOk = canDrop(a);
+  const delBtn = (id, lab) => `<button type="button" class="btn sm danger" data-act="pfPctOff" data-k="${id}"${dropOk ? "" : " disabled"} aria-label="Remove ${esc(lab)} from your program" title="Remove ${esc(lab)}">${I("close", { size: 15 })}</button>`;
+  const expert = mode === "sliders";
   const locked = new Set(Array.isArray(a._pctLocked) ? a._pctLocked : []);
   const total = Math.round(PG.PRIORITY_IDS.reduce((s, id) => s + (pct[id] || 0), 0) * 10) / 10;
   const presets = showPresets ? `<div class="pct-presets" role="group" aria-label="Priority mix presets">${PG.PRIORITY_PRESETS.map(pr => {
     const on = PG.PRIORITY_IDS.every(id => Math.abs((pct[id] || 0) - pr.percents[id]) < 0.2);
     return `<button type="button" class="chip${on ? " on" : ""}" data-act="pfPctPreset" data-v="${pr.id}">${esc(pr.label)}</button>`;
   }).join("")}</div>` : "";
+  const rankBtn = `<button type="button" class="btn sm expert-toggle${mode === "rank" ? " on" : ""}" data-act="pfPctMode" data-v="${mode === "rank" ? "tiers" : "rank"}" aria-pressed="${mode === "rank"}">${I("list", { size: 15 })} ${mode === "rank" ? "Simple tiers" : "Rank order"}</button>`;
   const modeBtn = `<button type="button" class="btn sm expert-toggle${expert ? " on" : ""}" data-act="pfPctMode" data-v="${expert ? "tiers" : "sliders"}" aria-pressed="${expert}">${I("sliders", { size: 15 })} ${expert ? "Simple tiers" : "Expert: custom sliders"}</button>`;
+  if (mode === "rank") {
+    const ordered = ensureRank(a);
+    const rankRows = ordered.map((id, i) => {
+      const p = label(id), v = pct[id] ?? 0;
+      return `<li class="rank-item ${i === 0 ? "top" : ""}" data-rank-row="${id}">
+        <span class="rank-n">${i + 1}</span>
+        <span class="pct-dot" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>
+        <span class="pct-ic" aria-hidden="true">${pIcon(id)}</span>
+        <b class="pct-lab">${esc(p.label)}</b>
+        <span class="tag tier-pct">${fmtPct(v)}%</span>
+        <span class="rank-btns">
+          <button type="button" class="btn sm" data-act="pfRankMove" data-k="${id}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(p.label)} up">${I("chevup")}</button>
+          <button type="button" class="btn sm" data-act="pfRankMove" data-k="${id}" data-d="1" ${i === ordered.length - 1 ? "disabled" : ""} aria-label="Move ${esc(p.label)} down">${I("chevdown")}</button>
+          ${delBtn(id, p.label)}
+        </span>
+      </li>`;
+    }).join("");
+    return `<div class="pct-customizer" data-pct-root>
+      <div class="row-between pct-top"><small class="caption">Order your priorities from #1 most important down.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${rankBtn}${modeBtn}</div></div>
+      ${allocationBar(pct, { id: "pct-bar-live" })}
+      ${presets}
+      <ol class="rank-list" aria-label="Ordered training priorities">${rankRows}</ol>
+      ${removedTray(a)}
+    </div>`;
+  }
   if (!expert) {
     const tiers = PG.tiersFromPercents(pct);
-    const tierRows = PG.PRIORITIES.map(p => {
+    const tierRows = PG.PRIORITIES.filter(p => !gone.has(p.id)).map(p => {
       const curTier = tiers[p.id] || "maintain", v = pct[p.id] ?? 0;
       const segs = PG.FOCUS_TIERS.map(([tid, tlab]) => `<button type="button" class="tier-btn tier-${tid}${curTier === tid ? " on" : ""}" data-act="pfTier" data-k="${p.id}" data-v="${tid}" aria-pressed="${curTier === tid}">${esc(tlab)}</button>`).join("");
       return `<div class="pct-row tier-row${curTier === "primary" ? " hot" : ""}" data-tier-row="${p.id}">
         <div class="pct-head">
-          <span class="pct-dot" style="background:${PRIO_COLOR[p.id]}" aria-hidden="true"></span>
+          <span class=\"pct-dot\" style=\"background:${PRIO_COLOR[p.id]}\" aria-hidden=\"true\"></span>
           <span class="pct-ic" aria-hidden="true">${pIcon(p.id)}</span>
           <b class="pct-lab">${esc(p.label)}</b>
           <span class="tag tier-pct">${fmtPct(v)}%</span>
+          ${delBtn(p.id, p.label)}
         </div>
         <div class="tier-seg" role="group" aria-label="${esc(p.label)} focus tier">${segs}</div>
       </div>`;
     }).join("");
     return `<div class="pct-customizer" data-pct-root>
-      <div class="row-between pct-top"><small class="caption">Tag each category as Primary, Secondary, Maintain, or Off.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${modeBtn}</div></div>
+      <div class="row-between pct-top"><small class="caption">Tag each category as Primary, Secondary, Maintain, or Off — or press the X to take it out of your program entirely.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${rankBtn}${modeBtn}</div></div>
       ${allocationBar(pct, { id: "pct-bar-live" })}
       ${presets}
       <div class="pct-list" role="group" aria-label="Priority focus tiers">${tierRows}</div>
-      <p class="caption">Want exact percentage control? Turn on <b>Expert: custom sliders</b> above.</p>
+      ${removedTray(a)}
+      <p class="caption">Prefer a numbered ranking or exact percentages? Choose <b>Rank order</b> or <b>Expert: custom sliders</b> above.</p>
     </div>`;
   }
   const rows = PG.PRIORITIES.map(p => {
@@ -172,7 +220,7 @@ export function prioritiesStep(a, { showPresets = true } = {}) {
     </div>`;
   }).join("");
   return `<div class="pct-customizer" data-pct-root>
-    <div class="row-between pct-top"><small class="caption">Expert mode: drag sliders to allocate focus. Unlocked goals rebalance to 100%.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${modeBtn}</div></div>
+    <div class="row-between pct-top"><small class="caption">Expert mode: drag sliders to allocate focus. Unlocked goals rebalance to 100%.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${rankBtn}${modeBtn}</div></div>
     ${allocationBar(pct, { id: "pct-bar-live" })}
     ${presets}
     <div class="pct-list" role="group" aria-label="Priority percentages">${rows}</div>
@@ -268,7 +316,7 @@ function goalBanners(a, program) {
 export function programView(title) {
   const t = T(), program = t.customProgram;
   if (!program) {
-    return `<div class="page">${title("Program")}<section class="card center build-card"><img class="page-art hero-art" src="./dragon-plan.webp" alt="" width="112" height="132" loading="lazy" decoding="async"><h2>Build Your Program</h2>
+    return `<div class="page">${title("Program")}<section class="card center build-card"><img class="page-art hero-art" src="./dragon-plan.webp?v=px831" alt="" width="102" height="120" loading="lazy" decoding="async"><h2>Build Your Program</h2>
     <p class="muted">A few questions about you, your week and your equipment.</p>
     <button class="btn primary wide" data-act="pfEdit">Build Your Program</button></section></div>`;
   }
@@ -280,16 +328,17 @@ export function programView(title) {
   const nowSec = Math.floor(Date.now() / 1000), hold = PH.holdInputs(t, nowSec * 1000); // hold length by goal level (pain-hold.mjs)
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
   const stoppedNames = [...new Set((t.customProgram?.days || []).flatMap(d => d.items.filter(i => i.kind === "lift" && stopKeys.has(PR.painKey(i.name))).map(i => i.name)))];
-  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-plan.webp" alt="" width="56" height="66" loading="lazy" decoding="async">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}</div>
+  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-plan.webp?v=px831" alt="" width="54" height="64" loading="lazy" decoding="async">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}</div>
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Custom program" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · Intensity: ${INTENSITY_LABEL[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
   ${a.priorityMode === "custom" && a.priorityPercents ? allocationBar(a.priorityPercents, { compact: true }) : ""}
-  <p class="prio">${a.pursuitGoal ? `<span class="chip">${esc(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
+  <p class="prio">${a.pursuitGoal ? `<span class="chip">${I(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button>
   ${(a.sessionsPerDay ?? 1) <= 1 ? `<p class="caption">One session a day. <button class="btn link" data-act="pfEdit">Add a Second Session</button></p>` : ""}</section>
   ${goalBanners(a, program)}
   ${checkinBanners(t)}
   ${stoppedNames.length ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button></div></section>` : ""}
   ${fatigue.length ? `<section class="card banner"><div><b>Time for a lighter week?</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue.</small></div><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button></section>` : ""}
+  ${t.deloadOffer && !t.deloadOffer.dismissed && !pos?.deload && a.peakDate ? `<section class="card banner"><div><b>Deload due — peak date holds the plan</b><small>Three rough ones in a row, so a deload week is due, but training through toward ${esc(a.peakDate)} keeps the peak. Your call either way.</small></div><div class="row-end"><button class="btn sm primary" data-act="deloadAnyway">Take Deload Anyway</button><button class="btn sm" data-act="keepPeakPlan">Stick to Peak Plan</button></div></section>` : ""}
   ${PM.coachFlags(t, program).map(f => f.kind === "pain"
     ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
     : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
@@ -415,13 +464,36 @@ Object.assign(actions, {
   },
   pfPctMode(el) {
     const a = form(); if (!a) return;
-    a.priorityUi = el.dataset.v === "sliders" ? "sliders" : "tiers";
+    a.priorityUi = ["sliders", "rank"].includes(el.dataset.v) ? el.dataset.v : "tiers";
+    if (a.priorityUi === "rank") {
+      const ord = ensureRank(a);
+      const next = PG.percentsFromOrder(ord);
+      a.priorityPercents = next; a.customPriorityPercents = { ...next };
+    }
+    render();
+  },
+  pfRankMove(el) {
+    const a = form(); if (!a) return;
+    const ord = [...ensureRank(a)], i = ord.indexOf(el.dataset.k), j = i + Number(el.dataset.d);
+    if (i < 0 || j < 0 || j >= ord.length) return;
+    [ord[i], ord[j]] = [ord[j], ord[i]];
+    a.priorities = ord; a.customPriorities = [...ord];
+    const next = PG.percentsFromOrder(ord);
+    a.priorityPercents = next; a.customPriorityPercents = { ...next };
+    a._pctLocked = [];
     render();
   },
   pfTier(el) {
     const a = form(); if (!a) return;
+    const k = el.dataset.k, v = el.dataset.v;
+    const off = new Set(PG.offList(a));
+    if (v === "off") {
+      if (!off.has(k) && PG.PRIORITY_IDS.filter(id => !off.has(id)).length <= 1) return note("Keep at least one goal: bring one back before switching this one off.");
+      off.add(k);
+    } else off.delete(k);
+    a.pctOff = [...off];
     const tiers = PG.tiersFromPercents(ensurePercents(a));
-    tiers[el.dataset.k] = el.dataset.v;
+    tiers[k] = v;
     const next = PG.percentsFromTiers(tiers);
     a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
     a._pctLocked = [];
@@ -435,6 +507,36 @@ Object.assign(actions, {
     a.customPriorityPercents = { ...pr.percents };
     a.priorities = PG.orderFromPercents(a.priorityPercents, a.priorities);
     a._pctLocked = [];
+    a.pctOff = [];
+    render();
+  },
+  /** The X on a goal: out of the program entirely (0%, hidden everywhere), the rest renormalized. Keeps one. */
+  pfPctOff(el) {
+    const a = form(); if (!a) return;
+    const k = el.dataset.k;
+    if (!PG.PRIORITY_IDS.includes(k) || PG.offList(a).includes(k)) return;
+    if (PG.PRIORITY_IDS.filter(id => !PG.offList(a).includes(id)).length <= 1) return note("Keep at least one goal: bring one back before removing this one.");
+    a.pctOff = [...PG.offList(a), k];
+    if (a.priorityPercents && typeof a.priorityPercents === "object") a.priorityPercents[k] = 0;
+    if (a.customPriorityPercents && typeof a.customPriorityPercents === "object") a.customPriorityPercents[k] = 0;
+    if (Array.isArray(a.priorities)) a.priorities = a.priorities.filter(id => id !== k);
+    if (Array.isArray(a.customPriorities)) a.customPriorities = a.customPriorities.filter(id => id !== k);
+    if (Array.isArray(a._pctLocked)) a._pctLocked = a._pctLocked.filter(id => id !== k);
+    ensurePercents(a);
+    render();
+  },
+  /** Bring a removed goal back, starting at an even share of the mix. */
+  pfPctBack(el) {
+    const a = form(); if (!a) return;
+    const k = el.dataset.k;
+    if (!PG.PRIORITY_IDS.includes(k) || !PG.offList(a).includes(k)) return;
+    a.pctOff = PG.offList(a).filter(id => id !== k);
+    if (Array.isArray(a.priorities) && !a.priorities.includes(k)) a.priorities.push(k);
+    if (Array.isArray(a.customPriorities) && !a.customPriorities.includes(k)) a.customPriorities.push(k);
+    const active = PG.PRIORITY_IDS.filter(id => !PG.offList(a).includes(id)), share = 100 / active.length;
+    if (a.priorityPercents && typeof a.priorityPercents === "object") a.priorityPercents[k] = share;
+    if (a.customPriorityPercents && typeof a.customPriorityPercents === "object") a.customPriorityPercents[k] = share;
+    ensurePercents(a);
     render();
   },
   pfPctLock(el) {
@@ -448,7 +550,7 @@ Object.assign(actions, {
     const t = T(), base = structuredClone(t.programming || PM.answersFor(t, {}).answers);
     const custom = GL.setPriorityMode(base, "custom");
     custom.priorityPercents = base.priorityPercents ? PG.normalizePercents(base.priorityPercents, base.priorities) : PG.percentsFromOrder(base.priorities);
-    custom.priorityUi = base.priorityUi === "sliders" ? "sliders" : "tiers";
+    custom.priorityUi = ["sliders", "rank"].includes(base.priorityUi) ? base.priorityUi : "tiers";
     custom._pctLocked = [];
     openSheet("reprogramMix", { a: custom });
   },
@@ -478,6 +580,8 @@ Object.assign(actions, {
   },
   pushBackWeek() { const t = T(); PM.pushBackWeek(t); persist(); render(); note("This week repeats: the mesocycle moved one week later."); },
   skipToDeload() { const t = T(); if (PM.skipToDeload(t)) { persist(); render(); note("Switched to deload week: sets halved so fatigue clears."); } },
+  deloadAnyway() { const t = T(); if (PM.skipToDeload(t)) { t.autoDeloadAt = Date.now(); t.deloadOffer = null; persist(); render(); note("Deload week pulled forward: half the sets, easy loads. The peak plan resumes after it clears."); } },
+  keepPeakPlan() { const t = T(); if (t.deloadOffer) t.deloadOffer.dismissed = true; persist(); render(); note("Holding the peak plan through. If the next ones go poorly too, I'll ask again."); },
   progHowTo(el) {
     const p = T().customProgram, di = Number(el.dataset.di), ii = Number(el.dataset.ii), pos = PM.mesoPosition(T());
     const item = p ? PM.dayPlan(p, di, pos?.week || 1)[ii] : null;
@@ -510,13 +614,15 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf5(el) { const a = form(); a[el.name] = el.value.trim(); },
   pfPctNum(el) {
     const a = form(); if (!a) return;
-    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, a._pctLocked || []);
+    const locks = [...(Array.isArray(a._pctLocked) ? a._pctLocked : []), ...PG.offList(a)];
+    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, locks);
     a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
     render();
   },
   pfPctCommit(el) {
     const a = form(); if (!a) return;
-    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, a._pctLocked || []);
+    const locks = [...(Array.isArray(a._pctLocked) ? a._pctLocked : []), ...PG.offList(a)];
+    const next = PG.rebalancePercents(ensurePercents(a), el.dataset.k, el.value, locks);
     a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
     render();
   },
@@ -548,7 +654,8 @@ if (globalThis.document && !globalThis.__pctInput) {
     const sl = e.target.closest?.("[data-pct-slider]");
     if (!sl) return;
     const a = form(); if (!a) return;
-    const next = PG.rebalancePercents(ensurePercents(a), sl.dataset.k, sl.value, a._pctLocked || []);
+    const locks = [...(Array.isArray(a._pctLocked) ? a._pctLocked : []), ...PG.offList(a)];
+    const next = PG.rebalancePercents(ensurePercents(a), sl.dataset.k, sl.value, locks);
     a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
     const root = sl.closest("[data-pct-root]");
     if (root) syncDom(root, next);

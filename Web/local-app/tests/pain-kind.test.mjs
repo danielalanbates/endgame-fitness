@@ -52,6 +52,8 @@ test("in a workout a twinge changes nothing by itself; worse pain stops the exer
   assert.equal(PS.todayDefault({ severity: 5, area: "Knee" }), "stop");
   assert.equal(PS.todayDefault({ severity: 7, area: "Knee" }), "route");
   assert.equal(PS.todayDefault({ severity: 1, area: "Chest" }), "route");
+  assert.equal(PS.todayDefault({ severity: 2, area: "Head" }), "route", "head pain reads as a same-day headache: today adjusts");
+  assert.equal(PS.todayDefault({ severity: 8, area: "Head" }), "route", "even severe head pain routes today rather than carrying on");
   assert.deepEqual([...PS.TODAY_CHOICES], ["keep", "stop", "route"]);
 });
 

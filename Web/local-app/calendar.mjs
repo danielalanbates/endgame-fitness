@@ -136,6 +136,7 @@ function cleanDraftSet(s) {
     const n = cleanNum(s[k], lo, hi);
     if (n != null) out[k] = n;
   }
+  if (s.tweaked === true) out.tweaked = true; // hand-edited loads survive a quit-and-resume; prescribed ones re-prescribe
   return Object.keys(out).length ? out : null;
 }
 /**
@@ -208,9 +209,10 @@ export function cleanPartialDraft(raw) {
   return { exercises, savedAt: Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0 };
 }
 /**
- * Reapply a saved partialDraft onto the remaining exercises built by `restOf`, restoring every saved weight,
- * rep count, RIR/RPE rating, cardio metric, note, box height and extra uncompleted set. Returns how many
- * exercises had saved values restored.
+ * Reapply a saved partialDraft onto the remaining exercises built by `restOf`. Ratings, notes, box height,
+ * assist setup, cardio metrics, fatigue and extra uncompleted sets always come back; saved reps and weight
+ * come back only for sets the player hand-edited (tweaked) — everything else re-prescribes fresh, so quitting
+ * to refresh a stale prescription actually refreshes it. Returns how many exercises had saved values restored.
  */
 export function applyPartialDraft(exercises, draft) {
   const clean = cleanPartialDraft(draft);
@@ -235,8 +237,15 @@ export function applyPartialDraft(exercises, draft) {
     if (d.safety?.length) ex.safety = [...d.safety];
     if (d.sets.length) {
       d.sets.forEach((ds, i) => {
-        if (i < ex.sets.length) Object.assign(ex.sets[i], ds, { completed: false });
-        else ex.sets.push({ reps: 0, weight: 0, ...ds, completed: false });
+        if (i < ex.sets.length) {
+          // Untouched sets keep the fresh prescription (reps, weight, RIR target);
+          // hand-edited sets keep the player's numbers. Ratings always come back.
+          const keep = { completed: false };
+          if (ds.tweaked) for (const k of ["reps", "weight", "durationSecs", "distanceM", "steps", "calories", "avgHr", "assistLb"]) if (ds[k] != null) keep[k] = ds[k];
+          if (ds.rpe != null) keep.rpe = ds.rpe;
+          if (ds.angle != null) keep.angle = ds.angle;
+          Object.assign(ex.sets[i], keep);
+        } else ex.sets.push({ reps: 0, weight: 0, ...ds, completed: false });
       });
       if (d.sets.length > (ex.sets0 ?? 0)) ex.sets0 = ex.sets.length;
     }

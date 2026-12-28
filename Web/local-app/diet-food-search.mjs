@@ -1,15 +1,12 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Endgame Fitness nutrition (from Portion Daily) — food search on the device. Two sources live here:
-//   • the generic table (foods-usda.json: USDA FoodData Central SR Legacy, Foundation Foods,
-//     and FNDDS Survey foods, public domain), loaded on first search and kept by the service worker,
-//     so common foods are found offline;
+//   • the simplified table (foods-simple.mjs: everyday basics plus a junk-food
+//     restaurant / store twin of every basic), built in memory — no download,
+//     so common foods and their junk versions are found offline;
 //   • the user's own foods (custom foods, favorites, recipes, recents).
 // Packaged foods come from the network (core/api.js). The pure functions
 // (tokenize, scoreName, toFood, datasetTier, consolidateFoods, searchRows) are unit-tested under Node.
-
-const TABLE_URL = typeof import.meta?.url === 'string' && /^https?:/.test(import.meta.url)
-  ? new URL('./foods-usda.json', import.meta.url).href
-  : './foods-usda.json';
+import { simpleTable } from './foods-simple.mjs';
 
 let table = null;      // { fields, foods: [...rows], names: [lower-cased names] }
 let loading = null;
@@ -23,7 +20,7 @@ export function tokenize(text) {
 }
 
 // Words a person types that name no food ("bagel with cream cheese"), and
-// spellings the USDA names spell another way. Used for queries only.
+// alternate spellings. Used for queries only.
 const STOP_WORDS = new Set(['a', 'an', 'and', 'the', 'with', 'of', 'on', 'in', 'my', 'some', 'plus', 'w', 'or', 'for', 'from', 'at', 'to', 'cup', 'cups', 'slice', 'slices', 'piece', 'pieces', 'bowl', 'serving', 'homemade']);
 const SPELLINGS = { omelette: 'omelet', omelettes: 'omelet', yoghurt: 'yogurt', yoghurts: 'yogurt', donut: 'doughnut', donuts: 'doughnut', porridge: 'oatmeal', oats: 'oat', expresso: 'espresso', hashbrown: 'hash', hashbrowns: 'hash', grey: 'gray', flavour: 'flavor', colour: 'color' };
 
@@ -105,7 +102,7 @@ export function scoreName(nameWords, queryWords) {
 }
 
 /** Dataset quality tier for a food object or id. Higher rank wins duplicate consolidation:
- *  Custom/Recipe (4) > USDA SR Legacy (3) > Foundation Foods (2) > Curated starter (1.5) > FNDDS Survey / other (1). */
+ *  Custom/Recipe (4) > Simplified database basics (1.5). Junk twins rank with their basic; the twin reads first. */
 export function datasetTier(foodOrId) {
   const isObj = foodOrId && typeof foodOrId === 'object';
   const id = String(isObj ? foodOrId.id || '' : foodOrId || '');
@@ -261,12 +258,14 @@ export function toFood(row, fields) {
     if (v !== null && v !== undefined) per100[k] = v;
   }
   const portions = (get('portions') || []).map(([label, grams]) => ({ label, grams }));
-  const id = `usda:${get('id')}`;
-  const tier = datasetTier({ id, source: 'usda' });
+  const rawId = String(get('id') ?? '');
+  const id = rawId;
+  const tier = datasetTier({ id, source: 'simple' });
   return {
-    id, name: get('name'), brand: '', source: 'usda', per100, portions,
-    liquid: false, ingredients: '', categories: get('group') || '', common: !!get('common'),
+    id, name: get('name'), brand: '', source: 'simple', per100, portions,
+    liquid: false, ingredients: '', categories: '', common: !!get('common'),
     dataset: tier.id, datasetLabel: tier.label,
+    junk: rawId.endsWith('-junk'), basicId: rawId.endsWith('-junk') ? rawId.slice(0, -5) : null,
   };
 }
 
@@ -296,23 +295,22 @@ export function searchRows(rows, query, limit = 25) {
   return out.slice(0, limit).map((x) => x[1]);
 }
 
-/** Load the generic table once. Resolves false when it is not available (offline before first load). */
+/** Build the simplified table once, in memory: names plus every common phrase ("oreos" finds junk cookies). */
+function buildTable() {
+  const data = simpleTable();
+  const nameAt = data.fields.indexOf('name'), phrasesAt = data.fields.indexOf('phrases');
+  table = {
+    fields: data.fields, foods: data.foods,
+    words: data.foods.map((row) => tokenize(`${row[nameAt]} ${row[phrasesAt] || ''}`)),
+    common: data.fields.indexOf('common'),
+  };
+  return true;
+}
+
+/** Load the generic table once. Always available: it is built in, not fetched. */
 export async function loadGeneric() {
   if (table) return true;
-  if (!loading) {
-    loading = fetch(TABLE_URL)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data && Array.isArray(data.foods) && Array.isArray(data.fields)) {
-          const nameAt = data.fields.indexOf('name');
-          table = { fields: data.fields, foods: data.foods, words: data.foods.map((row) => tokenize(row[nameAt])), common: data.fields.indexOf('common') };
-        }
-        return !!table;
-      })
-      .catch(() => false)
-      .finally(() => { loading = null; });
-  }
-  return loading;
+  return buildTable();
 }
 
 /** Edit distance between two words (letters added, dropped, changed or swapped), or max + 1 once it passes max. */
@@ -369,7 +367,8 @@ export function fixSpelling(queryWords, vocab) {
 const EXTRA_WORDS = ['latte', 'lattes', 'macchiato', 'cappuccino', 'frappuccino', 'americano', 'cortado', 'mocha', 'chai', 'matcha',
   'boba', 'kombucha', 'smoothie', 'acai', 'poke', 'burrito', 'quesadilla', 'starbucks', 'dunkin', 'chipotle', 'mcdonalds', 'subway',
   'chickfila', 'panera', 'costco', 'kirkland', 'trader', 'chobani', 'fairlife', 'clif', 'kind', 'quest', 'premier', 'oreo', 'oreos',
-  'cheerios', 'doritos', 'cheetos', 'pringles', 'gatorade', 'celsius', 'monster', 'redbull', 'liquid', 'protein', 'shake', 'bowl'];
+  'cheerios', 'doritos', 'cheetos', 'pringles', 'gatorade', 'celsius', 'monster', 'redbull', 'liquid', 'protein', 'shake', 'bowl',
+  'wings', 'wing', 'nuggets', 'nugget', 'fries', 'shakes', 'sub', 'subs', 'muffin', 'muffins', 'frosty', 'tots', 'tender', 'tenders', 'strips', 'sammich', 'sando'];
 
 let vocabCache = null;
 function tableVocab() {
@@ -398,28 +397,17 @@ export function correctedQuery(query) {
  * the words as typed match no food in full, a typo is fixed first
  * ("bananna" -> banana); add.js shows the fixed words.
  */
-// Pantry staples whose everyday name differs from the USDA name (the owner, Dec 15
-// 2026: "carob powder" found mostly other powders). The USDA name is searched first,
+// Whole-query shortcuts: what people type that names the food another way
+// ("fries" finds french fries, "shake" finds milkshake). Searched first,
 // then the words as typed.
 export const STAPLE_NAMES = {
-  'carob powder': 'carob flour',
-  'cacao powder': 'cocoa powder',
-  'raw cacao powder': 'cocoa powder',
-  'almond meal': 'flour almond',
-  'polenta': 'cornmeal',
-  'garbanzo beans': 'chickpeas',
-  'garbanzos': 'chickpeas',
-  'confectioners sugar': 'sugars powdered',
-  'icing sugar': 'sugars powdered',
-  'powdered sugar': 'sugars powdered',
-  'corn starch': 'cornstarch',
-  'baking powder': 'leavening agents baking powder',
-  'scallions': 'onions spring',
-  'green onions': 'onions spring',
-  'courgette': 'zucchini',
-  'aubergine': 'eggplant',
-  'coriander leaves': 'cilantro',
-};
+  'yoghurt': 'yogurt', 'porridge': 'oatmeal', 'oat meal': 'oatmeal',
+  'ground turkey': 'turkey', 'turkey mince': 'turkey', 'beef mince': 'ground beef',
+  'chicken thighs': 'chicken', 'chicken drumsticks': 'chicken wings',
+  'fries': 'french fries', 'chips': 'french fries', 'crisps': 'potato chips',
+  'biscuits': 'cookies', 'biscuit': 'cookies', 'ice cream': 'milkshake',
+  'shake': 'milkshake', 'burger': 'hamburger', 'cheeseburger': 'hamburger',
+};   // whole-query shortcuts, resolved against the simplified table
 
 export function stapleName(query) {
   return STAPLE_NAMES[tokenize(query).join(' ')] || null;
@@ -432,6 +420,51 @@ export function preferTyped(typed, corrected, limit = 25) {
   const seen = new Set(typed.map((f) => f.id));
   return [...typed, ...corrected.filter((f) => !seen.has(f.id))].slice(0, limit);
 }
+/** Junk twins read first: when a query matches both a basic and its junk twin
+ *  ("chicken wing", "oreos"), the twin leads so the picker sees the restaurant
+ *  version beside the plain one and picks whichever applies. An exact name
+ *  ("whey protein") keeps the plain food first — the user already knows it. */
+export function junkFirst(foods, qwords = []) {
+  const q = (qwords || []).join(" ");
+  const plainName = f => String(f?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
+  const out = [...(foods || [])];
+  const pos = () => { const m = new Map(); out.forEach((f, i) => { if (f?.id && !m.has(f.id)) m.set(f.id, i); }); return m; };
+  let at = pos(), moved = true;
+  while (moved) {
+    moved = false;
+    for (let i = 0; i < out.length; i++) {
+      const f = out[i];
+      if (!f?.junk || !f.basicId) continue;
+      const b = at.get(f.basicId);
+      if (b != null && b < i && plainName(out[b]) !== q) {
+        out.splice(i, 1);
+        out.splice(b, 0, f);
+        at = pos();
+        moved = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+/** A twin never travels alone: when only the junk version matched ("oreos"),
+ *  its plain basic rides along right behind it, so the picker always sees both. */
+export function completePairs(foods) {
+  if (!table) return [...(foods || [])];
+  const idAt = table.fields.indexOf('id');
+  const out = [...(foods || [])];
+  const have = new Set(out.map(f => f.id));
+  for (let i = 0; i < out.length; i++) {
+    const f = out[i];
+    if (!f?.junk || !f.basicId || have.has(f.basicId)) continue;
+    const row = table.foods.find(r => r[idAt] === f.basicId);
+    if (!row) continue;
+    out.splice(i + 1, 0, toFood(row, table.fields));
+    have.add(f.basicId);
+    i++;
+  }
+  return out;
+}
 export function searchGeneric(query, limit = 25) {
   if (!table) return [];
   const q = queryTokens(query);
@@ -440,10 +473,11 @@ export function searchGeneric(query, limit = 25) {
   const staple = stapleName(query);
   const fixed = correctedQuery(query);
   const found = fixed ? preferTyped(genericCore(q, pool), genericCore(queryTokens(fixed), pool), pool) : genericCore(q, pool);
-  if (!staple) return consolidateFoods(found).slice(0, limit);
+  const qw = fixed ? queryTokens(fixed) : q; // the twin rule compares against the corrected words, not the typo
+  if (!staple) return junkFirst(completePairs(consolidateFoods(found)), qw).slice(0, limit);
   const first = genericCore(queryTokens(staple), 6, true);
   const seen = new Set(first.map((f) => f.id));
-  return consolidateFoods([...first, ...found.filter((f) => !seen.has(f.id))]).slice(0, limit);
+  return junkFirst(completePairs(consolidateFoods([...first, ...found.filter((f) => !seen.has(f.id))])), qw).slice(0, limit);
 }
 
 function genericCore(q, limit, strictOnly = false) {
@@ -455,8 +489,11 @@ function genericCore(q, limit, strictOnly = false) {
   if (df) for (const words of table.words) q.forEach((w, k) => { if (scoreName(words, [w]) > 0) df[k] += 1; });
   const N = table.foods.length;
   const idAt = table.fields.indexOf('id');
+  const nameAt = table.fields.indexOf('name');
+  const plainName = i => String(table.foods[i][nameAt] || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
   for (let i = 0; i < table.foods.length; i++) {
     let s = scoreName(table.words[i], q);
+    if (s > 0 && plainName(i) === q.join(' ')) s += 500; // the query names this food: it beats every phrase match
     const strict = s > 0;
     const m = strict || !df ? null : looseMatch(table.words[i], q);
     if (!strict && !m) continue;

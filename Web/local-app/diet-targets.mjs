@@ -229,7 +229,8 @@ export function proteinTarget({ profile, kg, today, phaseKind, inDeficit, safety
 export function deficitCap({ tdeeKcal, kg, profile, limits = {} }) {
   const bmi = bmiOf(kg, profile.heightCm);
   const share = bmi !== null && bmi >= 30 ? RATE.DEFICIT_CAP_SHARE_BMI30 : RATE.DEFICIT_CAP_SHARE;
-  const caps = [share * tdeeKcal, RATE.DEFICIT_CAP_KCAL];
+  const kcalCap = bmi !== null && bmi >= 35 ? (RATE.DEFICIT_CAP_KCAL_BMI35 || 1500) : bmi !== null && bmi >= 30 ? (RATE.DEFICIT_CAP_KCAL_BMI30 || 1250) : RATE.DEFICIT_CAP_KCAL;
+  const caps = [share * tdeeKcal, kcalCap];
   if (Number.isFinite(profile.bodyFatPct)) caps.push(RATE.FAT_MASS_CAP_KCAL_PER_KG * kg * (profile.bodyFatPct / 100));
   if (Number.isFinite(limits.deficitCapKcal)) caps.push(limits.deficitCapKcal);
   if (Number.isFinite(limits.deficitCapShare)) caps.push(limits.deficitCapShare * tdeeKcal);
@@ -256,13 +257,14 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
     kind = 'maintenance';
     notes.push({ rule: 'C5', text: 'Extra calories build muscle only with strength training. Until then, eat at maintenance.' });
   }
-  // C5: no surplus at BMI 30 or over unless measured body fat is under the recomposition thresholds.
+  // C5: at BMI 30 or over without low measured body fat, keep an explicit gain choice gentle rather than blocking it.
+  let gentleHighBmiGain = false;
   if (kind === 'gain' && bmi !== null && bmi >= 30) {
     const bf = profile.bodyFatPct;
     const leanEnough = Number.isFinite(bf) && bf < (profile.sex === 'female' ? RATE.RECOMP_BF_FEMALE : RATE.RECOMP_BF_MALE);
     if (!leanEnough) {
-      kind = 'maintenance';
-      notes.push({ rule: 'C5', text: 'From here, strength training at maintenance builds muscle without adding fat.' });
+      gentleHighBmiGain = true;
+      notes.push({ rule: 'C5', text: 'A modest surplus supports strength and muscle gain while keeping fat gain low.' });
     }
   }
   if (kind === 'recomp' && !recompEligible(profile, kg).eligible) {
@@ -277,7 +279,8 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
     const pct = rate ? rate.pct : RATE.LOSS_BMI20[0];
     wanted = -(pct * kg * rho) / 700;
     const share = bmi !== null && bmi >= 30 ? RATE.DEFICIT_CAP_SHARE_BMI30 : RATE.DEFICIT_CAP_SHARE;
-    const caps = [['share', share * tdeeKcal], ['kcal', RATE.DEFICIT_CAP_KCAL]];
+    const kcalCap = bmi !== null && bmi >= 35 ? (RATE.DEFICIT_CAP_KCAL_BMI35 || 1500) : bmi !== null && bmi >= 30 ? (RATE.DEFICIT_CAP_KCAL_BMI30 || 1250) : RATE.DEFICIT_CAP_KCAL;
+    const caps = [['share', share * tdeeKcal], ['kcal', kcalCap]];
     if (Number.isFinite(profile.bodyFatPct)) caps.push(['fatMass', RATE.FAT_MASS_CAP_KCAL_PER_KG * kg * (profile.bodyFatPct / 100)]);
     if (Number.isFinite(limits.deficitCapKcal)) caps.push(['clinician', limits.deficitCapKcal]);          // S5: 65 and over, and statement-unlocked plans
     if (Number.isFinite(limits.deficitCapShare)) caps.push(['training', limits.deficitCapShare * tdeeKcal]); // S5: hard training, no body-fat measure
@@ -295,7 +298,7 @@ export function calorieTarget({ tdeeKcal, phaseKind, rate, rho = ENERGY.RHO_LOSS
     because.push('C6');
   } else if (kind === 'gain') {
     // The starting surplus is a share of TDEE; the weekly review then steers to the chosen rate.
-    const share = rate && rate.advanced ? RATE.SURPLUS_SHARE_MIN : RATE.SURPLUS_SHARE;
+    const share = (rate && rate.advanced) || gentleHighBmiGain ? RATE.SURPLUS_SHARE_MIN : RATE.SURPLUS_SHARE;
     wanted = Math.min(share * tdeeKcal, RATE.SURPLUS_CAP_KCAL);
     delta = wanted;
     because.push('C5');

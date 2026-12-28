@@ -92,7 +92,6 @@ export function checkinSheets(s) {
     ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's menu (the three dots), and see a clinician if it doesn't settle.</p>` : ""}
     <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
-    <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}
     <label class="field">Anything else? (optional)<input name="ckNote" maxlength="200" value="${esc(d.note || "")}" placeholder="e.g. left knee twinged on lunges"></label>
     <footer class="row-end"><button class="btn" data-act="ckPostSkip">Skip</button><button class="btn primary" data-act="ckPostSave">Save and finish</button></footer></div></div>`;
   }
@@ -162,6 +161,5 @@ export function checkinCard(t) {
   ${s.effortLabel ? `<div class="row-between"><span>How workouts felt</span><b>${esc(s.effortLabel)}</b></div>` : ""}
   ${s.energyAfter != null ? `<div class="row-between"><span>Energy after (1 to 5)</span><b>${s.energyAfter}</b></div>` : ""}
   ${s.areas.length ? `<div class="row-between"><span>Sore or achy most often</span><b>${esc(s.areas.slice(0, 2).map(a => `${a.area} (${a.n})`).join(", "))}</b></div>` : ""}
-  ${s.rough ? `<div class="row-between"><span>Workouts started feeling rough</span><b>${s.rough}</b></div>` : ""}
-  ${s.next.easier + s.next.same + s.next.harder ? `<p class="caption">Next time you asked for: ${s.next.easier} easier, ${s.next.same} the same, ${s.next.harder} harder.</p>` : ""}</section>`;
+  ${s.rough ? `<div class="row-between"><span>Workouts started feeling rough</span><b>${s.rough}</b></div>` : ""}</section>`;
 }

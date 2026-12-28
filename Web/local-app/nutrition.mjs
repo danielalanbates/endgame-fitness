@@ -36,32 +36,15 @@ export function defaultMeal(date = new Date()) {
   return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snack";
 }
 
-/** Built-in starter foods (per 100 g unless noted). Values are common USDA-style figures; users can add custom foods. */
-export const FOODS = [
-  { id: "chicken-breast", name: "Chicken breast, cooked", kcal: 165, protein: 31, fat: 3.6, carbs: 0, fiber: 0 },
-  { id: "ground-beef-90", name: "Ground beef 90% lean, cooked", kcal: 176, protein: 26, fat: 8, carbs: 0, fiber: 0 },
-  { id: "salmon", name: "Salmon, cooked", kcal: 206, protein: 22, fat: 13, carbs: 0, fiber: 0 },
-  { id: "eggs", name: "Eggs, whole (1 large = 50 g)", kcal: 143, protein: 13, fat: 10, carbs: 1, fiber: 0 },
-  { id: "greek-yogurt", name: "Greek yogurt, plain nonfat", kcal: 59, protein: 10, fat: 0.4, carbs: 4, fiber: 0 },
-  { id: "rice-cooked", name: "Rice, white, cooked", kcal: 130, protein: 2.7, fat: 0.3, carbs: 28, fiber: 0.4 },
-  { id: "oats", name: "Oats, dry", kcal: 389, protein: 17, fat: 7, carbs: 66, fiber: 10 },
-  { id: "whey", name: "Whey protein (1 scoop = 31 g)", kcal: 387, protein: 77, fat: 3, carbs: 10, fiber: 0 },
-  { id: "olive-oil", name: "Olive oil (1 tbsp = 14 g)", kcal: 884, protein: 0, fat: 100, carbs: 0, fiber: 0 },
-  { id: "peanut-butter", name: "Peanut butter", kcal: 588, protein: 25, fat: 50, carbs: 20, fiber: 6 },
-  { id: "banana", name: "Banana", kcal: 89, protein: 1.1, fat: 0.3, carbs: 23, fiber: 2.6 },
-  { id: "milk", name: "Milk, whole", kcal: 61, protein: 3.2, fat: 3.3, carbs: 4.8, fiber: 0 },
-  { id: "tofu", name: "Tofu, firm", kcal: 76, protein: 8, fat: 4.8, carbs: 2, fiber: 0.3 },
-  { id: "lentils", name: "Lentils, cooked", kcal: 116, protein: 9, fat: 0.4, carbs: 20, fiber: 8 },
-  { id: "bread", name: "Bread, whole wheat", kcal: 247, protein: 13, fat: 4, carbs: 41, fiber: 7 },
-  { id: "cheese-cheddar", name: "Cheddar cheese (aged)", kcal: 416, protein: 25, fat: 34, carbs: 0, fiber: 0 },
-  // Packaged and homemade servings (Dec 20 2026: Daniel's breakfast — the Kirkland bar was missing from search).
-  { id: "kirkland-protein-bar", name: "Protein Bar, Kirkland Signature", kcal: 317, protein: 35, fat: 11.7, carbs: 26.7, fiber: 16.7, sugar: 3.3, portions: [{ label: "1 bar", grams: 60 }] },
-  { id: "quest-protein-bar", name: "Protein Bar, Quest", kcal: 317, protein: 33.3, fat: 11.7, carbs: 30, fiber: 21.7, sugar: 1.7, portions: [{ label: "1 bar", grams: 60 }] },
-  { id: "coconut-milk-canned", name: "Coconut milk, canned (full-fat)", kcal: 197, protein: 2, fat: 21.3, carbs: 2.8, fiber: 0, portions: [{ label: "1/4 cup", grams: 60 }] },
-  { id: "pb-cookie-homemade", name: "Peanut butter cookie, homemade", kcal: 486, protein: 14.3, fat: 28.6, carbs: 45.7, fiber: 2.9, sugar: 28.6, portions: [{ label: "1 cookie", grams: 35 }] },
-  { id: "hazelnut-chocolate-treat", name: "Hazelnut chocolate treat", kcal: 584, protein: 8, fat: 40, carbs: 48, fiber: 0, sugar: 40, portions: [{ label: "1 piece", grams: 12.5 }] },
-  { id: "psyllium-husk", name: "Psyllium husk", kcal: 190, protein: 2, fat: 0.6, carbs: 85, fiber: 83, sugar: 0, portions: [{ label: "1 tbsp", grams: 9 }] },
-];
+/** The simplified nutrition database (foods-simple.mjs): everyday basics plus a
+ *  junk-food restaurant / store twin of every basic — users can add custom foods. */
+import * as SimpleDB from "./foods-simple.mjs";
+export const FOODS = SimpleDB.SIMPLE_FOODS;
+export const SIMPLE_BASICS = SimpleDB.SIMPLE_BASICS;
+export const SIMPLE_BY_ID = SimpleDB.SIMPLE_BY_ID;
+export const isJunkFood = SimpleDB.isJunkFood;
+export const basicOf = SimpleDB.basicOf;
+export const nutritionScoreDay = SimpleDB.nutritionScoreDay;
 
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
 export const RULE_PRESETS = PRESETS.map(p => ({ id: p.id, label: p.label, kind: p.kind }));
@@ -111,12 +94,15 @@ const words = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Bool
 /** Token-based relevance for a food against the query. Null when a query word matches nothing.
  *  Ranks like Portion Daily did: an exact-phrase hit beats words in order, which beat scattered words,
  *  and a whole-word hit beats a mid-word one; shorter names win ties. */
+/** The query names this food outright ("whey protein", "turkey sandwich"): it wins over every phrase match, twin included. */
+export const exactNameHit = (food, toks) => String(food?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim() === toks.join(" ");
 export function foodScore(food, query) {
-  const hay = words([food?.name, food?.brand].filter(Boolean).join(" "));
+  const hay = words([food?.name, food?.brand, ...(food?.phrases || [])].filter(Boolean).join(" "));
   const toks = words(query);
   if (!toks.length || !hay.length) return null;
   const joined = hay.join(" ");
   let score = 0;
+  if (exactNameHit(food, toks)) score += 500;
   if (joined.includes(toks.join(" "))) score += 100;
   let order = -1, inOrder = true;
   for (const t of toks) {
@@ -129,11 +115,46 @@ export function foodScore(food, query) {
   if (inOrder) score += 25;
   return score - hay.join(" ").length / 1000;
 }
+/** A junk twin reads before its own basic ("chicken wing", "oreos"): the pair
+ *  stays adjacent with the restaurant version first, so the picker sees both.
+ *  An exact name ("whey protein") keeps the plain food first. */
+export function junkFirstRows(rows, toks = []) {
+  const q = (toks || []).join(" ");
+  const plainName = f => String(f?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
+  const out = [...(rows || [])];
+  const at = new Map(out.map((r, i) => [r.food?.id, i]));
+  for (let i = 0; i < out.length; i++) {
+    const bid = out[i].food?.basicId;
+    if (!out[i].food?.junk || !bid || !at.has(bid)) continue;
+    const b = at.get(bid);
+    if (b < i && plainName(out[b].food) !== q) {
+      const [row] = out.splice(i, 1);
+      out.splice(b, 0, row);
+      at.clear();
+      out.forEach((r, j) => at.set(r.food?.id, j));
+    }
+  }
+  return out;
+}
 /** Foods matching every query word, best first (was: one contiguous substring, so "kirkland protein
- *  bar" missed "Protein Bar, Kirkland Signature"). Same { food, check } rows as before, plus score. */
-export const searchFoods = (query, settings, foods = FOODS) =>
-  foods.map(f => ({ food: f, check: checkFood(f, settings), score: foodScore(f, query) }))
+ *  bar" missed "Protein Bar, Kirkland Signature"). Same { food, check } rows as before, plus score.
+ *  A matched twin drags its basic along ("oreos" also shows plain cookies), junk first. */
+export const searchFoods = (query, settings, foods = FOODS) => {
+  const toks = words(query);
+  const hits = foods.map(f => ({ food: f, check: checkFood(f, settings), score: foodScore(f, query) }))
     .filter(r => r.score != null).sort((a, b) => b.score - a.score);
+  const have = new Set(hits.map(r => r.food.id));
+  for (const r of [...hits]) {
+    const b = r.food?.basicId;
+    if (r.food?.junk && b && !have.has(b)) {
+      const basic = foods.find(f => f.id === b);
+      // The basic rides directly behind its twin; junkFirstRows then leads with
+      // whichever the query names (exact names keep the plain food first).
+      if (basic) { hits.splice(hits.indexOf(r) + 1, 0, { food: basic, check: checkFood(basic, settings), score: -1 }); have.add(b); }
+    }
+  }
+  return junkFirstRows(hits, toks);
+};
 
 /** Nutrients beyond the four columns, kept when the food data has them. */
 export const EXTRAS = ["sugar", "satFat", "sodiumMg", "alcohol"];
@@ -192,7 +213,7 @@ export function nextFoodHint(entries, targets, settings, foods = FOODS) {
   const t = dayTotals(entries);
   const proteinLeft = Math.max(0, targets.proteinG - t.protein), kcalLeft = Math.max(0, targets.kcal - t.kcal);
   if (!proteinLeft && !kcalLeft) return { done: true, text: "Targets hit for today. Protein floor cleared." };
-  const allowed = foods.filter(f => checkFood(f, settings).ok).sort((a, b) => b.protein - a.protein);
+  const allowed = foods.filter(f => checkFood(f, settings).ok && !f.junk).sort((a, b) => b.protein - a.protein);
   const best = allowed[0];
   if (!proteinLeft) return { done: false, proteinLeft, kcalLeft, food: null, text: `Protein floor cleared. ${Math.round(kcalLeft)} kcal left for the day.` };
   return { done: false, proteinLeft, kcalLeft, food: best || null, text: best ? `${proteinLeft} g protein to go. Try ${best.name.toLowerCase()}.` : `${proteinLeft} g protein to go.` };
@@ -332,7 +353,7 @@ export function friendlyPortion(row, foods = FOODS) {
 export function planDay(targets, settings, foods = FOODS, logged = [], { structureOnly = false } = {}) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
-  const allowed = foods.filter(f => checkFood(f, settings).ok);
+  const allowed = foods.filter(f => checkFood(f, settings).ok && !f.junk);
   const meals = Math.max(1, s.mealsPerDay), lowCarb = s.dietStyle === "keto" || s.dietStyle === "lowCarb", plans = [], used = {};
   // Meals already eaten stay as logged: the rest of the day is planned from what is left.
   const eaten = new Set((logged || []).map(e => e.meal));

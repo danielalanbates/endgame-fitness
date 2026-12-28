@@ -148,7 +148,7 @@ export function painPlan({ exercise = null, area = null, events = [], checkins =
     if (severe) appDid.push(`Because the pain was severe or kept coming back, the restriction runs for your full hold of ${holdDays} days from your latest entry, unless your check-ins say it feels fine sooner. Testing it early only resets the clock.`);
     appDid.push("Your check-ins count: pain you name after a workout keeps the restriction on, and check-ins with no pain there can bring the moves back early. Changes that bring moves back wait for the start of your next microcycle.");
   } else if (level === "watch") {
-    appDid.push(pickedArea === "Head" ? "Head pain is not blamed on the lift you were doing, so no single exercise changes. If it is serious or keeps coming back, heavy straining lifts, upside-down moves and jarring jumps are left out for your full hold." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
+    appDid.push(pickedArea === "Head" ? "Head pain is treated as a same-day headache: today's headache-trigger moves adjust, and your future programming stays as written." : exercise ? `Next time ${exercise} gets one set fewer and the weight is held where it is.` : `Lifts that load your ${lower} get one set fewer and the weight is held.`);
   } else {
     if (pickedArea && (injuries || []).includes(pickedArea)) appDid.push(`You marked your ${lower} as an injury, so your program steers around it wherever it can.`);
     appDid.push("Nothing from your pain log is restricted right now. If something hurts during a workout, log it from that exercise's menu (the three dots) and the program adjusts on its own.");

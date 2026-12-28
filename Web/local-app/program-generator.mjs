@@ -135,6 +135,17 @@ export function orderFromPercents(percents, tieOrder = PRIORITY_IDS) {
   const idx = id => { const i = tieOrder.indexOf(id); return i < 0 ? 99 : i; };
   return [...PRIORITY_IDS].sort((a, b) => p[b] - p[a] || idx(a) - idx(b));
 }
+/** Goals the player deleted with the X in Set-my-own-mix, as valid ids. Never all seven: wiping the whole board is refused. */
+export function offList(a) {
+  const off = [...new Set(Array.isArray(a?.pctOff) ? a.pctOff : [])].filter(id => PRIORITY_IDS.includes(id));
+  return off.length >= PRIORITY_IDS.length ? [] : off;
+}
+/** A percentage map with removed goals forced to 0%, renormalized across whatever is left. */
+export function zeroOff(percents, off, fallbackOrder = PRIORITY_IDS) {
+  const gone = new Set((Array.isArray(off) ? off : []).filter(id => PRIORITY_IDS.includes(id)));
+  if (!gone.size || gone.size >= PRIORITY_IDS.length) return normalizePercents(percents, fallbackOrder);
+  return normalizePercents(Object.fromEntries(PRIORITY_IDS.map(id => [id, gone.has(id) ? 0 : Number(percents?.[id]) || 0])), fallbackOrder.filter(id => !gone.has(id)));
+}
 /** Adjust one priority slider to `newVal` while honoring locked sliders and rebalancing the rest to exactly 100%. */
 export function rebalancePercents(current, changedKey, newVal, lockedKeys = []) {
   if (!PRIORITY_IDS.includes(changedKey)) return normalizePercents(current);
@@ -221,7 +232,7 @@ export const EXTRA_FLAGS = (() => {
   const CHEST_STAYS = new Set(["Barbell Curls", "Dumbbell Curls", "Hammer Curls", "Cable Curls", "Band Curls",
     "Cable Pushdowns", "Band Pushdowns", "Lateral Raises", "Cable Lateral Raises", "Band Lateral Raises",
     "Face Pulls", "Band Face Pulls", "Rear Delt Flyes", "Reverse Snow Angels", "Prone Y-T-W Raises",
-    "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Leg Curls", "Leg Extensions",
+    "Stair Calf Raises", "Single-Leg Stair Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Leg Curls", "Leg Extensions",
     "Glute Bridges", "Single-Leg Glute Bridges", "Dead Bug", "Bird Dog", "Grip Trainer Squeezes"]);
   const t = {
     Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank",
@@ -229,7 +240,7 @@ export const EXTRA_FLAGS = (() => {
     Shoulder: ["Hanging Knee Raises", "Toes-to-Bar"], // hanging from a bar hangs from the shoulder
     Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups", "Weighted Pull-ups"],
     Neck: ["Back Squats", "Barbell Box Squats", "Overhead Press", "Pike Push-ups", "Incline Pike Push-ups"],
-    Ankle: ["Standing Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Walking Lunges", "Reverse Lunges", "Bulgarian Split Squats", "Split Squats", "Pistol Squats", "Step-ups"],
+    Ankle: ["Standing Calf Raises", "Stair Calf Raises", "Single-Leg Stair Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Walking Lunges", "Reverse Lunges", "Bulgarian Split Squats", "Split Squats", "Pistol Squats", "Step-ups"],
     Hip: ["Pistol Squats", "Bulgarian Split Squats", "Deadlifts", "Kettlebell Swings", "Front Squats", "Walking Lunges"],
     Abdomen: ABD_LIFTS,
     Chest: SP.CATALOG.filter(m => !CHEST_STAYS.has(m.name)).map(m => m.name),
@@ -240,7 +251,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], priorityPercents: null, priorityUi: "tiers", focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], priorityPercents: null, priorityUi: "tiers", pctOff: [], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -255,12 +266,19 @@ export function normalizeAnswers(a = {}) {
   // Saves from before 7.63.0 have no mode: they read as "goal", and their own ranking is the one they had with no goal, so
   // every existing program builds exactly as before.
   o.priorityMode = a.priorityMode === "custom" ? "custom" : "goal";
-  o.priorityUi = a.priorityUi === "sliders" ? "sliders" : "tiers";
+  o.priorityUi = ["sliders", "rank"].includes(a.priorityUi) ? a.priorityUi : "tiers";
   // customPriorities only remembers the player's own ranking while a goal sets the order, so switching to custom brings it back
   // (goals.mjs setPriorityMode). Without a goal, `priorities` itself is the player's ranking, as it always was.
   o.customPriorities = Array.isArray(a.customPriorities) ? rank(a.customPriorities) : [...PRIORITY_IDS];
   o.customPriorityPercents = a.customPriorityPercents && typeof a.customPriorityPercents === "object" ? normalizePercents(a.customPriorityPercents, o.customPriorities) : null;
   o.priorityPercents = a.priorityPercents && typeof a.priorityPercents === "object" ? normalizePercents(a.priorityPercents, o.priorities) : null;
+  // Goals deleted with the X in Set-my-own-mix: kept as a list, forced to 0% wherever percents normalize.
+  o.pctOff = [...new Set(Array.isArray(a.pctOff) ? a.pctOff : [])].filter(id => PRIORITY_IDS.includes(id));
+  if (o.pctOff.length >= PRIORITY_IDS.length) o.pctOff = [];
+  if (o.pctOff.length) {
+    o.customPriorityPercents = o.customPriorityPercents && zeroOff(o.customPriorityPercents, o.pctOff, o.customPriorities);
+    o.priorityPercents = o.priorityPercents && zeroOff(o.priorityPercents, o.pctOff, o.priorities);
+  }
   o.styles = [...new Set((Array.isArray(a.styles) ? a.styles : []).filter(id => STYLE_IDS.includes(id)))];
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);

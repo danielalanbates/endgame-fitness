@@ -99,7 +99,7 @@ export const SAFETY = {
   KIDNEY_PROTEIN_MAX_PER_KG: 1.3, // D9 S12
   PROTEIN_MAX_FLAGGED: 1.6,     // S12 E9  with any D-flag or S3 flag
   PROTEIN_MAX_OLDER: 1.5,       // S12 E5  age ≥ 65
-  BMI_CLINICIAN: 40,            // D10 a clinician reviews the plan first
+  BMI_CLINICIAN: null,          // D10 high BMI alone is not a physical-danger gate; medical conditions drive clinician review
   STATEMENT_DAYS: 180,          // D10 S4  the dated statement lapses after 180 days
   RESCREEN_DAYS: 180,           // S3  the whole screen is confirmed again every 180 days
   DEFICIT_CAP_FLAGGED_KCAL: 500, // S5 D10  age ≥ 65 and every plan unlocked by a statement
@@ -111,8 +111,8 @@ export const SAFETY = {
   BF_FLOOR_FEMALE: 16,          // S4  16 % (women, and when sex is not given)
   MAX_PLANNED_RATE_PCT: 1.0,    // S6  planned loss never above 1.0 %/week
   INPUT_HEIGHT_CM: [120, 230],  // S2  targets are computed only inside these ranges
-  INPUT_KG: [30, 400],          // S2
-  INPUT_BMI: [12, 90],          // S2
+  INPUT_KG: [30, 450],          // S2
+  INPUT_BMI: [12, 100],         // S2
   DEFICIT_WEEKS_PER_52: 32,     // S7  no more than 32 weeks of deficit in any rolling 52
   WATER_NOTE_ABOVE_ML: 3000,    // S17 a goal above 3.0 L shows a one-time "more is not better" note
   STEPS_CREDIT_MAX: 12500,      // S16 steps credited up to 12,500 a day
@@ -121,7 +121,7 @@ export const SAFETY = {
 
 export const RATE = {
   // C1  fat-loss rate, % of body weight per week: [default, min, max]
-  LOSS_BMI30: [0.75, 0.5, 1.0],
+  LOSS_BMI30: [0.75, 0.25, 1.0],
   LOSS_BMI25: [0.5, 0.25, 0.75],
   LOSS_BMI20: [0.5, 0.25, 0.5],
   LOSS_LEAN_TRAINED: [0.5, 0.25, 0.7],            // BMI under 20: no loss rate is offered (D2)
@@ -129,8 +129,10 @@ export const RATE = {
   LEAN_BF_FEMALE: 25,           // C1 E3  (women)
   NO_RT_CAP_PCT: 0.5,           // C4  without resistance training, cap at 0.5 unless BMI ≥ 30
   DEFICIT_CAP_SHARE: 0.25,      // C2  deficit ≤ 25 % of TDEE
-  DEFICIT_CAP_SHARE_BMI30: 0.30, // C2  30 % when BMI ≥ 30
-  DEFICIT_CAP_KCAL: 1000,       // C2
+  DEFICIT_CAP_SHARE_BMI30: 0.35, // C2  35 % when BMI ≥ 30 (less restrictive for higher body mass)
+  DEFICIT_CAP_KCAL: 1000,       // C2  base cap below BMI 30
+  DEFICIT_CAP_KCAL_BMI30: 1250, // C2  wider cap at BMI 30–34.9
+  DEFICIT_CAP_KCAL_BMI35: 1500, // C2  wider cap at BMI ≥ 35
   FAT_MASS_CAP_KCAL_PER_KG: 69, // C2  when body fat is measured
   MAX_OBSERVED_LOSS_PCT: 1.0,   // C3  trend loss > 1.0 %/week for two weeks → raise calories
   RAPID_LOSS_KG_PER_WEEK: 1.5,  // C3  mandatory increase and a gallstone notice

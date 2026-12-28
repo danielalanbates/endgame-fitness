@@ -1714,9 +1714,9 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 /* Logo-based mascot artwork across primary pages (Workouts, Program, Progress, Nutrition, Community) */
 .page-head-art { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .page-head-art .page-title, .page-head-art h1 { margin: 0; }
-.page-art { height: 58px; width: auto; object-fit: contain; flex: none; image-rendering: pixelated; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--black) 28%, transparent)); }
-.page-art.hero-art { height: 112px; width: auto; margin: 0 auto 6px; display: block; }
-@media (min-width: 900px) { .page-art { height: 74px; } .page-art.hero-art { height: 132px; } }
+.page-art { height: 64px; width: auto; object-fit: contain; flex: none; image-rendering: pixelated; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--black) 28%, transparent)); }
+.page-art.hero-art { height: 120px; width: auto; margin: 0 auto 6px; display: block; }
+@media (min-width: 900px) { .page-art { height: 80px; } .page-art.hero-art { height: 138px; } }
 @media (prefers-reduced-motion: reduce) { .pct-bar-svg rect { transition: none; } }
 /* Nutrition top + inline per-row unit pickers and dataset source badges */
 .nut-top-qty { gap: 4px; flex-wrap: nowrap; }
@@ -1752,7 +1752,7 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .sr-rank { width: 24px; flex: none; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sr-row.sr-perfect .sr-rank { color: var(--gold-text); }
 .sr-row.sr-me .sr-rank { color: var(--accent-text); }
-.sr-avatar { width: 42px; height: 42px; flex: none; border-radius: 50%; image-rendering: pixelated; object-fit: contain; }
+.sr-avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; image-rendering: pixelated; object-fit: contain; }
 .sr-me-av { display: grid; place-items: center; image-rendering: auto; }
 .sr-body { flex: 1; min-width: 0; display: grid; gap: 1px; }
 .sr-body b { font-size: .95rem; overflow-wrap: anywhere; }
@@ -1761,3 +1761,13 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .sr-gap { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: .82rem; line-height: 1.4; }
 .sr-gap .ico { flex: none; margin-top: 2px; color: var(--gold-text); }
 .sr-gap b { color: var(--text); }
+/* Arena hero crest, season track, and dismissible Nutrition medical disclaimer */
+.arena-head { align-items: center; gap: 12px; }
+.arena-hero-meta { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.arena-hero-meta .meter { margin: 2px 0; }
+.arena-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.arena-crest { display: block; flex: none; }
+.season-track { display: grid; gap: 8px; }
+.nut-medical { margin: 10px 0 12px; align-items: flex-start; }
+.nut-medical small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
+.nut-medical a { color: var(--accent-text); }

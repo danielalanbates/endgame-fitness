@@ -76,7 +76,7 @@ export function tempoLine(it, { pause = false } = {}) {
     return "Pause at the bottom: let the weight settle on the floor with no bounce. Lift fast and lower under control. If you can't reset cleanly between reps, stop the set.";
   }
   if (pause && BOX.test(name)) {
-    return "Pause at the bottom: sit fully on the box, staying tight, then stand up fast. If you start dropping onto the box or rocking off it, stop the set.";
+    return "Pause at the bottom: sit fully on the box, staying tight, then stand up fast. The pause kills your bounce off the box, so every rep starts dead and the legs do the work instead of momentum. If you start dropping onto the box or rocking off it, stop the set.";
   }
   if (pause) {
     const pos = pausePosition(name);

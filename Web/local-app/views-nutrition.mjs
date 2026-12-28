@@ -295,7 +295,7 @@ export function convertUnitAmount(qty, fromUnit, toUnit) {
   return Math.max(0.1, Math.round((grams / to.grams) * 100) / 100);
 }
 
-/** Dropdown options for one food row: named USDA portions first, then standard weight/volume units. */
+/** Dropdown options for one food row: named portions first, then standard weight/volume units. */
 export function unitOptionsFor(food) {
   const portions = (food?.portions || [])
     .map((p, i) => ({ value: `p:${i}`, label: String(p?.label || ""), grams: Number(p?.grams) || 0 }))
@@ -359,15 +359,18 @@ export function mealsTable(entries, targets, settings = null, copyFrom = null, e
 }
 
 /** A planned day, grouped and columned like what has been eaten, with meal subtotals and the day total. */
-export function planTable(plan, settings = null, why = null) {
+export function planTable(plan, settings = null, why = null, { hideGrams = false, foods = null } = {}) {
+  const noNums = hideGrams || settings?.tracking === "hidden";
+  const amountOf = m => (noNums ? N.friendlyPortion(m, foods || N.FOODS) : N.qtyText(m, settings));
   // In-depth coaching: the reason for a food is a row of its own above it, the full width of the table.
   const above = m => { const text = why ? why(m) : ""; return text ? `<tr class="why-row"><td colspan="${columns(settings).length + 3}"><span class="why-line">${esc(text)}</span></td></tr>` : ""; };
   const body = [...new Set(plan.map(m => m.meal))].map(n => {
     const rows = plan.filter(m => m.meal === n);
     return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
-      above(m) + foodRow(m.name, N.qtyText(m, settings), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
+      above(m) + foodRow(m.name, amountOf(m), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
   }).join("");
-  return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot></table>`;
+  const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot>` : "";
+  return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}${foot}</table>`;
 }
 
 // ---------- cards ----------
@@ -387,16 +390,24 @@ export const MACRO_COLORS = Object.freeze({ protein: "var(--blue)", fat: "var(--
 // Food tables list all sugar, fruit and milk included, so the line is the 90 g per 2,000 kcal used on food labels (EU 1169/2011), not the added-sugar limit.
 const LIMITS = { sugar: ["Sugar", "sugar", kcal => kcal * 0.18 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
 
+/** Dismissible medical & wellness disclaimer banner on the Nutrition page. Once dismissed, it never renders on the Nutrition page again. */
+function medicalDisclaimerBanner(d, v) {
+  if (d.settings.medicalDisclaimerDismissed) return "";
+  if (isEdSafe(v)) {
+    return `<section class="card banner nut-medical nut-ed-safe" role="note"><div><b>Supportive mode: numbers are off</b><p>${esc(MESSAGES.edSafe)}</p>${edHelpHtml()}</div><div class="row-end"><button class="btn sm" data-act="nutHealthOpen">Health check</button><button class="btn sm" data-act="nutDismissMedical">Dismiss</button></div></section>`;
+  }
+  return `<section class="card banner nut-medical" role="note"><div><b>Medical &amp; wellness disclaimer</b><small>Nutrition targets and meal structures are AI-built general wellness guidance — not medical advice and not a real doctor, dietitian or nutritionist. Consult a qualified clinician for medical conditions, and always verify food labels for allergies. <a href="./terms.html">Terms of use</a></small></div><div class="row-end"><button class="btn sm" data-act="nutDismissMedical">Dismiss</button></div></section>`;
+}
+
 /** Your nutrition goal: its own goal, not your training goal. Train for strength while cutting, or any mix.
  *  One goal only: the block your food is set for. When the app's fresh pick disagrees, it is offered
  *  as a switch, never shown as a second goal. */
 function goalCard(d, v) {
   const s = d.settings, head = more => `<div class="row-between"><h3>${I("target")} Your nutrition goal</h3>${more}</div>`;
   if (isEdSafe(v)) {
-    return `<section class="card nut-goal nut-ed-safe">${head(`<button class="btn sm" data-act="nutHealthOpen">Health check</button>`)}
-    <p class="nut-headline">Supportive mode: numbers are off</p>
-    <p>${esc(MESSAGES.edSafe)}</p>
-    ${edHelpHtml()}</section>`;
+    return `<section class="card nut-goal">${head(`<button class="btn sm" data-act="nutHealthOpen">Health check</button>`)}
+    <p class="nut-headline">Steady meals and snacks</p>
+    <p class="muted">Build a steady daily rhythm of balanced meals, variety and hydration to fuel your training and recovery.</p></section>`;
   }
   if (!v || v.missing?.length) return `<section class="card nut-goal">${head("")}<p class="muted">Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} and the app picks a goal, or pick one yourself.</p><div class="row-end"><button class="btn sm primary" data-act="nutGoalOpen">Pick a goal</button></div></section>`;
   const b = v.block, rec = v.rec, off = numbersOff(d, v), auto = (s.pursue || "auto") === "auto", base = b.kind === "baseline";
@@ -468,14 +479,15 @@ const SWAPS_SHOWN = 6;
 function nutSwapSheet(sh) {
   const d = state(), rows = swapRows(sh.from), row = rows[sh.i], foods = swapFoods(d.customFoods);
   if (!row) return "";
-  const v = dietToday(), s = numbersOff(d, v) ? { ...d.settings, tracking: "hidden" } : d.settings, meal = row.mealName || (typeof row.meal === "string" ? row.meal : N.mealName(row.meal));
+  const v = dietToday(), noNums = numbersOff(d, v) || isEdSafe(v), s = noNums ? { ...d.settings, tracking: "hidden" } : d.settings, meal = row.mealName || (typeof row.meal === "string" ? row.meal : N.mealName(row.meal));
   const role = sh.role || roleOf(foodOf(row, foods), row) || "protein", all = swapOptions(row, { settings: d.settings, role, foods, log: d.log, others: rows.filter(r => r !== row && (r.mealName || r.meal) === (row.mealName || row.meal)), date: today() });
   const usual = all.filter(o => o.fit > 0), first = (usual.length ? usual : all).slice(0, SWAPS_SHOWN), list = sh.more ? all : first;
+  const amtText = item => (noNums ? N.friendlyPortion(item, foods) : N.qtyText(item, s));
   const numbers = o => (s.tracking === "hidden" ? "" : ` · ${energy(o.values.kcal, s)} ${eu(s)}${s.tracking === "simple" && role !== "protein" ? "" : ` · ${o.values[role]} g ${role === "carbs" ? "carbs" : role}`}`);
   return `<div class="sheet-wrap"><div class="sheet small nut-swaps"><header><h2>Swap ${esc(plainName(row.name))}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-  <p class="caption">${esc(meal)} · ${esc(N.qtyText(row, s))}${s.tracking === "hidden" ? "" : ` · ${energy(row.kcal, s)} ${eu(s)}`}</p>
+  <p class="caption">${esc(meal)} · ${esc(amtText(row))}${s.tracking === "hidden" ? "" : ` · ${energy(row.kcal, s)} ${eu(s)}`}</p>
   <div class="chips" role="group" aria-label="Swap for">${ROLES.map(([id, label]) => `<button class="chip ${id === role ? "on" : ""}" data-act="nutSwapRole" data-v="${id}" aria-pressed="${id === role}">${label}</button>`).join("")}</div>
-  <div class="nut-swap-list">${list.map(o => `<button class="row-btn" data-act="nutSwapPick" data-id="${esc(o.food.id)}"><div><b>${esc(plainName(o.food.name))}</b><small>${esc(N.qtyText(o, s))}${numbers(o)}</small></div></button>`).join("") || `<p class="muted">Nothing else fits your food rules here.</p>`}</div>
+  <div class="nut-swap-list">${list.map(o => `<button class="row-btn" data-act="nutSwapPick" data-id="${esc(o.food.id)}"><div><b>${esc(plainName(o.food.name))}</b><small>${esc(amtText(o))}${numbers(o)}</small></div></button>`).join("") || `<p class="muted">Nothing else fits your food rules here.</p>`}</div>
   ${!sh.more && all.length > first.length ? `<button class="btn" data-act="nutSwapMore">Show ${all.length - first.length} more</button>` : ""}</div></div>`;
 }
 export function nutSheets(s) {
@@ -484,7 +496,15 @@ export function nutSheets(s) {
   return "";
 }
 
-function todayCard(d, v, totals) {
+/** The 0-100 day score under the macros: junk-food servings and missed macro targets deduct; 100 is a clean day. */
+function scoreLine(d, v, t, entries) {
+  if (!entries?.length) return "";
+  const byId = new Map(allFoods(d).map(f => [f.id, f]));
+  const sc = N.nutritionScoreDay(entries, t, id => byId.get(id));
+  const why = sc.deductions.slice(0, 2).map(x => `${x.points} off${x.reason === `${sc.junkServings} junk-food serving${sc.junkServings === 1 ? "" : "s"}` ? "" : ` (${x.reason})`}`).join(", ");
+  return `<p class="nut-score" role="status">Nutrition score <b>${sc.score}/100</b>${why ? `<span class="muted"> — ${esc(why)}</span>` : `<span class="muted"> — clean day</span>`}</p>`;
+}
+function todayCard(d, v, totals, entries) {
   const s = d.settings, t = goalsOf(v), tr = s.trackers || {};
   if (isEdSafe(v)) {
     return `<section class="card nut-today nut-ed-safe"><h3>${I("plate")} Today</h3><p class="muted">Regular meals and snacks matter more than numbers. Log foods by name whenever it helps you keep a steady routine — calorie, macro and weight numbers stay off.</p></section>`;
@@ -496,6 +516,7 @@ function todayCard(d, v, totals) {
   if (!t) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${v?.missing?.length ? `Add your ${v.missing.join(", ")} to get daily targets.` : esc(v?.plan?.notes?.[0]?.text || "No calorie target right now. You can still log what you eat.")}</p></section>`;
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
+  ${s.tracking === "full" ? scoreLine(d, v, t, entries) : ""}
   ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">${volume((d.daily?.[today()] || {}).waterMl || 0, s)} of ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
 }
 
@@ -545,7 +566,7 @@ function searchResults(d, s = d.settings, edMode = false) {
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
   const blockedIntro = !hits.length && blocked.length ? `<p class="caption">No allowed matches under your dietary rules — ${blocked.length} matching ${blocked.length === 1 ? "food is" : "foods are"} blocked:</p>` : "";
-  const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading USDA food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the USDA food database right now. <button class="btn link sm" data-act="nutSearch">Retry</button></p>` : `<p class="caption">No food found. Add it as a custom food below.</p>`;
+  const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now. <button class="btn link sm" data-act="nutSearch">Retry</button></p>` : `<p class="caption">No food found. Add it as a custom food below.</p>`;
   return `${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}</p>`).join("")}${emptyState}`;
 }
 
@@ -558,8 +579,9 @@ export function nutritionView() {
       if (merged !== state()) { put(merged); render(); }
     }).catch(() => {});
   }
-  const d = state(), s = d.settings, v = dietToday(), edMode = isEdSafe(v), targets = numbersOff(d, v) ? null : goalsOf(v);
-  const sEff = numbersOff(d, v) ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
+  const d = state(), s = d.settings, v = dietToday(), edMode = isEdSafe(v), hideNums = numbersOff(d, v) || edMode, targets = hideNums ? null : goalsOf(v);
+  const planSpec = N.resolveMealPlanTargets(targets, s), planTargets = planSpec.targets;
+  const sEff = hideNums ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = targets ? N.nextFoodHint(entries, targets, s, allFoods(d)) : null;
   const meals = N.mealNames(s), current = N.defaultMeal();
   // Yesterday, for per-meal copy: each meal copies exactly as it was logged.
@@ -567,36 +589,42 @@ export function nutritionView() {
   const yKey = `${ydt.getFullYear()}-${String(ydt.getMonth() + 1).padStart(2, "0")}-${String(ydt.getDate()).padStart(2, "0")}`;
   const yLog = d.log[yKey] || [];
   const copyFrom = yLog.length ? { date: yKey, short: shortDate(yKey), byMeal: Object.fromEntries(meals.map(m => [m, yLog.filter(e => e.meal === m)])) } : null;
-  // Opt-in pre-planning: the day is planned from the current targets until the user builds their own.
+  // Opt-in pre-planning: the day is planned from the current targets (or balanced starter structure) until the user builds their own.
   let plan = ui.nutritionPlan || [];
-  if (s.preplan && !s.planSubscribe && !plan.length && targets && targets.proteinG > 0) {
-    const loggedSig = JSON.stringify(N.dayTotals(d.log[today()] || []));
-    const key = [today(), targets.kcal, targets.proteinG, targets.fatG, targets.carbsG, s.mealsPerDay, s.dietStyle, JSON.stringify(N.rulesOf(s)), loggedSig].join("|");
-    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, planFoods(d), d.log[today()] || []) };
+  if (s.preplan && !s.planSubscribe && !plan.length && planTargets && planTargets.proteinG > 0) {
+    const loggedSig = JSON.stringify(hideNums ? (d.log[today()] || []).map(e => e.meal) : N.dayTotals(d.log[today()] || []));
+    const key = [today(), planTargets.kcal, planTargets.proteinG, planTargets.fatG, planTargets.carbsG, s.mealsPerDay, s.dietStyle, hideNums ? "struct" : "num", JSON.stringify(N.rulesOf(s)), loggedSig].join("|");
+    if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(planTargets, s, planFoods(d), d.log[today()] || [], { structureOnly: hideNums || !planSpec.personalized }) };
     plan = ui.nutritionAuto.plan;
   }
+  const planIntro = hideNums
+    ? `<p class="caption">Balanced meal structure across your day — protein, produce, grains and healthy fats at every meal.</p>`
+    : !planSpec.personalized
+      ? `<p class="caption">Balanced everyday meal structure. Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} any time to tailor portion sizes to your body.</p>`
+      : "";
   const topUnit = ui.nutritionUnit || "serving";
   const topPlaceholder = topUnit === "serving" ? "1 serving" : (topUnit === "g" || topUnit === "ml" ? "100" : "1");
   const curTab = ui.tab || "nutrition";
   if (ui.nutTipVisit !== curTab) { ui.nutTipVisit = curTab; ui.nutTipIdx = (Number.isInteger(ui.nutTipIdx) ? ui.nutTipIdx + 1 : Math.floor(Math.random() * 100)); }
   const tip = pickNutritionTip(d, v, ui.nutTipIdx);
-  return `<div class="page nutrition"><div class="page-head-art"><img class="page-art" src="./dragon-nutrition.webp" alt="" width="62" height="66" loading="lazy" decoding="async"><h1 class="page-title">Nutrition</h1></div>
+  return `<div class="page nutrition"><div class="page-head-art"><img class="page-art" src="./dragon-nutrition.webp?v=px831" alt="" width="61" height="64" loading="lazy" decoding="async"><h1 class="page-title">Nutrition</h1></div>
+  ${medicalDisclaimerBanner(d, v)}
   <p class="nut-tip" role="note">${I("bulb", { size: 16 })} <span><b>Tip:</b> ${esc(tip)}</span></p>
   <div class="nut-layout"><div class="nut-side">
   ${goalCard(d, v)}
-  ${todayCard(d, v, totals)}
+  ${todayCard(d, v, totals, entries)}
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…">${edMode ? "" : `<span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span>`}<select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken wings, oreos, turkey sandwich…">${edMode ? "" : `<span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span>`}<select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
   <div id="foodResults">${searchResults(d, sEff, edMode)}</div>
   <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom, edMode)}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${targets ? "" : `<p class="caption">${edMode ? "Target-based meal plans are off right now. Focus on regular meals and snacks." : "Set calorie targets to build a meal plan."}</p>`}${targets ? `<button class="btn primary" data-act="nutPlan">Build today's plan</button>` : ""}${plan.length && targets ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets, settings: sEff }) : null)}${planGap(plan, entries, targets, sEff)}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${planIntro}<button class="btn primary" data-act="nutPlan">Build today's plan</button>${plan.length ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets: planTargets, settings: sEff }) : null, { hideGrams: hideNums, foods: planFoods(d) })}${targets ? planGap(plan, entries, targets, sEff) : ""}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
-  <p class="caption">Always read the label for allergies. Food values: USDA FoodData Central.</p></div>`;
+  <p class="caption">${s.medicalDisclaimerDismissed ? "Food values: the Endgame simplified database." : "Always read the label for allergies. Food values: the Endgame simplified database."}</p></div>`;
 }
 
 /** When the foods a player's rules leave cannot reach the target, the plan says so instead of looking complete. */
@@ -915,12 +943,14 @@ export function maybeSubscriptionFill() {
   if (!cur()) return false;
   const d = state(), s = d.settings, tk = today();
   if (!s.planSubscribe || (d.log[tk] || []).length) return false;
-  const t = goalsOf(dietToday());
-  if (!(t?.kcal > 0 && t.proteinG > 0)) return false;
-  const plan = N.planDay(t, s, planFoods(d));
+  const v = dietToday(), hideNums = numbersOff(d, v) || isEdSafe(v);
+  const spec = N.resolveMealPlanTargets(hideNums ? null : goalsOf(v), s), t = spec.targets;
+  const foods = planFoods(d);
+  const plan = N.planDay(t, s, foods, [], { structureOnly: hideNums || !spec.personalized });
   if (!plan.length) return false;
   for (const m of plan) {
-    (d.log[tk] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, planSub: true });
+    const serving = hideNums ? N.friendlyPortion(m, foods) : (m.serving || null);
+    (d.log[tk] ||= []).push({ meal: m.mealName || N.mealName(m.meal), name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, planSub: true });
   }
   ui.nutritionPlan = []; ui.nutritionAuto = null;
   commit();
@@ -954,6 +984,7 @@ const rebuild = why => { ui.nutritionPlan = []; render(); thinking("Rebuilding y
 
 Object.assign(actions, {
   nutOpen() { ui.tab = "nutrition"; render(); },
+  nutDismissMedical() { state().settings.medicalDisclaimerDismissed = true; commit(); render(); },
   nutSheet(el) { ui.nutOpen = null; openSheet("nutSettings", { g: el.dataset.g }); },
   nutHealthOpen() { ui.nutOpen = null; openSheet("nutSettings", { g: "health" }); },
   /** "None of these apply": the health check counts as answered with nothing ticked. */
@@ -996,13 +1027,14 @@ Object.assign(actions, {
         const isCustom = String(r.food.id).startsWith("custom");
         return { ...r.food, source: r.food.source || (isCustom ? "custom" : "starter") };
       });
-      const usda = searchGeneric(ui.nutritionQuery, 30).map(f => ({
-        id: f.id, name: f.name, source: "usda", common: !!f.common,
+      const simple = searchGeneric(ui.nutritionQuery, 30).map(f => ({
+        id: f.id, name: f.name, source: "simple", common: !!f.common,
         dataset: f.dataset, datasetLabel: f.datasetLabel,
         mergedCount: f.mergedCount || 1, mergedSources: f.mergedSources || [f.datasetLabel],
+        junk: !!f.junk, basicId: f.basicId || null,
         fiber: 0, ...f.per100, portions: f.portions,
       }));
-      const combined = consolidateFoods([...own, ...usda]).slice(0, 25);
+      const combined = consolidateFoods([...own, ...simple]).slice(0, 25);
       ui.nutritionFound = combined;
       ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food.name, s) }));
       render();
@@ -1044,13 +1076,14 @@ Object.assign(actions, {
     commit(); note(`${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
-    const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
+    const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [], m = plan[Number(el.dataset.i)];
     if (!m) return;
-    const v = dietToday(), before = dietEnd(d, v);
+    const v = dietToday(), hideNums = numbersOff(d, v) || isEdSafe(v), before = dietEnd(d, v), foods = swapFoods(d.customFoods);
     const meal = m.mealName || N.mealName(m.meal), log = (d.log[today()] ||= []);
-    const p = cur(), f = swapFoods(d.customFoods).find(x => x.id === m.foodId);
+    const p = cur(), f = foods.find(x => x.id === m.foodId);
     const counts = !!(p && f && N.isCleanPick(f)) && !log.some(e => e.meal === meal && e.planClean); // one quest step per planned meal
-    log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
+    const serving = hideNums ? N.friendlyPortion(m, foods) : (m.serving || null);
+    log.push({ meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
     commit();
     const back = setbackNote(d, v, before);
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`${m.name} logged: clean fuel, quest progress.${back}`); }
@@ -1089,16 +1122,15 @@ Object.assign(actions, {
     commit(); note(`${name} added.`); render();
   },
   nutPlan() {
-    const d = state(), targets = goalsOf(dietToday());
-    if (!targets) { note("Add your age, weight and height so targets can be built."); render(); return; }
-    if (!(targets.proteinG > 0)) { note("Your plan needs a protein target as well as calories. Settings → Nutrition → Targets: set protein, or switch back to automatic targets."); render(); return; }
-    ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
+    const d = state(), v = dietToday(), hideNums = numbersOff(d, v) || isEdSafe(v);
+    const spec = N.resolveMealPlanTargets(hideNums ? null : goalsOf(v), d.settings);
+    ui.nutritionPlan = N.planDay(spec.targets, d.settings, planFoods(d), d.log[today()] || [], { structureOnly: hideNums || !spec.personalized });
     if (!ui.nutritionPlan.length) {
       const b = N.planBlockers(d.settings, [...N.FOODS, ...d.customFoods]);
-      note(b.blocked ? `No allowed foods to plan from: ${b.blocked} of ${b.total} foods blocked${b.top.length ? ` — biggest blockers: ${b.top.map(([t, c]) => `${t} (${c})`).join(", ")}` : ""}. Loosen a rule in Settings → Nutrition.` : "The planner came back empty. Loosen a rule in Settings → Nutrition and try again.");
+      note(b.blocked ? `No allowed foods to plan from: ${b.blocked} of ${b.total} foods blocked${b.top.length ? ` — biggest blockers: ${b.top.map(([t, c]) => `${t} (${c})`).join(", ")}` : ""}. Loosen a rule in Settings → Nutrition.` : "All meals for today are already logged, or loosen a food rule in Settings → Nutrition.");
     }
     render();
-    if (ui.nutritionPlan.length) thinking("Building your meal plan", { steps: ["Reading your targets", "Choosing allowed foods", "Sizing each meal"] });
+    if (ui.nutritionPlan.length) thinking("Building your meal plan", { steps: [spec.personalized ? "Reading your targets" : "Building a balanced meal structure", "Choosing allowed foods", "Sizing each meal"] });
   },
   nutSwapOpen(el) { openSheet("nutSwap", { from: el.dataset.from, i: Number(el.dataset.i) }); },
   nutSwapRole(el) { ui.sheet = { ...ui.sheet, role: el.dataset.v, more: false }; render(); },
@@ -1118,11 +1150,12 @@ Object.assign(actions, {
   nutLogDay() {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [];
     if (!plan.length) return;
-    const v = dietToday(), before = dietEnd(d, v);
+    const v = dietToday(), hideNums = numbersOff(d, v) || isEdSafe(v), before = dietEnd(d, v), foods = swapFoods(d.customFoods);
     const log = (d.log[today()] ||= []);
     for (const m of plan) {
       const meal = m.mealName || N.mealName(m.meal);
-      log.push({ meal, name: m.name, grams: m.grams, serving: m.serving || null, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
+      const serving = hideNums ? N.friendlyPortion(m, foods) : (m.serving || null);
+      log.push({ meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
     }
     ui.nutritionPlan = []; ui.nutritionAuto = null;
     commit(); note(`${plan.length} planned foods logged.${setbackNote(d, v, before)}`); render();
@@ -1196,7 +1229,7 @@ Object.assign(actions, {
   nutWeigh() {
     if (!weighInAllowed()) return note("Weigh-ins are off right now.");
     const d = state(), typed = Number(val("weightKg")), kg = unit() === "kg" ? typed : typed / 2.20462;
-    if (!(kg >= 25 && kg <= 350)) return note(`Enter your weight in ${unit()}.`);
+    if (!(kg >= 25 && kg <= 450)) return note(`Enter your weight in ${unit()}.`);
     const last = allWeights(d).filter(w => w.date !== today() && (Date.parse(today()) - Date.parse(w.date)) / 864e5 <= 30).at(-1);
     if (last && Math.abs(kg - last.kg) / last.kg > 0.08 && ui.weighAgain !== kg) { ui.weighAgain = kg; return note(`${dispWeight(kg)} is ${dispWeight(Math.abs(kg - last.kg))} from your last weigh-in. Tap Log weight again if it is right.`); }
     ui.weighAgain = null;
@@ -1251,7 +1284,7 @@ Object.assign(actions, {
 });
 
 /** Display-only settings: changing these never rebuilds targets or the plan. */
-const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures"]);
+const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures", "medicalDisclaimerDismissed"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
   nutGrams(input) {

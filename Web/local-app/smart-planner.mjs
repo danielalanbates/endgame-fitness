@@ -103,6 +103,8 @@ export const CATALOG = [
   M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
   // Calves
   M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Stair Calf Raises", pattern: "calf", gear: ["dumbbell", "bodyweight"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Single-Leg Stair Calf Raises", pattern: "calf", gear: ["dumbbell", "bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   M({ name: "Dumbbell Calf Raises", pattern: "calf", gear: ["dumbbell"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
   M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   // Arms
