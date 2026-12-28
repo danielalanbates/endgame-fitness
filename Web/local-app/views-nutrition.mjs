@@ -440,7 +440,7 @@ export function nutritionView() {
     if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, planFoods(d), d.log[today()] || []) };
     plan = ui.nutritionAuto.plan;
   }
-  return `<div class="page nutrition"><h1 class="page-title">Nutrition</h1>
+  return `<div class="page nutrition"><div class="page-head-art"><img class="page-art" src="./dragon-nutrition.webp" alt="" width="62" height="66" loading="lazy" decoding="async"><h1 class="page-title">Nutrition</h1></div>
   <div class="nut-layout"><div class="nut-side">
   ${goalCard(d, v)}
   ${todayCard(d, v, totals)}
