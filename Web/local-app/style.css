@@ -1714,7 +1714,7 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 /* Logo-based mascot artwork across primary pages (Workouts, Program, Progress, Nutrition, Community) */
 .page-head-art { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .page-head-art .page-title, .page-head-art h1 { margin: 0; }
-.page-art { height: 58px; width: auto; object-fit: contain; flex: none; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--black) 28%, transparent)); }
+.page-art { height: 58px; width: auto; object-fit: contain; flex: none; image-rendering: pixelated; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--black) 28%, transparent)); }
 .page-art.hero-art { height: 112px; width: auto; margin: 0 auto 6px; display: block; }
 @media (min-width: 900px) { .page-art { height: 74px; } .page-art.hero-art { height: 132px; } }
 @media (prefers-reduced-motion: reduce) { .pct-bar-svg rect { transition: none; } }
