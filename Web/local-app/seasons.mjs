@@ -73,7 +73,6 @@ export const SEASON_THEMES = Object.freeze([
 
 // Title ranks awarded at tiers 5, 10, 15, 20, 25, 30, prefixed with the theme.
 const TITLE_RANKS = ['Wanderer', 'Contender', 'Stalwart', 'Vanquisher', 'Paragon', 'Eternal'];
-const TALENT_POINT_TIERS = new Set([4, 9, 14, 19, 24, 29]);
 const COSMETIC_TIERS = [12, 27];
 
 /** Season number at `epoch` (0 before Season 1 starts). */
@@ -138,7 +137,6 @@ export function rewardFor(number, tier) {
     const aura = theme.auras[cosmeticIndex];
     return { type: 'cosmetic', value: aura.id, label: aura.label, color: aura.color };
   }
-  if (TALENT_POINT_TIERS.has(tier)) return { type: 'talent_point', value: 1, label: '+1 talent point' };
   return { type: 'streak_freeze', value: 1, label: '+1 streak freeze' };
 }
 

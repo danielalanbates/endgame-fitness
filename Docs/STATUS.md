@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Talent points removed completely (8.24.0)
+
+- Removed talent points, talent tree UI, spend/respec actions, talent XP/level point awards, talent streak shields, talent season rewards, and the `GET /api/endgame/talents/community` endpoint across client and server:
+  - Deleted `Web/local-app/talents.mjs` and `Server/functions/_lib/talents.mjs`, dropped from `scripts/build-web.mjs` and `Web/local-app/sw.js`.
+  - Updated `app.mjs`, `views-landing.mjs`, `core.mjs`, `style.css`, `game-rules.mjs`, `local-game.mjs`, `progress-save.mjs`, `seasons.mjs` / `Server/functions/_lib/seasons.mjs`, `engine.mjs` / `Server/functions/_lib/endgame-engine.mjs`, and `Server/functions/api/endgame/[[path]].js`.
+  - Season tiers 4, 9, 14, 19, 24, and 29 now award `+1 streak freeze` instead of `+1 talent point`.
+  - Backward compatibility preserved: legacy local and cloud saves carrying `talentPoints`, `talentRanks`, `talentsAt`, `ranks`, `rewardPoints`, or `bonusPoints` load without error and strip those fields cleanly.
+- Tests: updated `season-rewards.test.mjs`, `progress-save.test.mjs`, `mac-port.test.mjs`, and `e2e/port.e2e.mjs`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Inline reps −/+ stepper and Focus Tiers + Expert custom sliders (8.23.0)
 
 - Inline reps stepper (`views-train.mjs`, `style.css`): replaced the stacked chevron overlay (`.rep-spin`) with an inline `− [reps] +` stepper (`.rep-step`, `role="group"`, `data-act="repStep"`, `disabled` at `0`/`100`, `min-height: 44px` tap targets) matching the RIR stepper look while keeping direct numeric entry intact across 390 px phone and desktop layouts.

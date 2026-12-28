@@ -286,8 +286,7 @@ function sheets() {
     <p>This deletes your saved workouts, answers, food diary, friends and groups from your Endgame account, and removes ${esc(linkedName() || "that player")} from this device and from any other device the next time it opens. It can't be undone, and signing in again starts from nothing.</p><p class="caption">Want a copy first? Close this and use Export backup. Other players on this device are not touched. Your BatesAI membership is not deleted.</p>
     <label class="field">Type DELETE to confirm<input name="delConfirm" autocomplete="off" autocapitalize="characters"></label>
     <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="deleteAccount">Delete My Account</button></footer></div></div>`;
-  if (s.name === "talents") return talentsSheet();
-  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>${I("confetti")} LEVEL UP!</small><div class="lv">${s.level}</div>${G().talentPoints > 0 ? `<p>You have an unspent talent point.</p>` : ""}<button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
+  if (s.name === "levelup") return `<div class="alert-wrap"><div class="alert levelup"><small>${I("confetti")} LEVEL UP!</small><div class="lv">${s.level}</div><button class="btn primary" data-act="closeSheet">Nice</button></div></div>`;
   if (s.name === "playerEditor") return playerEditor(s);
   if (s.name === "playerProfile") return playerProfile(s.id, badge, unit(), fmtWeight);
   if (s.name === "avatar") return avatarSheet(s);
@@ -516,7 +515,7 @@ function accountSheet() {
   ${ui.user ? `<button class="btn" data-act="signOut">Sign out of BatesAI</button><button class="btn" data-act="deleteAccountOpen">Delete My Endgame Account</button>` : `<a class="btn" href="${signInUrl("google")}">Sign in to BatesAI (optional)</a>`}</section>
   <section class="form"><h3>Backup</h3><button class="btn" data-act="exportMove">Move to endgamefitness.app…</button><label class="btn">Import move file…<input type="file" accept="application/json,.json" hidden data-change="importMove"></label><p class="caption">Takes your program, training log and food diary with you.</p><div class="row"><button class="btn" data-act="shortcuts">Keyboard shortcuts…</button></div><button class="btn" data-act="exportPlayer">Export backup…</button><label class="btn">Import a player from a backup…<input type="file" accept="application/json,.json" hidden data-change="importPlayer"></label><p class="caption">Saves this player's whole history. Import it on any device.</p></section>
   <section class="form"><h3>Avatar</h3>${g.avatar ? `<div class="row-between">${AV.blobSvg(AV.evolved(g.avatar, g.level, g.totalVolume), 96)}<p class="caption">${esc(AV.progressDescription(AV.evolved(g.avatar, g.level, g.totalVolume)))}</p></div><label class="field">Colour<select name="avColor" data-change="avColor">${Object.entries(AV.COLORS).map(([c, [, lv]]) => `<option value="${c}" ${g.avatar.skinColor === c ? "selected" : ""} ${lv > g.level ? "disabled" : ""}>${c}${lv > g.level ? ` (level ${lv})` : ""}</option>`).join("")}</select></label>` : `<p class="caption">Make a blob avatar roughly like you. It grows with the volume you lift.</p>`}<button class="btn" data-act="avatarStart">${g.avatar ? "Edit avatar" : "Create your avatar"}</button></section>
-  <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p><button class="btn" data-act="openTalents">Talents${g.talentPoints ? ` (${g.talentPoints} unspent)` : ""}</button></section>
+  <section class="form"><h3>Hero</h3><p>Level ${g.level} · ${R.rankBand(g.level)} · ${R.HERO_CLASSES[L.heroClassFor(g)][2]}</p></section>
   <section class="form"><h3>Profile</h3><label class="field">Hero name<input name="heroName" value="${esc(p?.name)}"></label><label class="field">Bio (optional)<input name="bio" maxlength="160" value="${esc(g.bio)}"></label>
   <label class="field">Title<select name="titlePick"><option value="">Rank: ${R.rankBand(g.level)}</option>${g.titles.map(t => `<option ${g.title === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
   <label class="field">Aura<select name="auraPick"><option value="">None</option>${g.cosmetics.map(c => `<option ${g.cosmetic === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
@@ -525,13 +524,6 @@ function accountSheet() {
   <section class="form"><h3>Privacy</h3><label class="toggle"><span>Public profile</span><input type="checkbox" name="isPublic" ${g.isPublic ? "checked" : ""} data-change="isPublic"></label><p class="caption">On: you are listed on the public leaderboard. Off: only friends and groupmates see you.</p>${ui.user && isLinked() ? `${seenAsRow()}<p class="caption">Leaderboards, the feed and friends show this name only. Never your full account name or your account picture.</p>` : ""}</section>
   <section class="form"><h3>Safety and help</h3><button class="btn" data-act="painPlan">Injury and pain guide</button><p class="caption">Questions? <a href="mailto:help@batesai.org">help@batesai.org</a></p></section>
   <section class="form"><button class="btn danger" data-act="deletePlayer" data-id="${p?.id}">Delete player…</button></section></div></div>`;
-}
-function talentsSheet() {
-  const g = G(), branch = ui.sheet.branch || "strength";
-  const nodes = R.TALENT_TREE.nodes.filter(n => n.branch === branch).sort((a, b) => a.tier - b.tier);
-  return `<div class="sheet-wrap"><div class="sheet"><header><h2>Talents</h2><button class="btn sm" data-act="respec">Reset</button><button class="btn primary sm" data-act="openAccount">Done</button></header>
-  <p>${plural(g.talentPoints, "unspent point")}</p><div class="seg">${R.TALENT_TREE.branches.map(b => `<label><input type="radio" name="branch" data-act="talentBranch" value="${b.id}" ${b.id === branch ? "checked" : ""}><span>${esc(b.name)} ${R.pointsSpentInBranch(g.talentRanks, b.id)}</span></label>`).join("")}</div>
-  ${nodes.map(n => `<div class="talent"><div><small>Tier ${n.tier}</small><b>${esc(n.name)}</b><small>${esc(n.description || "")}</small></div><div class="right"><b>${g.talentRanks[n.id] || 0}/${n.max_rank}</b><button class="btn sm" data-act="spendTalent" data-id="${n.id}" aria-label="Add a point to ${esc(n.name)}" ${R.validateSpend(g.talentRanks, g.talentPoints, n.id).ok ? "" : "disabled"}>+</button></div></div>`).join("")}</div></div>`;
 }
 function avatarSheet(s) {
   const d = s.draft, step = AV.STEPS[s.step];
@@ -807,10 +799,6 @@ Object.assign(actions, {
     render(); if (acc.changed) note(acc.notes[0]);
   },
   openAccount() { openSheet("account"); },
-  openTalents() { openSheet("talents"); },
-  talentBranch(el) { ui.sheet.branch = el.value; render(); },
-  spendTalent(el) { try { L.spendTalent(store, cur().id, el.dataset.id); persist(); saveSoon(); } catch (e) { note(e.message); } render(); },
-  respec() { if (confirm("Refund every point\n\nEvery spent point comes back as unspent. This is free for now.")) { L.respec(store, cur().id); persist(); saveSoon(); render(); } },
   reviewProgramming() { T().programmingReview = null; persist(); actions.pfEdit(); },
   dismissReview() { T().programmingReview = null; persist(); render(); saveAnswersToAccount(); },
   saveProfile() {

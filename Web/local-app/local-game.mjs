@@ -20,8 +20,8 @@ export const DEFAULT_COLOR = 1;
 const newId = () => crypto.randomUUID();
 
 export function freshGame() {
-  return { xp: 0, level: 1, talentPoints: 0, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0,
-    totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, talentRanks: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"],
+  return { xp: 0, level: 1, streak: { lastDate: null, current: 0, longest: 0, freezes: 0 }, totalWorkouts: 0, totalVolume: 0,
+    totalReps: 0, sessions: {}, records: {}, quests: {}, achievements: {}, seasonXP: {}, seasonClaims: {}, titles: ["Initiate"],
     cosmetics: [], raidsWon: 0, lifetimeRanks: {}, dailiesDone: 0, title: null, cosmetic: null, bio: "", isPublic: true, units: "lb", onboarded: false, affinity: {} };
 }
 export function freshTraining() {
@@ -38,8 +38,7 @@ export function freshStore() {
 function migrateGroupWords(s) {
   for (const g of Object.values(s.games || {})) {
     if (!g || typeof g !== "object") continue;
-    if (g.talentRanks && g.talentRanks.group_banner == null && g.talentRanks.guild_banner != null) g.talentRanks.group_banner = g.talentRanks.guild_banner;
-    if (g.talentRanks) delete g.talentRanks.guild_banner;
+    delete g.talentPoints; delete g.talentRanks; delete g.talentsAt; // talent points removed in 8.24.0
     if (g.achievements && g.achievements.group_join == null && g.achievements.guild_join != null) g.achievements.group_join = g.achievements.guild_join;
     if (g.achievements) delete g.achievements.guild_join;
   }
@@ -146,7 +145,6 @@ function grantXP(store, id, xp, { season = true, t = Math.floor(Date.now() / 100
   if (season) { const ss = seasonAt(t); if (ss?.active) { const sid = `s${ss.number}`; g.seasonXP[sid] = (g.seasonXP[sid] || 0) + xp; } }
   g.level = G.levelForXP(g.xp);
   if (g.level > before) {
-    g.talentPoints += (g.level - before) + G.bonusTalentPoints(g.talentRanks, before, g.level);
     for (const l of G.RANK_TITLE_LEVELS) if (g.level >= l) { const t = G.rankBand(l); if (!g.titles.includes(t)) g.titles.push(t); }
   }
   return { levelUp: g.level > before ? g.level : null };
@@ -224,7 +222,7 @@ export function syncSession(session) {
 /** Workouts read from a pasted log (account-sync.mjs mapImportSessions): history to train from, never XP. */
 export const isImported = s => String(s?.id || "").startsWith("import-");
 
-/** LocalGame.apply — order: streak → XP with talents → PRs → level → totals → season → titles → feed → quests → achievements (raid bosses removed in 7.60.0). */
+/** LocalGame.apply — order: streak → XP → PRs → level → totals → season → titles → feed → quests → achievements (raid bosses removed in 7.60.0; talent points removed in 8.24.0). */
 export function applySession(store, id, session, { now = Math.floor(Date.now() / 1000), tzOffsetMin = -new Date(session.date).getTimezoneOffset() } = {}) {
   const g = game(store, id);
   if (g.sessions[session.id]) return { xpGained: 0, duplicate: true };
@@ -240,11 +238,9 @@ export function applySession(store, id, session, { now = Math.floor(Date.now() /
   g.sessions[session.id] = rec;
   if (clean.flagged) return { xpGained: 0, flagged: clean.reasons };
   const day = G.localDayKey(clean.performedAt, tzOffsetMin);
-  const st = G.applySessionDay(g.streak, day, G.streakShieldDays(g.talentRanks));
+  const st = G.applySessionDay(g.streak, day, 0);
   g.streak = { lastDate: st.lastDate, current: st.current, longest: st.longest, freezes: st.freezes };
-  const inGroup = !!store.household.group?.members?.[id];
-  const base = G.xpForWorkout(clean.volume, clean.reps, clean.durationSecs);
-  const xp = G.applyTalentEffects(base, g.talentRanks, { volume: clean.volume, streak: g.streak.current, friends: store.players.length - 1, inGroup });
+  const xp = G.xpForWorkout(clean.volume, clean.reps, clean.durationSecs);
   const prs = G.detectPRs(clean.exercises, g.records);
   rec.xp = xp; rec.prs = prs;
   const { levelUp } = grantXP(store, id, xp, { t: now });
@@ -284,18 +280,10 @@ export function claimSeasonTier(store, id, tier, now) {
   if (r.type === "streak_freeze" && g.streak.freezes >= G.MAX_STREAK_FREEZES) throw Error(`Your streak freezes are full (${G.MAX_STREAK_FREEZES}). Use one first.`);
   if (r.type === "title") g.titles.includes(r.value) || g.titles.push(r.value);
   else if (r.type === "cosmetic") g.cosmetics.includes(r.value) || g.cosmetics.push(r.value);
-  else if (r.type === "talent_point") g.talentPoints++;
   else g.streak.freezes++;
   claims.push(tier);
   return r;
 }
-export function spendTalent(store, id, talentId) {
-  const g = game(store, id);
-  const check = G.validateSpend(g.talentRanks, g.talentPoints, talentId);
-  if (!check.ok) throw Error(check.error + ".");
-  g.talentRanks[talentId] = (g.talentRanks[talentId] || 0) + 1; g.talentPoints--; g.talentsAt = Date.now();
-}
-export function respec(store, id) { const g = game(store, id); g.talentPoints += G.pointsSpent(g.talentRanks); g.talentRanks = {}; g.talentsAt = Date.now(); }
 
 /** Simple Mac sidebar streak: consecutive calendar days with a session ending today or yesterday. */
 export function calculateStreak(sessions, today = new Date()) {
@@ -313,7 +301,7 @@ export function calculateStreak(sessions, today = new Date()) {
  */
 export function streakNow(store, id, now = new Date()) {
   const g = game(store, id), secs = Math.floor(new Date(now).getTime() / 1000);
-  const eff = G.effectiveStreak(g.streak, G.localDayKey(secs, -new Date(now).getTimezoneOffset()), G.streakShieldDays(g.talentRanks));
+  const eff = G.effectiveStreak(g.streak, G.localDayKey(secs, -new Date(now).getTimezoneOffset()), 0);
   return { days: Math.max(eff.current, calculateStreak(training(store, id).sessions, now)), freezes: eff.freezes || 0 };
 }
 export const isRecovery = s => s.programName === "Recovery Session";

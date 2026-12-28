@@ -1,5 +1,5 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
-// The hero survives a new phone; talents can be bought; imports pay nothing; files from other people are safe to open.
+// The hero survives a new phone; legacy talent fields are ignored; imports pay nothing; files from other people are safe to open.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../local-game.mjs";
@@ -19,20 +19,22 @@ function hero(n = 30) {
 }
 const cloudOf = h => { const u = { id: "u1", display_name: "Ada" }; return AS.cloudPayload(null, u, h.store, h.id).players[0]; };
 
-test("a talent can be bought with an unspent point, and the reason is given when it cannot", () => {
-  const { store, id, g } = hero(10); assert.ok(g.talentPoints > 0);
-  const first = G.TALENT_TREE.nodes.find(n => n.tier === 1), had = g.talentPoints;
-  L.spendTalent(store, id, first.id); assert.equal(g.talentRanks[first.id], 1); assert.equal(g.talentPoints, had - 1);
-  const locked = G.TALENT_TREE.nodes.find(n => n.tier === 3); assert.throws(() => L.spendTalent(store, id, locked.id), /Spend|Requires/);
+test("talent points are removed and never awarded on level up or saved in progress", () => {
+  const { g } = hero(10);
+  assert.equal(g.talentPoints, undefined);
+  assert.equal(g.talentRanks, undefined);
+  assert.equal(L.spendTalent, undefined);
+  assert.equal(L.respec, undefined);
+  assert.equal(G.TALENT_TREE, undefined);
 });
 
 test("a new phone gets the whole hero back, and signing in twice changes nothing", () => {
-  const h = hero(30), first = G.TALENT_TREE.nodes.find(n => n.tier === 1);
-  L.spendTalent(h.store, h.id, first.id); h.g.xp += 5000; h.g.level = G.levelForXP(h.g.xp); h.g.dailiesDone = 12; h.g.cosmetics.push("ember"); h.g.seasonClaims.s1 = [1, 2]; h.g.titles.push("Night Owl");
+  const h = hero(30);
+  h.g.xp += 5000; h.g.level = G.levelForXP(h.g.xp); h.g.dailiesDone = 12; h.g.cosmetics.push("ember"); h.g.seasonClaims.s1 = [1, 2]; h.g.titles.push("Night Owl");
   const cloud = JSON.parse(JSON.stringify(cloudOf(h))), store = L.freshStore(), p = L.addPlayer(store, { name: "Ada" });
   AS.applyMapped(store, p.id, AS.mapLegacyPlayer(cloud));
   const g = L.game(store, p.id);
-  assert.equal(g.xp, h.g.xp); assert.equal(g.level, h.g.level); assert.deepEqual(g.talentRanks, h.g.talentRanks); assert.equal(g.talentPoints, h.g.talentPoints);
+  assert.equal(g.xp, h.g.xp); assert.equal(g.level, h.g.level);
   assert.deepEqual(g.seasonClaims.s1, [1, 2]); assert.equal(g.dailiesDone, 12); assert.ok(g.cosmetics.includes("ember") && g.titles.includes("Night Owl"));
   const again = AS.mergeCloudSessions(store, p.id, cloud); assert.deepEqual([again.added, again.updated, again.deleted, again.progress], [0, 0, 0, false]);
   assert.equal(g.xp, h.g.xp, "nothing is paid twice");
@@ -46,25 +48,17 @@ test("two devices settle on the same hero whichever saves last", () => {
   assert.equal(PS.progressAhead(a.g, PS.progressOf(b.g)), false);
 });
 
-test("a respec travels: the newest set of talents wins and no point appears or vanishes", () => {
-  const a = hero(20), first = G.TALENT_TREE.nodes.find(n => n.tier === 1); L.spendTalent(a.store, a.id, first.id);
-  const old = PS.progressOf(a.g), total = a.g.talentPoints + 1; a.g.talentsAt -= 10; old.talentsAt -= 20;
-  L.respec(a.store, a.id); const b = JSON.parse(JSON.stringify(a.g)); b.talentRanks = { ...old.talentRanks }; b.talentPoints = old.talentPoints; b.talentsAt = old.talentsAt;
-  PS.mergeProgress(b, PS.progressOf(a.g)); assert.deepEqual(b.talentRanks, {}); assert.equal(b.talentPoints, total);
-});
-
 test("a damaged or edited progress block cannot break or inflate the hero", () => {
   const g = L.freshGame(), before = JSON.stringify(PS.progressOf(g));
   for (const bad of [null, 5, "x", [], { xp: -1, talentPoints: "9", talentRanks: { nope: 9 }, titles: ["<img src=x>"], seasonClaims: { s1: [99, "a"], __proto__: [1] }, streak: 4 }]) PS.mergeProgress(g, bad);
   assert.equal(JSON.stringify(PS.progressOf(g)).replace('"s1":[]', ""), before.replace('"s1":[]', ""));
-  const huge = PS.cleanProgress({ talentRanks: Object.fromEntries(G.TALENT_TREE.nodes.map(n => [n.id, 999])) }); for (const n of G.TALENT_TREE.nodes) assert.ok(huge.talentRanks[n.id] <= n.max_rank);
 });
 
 test("a pasted log pays no XP, quests or ranks, and still sets the records to beat", () => {
   const store = L.freshStore(), p = L.addPlayer(store, { name: "Ada" }), g = L.game(store, p.id);
   const rows = Array.from({ length: 40 }, (_, i) => ({ date: new Date(start + i * DAY).toISOString().slice(0, 10), name: "Old", exercises: [{ name: "Bench Press", sets: [{ reps: 5, weight: 200, unit: "lb" }] }] }));
   assert.equal(AS.importSessions(store, p.id, AS.mapImportSessions(rows)), 40);
-  assert.deepEqual([g.xp, g.level, g.talentPoints, g.totalWorkouts, g.totalVolume, Object.keys(g.achievements).length], [0, 1, 0, 0, 0, 0]);
+  assert.deepEqual([g.xp, g.level, g.totalWorkouts, g.totalVolume, Object.keys(g.achievements).length], [0, 1, 0, 0, 0]);
   const now = workout(60, { exercises: [{ id: "b", name: "Bench Press", key: "bench press", category: "strength", sets: [{ id: "1", reps: 5, weight: 150, completed: true }] }] });
   const r = L.applySession(store, p.id, now, { now: Math.floor(Date.parse(now.date) / 1000) }); assert.ok(r.xpGained > 0); assert.equal(r.prs, 0, "150 is under the 200 in the log");
 });

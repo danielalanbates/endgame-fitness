@@ -302,7 +302,6 @@ button.check:empty::before { content: "✓"; opacity: .3; }
 .reacts button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 10px; min-height: 36px; } .reacts .on { background: rgb(var(--accent-rgb) / .2); }
 .me { font-weight: 700; color: var(--purple); }
 .code { font-size: 2rem; letter-spacing: .15em; font-variant-numeric: tabular-nums; display: block; }
-.talent { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); } .talent b { display: block; }
 #notice { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; z-index: 60; max-width: calc(100% - 32px); opacity: 0; pointer-events: none; transition: opacity .2s; }
 #notice.show { opacity: 1; }
 /* Rewards (joy.mjs, rules in celebrate.mjs). Everything is transform and opacity only, lives in one layer that cannot be tapped, and is gone in under a second (confetti under 2.4 s). */

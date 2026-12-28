@@ -153,7 +153,7 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
   return false;
 }
 let soon = null;
-/** Quest claims, season rewards and talents reach the account a moment after the last tap, as one save. */
+/** Quest claims and season rewards reach the account a moment after the last tap, as one save. */
 export function saveSoon(ms = 2500) {
   if (!ui.user) return;
   markSyncPending(true); // closing the app before the save goes out is fine: the next launch sends it
