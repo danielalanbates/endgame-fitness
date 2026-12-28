@@ -15,15 +15,16 @@
 export const DAY = 864e5;
 export const MAX_LOG = 60; // skips kept on the player's save (a few bytes each)
 
-/** The list the player picks from. Every skip needs one of these: there is no "other". */
+/** The list the player picks from. Every skip requires one of these; players may also add a written note. */
 export const SKIP_REASONS = Object.freeze([
-  { id: "tired", emoji: "😮‍💨", label: "Too tired or sore", hint: "Low energy, bad sleep, still sore from last time" },
-  { id: "sick", emoji: "🤒", label: "I'm sick", hint: "Cold, flu, stomach bug" },
-  { id: "pain", emoji: "🩹", label: "Pain or injury", hint: "A joint or an old injury is bothering you" },
-  { id: "busy", emoji: "📅", label: "No time today", hint: "Life got in the way today" },
-  { id: "long", emoji: "⏱️", label: "Workouts are too long", hint: "They don't fit in your day" },
-  { id: "hard", emoji: "🥵", label: "Workouts are too hard", hint: "You dread them or can't finish them" },
-  { id: "away", emoji: "🧳", label: "Away from my gym", hint: "Travelling, or no equipment today" },
+  { id: "tired", icon: "battery1", label: "Too tired or sore", hint: "Low energy, bad sleep, still sore from last time" },
+  { id: "sick", icon: "medical", label: "I'm sick", hint: "Cold, flu, stomach bug" },
+  { id: "pain", icon: "bandage", label: "Pain or injury", hint: "A joint or an old injury is bothering you" },
+  { id: "busy", icon: "calendar", label: "No time today", hint: "Life got in the way today" },
+  { id: "long", icon: "clock", label: "Workouts are too long", hint: "They don't fit in your day" },
+  { id: "hard", icon: "flame", label: "Workouts are too hard", hint: "You dread them or can't finish them" },
+  { id: "away", icon: "compass", label: "Away from my gym", hint: "Travelling, or no equipment today" },
+  { id: "other", icon: "pen", label: "Other", hint: "Something else came up — write why below" },
 ]);
 export const REASON_IDS = Object.freeze(SKIP_REASONS.map(r => r.id));
 export const reasonById = id => SKIP_REASONS.find(r => r.id === id) || null;
@@ -143,6 +144,9 @@ export function planSkip(reason, prior = [], ctx = {}) {
     case "away":
       lines.push("Your program stays the same: a trip is no reason to train less when you're back. If you're away a whole week, your mesocycle waits for you.");
       break;
+    case "other":
+      lines.push("Your program stays the same, and your note is saved with this skipped workout.");
+      break;
     default:
       throw Error(`Unknown skip reason: ${reason}`);
   }
@@ -152,11 +156,13 @@ export function planSkip(reason, prior = [], ctx = {}) {
 /** True when carrying out these effects rebuilds the saved program (the pop-up says "remaking your program"). */
 export const rebuilds = effects => (effects || []).some(e => e.type === "volume" || e.type === "dailyMinutes" || (e.type === "pain" && e.severity >= 7 && e.area !== "Other"));
 
-/** The skip entry kept on the save: when, which day, why, what it changed. Junk is dropped. */
-export function skipEntry({ at, label, k, dayIndex, reason, area, hurt, effects }) {
+/** The skip entry kept on the save: when, which day, why, optional note, what it changed. Junk is dropped. */
+export function skipEntry({ at, label, k, dayIndex, reason, area, hurt, note, effects }) {
   if (!REASON_IDS.includes(reason) || !Number.isFinite(at)) return null;
+  const cleanNote = String(note || "").replace(/\s+/g, " ").trim().slice(0, 200);
   return { at, reason, label: String(label || "Workout").slice(0, 120), ...(Number.isInteger(k) ? { k } : {}), ...(Number.isInteger(dayIndex) ? { dayIndex } : {}),
     ...(reason === "pain" && area ? { area: String(area).slice(0, 20), hurt: hurt === "bad" ? "bad" : "achy" } : {}),
+    ...(cleanNote ? { note: cleanNote } : {}),
     effects: (effects || []).map(e => ({ type: e.type })) };
 }
 /** A skip log from a save or the cloud: valid entries only, oldest first, at most MAX_LOG. */
