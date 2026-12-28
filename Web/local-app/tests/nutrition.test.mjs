@@ -77,6 +77,9 @@ test("the sleep quest is on the daily board every day; wearables sit in Settings
   const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.match(read("game-rules.mjs"), /sleep_8h/);
   assert.match(read("views-game.mjs"), /sleepQuestCard/);
+  assert.match(read("views-game.mjs"), /data-act="sleepCheck"/, "one tap checks the goal time: no hours input");
+  assert.doesNotMatch(read("views-game.mjs"), /name="sleepHours"/, "no manual entry on the home card");
+  assert.match(read("views-nutrition.mjs"), /sleepCheck\(\)/, "checking logs the target and advances the quest");
 });
 
 test("auto-import fills fresh nutrition from Portion Daily once, never overwrites (7.79.0)", () => {

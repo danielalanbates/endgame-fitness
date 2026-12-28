@@ -98,5 +98,5 @@ export function sleepQuestCard() {
   const claimedToday = d.sleep.some(s => s.date === todayStr);
   return `<section class="card form"><h3>${I("moon")} Sleep</h3>
   <p class="caption">${est ? est.known === 0 ? esc(est.verdict) : `About ${est.hours} h a night. ${esc(est.verdict)}` : `Log last night here. ${target} hours claims today's quest.`}</p>
-  ${claimedToday ? `<p class="caption">Last night's sleep is logged. If it hit ${target} h, claim the XP under Quests.</p>` : `<span class="inline"><input name="sleepHours" type="number" step="0.5" min="1" max="16" placeholder="Hours" aria-label="Hours slept last night"><button class="btn primary" data-act="sleepLog">Log Sleep</button></span>`}</section>`;
+  ${claimedToday ? `<p class="caption">Last night's sleep is logged. If it hit ${target} h, claim the XP under Quests.</p>` : `<button class="btn primary wide" data-act="sleepCheck" aria-label="I slept my ${target} hour goal">${I("check")} ${target} h</button>`}</section>`;
 }

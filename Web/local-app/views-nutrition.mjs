@@ -1261,6 +1261,15 @@ Object.assign(actions, {
     ui.nutOpen = "rules"; commit(); render();
   },
   nutDropRule(el) { const d = state(); readSettings(d); d.settings.mealRules.splice(Number(el.dataset.i), 1); ui.nutOpen = "rules"; commit(); render(); },
+  sleepCheck() {
+    const d = state(), date = today(), target = d.settings.sleepTargetHours || 8;
+    d.sleep = [...d.sleep.filter(s => s.date !== date), { date, hours: target, source: "quest" }].sort((a, b) => a.date.localeCompare(b.date));
+    commit();
+    const p = cur();
+    if (p) { L.advanceQuests(store, p.id, { sleep: 1 }, now()); persist(); }
+    note("Sleep goal checked. Claim your quest XP above.");
+    render();
+  },
   sleepLog() {
     const hours = Number(val("sleepHours"));
     if (!(hours >= 1 && hours <= 16)) return note("Enter how long you slept, in hours (1 to 16).");
