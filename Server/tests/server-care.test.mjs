@@ -45,7 +45,8 @@ async function save(DB, who, sessions, extra, more = {}) {
   const cur = await call(DB, who, "state");
   return call(DB, who, "state", "PUT", { state: stateFor(who, sessions, extra), revision: cur.body.revision || 0, ...more });
 }
-const workout = (id, sets, { finished = NOW - HOUR, name = "Leg day", ex = "bsquat" } = {}) => ({ id, name, day: new Date(finished).toISOString().slice(0, 10), started: finished - HOUR, finished,
+const THIS_WEEK_AT = (msAgo) => Math.max(weekStart(EPOCH) * 1000, NOW - msAgo);
+const workout = (id, sets, { finished = THIS_WEEK_AT(HOUR), name = "Leg day", ex = "bsquat" } = {}) => ({ id, name, day: new Date(finished).toISOString().slice(0, 10), started: finished - HOUR, finished,
   exercises: [{ id: ex, sets: sets.map(([weight, reps]) => ({ weight, reps, rir: 2, done: true })) }] });
 /** Counts the statements that read a whole save, so a test can say how many saves were unpacked. */
 function countUnpacks(DB) {
@@ -77,7 +78,7 @@ test("a board, a feed and a friends list read one row per player, worked out onc
   assert.deepEqual(feed.filter(e => e.user === friend.id).map(e => [e.title, e.sets, e.name]), [["Leg day", 2, "Fay"]], "the feed keeps recent workouts only, under today's name");
   assert.equal(list[0].sessions, 2); assert.equal(list[0].sets, 3); assert.equal(list[0].weeklySets, 2); assert.equal(list[0].weeklyDays, 1);
   // A new save, a new bodyweight and a new name each show at once.
-  assert.equal((await save(DB, friend, [...sessions, workout("w2", [[100, 5]], { finished: NOW - HOUR / 2 })])).status, 200);
+  assert.equal((await save(DB, friend, [...sessions, workout("w2", [[100, 5]], { finished: THIS_WEEK_AT(HOUR / 2) })])).status, 200);
   assert.equal((await call(DB, me, "social")).body.friends[0].weeklySets, 3); assert.equal(count.n, 2, "one more unpack for the one save that changed");
   await call(DB, friend, "social/profile", "PUT", { bodyweightKg: 100, sex: "f" });
   const lighter = (await call(DB, me, "social/leaderboard?scope=friends&metric=relVolume")).body.entries.find(e => e.id === friend.id);

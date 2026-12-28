@@ -9,6 +9,7 @@ import { ensureSchema } from "../functions/_lib/migrate.mjs";
 import { onRequest, hash } from "../functions/api/endgame/[[path]].js";
 import { splitState, joinState, packState, unpackState } from "../functions/_lib/state-store.mjs";
 import { loadSummaries } from "../functions/_lib/summaries.mjs";
+import { weekStart } from "../functions/_lib/social.mjs";
 import { validateState } from "../functions/_lib/endgame-engine.mjs";
 /** The save as the server keeps it once checked (it fills in defaults such as `plan`). */
 const checked = (s) => { const v = validateState(structuredClone(s)); delete v.players[0].raidRewards; return v; };
@@ -29,7 +30,8 @@ async function member(DB, name) {
   const who = { token, name }, me = await call(DB, who, "me");
   return Object.assign(who, { id: me.body.user.id, code: me.body.user.friend_code });
 }
-const workout = (id, kg, finished = NOW - HOUR) => ({ id, name: "Leg day", day: new Date(finished).toISOString().slice(0, 10), started: finished - HOUR, finished,
+const THIS_WEEK_AT = (msAgo) => Math.max(weekStart(EPOCH) * 1000, NOW - msAgo);
+const workout = (id, kg, finished = THIS_WEEK_AT(HOUR)) => ({ id, name: "Leg day", day: new Date(finished).toISOString().slice(0, 10), started: finished - HOUR, finished,
   exercises: [{ id: "bsquat", sets: [{ weight: kg, reps: 5, rir: 2, done: true }, { weight: kg, reps: 5, rir: 1, done: true }] }] });
 const stateFor = (who, sessions, port) => ({ version: 1, selected: who.id, rivals: [], players: [{ id: who.id, name: "P", goal: "balanced", equipment: "gym", days: 3, minutes: 45, unit: "kg", sessions, claimed: [], ...(port ? { port } : {}) }] });
 async function save(DB, who, sessions, port) {
