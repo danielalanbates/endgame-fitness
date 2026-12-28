@@ -113,27 +113,20 @@ test("views-nutrition renders top unit selector, single per-row unit picker, and
   assert.match(v, /data-change="nutRowAmt"/);
   assert.match(v, /data-change="nutRowUnit"/);
   assert.match(v, /nut-ds-badge/);
-  assert.match(v, /consolidateFoods\(\[\.\.\.own, \.\.\.usda\]\)/);
+  assert.match(v, /consolidateFoods\(\[\.\.\.own, \.\.\.simple\]\)/, "custom foods merge with the simplified database, not USDA");
   assert.doesNotMatch(v, /nut-table">\$\{tableHead\("Search result"/, "search results use a dedicated single-control row layout");
-  assert.match(v, /Loading USDA food database/);
-  assert.match(v, /Could not load the USDA food database/);
-  assert.match(v, /No allowed matches under your dietary rules/);
-  assert.match(src("sw.js"), /'foods-usda\.json'/, "service worker precaches USDA food table for instant offline search");
+  assert.match(v, /Loading food database/);
+  assert.match(v, /Could not load the food database/);
+  assert.doesNotMatch(v, /USDA food database/, "no USDA copy remains in the UI");
+  assert.doesNotMatch(src("sw.js"), /foods-usda\.json/, "the service worker no longer precaches the deleted USDA table");
 });
 
-test("pumpkin pie and plurals resolve cleanly from foods-usda.json", async () => {
-  const raw = JSON.parse(readFileSync(new URL("../foods-usda.json", import.meta.url), "utf8"));
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, json: async () => raw });
-  try {
-    const dfs = await import("../diet-food-search.mjs");
-    assert.equal(await dfs.loadGeneric(), true);
-    const hits = dfs.searchGeneric("pumpkin pie", 10);
-    assert.ok(hits.some(f => f.name === "Pie, pumpkin"), "finds Pie, pumpkin");
-    assert.ok(hits.some(f => f.name === "Pie, pumpkin, commercially prepared"), "finds SR Legacy commercially prepared");
-    assert.ok(hits.some(f => f.name === "Pie, pumpkin, prepared from recipe"), "finds SR Legacy prepared from recipe");
-    assert.ok(dfs.searchGeneric("pumpkin pies", 10).some(f => /pie, pumpkin/i.test(f.name)), "plural matches too");
-  } finally {
-    globalThis.fetch = origFetch;
-  }
+test("cookies and plurals resolve cleanly from the simplified database", async () => {
+  const dfs = await import("../diet-food-search.mjs");
+  assert.equal(await dfs.loadGeneric(), true);
+  const hits = dfs.searchGeneric("cookies", 10).map(f => f.id);
+  assert.ok(hits.includes("cookies-junk"), "finds the store-bought twin");
+  assert.ok(hits.includes("cookies"), "the plain cookie rides along");
+  assert.ok(dfs.searchGeneric("cookie", 10).some(f => /cookie/i.test(f.name)), "singular matches too");
+  assert.ok(dfs.searchGeneric("oreos", 5).some(f => f.id === "cookies-junk"), "brand names land on the junk twin");
 });

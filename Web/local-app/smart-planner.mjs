@@ -103,6 +103,8 @@ export const CATALOG = [
   M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
   // Calves
   M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Stair Calf Raises", pattern: "calf", gear: ["dumbbell", "bodyweight"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
+  M({ name: "Single-Leg Stair Calf Raises", pattern: "calf", gear: ["dumbbell", "bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   M({ name: "Dumbbell Calf Raises", pattern: "calf", gear: ["dumbbell"], muscles: {"Calves": 1}, flags: ["Ankle"] }),
   M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   // Arms
@@ -297,6 +299,13 @@ const ALSO_NEEDS = {
 };
 /** The ways this player can do a movement with what they have: its gear, minus any that is missing its bench, rack or bar. Empty: they can't. */
 export const usableGear = (m, own) => m.gear.filter(g => own.includes(g) && (ALSO_NEEDS[m.name]?.[g] || []).every(n => own.includes(n)));
+/** Prime-mover muscle keys of a catalog lift (the same keys the soreness check-in offers), for matching sore muscles to lifts. */
+export function musclesOf(name) {
+  const prep = /^(?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) (.+?)(?: \(.*)?$/.exec(String(name || ""));
+  if (prep) return musclesOf(prep[1]);
+  const m = CATALOG.find(x => x.name === name);
+  return m ? Object.keys(m.muscles || {}).filter(k => (m.muscles[k] || 0) >= 0.5) : [];
+}
 export function gearRank(m, ctx) {
   const g = usableGear(m, ctx.gear);
   if (g.some(x => x === "barbell" || x === "machine")) return 0;

@@ -27,7 +27,7 @@ test("the three kinds are separate, and a row opens on its own kind", () => {
   const kinds = Object.fromEntries(["protein", "carbs", "fat"].map(role => [role, top(r, 40, { role })]));
   assert.ok(kinds.carbs.includes("rice-cooked") && !kinds.carbs.includes("chicken-thigh"));
   assert.ok(kinds.fat.includes("avocado") && !kinds.fat.includes("rice-cooked"));
-  assert.equal(roleOf(foodOf({ name: "Olive oil (1 tbsp = 14 g)" }, foods)), "fat");
+  assert.equal(roleOf(foodOf({ name: "Olive oil" }, foods)), "fat");
 });
 
 test("amounts: a protein keeps the protein without a jump in calories, a carb or fat keeps the calories, units are countable", () => {
@@ -52,9 +52,9 @@ test("food rules hold: allergens, diets and banned foods never appear", () => {
 test("a swap keeps the meal and the diary's marks, and what you log often at a meal moves up", () => {
   const r = row("chicken-breast", 150, "Lunch", "protein", { planSub: true }), o = swapOptions(r, { settings })[0], next = swapRow(r, o, "protein");
   assert.deepEqual([next.meal, next.planSub, next.foodId, next.name, next.kcal], ["Lunch", true, o.food.id, o.food.name, o.values.kcal]);
-  const log = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`2026-12-0${i + 1}`, [{ meal: "Lunch", name: "Eggs, whole (1 large = 50 g)", kcal: 143 }]]));
+  const log = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`2026-12-0${i + 1}`, [{ meal: "Lunch", name: "Eggs, whole", kcal: 143 }]]));
   assert.equal(top(r, 1)[0] === "eggs", false); assert.ok(top(r, 4, { log }).includes("eggs"), "their own habit counts");
-  assert.ok(canSwap({ name: "Rice, white, cooked", kcal: 200 }, foods), "food the planner placed before this release can be swapped too");
+  assert.ok(canSwap({ name: "Rice, cooked", kcal: 200 }, foods), "food the planner placed before this release can be swapped too");
   assert.ok(!canSwap({ name: "Grandma's stew", kcal: 400 }, foods));
 });
 
@@ -63,9 +63,16 @@ test("meals with their own names still count as breakfast, lunch, dinner or a sn
   assert.deepEqual(["First meal", "Second", "Third", "Late bite", "Morning shake", "Supper"].map(m => mealKind(m, s)), ["breakfast", "lunch", "dinner", "snack", "breakfast", "dinner"]);
 });
 
-test("the staples carry the app's own USDA values, and planner foods keep their kind when logged", () => {
-  const t = JSON.parse(readFileSync(new URL("../foods-usda.json", import.meta.url), "utf8")), cod = t.foods.find(f => f[1] === "Cod, cooked"), mine = STAPLES.find(f => f.id === "cod");
-  assert.deepEqual([mine.kcal, mine.protein, mine.fat, mine.carbs], cod.slice(2, 6));
+test("the staples agree with the simplified database where they overlap, and planner foods keep their kind when logged", () => {
+  const { SIMPLE_BY_ID } = N;
+  let shared = 0;
+  for (const f of STAPLES) {
+    const simple = SIMPLE_BY_ID.get(f.id);
+    if (!simple) continue;
+    shared++;
+    assert.deepEqual([f.kcal, f.protein, f.fat, f.carbs, f.fiber ?? 0], [simple.kcal, simple.protein, simple.fat, simple.carbs, simple.fiber ?? 0], `${f.id} matches the simplified database`);
+  }
+  assert.ok(shared > 10, `enough overlap to pin the values: ${shared}`);
   for (const f of STAPLES) assert.ok(Math.abs(f.protein * 4 + f.carbs * 4 + f.fat * 9 - f.kcal) < f.kcal * 0.35 + 15, `${f.name}: macros and calories agree`);
   const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
   assert.equal(src.split("role: m.role, foodId: m.foodId").length - 1, 3, "one food, the whole day and the automatic fill");

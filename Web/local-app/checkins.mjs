@@ -8,19 +8,38 @@
 //    (adviceFor). Conditions alter the day by tier: mild trims further and caps intensity, moderate makes it light work
 //    only (zone 2, mobility, easy technique), severe recommends rest with only very light movement left in. That day
 //    only: the saved program and mesocycle are never rewritten.
-//  - AFTER: how hard it felt, any pain (and where), energy left, and what the player wants next time.
+//  - AFTER: how hard it felt, any pain (and where) and energy left. There is no "next time" question:
+//    progression is the backend's call from the effort answer (brutal trims, easy pushes).
 // Both are saved on the session (`session.checkin = { pre, post }`), synced in the cloud save's sessionsMeta, and read back
 // here for the Progress card and the Program page notes (summarize, flags).
 import { PAIN_AREAS } from "./pain-rules.mjs";
+import { musclesOf } from "./smart-planner.mjs";
 
 export const ENERGY = [[1, "😴", "Wiped"], [2, "🥱", "Low"], [3, "😐", "OK"], [4, "🙂", "Good"], [5, "⚡", "Great"]];
 export const SLEEP = [["lt5", "Under 5 h"], ["5-6", "5 to 6 h"], ["7-8", "7 to 8 h"], ["9+", "9 h or more"]];
 export const SORE = [["none", "Feeling fresh"], ["muscles", "Muscles sore"], ["joints", "Joints sore"]];
+/** Muscle groups the pre-workout check-in offers when muscles (not joints) are sore. Exactly the catalog's muscle keys. */
+export const MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+/** Muscles trained hard in the last `days` days: any completed set at 2 or fewer reps in reserve
+ *  (or RPE 9+), outside recovery sessions. Tenderness reported two days later usually starts here,
+ *  so the day's lifts ease off even when the check-in says fresh. */
+export function recentlyHardMuscles(sessions, { now = Date.now(), days = 3 } = {}) {
+  const out = new Set(), since = now - days * 864e5;
+  for (const s of sessions || []) {
+    if (!s || s.programName === "Recovery Session") continue;
+    if (new Date(s.date).getTime() < since) continue;
+    for (const e of s.exercises || []) {
+      const hard = (e.sets || []).some(x => x?.completed && ((x.rir != null && x.rir <= 2) || (x.rpe != null && x.rpe >= 9)));
+      if (!hard) continue;
+      for (const m of musclesOf(e.baseName || e.name)) out.add(m);
+    }
+  }
+  return [...out];
+}
 export const STRESS = [["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 export const EFFORT = [["easy", "Easy"], ["right", "About right"], ["hard", "Hard"], ["brutal", "Brutal"]];
 export const PAIN = [["none", "No pain"], ["mild", "Mild ache"], ["sharp", "Sharp pain"]];
 export const AFTER = [[1, "Drained"], [3, "OK"], [5, "Great"]];
-export const NEXT = [["easier", "Easier"], ["same", "The same"], ["harder", "Harder"]];
 export const AREAS = PAIN_AREAS;
 /**
  * "Anything going on today?" (7.65.0). Daniel: "select headache migraine dizzy sleepy sick and a variety of sick
@@ -64,6 +83,7 @@ export function normalizePre(x) {
   if (has(SLEEP, x.sleep)) out.sleep = x.sleep;
   if (has(SORE, x.sore)) out.sore = x.sore;
   if (out.sore === "joints") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
+  if (out.sore === "muscles") { const a = [...new Set((Array.isArray(x.areas) ? x.areas : []).filter(a => MUSCLES.includes(a)))].slice(0, 4); if (a.length) out.areas = a; }
   if (has(STRESS, x.stress)) out.stress = x.stress;
   const conditions = conditionsOf(x.conditions);
   if (conditions.length) out.conditions = conditions;
@@ -79,7 +99,6 @@ export function normalizePost(x) {
   if (has(PAIN, x.pain)) out.pain = x.pain;
   if (out.pain && out.pain !== "none") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
   if (Number.isInteger(x.energy) && AFTER.some(a => a[0] === x.energy)) out.energy = x.energy;
-  if (has(NEXT, x.next)) out.next = x.next;
   if (typeof x.note === "string" && x.note.trim()) out.note = x.note.trim().slice(0, 200);
   return Object.keys(out).length ? out : null;
 }
@@ -232,19 +251,19 @@ function readinessAdvice(pre) {
 }
 
 /**
- * What the player asked for after their last workout, applied once to the next programmed workout (7.30.0; before this the answers
- * only produced notes). "Next time: easier", or a workout that felt brutal → loads 5% lighter and one more rep in reserve.
- * "Next time: harder" after a workout that was not already hard → loads 2.5% heavier and one rep closer to failure (never closer than
- * `floorRir`). "The same" changes nothing. Returns { id, factor, rirAdd, text } or null. `used` is the session already acted on.
+ * The backend's progression call from the last workout's effort answer, applied once to the next programmed
+ * workout. Brutal → loads 5% lighter and one more rep in reserve. Easy → loads 2.5% heavier and one rep closer
+ * to failure (never closer than `floorRir`). Anything in between changes nothing.
+ * Returns { id, factor, rirAdd, text } or null. `used` is the session already acted on.
  */
 export function nextAdvice(sessions, { now = Date.now(), used = null } = {}) {
-  const last = withCheckin(sessions).find(s => s.checkin.post && (s.checkin.post.next || s.checkin.post.effort));
+  const last = withCheckin(sessions).find(s => s.checkin.post?.effort);
   if (!last || last.id === used || now - new Date(last.date).getTime() > 10 * 864e5) return null;
-  const { next, effort } = last.checkin.post;
-  if (next === "easier" || effort === "brutal")
-    return { id: last.id, factor: 0.95, rirAdd: 1, text: next === "easier" ? "You asked for an easier one after last time: loads start 5% lighter and every set should end with one more rep in reserve." : "Last workout felt brutal: loads start 5% lighter today and every set should end with one more rep in reserve." };
-  if (next === "harder" && effort !== "hard")
-    return { id: last.id, factor: 1.025, rirAdd: -1, text: "You asked for a harder one after last time: loads start 2.5% heavier and each set can finish one rep closer to failure. Back off if form slips." };
+  const { effort } = last.checkin.post;
+  if (effort === "brutal")
+    return { id: last.id, factor: 0.95, rirAdd: 1, text: "Last workout felt brutal: loads start 5% lighter today and every set should end with one more rep in reserve." };
+  if (effort === "easy")
+    return { id: last.id, factor: 1.025, rirAdd: -1, text: "Last one felt easy: loads start 2.5% heavier and each set can finish one rep closer to failure. Back off if form slips." };
   return null;
 }
 /** Two or more trims at once: the most cautious of each (lowest load, most reps in reserve). One trim alone comes back as it is. */
@@ -267,13 +286,23 @@ export function summarize(sessions, { now = Date.now(), days = 28 } = {}) {
     const set = new Set([...(s.checkin.pre?.areas || []), ...(s.checkin.post?.pain && s.checkin.post.pain !== "none" ? s.checkin.post.areas || [] : [])]);
     for (const a of set) areas[a] = (areas[a] || 0) + 1;
   }
-  const next = { easier: 0, same: 0, harder: 0 };
-  for (const s of list) if (s.checkin.post?.next) next[s.checkin.post.next]++;
   const rough = list.filter(s => conditionsOf(s.checkin.pre?.conditions).length).length;
   const e = avg(effort);
   return { n: list.length, readiness: ready.length ? Math.round(avg(ready)) : null, readinessSeries: list.slice(0, 12).reverse().map(s => readiness(s.checkin.pre)),
     effort: e, effortLabel: e == null ? null : EFFORT[Math.min(3, Math.max(0, Math.round(e) - 1))][1], energyAfter: energy.length ? Math.round(avg(energy) * 10) / 10 : null,
-    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })), next, rough };
+    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })), rough };
+}
+/** Newest check-in session id, so a deload offer is only shown once per rough streak. */
+export const deloadHead = sessions => withCheckin(sessions)[0]?.id || null;
+/** Early-deload trigger: the last three check-in workouts in a row went poorly —
+ *  all rated hard/brutal, or all started run down (readiness under 50) — and none
+ *  is older than the last automatic deload. Returns "hard"|"tired"|null. */
+export function deloadDue(sessions, since = 0) {
+  const list = withCheckin(sessions).filter(s => new Date(s.date).getTime() > since).slice(0, 3);
+  if (list.length < 3) return null;
+  if (list.every(s => ["hard", "brutal"].includes(s.checkin.post?.effort))) return "hard";
+  if (list.every(s => (readiness(s.checkin.pre) ?? 100) < 50)) return "tired";
+  return null;
 }
 /** Plain-words notes for the Program page from the most recent check-ins. Each: { id, tone: "warn"|"info", text }. */
 export function flags(sessions) {
@@ -311,7 +340,6 @@ export function describe(c) {
     if (p.effort) bits.push(`felt ${lab(EFFORT, p.effort).toLowerCase()}`);
     if (p.pain) bits.push(p.pain === "none" ? "no pain" : `${lab(PAIN, p.pain).toLowerCase()}${p.areas?.length ? ` (${p.areas.join(", ").toLowerCase()})` : ""}`);
     if (p.energy) bits.push(`energy after: ${lab(AFTER, p.energy).toLowerCase()}`);
-    if (p.next) bits.push(`next time: ${lab(NEXT, p.next).toLowerCase()}`);
     out.push(`After: ${bits.join(", ")}.${p.note ? ` “${p.note}”` : ""}`);
   }
   return out;
@@ -351,7 +379,7 @@ const appendNote = (e, msg) => { if (msg && !String(e.coachNote || "").includes(
  * percentage multiplier across all weights. Decides per exercise what to keep, reduce in volume (sets),
  * strip of failure intensifiers, step down discretely (owned weights only), or skip for today.
  */
-export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null } = {}) {
+export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null, sessions = [], recoveryDays = 3, now = Date.now() } = {}) {
   const list = Array.isArray(exercises) ? exercises : [];
   const res = { skipped: [], trimmedSets: [], trimmedCardio: [], heldWeight: [], steppedDown: [], strippedIntensifiers: [], keptUntouched: 0, summary: "" };
   if (!pre && !advice) return res;
@@ -363,12 +391,14 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
   const sleep = pre?.sleep ?? null;
   const sore = pre?.sore ?? "none";
   const soreAreas = Array.isArray(pre?.areas) && sore === "joints" ? pre.areas : [];
+  const soreMusclesHit = Array.isArray(pre?.areas) && sore === "muscles" ? pre.areas : [];
+  const memHard = recentlyHardMuscles(sessions, { now, days: recoveryDays });
   const highStress = pre?.stress === "high";
   const tired = (energy != null && energy <= 2) || sleep === "lt5" || sleep === "5-6" || (score != null && score < 70);
   const wiped = (energy === 1 && sleep === "lt5") || (score != null && score < 30);
   const soreMuscles = sore === "muscles";
   const mode = adv.mode || null;
-  const needEase = !!mode || tired || soreMuscles || highStress || soreAreas.length > 0;
+  const needEase = !!mode || tired || soreMuscles || highStress || soreAreas.length > 0 || memHard.length > 0;
   if (!needEase) { res.summary = adv.text || "Ready to go: train as planned."; return res; }
 
   const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
@@ -504,6 +534,11 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
     }
 
     const jointHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
+    // Tender from two days ago counts the same as a sore joint today: the muscle's lifts are protected, not repeated into.
+    const muscleHit = !jointHit && soreMusclesHit.length > 0 && musclesOf(name).some(m => soreMusclesHit.includes(m));
+    const hitNames = jointHit ? soreAreas : soreMusclesHit;
+    // No report needed: a muscle hammered in the last few days eases off on its own (never skipped, just eased).
+    const memHit = !jointHit && !muscleHit && musclesOf(name).some(m => memHard.includes(m));
     if (isHardCardio(kind)) {
       if (jointHit || tired || wiped || (highStress && kind === "metcon")) {
         skipEx(e, jointHit ? `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.` : `Skipped today (${whyLabel}): saves recovery for your main lifts.`);
@@ -515,9 +550,10 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
 
     if (kind !== "lift") { res.keptUntouched++; continue; }
 
-    if (jointHit) {
+    if (jointHit || muscleHit || memHit) {
+      const why = (jointHit || muscleHit) ? `protects your sore ${hitNames.join(" and ").toLowerCase()}` : "hit hard in the last few days";
       if (energy === 1 || wiped) {
-        skipEx(e, `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.`);
+        skipEx(e, `Skipped today: ${why}.`);
       } else {
         if (e.protocol === "myo" || e.protocol === "restpause") { delete e.protocol; res.strippedIntensifiers.push(e.name); }
         const cut = dropOneSet(e);
@@ -527,7 +563,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
           if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
         }
         addRir(e, 2, 3);
-        const bits = [`protects sore ${soreAreas.join("/").toLowerCase()}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
+        const bits = [`${(jointHit || muscleHit) ? `protects sore ${hitNames.join("/").toLowerCase()}` : "hit hard recently"}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
         appendNote(e, `Adjusted (${bits[0]}): ${bits.slice(1).join(", ")}.`);
         if (cut) res.trimmedSets.push(e.name);
         if (moved) res.steppedDown.push(e.name); else res.heldWeight.push(e.name);
@@ -540,6 +576,8 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
       continue;
     }
 
+    // Named sore muscles spare everything that does not use them: only whole-body soreness (no areas picked) trims the day.
+    if (!tired && !highStress && !mode && soreMusclesHit.length) { res.keptUntouched++; continue; }
     // No sore joint hit and not sick/severe: hold owned working weights and manage fatigue strategically via sets, intensifiers, RIR, and rest.
     snapIfUnowned(e);
     const changes = [];

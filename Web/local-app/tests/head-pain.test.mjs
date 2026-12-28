@@ -43,10 +43,10 @@ test("head pain never stops one exercise: it is not caused by the lift it was lo
   assert.equal(PR.restrictionsByKey([ev(9, 1, "Knee")], NOW)["leg curls"].level, "stop", "knee pain on the same lift still stops it");
 });
 
-test("head pain that is severe, or twice moderate in four weeks, is a stop-level area", () => {
+test("head pain never becomes a stop-level area: it is a same-day headache, not a programming change", () => {
   const ev = (severity, daysAgo) => ({ id: `h${severity}${daysAgo}`, exercise: "Back Squats", key: "back squats", area: "Head", severity, timing: "during", at: NOW - daysAgo * DAY });
-  assert.deepEqual(PR.stopAreas([ev(8, 2)], NOW), ["Head"]);
-  assert.deepEqual(PR.stopAreas([ev(5, 2), ev(4, 9)], NOW), ["Head"]);
+  assert.deepEqual(PR.stopAreas([ev(8, 2)], NOW), [], "even severe head pain stays out of future routing");
+  assert.deepEqual(PR.stopAreas([ev(5, 2), ev(4, 9)], NOW), [], "repeated head pain stays out of future routing");
   assert.deepEqual(PR.stopAreas([ev(5, 2)], NOW), [], "one moderate entry is only a note");
 });
 
@@ -61,16 +61,14 @@ test("a Head injury keeps out heavy barbell lifts, upside-down moves and jolting
   for (const n of ["Goblet Squats", "Dumbbell Bench Press", "Leg Curls", "Lateral Raises", "Sliding Leg Curls", "Dead Bug", "Zone 2 Cardio (Rower)", "Dumbbell Romanian Deadlifts"]) assert.ok(!PG.injuryFlags(n).includes("Head"), n);
 });
 
-test("logging serious head pain, with no injury ticked, routes the program around those moves; they return after four weeks", () => {
+test("logging serious head pain, with no injury ticked, leaves future programming alone", () => {
   const { store, id, t, answers } = fresh();
   const before = build(t, answers);
   assert.ok(headMoves(before).length > 0, "the plain program has heavy barbell work");
   L.logPain(store, id, { exercise: "Back Squats", severity: 8, area: "Head", at: NOW - DAY }, NOW);
   const after = build(t, answers);
-  assert.deepEqual(headMoves(after), [], "heavy straining moves are out");
+  assert.deepEqual(headMoves(after).sort(), headMoves(before).sort(), "heavy moves stay: a headache is circumstantial to the day");
   assert.ok(lifts(after).length >= 6, "the program still has plenty of lifts");
-  assert.equal(PM.refreshPainExpiry(t, (NOW + 30 * DAY) * 1000), true);
-  assert.ok(headMoves(t.customProgram).length > 0, "they are back once the four weeks are over");
 });
 
 test("head pain logged in a workout touches only the moves that can set one off, never an innocent lift", () => {
@@ -84,14 +82,14 @@ test("head pain logged in a workout touches only the moves that can set one off,
   assert.ok(PS.planPainChanges(exercises, 0, "Knee", { flagsOf: PG.injuryFlags }).some(p => p.ei === 0), "other areas still stop the exercise it was logged on");
 });
 
-test("the pain plan for the head: its own tips, its own red flags, and no 'lifts that load your head'", () => {
+test("the pain plan for the head: its own tips, its own red flags, and no future routing", () => {
   const plan = PP.painPlan({ area: "Head", events: [{ id: "x1", exercise: "Back Squats", key: "back squats", area: "Head", severity: 8, timing: "during", at: NOW - DAY }], injuries: [], now: NOW });
-  assert.equal(plan.level, "stop");
+  assert.equal(plan.level, "watch", "head pain stays day-level: no stop, no future routing");
   assert.match(plan.avoid, /hold your breath/);
   assert.ok(plan.redFlags.some(f => /worst of your life/.test(f)), "the emergency signs are listed");
   assert.ok(plan.redFlags.some(f => /fever/.test(f)));
-  assert.ok(plan.appDid.some(l => /Heavy straining lifts, upside-down moves/.test(l)));
-  assert.ok(!plan.appDid.some(l => /loads your head/.test(l)));
+  assert.ok(plan.appDid.some(l => /future programming stays as written/.test(l)));
+  assert.ok(!plan.appDid.some(l => /loads your head|routed around/.test(l)));
   assert.match(plan.comeBack.join(" "), /aura|headache/);
   assert.ok(PP.painPlan({ area: "Knee", events: [], injuries: [], now: NOW }).comeBack.join(" ").includes("half your usual weight"), "other areas keep the general steps");
 });

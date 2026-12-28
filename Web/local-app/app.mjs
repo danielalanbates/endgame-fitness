@@ -19,7 +19,7 @@ import * as AV from "./avatar.mjs";
 import { fmtWeight, sessionHeadline } from "./tools.mjs";
 import { sessionDetail as cardioDetail } from "./cardio-log.mjs"; // "35 min · 11:17 /mi · 142 bpm" under a cardio session (7.61.0)
 import { questsView, achievementsView, latestAchievement, achievementCard, playerProfile, unlockedBadges, sleepQuestCard } from "./views-game.mjs";
-import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor } from "./views-train.mjs";
+import { workoutsView, progressView, toolsView, trainSheets, startScheduled, plansFor, resumeScroll } from "./views-train.mjs";
 import { todayModel, todayCardHtml } from "./today-card.mjs"; // Home's Today card: today's workout and one Start button (8.15.0)
 import { countdownModel, endgameCardHtml } from "./endgame-countdown.mjs"; // Home's countdown notice toward the player's goal ("endgame")
 import { goalStanding } from "./athlete-percentiles.mjs"; // Saved historical athlete percentile benchmarks
@@ -51,8 +51,8 @@ const SIDE_SUB = {};
 export const TABS = [
   ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workouts", "dumbbell", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"],
-  ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Community", "Community", "people", "var(--accent)"],
-  ["quests", "Quests", "Quests", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
+  ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Arena", "Arena", "arena", "var(--accent)"],
+  ["quests", "Trials", "Trials", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
   ["equipment", "Equipment", "Equipment", "barbell", "var(--accent)"],
   ["tools", "Tools", "Tools", "stopwatch", "var(--accent)"], ["settings", "Settings", "Settings", "gear", "var(--accent)"],
 ];
@@ -68,14 +68,14 @@ if (typeof Image !== "undefined" && typeof document !== "undefined") {
 }
 export const PHONE_GROUPS = [
   ["home", "Home", DRAGON_TAB, "var(--accent)", ["dashboard"]],
-  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "goals", "coach", "tools"]],
-  ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition", "progress", "quests", "achievements"]],
-  ["community", "Community", "people", "var(--accent)", ["community"]],
+  ["train", "Train", "dumbbell", "var(--accent)", ["workouts", "programs", "progress", "goals", "coach", "tools"]],
+  ["nutrition", "Nutrition", "plate", "var(--accent)", ["nutrition"]],
+  ["community", "Arena", "arena", "var(--accent)", ["community", "quests", "achievements"]],
   ["settings", "Settings", "gear", "var(--accent)", ["settings", "equipment"]],
 ];
 const groupOf = tab => PHONE_GROUPS.find(g => g[4].includes(tab)) || PHONE_GROUPS[0];
 const groupLast = {};
-const TAB_ALIASES = { mesocycle: "programs", program: "programs" };
+const TAB_ALIASES = { mesocycle: "programs", program: "programs", arena: "community" };
 
 export const AVATAR_MAX_KB = 50;
 /** Player picture: the Google picture (signed-in account's own player, see L.googlePictureFor) sits on top of the
@@ -353,7 +353,7 @@ function dashboardView() {
   ${!t.schedule.length ? hero("compass", "Build Your Program", "A few questions: priorities, schedule, equipment and injuries", "pfEdit") : ""}
   <div class="dash"><div class="dash-main">
   ${streakCard(t, streakState)}
-  <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Quests</h3><button class="btn link" data-act="tab" data-tab="quests">All quests</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up quests</p>`}</section>
+  <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Trials</h3><button class="btn link" data-act="tab" data-tab="quests">All trials</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up trials</p>`}</section>
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
   ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
   </div><div class="dash-side">
@@ -363,10 +363,10 @@ function dashboardView() {
   <div class="dash-sleep">${sleepQuestCard()}</div>
   <div class="dash-weight">${weeklyCheckinCard()}${weightCard()}</div>
   ${(la => la ? `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Latest Achievement</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div>${achievementCard(la.a, la.at)}</section>` : `<section class="card dash-ach"><div class="row-between"><h3>${I("medal")} Achievements</h3><button class="btn link" data-act="tab" data-tab="achievements">See all</button></div><p class="muted">Finish your first workout to unlock First Blood.</p></section>`)(latestAchievement(g))}
-  <section class="card soft dash-comm"><h3>Community</h3><div class="lvl-row">
+  <section class="card soft dash-comm"><h3>${I("arena")} Arena</h3><div class="lvl-row">
     <div class="lvl-ring" style="--p:${p ? Math.round(xpNow / Math.max(1, xpNeed) * 100) : 0}"><b>${p ? g.level : "–"}</b></div>
     <div class="lvl-info">${p ? `<b>${esc(g.title || R.rankBand(g.level))}</b><div class="meter"><i style="width:${Math.min(100, Math.round(xpNow / Math.max(1, xpNeed) * 100))}%"></i></div><small>${fmt(xpNow)} of ${fmt(xpNeed)} XP to level ${g.level + 1}</small>` : `<small>Pick a player to earn XP</small>`}</div>
-  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("people")} Friends and leaderboard</button></div></section>
+  </div><div class="friends-strip">${store.players.filter(x => x.id !== p?.id).slice(0, 6).map(x => `<button class="av-btn" data-act="viewPlayer" data-id="${x.id}" aria-label="See progress for ${esc(x.name)}">${badge(x, 32)}</button>`).join("")}<button class="btn link" data-act="tab" data-tab="community">${I("arena")} Arena: friends, quests &amp; leaderboard</button></div></section>
   </div></div>
   </div>`;
 }
@@ -621,6 +621,7 @@ export function resumeBar(t = safeT()) {
 }
 function paint() {
   const root = document.getElementById("app");
+  if (!root) return;
   // The launch screen (a plain "loading" line, no logo: the dragon never flashes while the app starts) never changes once
   // shown. Background calls that finish meanwhile all call render(); leave it as it is until the stage moves on.
   if (ui.stage === "start" && ui.paintedStage === ui.stage && root.firstElementChild) return;
@@ -660,7 +661,7 @@ Object.assign(actions, {
   },
   async retryRestore() { authPromise = null; ui.authChecked = false; ui.stage = "start"; render(); await checkAuth(); route(); },
   skipRestore() { ui.restoreFailed = false; route(); },
-  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); },
+  tab(el) { ui.tab = TAB_ALIASES[el.dataset.tab] || el.dataset.tab; ui.sheet = null; render(); if (ui.tab === "workouts" && T().active) resumeScroll(); else { document.getElementById("content")?.scrollTo(0, 0); window.scrollTo(0, 0); } },
   reloadApp() { location.reload(); },
   async installApp() { const r = await NV.promptInstall(); if (r === "accepted") note("Endgame Fitness is going on your home screen."); render(); },
   dismissUpdate() { ui.updateDismissed = true; render(); },
@@ -707,7 +708,7 @@ Object.assign(actions, {
     list.has(w) ? list.delete(w) : list.add(w);
     o.dbMissing = [...list].sort((a, b) => a - b); render();
   },
-  obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
+  obExperience(el) { const o = ob(); o.trainingYears = Number(el.dataset.v) || 0; o.experience = PM.levelFor(o.trainingYears); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },
   obRehab() { const o = ob(); o.injured = o.injured ? null : newIntake(null); render(); },
@@ -777,11 +778,12 @@ Object.assign(actions, {
     }
     persist(); closeSheet(); note(v ? `Logged: ${FL.formatFatigue(e.fatigue, e.limiter)}. Future workouts will adapt from this.` : "Cleared.");
   },
+  painSet(el) { if (ui.sheet?.name !== "logPain") return; const v = el.dataset.v; ui.sheet.set = ui.sheet.set != null && String(ui.sheet.set) === String(v) ? undefined : v; render(); },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
     // In a workout the player says what happens today: carry on, stop this exercise, or stop it and route around the area (pain-skip.mjs).
     const today = Number.isInteger(ei) && !!T().active ? document.querySelector('[name="painToday"]:checked')?.value || "keep" : "keep";
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: val("painSet") || null, note: val("painNote") }); }
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: ui.sheet?.set ?? null, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
     const acc = PM.accommodatePain(T(), Date.now());
     const changes = today === "route" ? actions.painInWorkout?.(ei, area) || "" : today === "stop" ? actions.painStopHere?.(ei) || "" : "";
@@ -1053,7 +1055,7 @@ function boot() {
   render();
   afterLaunch(); // no splash screen: go straight to sign-in, the player picker or the app
 }
-if (typeof document !== "undefined") boot();
+if (typeof document !== "undefined" && document.getElementById?.("app")) boot();
 
 /** Shrinks a chosen photo to a 128 × 128 JPEG data URL; rejects it if it is still over AVATAR_MAX_KB. */
 export async function shrinkAvatar(file) {

@@ -28,6 +28,15 @@ test("ticked dumbbells cap a swapped-in lift, and the extra effort becomes reps 
   assert.match(rx.note, /Your heaviest is 50 lb: do \d+ reps and take 3 seconds to lower each one\./);
 });
 
+test("runaway reps stop at 30: a set that already grew past the cap is pulled back, and the note matches the rows", () => {
+  const p = prog({ equipment: "Full Gym", gear: ["dumbbell", "bench"], weights: { dumbbell: [10, 20, 30, 40, 45] }, weightsUnit: "lb" });
+  const rx = PM.prescribeSets(ex(), p, null, { sessions: [arnold(60, 31)], unit: "lb" });
+  assert.equal(top(rx), 45, "never heavier than the heaviest pair");
+  assert.ok(rx.sets.every(s => s.reps <= 30), `reps capped at 30: ${rx.sets.map(s => s.reps)}`);
+  const most = Math.max(...rx.sets.map(s => s.reps));
+  assert.match(rx.note, new RegExp(`Your heaviest is 45 lb: do ${most} reps and take 3 seconds to lower each one\\.`));
+});
+
 test("at home with nothing ticked, the usual home set (to 50 lb) is assumed", () => {
   const a = PG.normalizeAnswers({ equipment: "Home Gym" });
   assert.equal(PM.heaviestOwned("dumbbell", a), 50);

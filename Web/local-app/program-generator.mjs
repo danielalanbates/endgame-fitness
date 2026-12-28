@@ -135,6 +135,17 @@ export function orderFromPercents(percents, tieOrder = PRIORITY_IDS) {
   const idx = id => { const i = tieOrder.indexOf(id); return i < 0 ? 99 : i; };
   return [...PRIORITY_IDS].sort((a, b) => p[b] - p[a] || idx(a) - idx(b));
 }
+/** Goals the player deleted with the X in Set-my-own-mix, as valid ids. Never all seven: wiping the whole board is refused. */
+export function offList(a) {
+  const off = [...new Set(Array.isArray(a?.pctOff) ? a.pctOff : [])].filter(id => PRIORITY_IDS.includes(id));
+  return off.length >= PRIORITY_IDS.length ? [] : off;
+}
+/** A percentage map with removed goals forced to 0%, renormalized across whatever is left. */
+export function zeroOff(percents, off, fallbackOrder = PRIORITY_IDS) {
+  const gone = new Set((Array.isArray(off) ? off : []).filter(id => PRIORITY_IDS.includes(id)));
+  if (!gone.size || gone.size >= PRIORITY_IDS.length) return normalizePercents(percents, fallbackOrder);
+  return normalizePercents(Object.fromEntries(PRIORITY_IDS.map(id => [id, gone.has(id) ? 0 : Number(percents?.[id]) || 0])), fallbackOrder.filter(id => !gone.has(id)));
+}
 /** Adjust one priority slider to `newVal` while honoring locked sliders and rebalancing the rest to exactly 100%. */
 export function rebalancePercents(current, changedKey, newVal, lockedKeys = []) {
   if (!PRIORITY_IDS.includes(changedKey)) return normalizePercents(current);
@@ -221,7 +232,7 @@ export const EXTRA_FLAGS = (() => {
   const CHEST_STAYS = new Set(["Barbell Curls", "Dumbbell Curls", "Hammer Curls", "Cable Curls", "Band Curls",
     "Cable Pushdowns", "Band Pushdowns", "Lateral Raises", "Cable Lateral Raises", "Band Lateral Raises",
     "Face Pulls", "Band Face Pulls", "Rear Delt Flyes", "Reverse Snow Angels", "Prone Y-T-W Raises",
-    "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Leg Curls", "Leg Extensions",
+    "Stair Calf Raises", "Single-Leg Stair Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Leg Curls", "Leg Extensions",
     "Glute Bridges", "Single-Leg Glute Bridges", "Dead Bug", "Bird Dog", "Grip Trainer Squeezes"]);
   const t = {
     Wrist: ["Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Pike Push-ups", "Incline Pike Push-ups", "Front Squats", "Barbell Curls", "Skull Crushers", "Ab Wheel Rollouts", "Plank", "Side Plank",
@@ -229,7 +240,7 @@ export const EXTRA_FLAGS = (() => {
     Shoulder: ["Hanging Knee Raises", "Toes-to-Bar"], // hanging from a bar hangs from the shoulder
     Elbow: ["Skull Crushers", "Overhead Dumbbell Extensions", "Weighted Dips", "Diamond Push-ups", "Barbell Curls", "Chin-ups", "Weighted Pull-ups"],
     Neck: ["Back Squats", "Barbell Box Squats", "Overhead Press", "Pike Push-ups", "Incline Pike Push-ups"],
-    Ankle: ["Standing Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Walking Lunges", "Reverse Lunges", "Bulgarian Split Squats", "Split Squats", "Pistol Squats", "Step-ups"],
+    Ankle: ["Standing Calf Raises", "Stair Calf Raises", "Single-Leg Stair Calf Raises", "Dumbbell Calf Raises", "Single-Leg Calf Raises", "Walking Lunges", "Reverse Lunges", "Bulgarian Split Squats", "Split Squats", "Pistol Squats", "Step-ups"],
     Hip: ["Pistol Squats", "Bulgarian Split Squats", "Deadlifts", "Kettlebell Swings", "Front Squats", "Walking Lunges"],
     Abdomen: ABD_LIFTS,
     Chest: SP.CATALOG.filter(m => !CHEST_STAYS.has(m.name)).map(m => m.name),
@@ -240,7 +251,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], priorityPercents: null, priorityUi: "tiers", focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], priorityPercents: null, priorityUi: "tiers", pctOff: [], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -255,12 +266,19 @@ export function normalizeAnswers(a = {}) {
   // Saves from before 7.63.0 have no mode: they read as "goal", and their own ranking is the one they had with no goal, so
   // every existing program builds exactly as before.
   o.priorityMode = a.priorityMode === "custom" ? "custom" : "goal";
-  o.priorityUi = a.priorityUi === "sliders" ? "sliders" : "tiers";
+  o.priorityUi = ["sliders", "rank"].includes(a.priorityUi) ? a.priorityUi : "tiers";
   // customPriorities only remembers the player's own ranking while a goal sets the order, so switching to custom brings it back
   // (goals.mjs setPriorityMode). Without a goal, `priorities` itself is the player's ranking, as it always was.
   o.customPriorities = Array.isArray(a.customPriorities) ? rank(a.customPriorities) : [...PRIORITY_IDS];
   o.customPriorityPercents = a.customPriorityPercents && typeof a.customPriorityPercents === "object" ? normalizePercents(a.customPriorityPercents, o.customPriorities) : null;
   o.priorityPercents = a.priorityPercents && typeof a.priorityPercents === "object" ? normalizePercents(a.priorityPercents, o.priorities) : null;
+  // Goals deleted with the X in Set-my-own-mix: kept as a list, forced to 0% wherever percents normalize.
+  o.pctOff = [...new Set(Array.isArray(a.pctOff) ? a.pctOff : [])].filter(id => PRIORITY_IDS.includes(id));
+  if (o.pctOff.length >= PRIORITY_IDS.length) o.pctOff = [];
+  if (o.pctOff.length) {
+    o.customPriorityPercents = o.customPriorityPercents && zeroOff(o.customPriorityPercents, o.pctOff, o.customPriorities);
+    o.priorityPercents = o.priorityPercents && zeroOff(o.priorityPercents, o.pctOff, o.priorities);
+  }
   o.styles = [...new Set((Array.isArray(a.styles) ? a.styles : []).filter(id => STYLE_IDS.includes(id)))];
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
@@ -354,7 +372,7 @@ export function mainCeiling(a) {
   const floor = Math.max(Math.min(cap, 30), Math.round(cap * share));
   return clamp(cap - sum(extrasReserve(a, cap - floor)), Math.min(20, cap), 120);
 }
-const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Expert: 110 };
+const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Veteran: 110 };
 const MAIN_SHARE = { muscle: 0.75, strength: 0.75, sport: 0.65, longevity: 0.6, fatloss: 0.6, conditioning: 0.5, mobility: 0.5 };
 const sum = xs => xs.reduce((s, x) => s + x, 0);
 /** Minimum minutes reserved for the busiest day's extra sessions, within `room` minutes. */
@@ -370,7 +388,7 @@ function extrasReserve(a, room) {
 /** Main-session minutes that fit the work: experience sets the volume per session; fewer days pack more into each. */
 export function autoSessionLength(a) {
   const exp = experienceFor(yearsOf(a));
-  let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Expert: 75 }[exp];
+  let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Veteran: 75 }[exp];
   if (a.daysPerWeek <= 3) m += 15; else if (a.daysPerWeek >= 6) m -= 10;
   if (Number(a.age) >= 55) m -= 5;
   return clamp(m, 30, 90);
@@ -389,10 +407,10 @@ export function priorityWeights(order, percents = null) {
   return Object.fromEntries(ids.map((id, i) => [id, raw[i] / sum]));
 }
 export function experienceFor(years) {
-  return years < 1 ? "Beginner" : years < 3 ? "Intermediate" : years < 6 ? "Advanced" : "Expert";
+  return years < 1 ? "Beginner" : years < 3 ? "Intermediate" : years < 6 ? "Advanced" : "Veteran";
 }
 /** Years of training each pursuit-goal level stands for (Beginner / Intermediate / Advanced / Competitor → 0 / 1 / 3 / 6). */
-export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 6 };
+export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 10 };
 /** The years of training the program is built for. A pursuit goal's level decides it automatically: players start at
  *  level 1 and earn each level by meeting its benchmarks (a level-up reaches the program at the next mesocycle, so
  *  `programLevel` holds the level the program was built at until then); the level IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no
@@ -1073,6 +1091,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     // The second sessions add cardio, so the goal's gaps are measured again with them in.
     if (a.pursuitGoal) program.audit.deficiencies = [...program.audit.deficiencies.filter(x => !x.startsWith("Goal:")), ...goalGaps(program)];
   }
+  capVeteranFrequency(program); // last: veterans keep two hard days a muscle, the rest turns light
   settleTrail(program);
   return program;
 }
@@ -1115,7 +1134,7 @@ export function reclaim(program, { force = false } = {}) {
   const left = d => Math.min(a.dailyMinutes - others(d), SESSION_MAX_MINUTES);
   fitVolume(program, { roomOf: d => (main(d) ? left(d) : minutesOf(d)), force, floorsOnly: !["maxTime", "allOut", "maxTraining"].includes(a.intensity) });
   if (shape() === before) return false;
-  tidy(program); capDays(program); regulateRepeats(program); clearHeld(days, heldAreas(a), ctx); consolidate(program, d => (main(d) ? left(d) : minutesOf(d))); tidyDays(days.filter(main), ctx);
+  tidy(program); capDays(program); regulateRepeats(program); capVeteranFrequency(program); clearHeld(days, heldAreas(a), ctx); consolidate(program, d => (main(d) ? left(d) : minutesOf(d))); tidyDays(days.filter(main), ctx);
   // An accessory session whose lifts all went back into the main session is not left behind as an empty block.
   for (let i = days.length - 1; i >= 0; i--) if (days[i].kind === "accessory" && !days[i].items.some(it => it.kind === "lift")) { for (const g of groups) { const k = g.indexOf(days[i]); if (k >= 0) g.splice(k, 1); } days.splice(i, 1); }
   // The main session's cap is what the rest of the day leaves it, so later weeks of the block stay inside the limit too.
@@ -2105,6 +2124,26 @@ const mobilityMinutes = w => Math.round(clamp(w.mobility * 25, 5, 12));
 
 /** Joint-limit options carried in the saved config (old saves: no joint care unless the answers say so). */
 export const jointOpts = cfg => ({ jointCare: !!cfg.jointCare, strengthFirst: !!cfg.strengthFirst });
+/**
+ * Veterans (10+ years) train a muscle hard twice a week at most: the two biggest days stay hard and any
+ * further day for that muscle turns into light pump work (halved sets). Fewer hammerings, more intensity
+ * where it counts — tenderness two days later stops being scheduled in.
+ */
+export function capVeteranFrequency(program) {
+  if ((program.answers?.trainingYears ?? 0) < 10) return program;
+  for (const g of SP.MAJOR_GROUPS) {
+    const days = program.days
+      .filter(d => d.items.some(it => it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5))
+      .map(d => ({ d, sets: d.items.filter(it => it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5).reduce((n, it) => n + (it.sets || 0), 0) }))
+      .sort((a, b) => b.sets - a.sets);
+    for (const { d } of days.slice(2)) {
+      for (const it of d.items) {
+        if (it.kind === "lift" && (it.muscles?.[g] || 0) >= 0.5 && (it.sets || 0) > 2) it.sets = 2; // light pump work, not a hammering
+      }
+    }
+  }
+  return program;
+}
 /**
  * Final pass: any exercise over its weekly joint limit (or an isolation pattern over the joint-care limit) is swapped,
  * on its later days, for the lowest-stress alternative of the same pattern the player can do; with no alternative an

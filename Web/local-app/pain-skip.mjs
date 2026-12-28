@@ -31,6 +31,9 @@ export const TODAY_CHOICES = Object.freeze(["keep", "stop", "route"]);
 export function todayDefault({ severity = 3, area = null, kind = null } = {}) {
   const sev = Number(severity) || 0;
   if (area === "Chest" || sev >= 7) return "route";
+  // Head pain is read as a same-day headache: route today's headache-trigger moves
+  // (heavy straining, upside down, jarring) instead of carrying on unchanged.
+  if (area === "Head") return "route";
   if (sev >= 4 || ((kind === "bone" || kind === "nerve") && sev >= 3)) return "stop";
   return "keep";
 }

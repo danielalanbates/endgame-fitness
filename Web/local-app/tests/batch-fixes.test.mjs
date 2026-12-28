@@ -54,7 +54,7 @@ test("the check-in card lives on Home, not Nutrition, with no water note", () =>
   assert.match(read("app.mjs"), /dash-sleep/);
 });
 
-test("sleep logging lives on Home with claim-under-Quests copy", () => {
+test("sleep logging lives on Home with claim-under-Trials copy", () => {
   assert.match(read("views-game.mjs"), /export function sleepQuestCard/);
   assert.doesNotMatch(read("views-nutrition.mjs"), /Sleep — daily quest/);
 });
@@ -68,7 +68,7 @@ test("no-goal food is chosen by the app, naming priorities and body fat", () => 
   assert.match(read("diet.mjs"), /Chosen by the app \(recommended\)/);
 });
 
-test("the consistency quest shows seven day-dots plus its row (rendered in the browser probe)", () => {
+test("the consistency trial shows seven day-dots plus its row (rendered in the browser probe)", () => {
   const src = read("views-game.mjs");
   assert.match(src, /export function weeklyQuests/);
   assert.match(src, /workouts_3/);

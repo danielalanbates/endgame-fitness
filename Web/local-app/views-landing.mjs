@@ -12,6 +12,7 @@ import * as GL from "./goals.mjs";
 import { GOAL_TREE } from "./goal-catalog.mjs";
 import * as L from "./local-game.mjs";
 import { demoSvg } from "./exercise-demos.mjs";
+import { dragonSprite, ACTIVITIES as DRAGON_ACTIVITIES } from "./dragon-sprites.mjs";
 import { thinking, thinkingHtml, STEPS as THINK, THINK_MS } from "./thinking.mjs";
 import * as S from "./share.mjs";
 
@@ -191,6 +192,19 @@ const STEPS = [
   ["dumbbell", "Train with a plan in hand", "Guided sets, rest timers, animated demos and swaps when a machine is taken. Rate the effort and the next session adjusts."],
   ["trophy", "Level up for real", "Hit your goal's benchmarks to earn the next level. XP, streaks, quests and friends keep the days adding up."],
 ];
+/** The splash page's dragon strip: one pixel dragon per training life, each switching the sample builder to its goals. */
+const DRAGONS = [
+  ["lift", "Strength", "strength", "Squat, deadlift, press. Powerlifting totals, Olympic weightlifting, strongman events: chase a number and beat it."],
+  ["run", "Running", "running", "First 5K to ultramarathon, sprints to hurdles. Goal times work out your paces."],
+  ["ride", "Endurance", "endurance", "Cycling, swimming, rowing and triathlon. Big engines, built patiently."],
+  ["fight", "Fight ready", "functional", "CrossFit, HYROX, boxing, martial arts, military and fire tests. Engine, skill and grit."],
+  ["stretch", "Move well", "mobility", "Mobility, yoga-like movement, longevity. Bend further, hurt less, train for decades."],
+  ["flex", "Look the part", "physique", "Build muscle, bodybuilding stage shape, fat loss that keeps the muscle."],
+];
+for (const [act, , cat] of DRAGONS) {
+  if (!DRAGON_ACTIVITIES.includes(act)) throw new Error(`landing: no ${act} dragon`);
+  if (!GOAL_TREE.some(c => c.id === cat)) throw new Error(`landing: no ${cat} goal category`);
+}
 const FEATURES = [
   ["book", `${EXERCISE_COUNT} exercises`, "Searchable by muscle and equipment, with step-by-step instructions."],
   ["person", "Animated demos", "The app's own figure shows how common moves are done."],
@@ -259,7 +273,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
     <div class="lp-links">${go("goals", "Goals")}${go("builder", "Sample weeks")}${go("app", "The app")}${go("how", "How it works")}${go("faq", "FAQ")}</div>
     <div class="lp-nav-cta"><a class="lp-signin" href="${google}">Sign in</a>${go("pick", "Start free", "lp-btn primary sm")}</div></div></nav>
   ${checking || error ? `<div class="lp-status" role="status">${checking ? `<span class="spinner"></span> Checking for your account…` : `<span class="error">Sign-in could not be completed. Please try again.</span>`}</div>` : ""}
-  ${S.pendingInvite() ? `<div class="lp-status lp-invite" role="status">${I("people")} A friend invited you to train together. Sign in, and their invite will be waiting under Community.</div>` : ""}
+  ${S.pendingInvite() ? `<div class="lp-status lp-invite" role="status">${I("arena")} A friend invited you to train together. Sign in, and their invite will be waiting in the Arena.</div>` : ""}
 
   <header class="lp-hero"><div class="lp-wrap lp-hero-grid">
     <div class="lp-hero-copy">
@@ -274,6 +288,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
   </div></header>
 
   ${section("goals", "Goal first", "Your goal runs the whole show", "Most plans start with a workout. This one starts with where you want to end up. Your goal sets the priorities, picks the lifts, paces the weeks and gives you benchmarks to level up against.", `<div class="lp-cats">${cats}</div><div class="lp-area" id="lp-area">${areaHtml()}</div><p class="lp-all"><a href="./goals/">Read about every goal: what it trains and how you level up</a></p>`)}
+  ${section("dragons", "Your dragon trains too", "Every goal has a dragon", "Pick the life you want and watch the week rebuild around it.", `<ul class="lp-mascots lp-dragons">${DRAGONS.map(([act, title, cat, text]) => `<li>${dragonSprite(act, `${title} dragon`)}<b>${title}</b><small>${text}</small><button class="lp-btn sm" data-act="lpDragon" data-v="${cat}">Train for this</button></li>`).join("")}</ul>`)}
   ${section("builder", "Sample weeks", "See what it would program", "This is the real program engine, running in your browser. Change anything and watch the week rebuild.", `<div class="lp-builder" id="lp-builder-box">${builderHtml()}</div>`, "alt")}
   ${section("app", "The app", "What you get the moment you pick", "Real screens from the app, on a phone.", shotsHtml())}
   ${section("how", "How it works", "From goal to done", "", `<ol class="lp-steps">${STEPS.map(([i, t, d], n) => `<li><span class="lp-step-n">${n + 1}</span><span class="lp-step-ic">${I(i)}</span><h3>${t}</h3><p>${d}</p></li>`).join("")}</ol>`)}
@@ -291,7 +306,7 @@ export function landingPage({ checking = false, error = false, google, apple }) 
     <p class="lp-privacy">${I("lock")} Start without an account and your training stays on your device. Source code is public on <a href="${SOURCE_URL}" rel="noopener">GitHub</a>.</p>`)}
   ${section("faq", "Questions", "Fair things to ask", "", `<div class="lp-faq">${FAQ.map(([q, a]) => `<details><summary>${q}${I("chevdown")}</summary><p>${a}</p></details>`).join("")}</div>`, "alt")}
 
-  <section class="lp-sec lp-mascots-sec" aria-label="Inside Endgame Fitness"><div class="lp-wrap"><div class="lp-sec-head"><small>Every phase covered</small><h2>Train, plan, grow, fuel, connect</h2></div><ul class="lp-mascots">${[["./dragon-train.webp", "Workouts", "Adaptive sessions and warm-up ramps", 128, 110], ["./dragon-plan.webp", "Program", "Custom blocks built for your goals", 108, 128], ["./dragon-progress.webp", "Progress", "Levels, PRs and weekly trends", 91, 128], ["./dragon-nutrition.webp", "Nutrition", "Daily targets aligned to training", 121, 128], ["./dragon-community.webp", "Community", "Friends, feed and accountability", 136, 94]].map(([src, lab, desc, w, h]) => `<li><img src="${src}" alt="" width="${w}" height="${h}" loading="lazy" decoding="async"><b>${lab}</b><small>${desc}</small></li>`).join("")}</ul></div></section>
+  <section class="lp-sec lp-mascots-sec" aria-label="Inside Endgame Fitness"><div class="lp-wrap"><div class="lp-sec-head"><small>Every phase covered</small><h2>Train, plan, grow, fuel, compete</h2></div><ul class="lp-mascots">${[["./dragon-train.webp?v=px831", "Workouts", "Adaptive sessions and warm-up ramps", 130, 112], ["./dragon-plan.webp?v=px831", "Program", "Custom blocks built for your goals", 95, 112], ["./dragon-progress.webp?v=px831", "Progress", "Levels, PRs and weekly trends", 80, 112], ["./dragon-nutrition.webp?v=px831", "Nutrition", "Daily targets aligned to training", 106, 112], ["./dragon-community.webp?v=px831", "Arena", "Friends, quests, rivals and leaderboards", 166, 112]].map(([src, lab, desc, w, h]) => `<li><img src="${src}" alt="" width="${w}" height="${h}" loading="lazy" decoding="async"><b>${lab}</b><small>${desc}</small></li>`).join("")}</ul></div></section>
 
   <section class="lp-final"><div class="lp-wrap"><img src="./dragon-logo.webp" alt="" width="120" height="156" loading="lazy"><h2>Your endgame starts with one session</h2><p>Two minutes of questions. A program that is yours. Free.</p>
     <div class="lp-cta">${go("pick", `Pick my goal ${I("arrow")}`, "lp-btn primary lg")}${signin}${apple ? `<a class="lp-btn" href="${apple}">Sign in with Apple</a>` : ""}</div>
@@ -406,6 +421,7 @@ export function initLanding(route, ready = async () => {}) {
     lpMin(el) { choose(el, "minutes", Number(el.dataset.v)); },
     lpGear(el) { choose(el, "gear", el.dataset.v); },
     lpStart() { return start(pick.goal, { daysPerWeek: pick.days, dailyMinutes: pick.minutes, equipment: pick.gear }); },
+    lpDragon(el) { setCat(el.dataset.v); scrollToId("lp-builder-box"); },
   });
   globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     lpCat(el) { setCat(el.value); document.querySelector('[name="lpCat"]')?.focus({ preventScroll: true }); },

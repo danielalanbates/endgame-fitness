@@ -41,10 +41,14 @@ function usePre(pre, { reused = false } = {}) {
   const ownedFor = imp => PM.ownedList(imp, ans);
   const weightsUnit = ans?.weightsUnit || unit();
   let summary = advice?.text || "";
-  if (advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) {
+  // Veterans get an extra recovery day; a recently hammered muscle eases the day even when the check-in says fresh.
+  const memDays = PG.yearsOf(ans) >= 10 ? 4 : 3;
+  const mem = CK.recentlyHardMuscles(T().sessions, { days: memDays });
+  if ((advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) || mem.length) {
     const strat = CK.strategicAdjust(a.exercises, pre, {
       advice: done.factor < 1 && !advice.mode ? { ...advice, rirAdd: Math.max(0, (advice.rirAdd || 0) - done.rirAdd) } : advice,
       ownedFor, weightsUnit, unit: unit(), flagsOf: n => PG.injuryFlags(n), roundFallback: roundToLoadable,
+      sessions: T().sessions, recoveryDays: memDays,
     });
     for (const e of a.exercises) EF.syncSetEffort(e);
     a.exercises.forEach((e, i) => {
@@ -68,6 +72,7 @@ function usePre(pre, { reused = false } = {}) {
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
 const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
+const muscleChips = d => `<p class="caption">Which muscles?</p><div class="chips" role="group" aria-label="Which muscles">${CK.MUSCLES.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
 /** "Anything going on today?" (7.65.0): pick as many as apply; today's workouts adjust by tier, tomorrow is normal. */
 const conditionChips = d => `<div class="chips" role="group" aria-label="Anything going on today">${CK.CONDITIONS.map(([id, label]) => `<button type="button" class="chip ${(d.conditions || []).includes(id) ? "on" : ""}" data-act="ckCondition" data-v="${id}" aria-pressed="${(d.conditions || []).includes(id)}">${esc(label)}</button>`).join("")}</div>`;
 
@@ -78,7 +83,7 @@ export function checkinSheets(s) {
     <p class="caption">Today's workout adjusts to how you feel. All optional.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
-    <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
+    <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : d.sore === "muscles" ? muscleChips(d) : ""}
     <p><b>Stress</b></p>${chips("stress", CK.STRESS, d.stress, "Stress")}
     <p><b>Anything going on today?</b></p>${conditionChips(d)}
     <p class="caption">Pick any that apply.</p>
@@ -92,7 +97,6 @@ export function checkinSheets(s) {
     ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's menu (the three dots), and see a clinician if it doesn't settle.</p>` : ""}
     <p><b>How hard did it feel?</b></p>${chips("effort", CK.EFFORT, d.effort, "How hard")}
     <p><b>Energy left</b></p>${chips("energy", CK.AFTER, d.energy, "Energy left")}
-    <p><b>Next time I'd like it</b></p>${chips("next", CK.NEXT, d.next, "Next time")}
     <label class="field">Anything else? (optional)<input name="ckNote" maxlength="200" value="${esc(d.note || "")}" placeholder="e.g. left knee twinged on lunges"></label>
     <footer class="row-end"><button class="btn" data-act="ckPostSkip">Skip</button><button class="btn primary" data-act="ckPostSave">Save and finish</button></footer></div></div>`;
   }
@@ -104,7 +108,7 @@ Object.assign(actions, {
     const d = ui.sheet?.d; if (!d) return;
     const k = el.dataset.k, v = ["energy"].includes(k) ? Number(el.dataset.v) : el.dataset.v;
     d[k] = d[k] === v ? undefined : v;
-    if (k === "sore" && d.sore !== "joints") delete d.areas;
+    if (k === "sore" && d.sore !== "joints" && d.sore !== "muscles") delete d.areas;
     if (k === "pain" && !["mild", "sharp"].includes(d.pain)) delete d.areas;
     render();
   },
@@ -128,7 +132,7 @@ Object.assign(actions, {
     t.dayCheckin = CK.rememberDay(pre); persist(); // later workouts today reuse these answers (or skip, when none were given)
     usePre(pre);
   },
-  ckPostSkip() { closeSheet(); actions.finishWorkoutNow(); },
+  ckPostSkip() { const a = T().active; if (a) a.postSkipped = true; closeSheet(); actions.finishWorkoutNow(); },
   ckPostSave() {
     const a = T().active, d = { ...(ui.sheet?.d || {}), note: val("ckNote") };
     closeSheet();
@@ -162,6 +166,5 @@ export function checkinCard(t) {
   ${s.effortLabel ? `<div class="row-between"><span>How workouts felt</span><b>${esc(s.effortLabel)}</b></div>` : ""}
   ${s.energyAfter != null ? `<div class="row-between"><span>Energy after (1 to 5)</span><b>${s.energyAfter}</b></div>` : ""}
   ${s.areas.length ? `<div class="row-between"><span>Sore or achy most often</span><b>${esc(s.areas.slice(0, 2).map(a => `${a.area} (${a.n})`).join(", "))}</b></div>` : ""}
-  ${s.rough ? `<div class="row-between"><span>Workouts started feeling rough</span><b>${s.rough}</b></div>` : ""}
-  ${s.next.easier + s.next.same + s.next.harder ? `<p class="caption">Next time you asked for: ${s.next.easier} easier, ${s.next.same} the same, ${s.next.harder} harder.</p>` : ""}</section>`;
+  ${s.rough ? `<div class="row-between"><span>Workouts started feeling rough</span><b>${s.rough}</b></div>` : ""}</section>`;
 }

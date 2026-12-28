@@ -400,3 +400,8 @@
 .lp-mascots b { font: 800 1.05rem/1.1 "EF Display", sans-serif; text-transform: uppercase; letter-spacing: .04em; }
 .lp-mascots small { font-size: .82rem; color: var(--muted); line-height: 1.35; }
 @media (max-width: 960px) { .lp-mascots { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .lp-mascots img { height: 96px; } }
+.lp-dragons svg { height: 112px; width: auto; image-rendering: pixelated; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .28)); }
+.lp-dragons .lp-btn { margin-top: 4px; }
+.lp-goal-dragon svg { height: 120px; width: auto; image-rendering: pixelated; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .28)); }
+.lp-goal-dragon.sm svg { height: 84px; }
+@media (max-width: 960px) { .lp-dragons svg { height: 96px; } }

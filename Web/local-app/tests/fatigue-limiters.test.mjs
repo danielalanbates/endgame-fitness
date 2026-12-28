@@ -172,6 +172,6 @@ test("Settings UI and live workout card expose opt-in in-depth training and paus
   assert.match(train, /What fatigued…/);
   assert.match(train, /data-act="quickLimiter"/);
   assert.match(train, /name="limiterEffort"/);
-  assert.match(train, /Pause at the \$\{TP\.pausePosition\(/);
+  assert.match(train, /chip-pause">Pause<\//, "the card carries just the word Pause; the full pause cue lives in How to move");
   assert.match(train, /PM\.refreshFatigue\(t, Date\.now\(\)\)/);
 });

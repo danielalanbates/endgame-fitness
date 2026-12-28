@@ -7,7 +7,7 @@ import { firstPickIndex } from "./core.mjs";
 
 /** The button Enter presses, by the name of the box being typed in. */
 export const ENTER_ACTIONS = {
-  nutGrams: "nutSearch", cfName: "nutCustom", cfNums: "nutCustom", weightKg: "nutWeigh", sleepHours: "sleepLog",
+  nutGrams: "nutSearch", cfName: "nutCustom", cfNums: "nutCustom", weightKg: "nutWeigh",
   wlb: "logWeighin", pinEntry: "unlock", pin: "savePlayer", pname: "savePlayer", heroName: "saveProfile", bio: "saveProfile",
   friendCode: "addFriend", groupCode: "joinGroup", ogroupCode: "oJoinGroup", ckNote: "ckPostSave", painNote: "savePain",
   edNewEx: "edAddEx", coachMsg: "coachSend", visibleName: "visibleNameSave",

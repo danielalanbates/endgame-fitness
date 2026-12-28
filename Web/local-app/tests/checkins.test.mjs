@@ -14,7 +14,8 @@ test("answers are whitelisted: junk is dropped, nothing answered means nothing s
   assert.equal(CK.normalizePre({}), null);
   assert.equal(CK.normalizePre({ energy: 9, sleep: "lots", sore: "x" }), null);
   assert.deepEqual(CK.normalizePre({ energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow", "Toe", "Knee"], stress: "low", evil: 1 }), { energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow"], stress: "low" });
-  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Knee"] }), { energy: 3, sore: "muscles" }, "areas only count for sore joints");
+  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Hamstrings", "Knee"] }), { energy: 3, sore: "muscles", areas: ["Hamstrings"] }, "muscle names count for sore muscles; joint names do not");
+  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Knee"] }), { energy: 3, sore: "muscles" }, "joint names alone save nothing for sore muscles");
   assert.deepEqual(CK.normalizePost({ effort: "hard", pain: "none", areas: ["Knee"], next: "same", note: "  ok  " + "x".repeat(300) }).note.length, 200);
   assert.deepEqual(CK.normalizePost({ pain: "none", areas: ["Knee"] }), { pain: "none" }, "no areas without pain");
   assert.equal(CK.normalizeCheckin({ pre: null, post: {} }), undefined);
@@ -50,14 +51,14 @@ test("progress summary averages the last 4 weeks only", () => {
   const list = [ses(1, { pre: { energy: 5 }, post: { effort: "hard", energy: 3, next: "harder" } }), ses(2, { pre: { energy: 3 }, post: { effort: "right", pain: "mild", areas: ["Knee"] } }), ses(40, { pre: { energy: 1 } })];
   const s = CK.summarize(list, { now: NOW });
   assert.equal(s.n, 2); assert.equal(s.readiness, 75); assert.equal(s.effortLabel, "Hard"); assert.equal(s.energyAfter, 3);
-  assert.deepEqual(s.areas, [{ area: "Knee", n: 1 }]); assert.equal(s.next.harder, 1);
+  assert.deepEqual(s.areas, [{ area: "Knee", n: 1 }]);
   assert.equal(CK.summarize([], { now: NOW }).n, 0);
 });
 
 test("describe: plain lines for the summary and the workout detail", () => {
-  const lines = CK.describe({ pre: { energy: 2, sleep: "5-6", sore: "joints", areas: ["Knee"], stress: "high" }, post: { effort: "hard", pain: "mild", areas: ["Knee"], energy: 3, next: "easier", note: "knee twinged" } });
+  const lines = CK.describe({ pre: { energy: 2, sleep: "5-6", sore: "joints", areas: ["Knee"], stress: "high" }, post: { effort: "hard", pain: "mild", areas: ["Knee"], energy: 3, note: "knee twinged" } });
   assert.match(lines[0], /^Before: energy low, slept 5 to 6 h, joints sore \(knee\), high stress\. Readiness \d+\/100\.$/);
-  assert.match(lines[1], /^After: felt hard, mild ache \(knee\), energy after: ok, next time: easier\. “knee twinged”$/);
+  assert.match(lines[1], /^After: felt hard, mild ache \(knee\), energy after: ok\. “knee twinged”$/);
   assert.deepEqual(CK.describe(undefined), []);
 });
 
@@ -68,7 +69,7 @@ test("check-ins survive the cloud save: exported with the session, read back, ju
   const exported = { sessionsMeta: { s1: { clientRev: 2, updatedAt: new Date(NOW).toISOString(), programName: "Push", duration: 3000, checkin: { ...checkin, pre: { ...checkin.pre, hax: 1 } } } } };
   const cloud = { port: exported, sessions: [{ id: "s1", name: "Push", started: NOW, finished: NOW + 3e6, exercises: [{ id: "web:bench", sets: [{ reps: 5, weight: 100, done: true }] }] }] };
   const [back] = AS.mapLegacySessions(cloud);
-  assert.deepEqual(back.checkin, checkin);
+  assert.deepEqual(back.checkin, { pre: checkin.pre, post: { effort: "right" } }, "the retired next-time answer is dropped on read: progression is the backend's call now");
   void store;
 });
 

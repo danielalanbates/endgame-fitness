@@ -60,11 +60,12 @@ test("blowing past the top of the range on every set loads two steps up", () => 
   assert.match(out.note, /more weight and one more set/);
 });
 
-test("bodyweight misses hold (there is no lighter load to drop to)", () => {
-  const bw = { sets: [1, 2, 3].map(() => ({ reps: 6, weight: 0, completed: false })), note: "" };
-  const out = MC.regulate(bw, ex, { last: last([at(6, 0), at(6, 0), at(6, 0)]), unit: "lb", equipment: "bodyweight" });
+test("bodyweight misses re-target to what was shown (there is no lighter load to drop to)", () => {
+  const bw = { sets: [1, 2, 3].map(() => ({ reps: 10, weight: 0, completed: false })), note: "" };
+  const out = MC.regulate(bw, ex, { last: last([at(6, 0), at(6, 0), at(3, 0)]), unit: "lb", equipment: "bodyweight" });
   assert.ok(out.sets.every(s => s.weight === 0));
-  assert.match(out.note, /Same weight\. Hit at least 8 reps/);
+  assert.ok(out.sets.every(s => s.reps === 6), "targets fall to the demonstrated 6, not the unmade 10");
+  assert.match(out.note, /Matched to what you showed: 6 reps a set/);
 });
 
 test("pain flagged on the lift: one set fewer and the load held, even after a clean week", () => {

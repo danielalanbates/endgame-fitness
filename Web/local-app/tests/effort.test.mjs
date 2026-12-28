@@ -77,20 +77,18 @@ test("the card wires lifts to one RIR stepper and everything else to the RPE men
 });
 
 const sess = (id, daysAgo, post, now) => ({ id, date: new Date(now - daysAgo * 864e5).toISOString(), checkin: { post } });
-test("what you asked for after the last workout changes the next one, once", () => {
+test("the last workout's effort rating drives the next one, once — no question asked", () => {
   const now = Date.UTC(2026, 11, 15, 12);
-  const easier = CK.nextAdvice([sess("a", 1, { effort: "right", next: "easier" }, now)], { now });
-  assert.deepEqual([easier.id, easier.factor, easier.rirAdd], ["a", 0.95, 1]); assert.match(easier.text, /easier one/);
-  const brutal = CK.nextAdvice([sess("b", 1, { effort: "brutal", next: "same" }, now)], { now });
-  assert.deepEqual([brutal.factor, brutal.rirAdd], [0.95, 1]); assert.match(brutal.text, /brutal/);
-  const harder = CK.nextAdvice([sess("c", 2, { effort: "easy", next: "harder" }, now)], { now });
-  assert.deepEqual([harder.factor, harder.rirAdd], [1.025, -1]);
-  assert.equal(CK.nextAdvice([sess("d", 1, { effort: "hard", next: "harder" }, now)], { now }), null, "it already felt hard: no push");
-  assert.equal(CK.nextAdvice([sess("e", 1, { effort: "right", next: "same" }, now)], { now }), null, "the same means the same");
-  assert.equal(CK.nextAdvice([sess("f", 1, { effort: "right", next: "easier" }, now)], { now, used: "f" }), null, "used once, then done");
-  assert.equal(CK.nextAdvice([sess("g", 11, { effort: "right", next: "easier" }, now)], { now }), null, "answers go stale after 10 days");
+  const brutal = CK.nextAdvice([sess("b", 1, { effort: "brutal" }, now)], { now });
+  assert.deepEqual([brutal.id, brutal.factor, brutal.rirAdd], ["b", 0.95, 1]); assert.match(brutal.text, /brutal/);
+  const easy = CK.nextAdvice([sess("c", 2, { effort: "easy" }, now)], { now });
+  assert.deepEqual([easy.factor, easy.rirAdd], [1.025, -1]); assert.match(easy.text, /easy/);
+  assert.equal(CK.nextAdvice([sess("d", 1, { effort: "hard" }, now)], { now }), null, "hard changes nothing");
+  assert.equal(CK.nextAdvice([sess("e", 1, { effort: "right" }, now)], { now }), null, "about right changes nothing");
+  assert.equal(CK.nextAdvice([sess("f", 1, { effort: "brutal" }, now)], { now, used: "f" }), null, "used once, then done");
+  assert.equal(CK.nextAdvice([sess("g", 11, { effort: "easy" }, now)], { now }), null, "answers go stale after 10 days");
   assert.equal(CK.nextAdvice([], { now }), null);
-  const newest = CK.nextAdvice([sess("old", 5, { next: "easier" }, now), sess("new", 1, { effort: "easy", next: "harder" }, now)], { now });
+  const newest = CK.nextAdvice([sess("old", 5, { effort: "brutal" }, now), sess("new", 1, { effort: "easy" }, now)], { now });
   assert.equal(newest.id, "new", "the latest answer is the one that counts");
 });
 test("two cautious trims take the more cautious of each; one alone is untouched", () => {

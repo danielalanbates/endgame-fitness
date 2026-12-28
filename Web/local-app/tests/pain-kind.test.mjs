@@ -52,18 +52,23 @@ test("in a workout a twinge changes nothing by itself; worse pain stops the exer
   assert.equal(PS.todayDefault({ severity: 5, area: "Knee" }), "stop");
   assert.equal(PS.todayDefault({ severity: 7, area: "Knee" }), "route");
   assert.equal(PS.todayDefault({ severity: 1, area: "Chest" }), "route");
+  assert.equal(PS.todayDefault({ severity: 2, area: "Head" }), "route", "head pain reads as a same-day headache: today adjusts");
+  assert.equal(PS.todayDefault({ severity: 8, area: "Head" }), "route", "even severe head pain routes today rather than carrying on");
   assert.deepEqual([...PS.TODAY_CHOICES], ["keep", "stop", "route"]);
 });
 
 test("the pain sheet asks where, what kind and which set, and offers the three choices for today", () => {
   const v = src("views-train.mjs"), a = src("app.mjs");
-  for (const name of ["painArea", "painKind", "painSet", "painSeverity", "painToday", "painNote"]) assert.match(v, new RegExp(`name="${name}"`), name);
+  for (const name of ["painArea", "painKind", "painSeverity", "painToday", "painNote"]) assert.match(v, new RegExp(`name="${name}"`), name);
+  assert.doesNotMatch(v, /name="painSet"/, "the set dropdown is gone: chips like the questionnaire");
+  assert.ok(v.indexOf("What kind of pain") < v.indexOf(">Where<"), "kind comes before where");
+  assert.match(v, /data-act="painSet"/, "set chips toggle on the sheet");
   assert.doesNotMatch(v, /name="painSkip"/, "the ticked-by-default skip box is gone");
   assert.match(v, /PS\.todayDefault\(\{ severity: sev, area, kind \}\)/);
   assert.match(v, /A sore rib or chest muscle that hurts when you press on it or twist belongs under Ribs or chest wall/);
   assert.match(v, /actions\.painStopHere = /);
   assert.match(v, /\.find\(a => a !== "Head" && a !== "Chest" && PR\.PAIN_AREAS\.includes\(a\)\)/, "a pressing lift never opens the sheet on Chest: there the word means pressure in the chest");
-  assert.match(a, /kind: val\("painKind"\) \|\| null, set: val\("painSet"\) \|\| null/);
+  assert.match(a, /kind: val\("painKind"\) \|\| null, set: ui\.sheet\?\.set \?\? null/, "the saved set is the chip picked on the sheet");
   assert.match(a, /today === "route" \? actions\.painInWorkout\?\.\(ei, area\) \|\| "" : today === "stop" \? actions\.painStopHere\?\.\(ei\)/);
   assert.match(src("core.mjs"), /kind: e\.kind \?\? null, set: e\.set \?\? null/, "the account gets the two new fields");
 });

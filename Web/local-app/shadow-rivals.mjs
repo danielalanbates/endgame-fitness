@@ -195,7 +195,7 @@ export function shadowRivalsCard({ myBadgeHtml = "" } = {}) {
 
   const rows = model.entries.map(e => {
     const pic = e.avatar
-      ? `<img class="sr-avatar" src="${e.avatar}" alt="" width="40" height="40" loading="lazy" decoding="async">`
+      ? `<img class="sr-avatar" src="${e.avatar}?v=px831" alt="" width="44" height="44" loading="lazy" decoding="async">`
       : `<span class="sr-avatar sr-me-av">${myBadgeHtml || I("person", { size: 22 })}</span>`;
     return `<div class="sr-row sr-${e.id}"><span class="sr-rank">#${e.rank}</span>${pic}<div class="sr-body"><b>${esc(e.name)}</b><small>${esc(e.sub)}</small></div><b class="sr-val">${fmtV(e.value)}</b></div>`;
   }).join("");

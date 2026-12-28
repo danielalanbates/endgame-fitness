@@ -136,6 +136,7 @@ function cleanDraftSet(s) {
     const n = cleanNum(s[k], lo, hi);
     if (n != null) out[k] = n;
   }
+  if (s.tweaked === true) out.tweaked = true; // hand-edited loads survive a quit-and-resume; prescribed ones re-prescribe
   return Object.keys(out).length ? out : null;
 }
 /**
@@ -208,9 +209,10 @@ export function cleanPartialDraft(raw) {
   return { exercises, savedAt: Number.isFinite(Number(raw.savedAt)) ? Number(raw.savedAt) : 0 };
 }
 /**
- * Reapply a saved partialDraft onto the remaining exercises built by `restOf`, restoring every saved weight,
- * rep count, RIR/RPE rating, cardio metric, note, box height and extra uncompleted set. Returns how many
- * exercises had saved values restored.
+ * Reapply a saved partialDraft onto the remaining exercises built by `restOf`. Ratings, notes, box height,
+ * assist setup, cardio metrics, fatigue and extra uncompleted sets always come back; saved reps and weight
+ * come back only for sets the player hand-edited (tweaked) — everything else re-prescribes fresh, so quitting
+ * to refresh a stale prescription actually refreshes it. Returns how many exercises had saved values restored.
  */
 export function applyPartialDraft(exercises, draft) {
   const clean = cleanPartialDraft(draft);
@@ -235,8 +237,15 @@ export function applyPartialDraft(exercises, draft) {
     if (d.safety?.length) ex.safety = [...d.safety];
     if (d.sets.length) {
       d.sets.forEach((ds, i) => {
-        if (i < ex.sets.length) Object.assign(ex.sets[i], ds, { completed: false });
-        else ex.sets.push({ reps: 0, weight: 0, ...ds, completed: false });
+        if (i < ex.sets.length) {
+          // Untouched sets keep the fresh prescription (reps, weight, RIR target);
+          // hand-edited sets keep the player's numbers. Ratings always come back.
+          const keep = { completed: false };
+          if (ds.tweaked) for (const k of ["reps", "weight", "durationSecs", "distanceM", "steps", "calories", "avgHr", "assistLb"]) if (ds[k] != null) keep[k] = ds[k];
+          if (ds.rpe != null) keep.rpe = ds.rpe;
+          if (ds.angle != null) keep.angle = ds.angle;
+          Object.assign(ex.sets[i], keep);
+        } else ex.sets.push({ reps: 0, weight: 0, ...ds, completed: false });
       });
       if (d.sets.length > (ex.sets0 ?? 0)) ex.sets0 = ex.sets.length;
     }
@@ -276,6 +285,9 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
   const byDay = new Map();
   for (const x of sessions) { const k = dayKey(x.at); (byDay.get(k) || byDay.set(k, []).get(k)).push(x.s); }
   const skips = new Set([...(t?.rollSkips || []), ...(t?.workoutSkips || [])].map(x => dayKey(x.at))); // days-on/off skips and skips with a reason (skip-workout.mjs)
+  // Planned time off never counts as missed, however the week was scheduled.
+  const off = new Set();
+  for (const w of t?.timeOff || []) { const f = new Date(w.from); f.setHours(0, 0, 0, 0); for (let d = f.getTime(); d <= w.to; d += 864e5) off.add(dayKey(d)); }
   const weekdays = t?.scheduleMode === "rolling" ? null : plannedWeekdays(t);
   for (let d = dayStart(fromMs); d <= toMs && d <= today; d = addDays(d, 1)) {
     const k = dayKey(d), list = byDay.get(k);
@@ -284,6 +296,7 @@ export function dayStatuses(t, fromMs, toMs, now = Date.now()) {
       out.set(k, { status: fills.some(f => f.planned > 0 && f.done < f.planned) ? STATUS.partly : STATUS.done, sets: planned ? `${done} of ${planned} sets` : "", count: list.length });
       continue;
     }
+    if (off.has(k)) continue; // planned time off: the plan waited, nothing was missed
     if (start == null || d < start || d >= today) { if (skips.has(k)) out.set(k, { status: STATUS.missed, skipped: true }); continue; } // today is not over; before the program there was nothing to miss
     if (skips.has(k)) { out.set(k, { status: STATUS.missed, skipped: true }); continue; }
     if (weekdays) { if (weekdays.has(new Date(d).getDay())) out.set(k, { status: STATUS.missed }); continue; }

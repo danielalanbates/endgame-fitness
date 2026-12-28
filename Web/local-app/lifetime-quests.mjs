@@ -1,4 +1,4 @@
-// lifetime-quests.mjs — ranked lifetime quests (Quests tab). Each quest has 10 ranks; each rank is a bigger target and
+// lifetime-quests.mjs — ranked lifetime trials (Trials tab). Each trial has 10 ranks; each rank is a bigger target and
 // rank 10 is sized to take a consistent lifter (about 4 sessions a week) roughly ten years.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 

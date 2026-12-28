@@ -105,6 +105,43 @@ test("allocationBar and reprogramMix sheet render custom SVG with zero emojis", 
   assert.ok(!hasEmoji(sheetHtml));
 });
 
+test("removed goals (X) sit at 0% while the rest renormalize to 100", () => {
+  assert.deepEqual(PG.offList({ pctOff: ["sport", "bogus"] }), ["sport"]);
+  assert.deepEqual(PG.offList({ pctOff: PG.PRIORITY_IDS }), [], "wiping the board is refused");
+  const base = PG.normalizePercents({ muscle: 40, strength: 30, longevity: 10, mobility: 10, fatloss: 4, conditioning: 4, sport: 2 });
+  const cut = PG.zeroOff(base, ["sport", "conditioning"]);
+  assert.equal(cut.sport, 0);
+  assert.equal(cut.conditioning, 0);
+  assert.equal(sumPct(cut), 100);
+  assert.ok(cut.muscle > base.muscle, "the survivors absorb the removed share");
+  const kept = PG.normalizeAnswers({ priorityMode: "custom", priorityPercents: { ...base, sport: 0 }, pctOff: ["sport", "conditioning"] });
+  assert.deepEqual(kept.pctOff, ["sport", "conditioning"]);
+  assert.equal(kept.priorityPercents.sport, 0);
+  assert.equal(kept.priorityPercents.conditioning, 0);
+  const w = PG.priorityWeights(PG.PRIORITY_IDS, kept.priorityPercents);
+  assert.equal(w.sport, 0, "a removed goal gets no training volume");
+});
+
+test("the X deletes a goal from every custom-mix mode, with restore and a last-one guard", () => {
+  const fresh = () => PG.normalizeAnswers({ priorityMode: "custom", priorityUi: "tiers" });
+  const plain = prioritiesStep(fresh());
+  assert.equal((plain.match(/data-act="pfPctOff"/g) || []).length, 7, "every goal has an X");
+  assert.ok(!plain.includes("pfPctBack"), "nothing removed, nothing to bring back");
+  const cut = fresh();
+  cut.pctOff = ["sport", "conditioning"];
+  const html = prioritiesStep(cut);
+  assert.ok(!html.includes('data-act="pfPctOff" data-k="sport"'), "the removed goal keeps no X");
+  assert.ok(!html.includes('data-tier-row="sport"'), "the removed goal leaves the tiers list");
+  assert.ok(html.includes('data-act="pfPctBack" data-k="sport"'), "removed goals come back from the tray");
+  assert.ok(html.includes('data-act="pfPctBack" data-k="conditioning"'), "every removed goal has a restore chip");
+  const rankCut = fresh();
+  rankCut.priorityUi = "rank";
+  rankCut.pctOff = ["sport"];
+  assert.ok(!prioritiesStep(rankCut).includes("data-k=\"sport\" data-d="), "rank skips removed goals");
+  const w = PG.priorityWeights(PG.PRIORITY_IDS, PG.zeroOff(PG.DEFAULT_CUSTOM_PERCENTS, ["sport", "conditioning"]));
+  assert.equal(w.sport + w.conditioning, 0, "removed goals get no volume in the built program");
+});
+
 test("Focus Tiers map cleanly onto the continuous percentage engine and round-trip with Expert sliders", () => {
   const pct = PG.percentsFromTiers({ muscle: "primary", strength: "secondary", longevity: "maintain", mobility: "maintain", fatloss: "off", conditioning: "maintain", sport: "off" });
   assert.equal(sumPct(pct), 100);

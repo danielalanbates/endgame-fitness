@@ -124,25 +124,27 @@ test("the plan count and the link to the workout it finished come back from the 
   assert.match(a2, /\["dayIndex", "rollDay", "plan", "continues", "skipped", "xpEarned", "partialDraft"\]/, "a newer account copy keeps this device's link and draft");
 });
 
-test("saving as partly done remembers remaining sets, reps, weights, ratings and notes when resumed or synced", () => {
+test("saving as partly done refreshes untouched sets but keeps hand-edited loads, ratings and notes", () => {
   const live = [
     { name: "Back Squats", baseName: "Back Squats", key: "back_squats", tracking: "weighted", targetRir: 2, sets: [{ weight: 225, reps: 5, rir: 1, completed: true }, { weight: 235, reps: 6, rir: 2, completed: false }] },
-    { name: "Overhead Press", baseName: "Overhead Press", key: "overhead_press", tracking: "weighted", targetRir: 3, note: "belt on", boxIn: 0, sets: [{ weight: 105, reps: 8, rir: 1, completed: false }, { weight: 105, reps: 8, rir: 2, completed: false }] },
+    { name: "Overhead Press", baseName: "Overhead Press", key: "overhead_press", tracking: "weighted", targetRir: 3, note: "belt on", boxIn: 0, sets: [{ weight: 105, reps: 8, rir: 1, tweaked: true, completed: false }, { weight: 105, reps: 8, rir: 2, completed: false }] },
     { name: "Zone 2 Cardio (Bike)", key: "zone_2_bike", tracking: "timed", effort: 7, sets: [{ durationSecs: 1200, rpe: 6, rir: 4, completed: false }] },
     { name: "Skipped Curl", key: "curl", skipped: true, sets: [{ weight: 40, reps: 10, rir: 0, completed: false }] },
   ];
   const draft = CAL.snapshotPartialDraft(live);
   assert.equal(draft.exercises.length, 3, "skipped exercises excluded; started and untouched exercises saved");
   const rebuilt = [
-    { name: "Back Squats", baseName: "Back Squats", key: "back_squats", tracking: "weighted", targetRir: 2, sets: [{ weight: 225, reps: 5, rir: 2, completed: false }] },
+    { name: "Back Squats", baseName: "Back Squats", key: "back_squats", tracking: "weighted", targetRir: 2, sets: [{ weight: 200, reps: 8, rir: 2, completed: false }] },
     { name: "Overhead Press", baseName: "Overhead Press", key: "overhead_press", tracking: "weighted", targetRir: 3, sets: [{ weight: 95, reps: 8, rir: 3, completed: false }] },
     { name: "Zone 2 Cardio (Bike)", key: "zone_2_bike", tracking: "timed", effort: 6, sets: [{ durationSecs: 900, rpe: 6, rir: 4, completed: false }] },
   ];
   assert.equal(CAL.applyPartialDraft(rebuilt, draft), 3);
-  assert.deepEqual([rebuilt[0].sets[0].weight, rebuilt[0].sets[0].reps, rebuilt[0].sets[0].rir, rebuilt[0].sets[0].completed], [235, 6, 2, false]);
+  assert.deepEqual([rebuilt[0].sets[0].weight, rebuilt[0].sets[0].reps, rebuilt[0].sets[0].completed], [200, 8, false], "untouched sets re-prescribe fresh instead of restoring stale numbers");
   assert.equal(rebuilt[1].sets.length, 2, "extra uncompleted set kept");
-  assert.deepEqual([rebuilt[1].sets[0].weight, rebuilt[1].sets[0].rir, rebuilt[1].note], [105, 1, "belt on"]);
-  assert.deepEqual([rebuilt[2].effort, rebuilt[2].sets[0].durationSecs, rebuilt[2].sets[0].rpe], [7, 1200, 6]);
+  assert.deepEqual([rebuilt[1].sets[0].weight, rebuilt[1].sets[0].reps, rebuilt[1].sets[0].completed], [105, 8, false], "the hand-edited set keeps the player's numbers");
+  assert.equal(rebuilt[1].sets[1].weight, 105, "the extra saved set is kept with its numbers");
+  assert.equal(rebuilt[1].note, "belt on");
+  assert.deepEqual([rebuilt[2].effort, rebuilt[2].sets[0].durationSecs, rebuilt[2].sets[0].rpe], [7, 900, 6], "ratings come back; the fresh duration stands");
   // Round-trip through account sync metadata (rpe, effort, note, partialDraft).
   const NOW = new Date(2026, 11, 26, 10).getTime();
   const cloud = { port: { sessionsMeta: {
