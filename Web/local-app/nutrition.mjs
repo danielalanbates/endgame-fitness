@@ -233,6 +233,18 @@ const PLAN_PICKS = {
   carbs: { breakfast: ["oats", "banana", "bread", "potato"], main: ["rice-cooked", "potato", "bread", "quinoa", "lentils"], snack: ["banana", "apple", "bread", "oats"] },
   fat: { breakfast: ["peanut-butter", "avocado", "cheese-cheddar", "butter", "cream-cheese", "walnuts"], main: ["olive-oil", "avocado", "cheese-cheddar", "butter", "almonds", "feta"],
     snack: ["peanut-butter", "almonds", "walnuts", "cheese-cheddar", "cream-cheese", "avocado"] },
+  produce: {
+    breakfast: ["blueberries", "strawberries", "raspberries", "banana", "apple", "orange", "mango", "spinach"],
+    main: ["broccoli", "green-beans", "asparagus", "carrots", "bell-pepper", "cauliflower", "zucchini", "spinach", "cucumber"],
+    snack: ["apple", "blueberries", "strawberries", "raspberries", "orange", "carrots", "bell-pepper", "cucumber"],
+  },
+};
+const PRODUCE_LOW_CARB = new Set(["spinach", "broccoli", "asparagus", "cucumber", "zucchini", "cauliflower", "bell-pepper", "green-beans", "raspberries", "strawberries"]);
+const PRODUCE_SERVINGS = {
+  broccoli: [91, "1 cup chopped"], spinach: [60, "2 cups"], carrots: [122, "2 medium carrots"], "bell-pepper": [149, "1 cup chopped"],
+  "green-beans": [100, "1 cup"], asparagus: [134, "1 cup"], cucumber: [104, "1 cup slices"], zucchini: [124, "1 cup chopped"],
+  cauliflower: [107, "1 cup chopped"], blueberries: [148, "1 cup"], strawberries: [152, "1 cup"], raspberries: [123, "1 cup"],
+  apple: [182, "1 medium apple"], orange: [131, "1 orange"], banana: [118, "1 medium banana"], mango: [165, "1 cup pieces"],
 };
 const LOW_CARB_PICKS = ["strawberries", "blueberries", "avocado"];
 const FITS = { protein: f => f.protein >= 8 && f.protein * 4 >= f.kcal * 0.25, carbs: f => f.carbs >= 15 && f.fat <= 10, fat: f => f.fat >= 30 };
@@ -280,15 +292,35 @@ export function planDay(targets, settings, foods = FOODS, logged = []) {
   open.forEach((m, at) => {
     const usual = mealName(m + 1), name = nameOf(m), kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";
     const turn = used[kind] = (used[kind] ?? -1) + 1; // lunch and dinner take different foods
-    const want = Object.fromEntries(Object.entries(rem).map(([k, n]) => [k, Math.max(0, n) / (open.length - at)]));
     const roles = new Map(), take = (role, food) => { if (food && !roles.has(food)) roles.set(food, role); };
+    // Add one real fruit or vegetable serving per meal before solving the remaining macros (kept out of the low-calorie drop rule).
+    const produceIds = PLAN_PICKS.produce[kind].filter(id => (!lowCarb || PRODUCE_LOW_CARB.has(id)) && allowed.some(f => f.id === id));
+    const producePick = produceIds.length && rem.kcal >= 120
+      ? (() => {
+          const picked = allowed.find(f => f.id === produceIds[turn % produceIds.length]);
+          if (!picked) return null;
+          const [pg, pLabel] = PRODUCE_SERVINGS[picked.id] || [100, exactServing(picked, 100)];
+          const pRow = { meal: m + 1, mealName: name, foodId: picked.id, name: picked.name, grams: pg, role: "produce", serving: pLabel || null, ...scaleFood(picked, pg) };
+          // Only subtract if the remaining carbs/calories can comfortably hold it (especially on strict keto).
+          const minCarbsLeft = targets.carbsG > 0 ? rem.carbs - pRow.carbs : 0;
+          if (pRow.kcal > rem.kcal * 0.45 || (lowCarb && minCarbsLeft < -2)) return null;
+          return { food: picked, row: pRow };
+        })()
+      : null;
+    if (producePick) {
+      roles.set(producePick.food, "produce");
+      plans.push(producePick.row);
+      for (const k in rem) rem[k] -= producePick.row[k] || 0;
+    }
+    const want = Object.fromEntries(Object.entries(rem).map(([k, n]) => [k, Math.max(0, n) / (open.length - at)]));
     const lists = { protein: listFor("protein", kind), carbs: want.carbs >= 15 ? listFor("carbs", kind) : [], fat: listFor("fat", kind) };
-    take("protein", lists.protein[turn % (lists.protein.length || 1)]);
-    take("carbs", lists.carbs.filter(f => !roles.has(f))[turn % Math.max(1, Math.min(2, lists.carbs.length))]);
+    take("protein", lists.protein.find(f => !roles.has(f) && lists.protein.indexOf(f) >= turn % (lists.protein.length || 1)) || lists.protein[turn % (lists.protein.length || 1)]);
+    const freeCarbs = lists.carbs.filter(f => !roles.has(f));
+    take("carbs", freeCarbs[turn % Math.max(1, Math.min(2, freeCarbs.length))]);
     take("fat", lists.fat.find(f => !roles.has(f)));
     const caps = list => list.map(f => PLAN_MAX[f.id] ?? PLAN_CAP[roles.get(f) || (FITS.fat(f) ? "fat" : "protein")]);
     const size = list => portionOut(list, caps(list), want);
-    let items = [...roles.keys()], best = size(items);
+    let items = [...roles.keys()].filter(f => roles.get(f) !== "produce"), best = size(items);
     while (items.length < PLAN_ITEMS && best.miss > 1) { // still off: add the food that helps most
       let next = null;
       for (const role of ["protein", "carbs", "fat"]) for (const f of lists[role]) {

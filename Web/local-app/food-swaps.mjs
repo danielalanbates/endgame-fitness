@@ -51,6 +51,18 @@ const STAPLE_ROWS = [
   ["cream-cheese", "Cream cheese", 350, 6.2, 34.4, 5.5, 0, 3.8, 20.2, 314, "tbsp", 14.5, 58],
   ["butter", "Butter, salted", 717, 0.9, 81.1, 0.1, 0, 0.1, 51.4, 643, "tbsp", 14.2, 43],
   ["feta", "Feta cheese", 265, 14.2, 21.5, 3.9, 0, 0, 13.3, 1140, null, 0, 80],
+  // USDA SR Legacy non-starchy vegetables and additional fruits (exact values from foods-usda.json).
+  ["broccoli", "Broccoli", 34, 2.8, 0.4, 6.6, 2.6, 1.7, 0.1, 33, "cup chopped", 91, 273],
+  ["spinach", "Spinach", 23, 2.9, 0.4, 3.6, 2.2, 0.4, 0.1, 79, "cup", 30, 120],
+  ["carrots", "Carrots", 41, 0.9, 0.2, 9.6, 2.8, 4.7, 0, 69, "medium carrot", 61, 244],
+  ["bell-pepper", "Bell pepper, red", 26, 1, 0.3, 6, 2.1, 4.2, 0.1, 4, "cup chopped", 149, 298],
+  ["green-beans", "Green beans", 31, 1.8, 0.2, 7, 2.7, 3.3, 0.1, 6, "cup", 100, 300],
+  ["asparagus", "Asparagus", 20, 2.2, 0.1, 3.9, 2.1, 1.9, 0, 2, "cup", 134, 268],
+  ["cucumber", "Cucumber", 15, 0.7, 0.1, 3.6, 0.5, 1.7, 0, 2, "half cup slices", 52, 208],
+  ["zucchini", "Zucchini", 17, 1.2, 0.3, 3.1, 1, 2.5, 0.1, 8, "cup chopped", 124, 248],
+  ["cauliflower", "Cauliflower", 25, 1.9, 0.3, 5, 2, 1.9, 0.1, 30, "cup chopped", 107, 321],
+  ["raspberries", "Raspberries", 52, 1.2, 0.7, 11.9, 6.5, 4.4, 0, 1, "cup", 123, 246],
+  ["mango", "Mango", 60, 0.8, 0.4, 15, 1.6, 13.7, 0.1, 1, "cup pieces", 165, 248],
 ];
 export const STAPLES = STAPLE_ROWS.map(([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg]) => ({ id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg }));
 /** How a food is counted ("2 eggs"), and the most a swap offers. The starter foods first, then the staples. */
@@ -65,7 +77,7 @@ const FIT = {
   protein: { eggs: "3110", "egg-white": "3100", "greek-yogurt": "3103", "cottage-cheese": "3103", "turkey-sausage": "3010", "canadian-bacon": "3100", whey: "2003", "smoked-salmon": "2211",
     "chicken-breast": "0331", "turkey-breast": "0322", tuna: "0312", "chicken-thigh": "0230", "ground-turkey": "0230", "ground-beef-90": "0230", salmon: "0230", shrimp: "0230", cod: "0130", tilapia: "0130", "pork-tenderloin": "0130", sirloin: "0130",
     tofu: "1220", tempeh: "1220", lentils: "0220", edamame: "0112", "quest-protein-bar": "1003", "kirkland-protein-bar": "1003", mozzarella: "1103", "beef-jerky": "0003" },
-  carbs: { oats: "3001", banana: "3103", bread: "3312", bagel: "3101", "english-muffin": "3101", strawberries: "3103", blueberries: "3103", apple: "2203", orange: "2103", grapes: "1103", dates: "1003", popcorn: "0003",
+  carbs: { oats: "3001", banana: "3103", bread: "3312", bagel: "3101", "english-muffin": "3101", strawberries: "3103", blueberries: "3103", raspberries: "3103", mango: "2103", apple: "2203", orange: "2103", grapes: "1103", dates: "1003", popcorn: "0003",
     "rice-cooked": "0330", "brown-rice": "0330", quinoa: "0330", potato: "1230", "sweet-potato": "1230", pasta: "0230", "corn-tortilla": "1330", "flour-tortilla": "2320", "black-beans": "1220", chickpeas: "0221", lentils: "0220" },
   fat: { "peanut-butter": "3103", "almond-butter": "3103", avocado: "3331", chia: "3001", "cream-cheese": "3101", butter: "2120", walnuts: "2213", almonds: "1213", "cheese-cheddar": "2222", feta: "1320", "olive-oil": "0330" },
 };
@@ -84,6 +96,7 @@ export function mealKind(meal, settings) {
 export const foodOf = (row, foods) => foods.find(f => row?.foodId && f.id === row.foodId) || foods.find(f => f.name === row?.name) || null;
 /** What a food mostly brings to a meal. */
 export function roleOf(food, row = null) {
+  if (row?.role === "produce") return "carbs";
   if (row?.role && CAN[row.role]) return row.role;
   if (!food) return null;
   return ["protein", "carbs", "fat"].find(r => FIT[r][food.id]) || ["protein", "carbs", "fat"].find(r => CAN[r](food)) || null;

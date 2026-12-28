@@ -323,6 +323,7 @@ export function foodWhy(row, { rows = [], targets = null, settings = null } = {}
   const low = settings?.dietStyle === "keto" || settings?.dietStyle === "lowCarb";
   const WORD = { protein: "protein", carbs: "carbohydrate", fat: "fat" }, TARGET = { protein: "proteinG", carbs: "carbsG", fat: "fatG" };
   const toward = k => (targets?.[TARGET[k]] ? ` toward your ${g(targets[TARGET[k]])} g for the day` : "");
+  if (row.role === "produce") return `Fruit or vegetables for this meal: ${g(row.fiber)} g fiber and steady volume alongside your protein, carbs and fat.`;
   if (WORD[row.role]) {
     const k = row.role, first = meal.find(r => r.role === k);
     if (first && first !== row) return `More ${WORD[k]} for this meal: ${g(row[k])} g. The first ${WORD[k]} food alone left the meal short of its share.`;
