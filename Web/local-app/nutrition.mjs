@@ -84,7 +84,7 @@ export const defaultNutritionSettings = () => ({
   presetIds: [], allergyTerms: "", bannedTerms: "", exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
-  energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8,
+  energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8, medicalDisclaimerDismissed: false,
 });
 
 const list = text => String(text || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
@@ -267,9 +267,69 @@ function portionOut(foods, caps, want) {
   return { g, miss: keys.reduce((n, [k, w]) => n + w * gap(k) ** 2, 0) };
 }
 
+/** Balanced starter meal template when body figures are incomplete or numbers are hidden, so everyone can build a well-structured meal plan. */
+export function starterMealTargets(settings = null) {
+  const style = settings?.dietStyle || "app";
+  if (style === "keto") return { kcal: 2000, proteinG: 135, fatG: 145, carbsG: 40, fiberG: 28 };
+  if (style === "lowCarb") return { kcal: 2000, proteinG: 135, fatG: 120, carbsG: 90, fiberG: 28 };
+  return { kcal: 2000, proteinG: 130, fatG: 65, carbsG: 220, fiberG: 28 };
+}
+
+/** Resolve meal-planning targets for any player, filling missing macro shares or falling back to a balanced structure when setup is incomplete or numbers are hidden. */
+export function resolveMealPlanTargets(targets, settings = null) {
+  if (targets && Number(targets.kcal) > 0) {
+    const kcal = Number(targets.kcal);
+    const proteinG = Number(targets.proteinG) > 0 ? Number(targets.proteinG) : Math.max(50, Math.round((kcal * 0.25) / 4));
+    const fatG = Number(targets.fatG) > 0 ? Number(targets.fatG) : Math.max(30, Math.round((kcal * 0.30) / 9));
+    const carbsG = Number(targets.carbsG) >= 0 && targets.carbsG !== null ? Number(targets.carbsG) : Math.max(20, Math.round((kcal - proteinG * 4 - fatG * 9) / 4));
+    return { targets: { ...targets, kcal, proteinG, fatG, carbsG }, personalized: Number(targets.proteinG) > 0 };
+  }
+  return { targets: starterMealTargets(settings), personalized: false };
+}
+
+const PORTION_WORDS = {
+  eggs: g => `${Math.max(1, Math.round(g / 50))} large egg${Math.round(g / 50) === 1 ? "" : "s"}`,
+  "egg-white": () => "1 cup egg whites",
+  whey: g => `${Math.max(1, Math.round(g / 31))} scoop${Math.round(g / 31) === 1 ? "" : "s"}`,
+  "olive-oil": g => `${Math.max(1, Math.round(g / 14))} tbsp`,
+  butter: g => `${Math.max(1, Math.round(g / 14))} tbsp`,
+  "peanut-butter": g => `${Math.max(1, Math.round(g / 16))} tbsp`,
+  "cream-cheese": () => "2 tbsp",
+  oats: () => "1 bowl",
+  "greek-yogurt": () => "1 bowl",
+  "cottage-cheese": () => "1 bowl",
+  "rice-cooked": () => "1 cup cooked",
+  quinoa: () => "1 cup cooked",
+  lentils: () => "1 cup cooked",
+  edamame: () => "1 cup",
+  potato: () => "1 medium potato",
+  bread: g => `${Math.max(1, Math.round(g / 40))} slice${Math.round(g / 40) === 1 ? "" : "s"}`,
+  almonds: () => "1 small handful",
+  walnuts: () => "1 small handful",
+  avocado: () => "1/2 avocado",
+  "cheese-cheddar": () => "1 portion",
+  feta: () => "1 portion",
+};
+
+/** Everyday portion description with zero gram weights or calorie figures (for supportive no-numbers meal structures). */
+export function friendlyPortion(row, foods = FOODS) {
+  const rawServing = typeof row?.serving === "string" ? row.serving : row?.serving?.label;
+  const clean = s => String(s || "").replace(/\s*\([^)]*\b(?:g|oz|ml|kcal|cal)\b[^)]*\)/gi, "").replace(/\b\d+(?:\.\d+)?\s*(?:g|grams|kcal)\b/gi, "").trim();
+  if (rawServing && clean(rawServing)) return clean(rawServing);
+  if (row?.foodId && PRODUCE_SERVINGS[row.foodId]?.[1]) return PRODUCE_SERVINGS[row.foodId][1];
+  if (row?.foodId && PORTION_WORDS[row.foodId]) return PORTION_WORDS[row.foodId](Number(row?.grams) || 100);
+  const f = foods.find(x => x.id === row?.foodId || x.name === row?.name);
+  const p = servingOf(f);
+  if (p && clean(p.label)) {
+    const count = Math.max(1, Math.round((Number(row?.grams) || p.grams) / p.grams));
+    return count === 1 ? clean(p.label) : `${count} × ${clean(p.label)}`;
+  }
+  return row?.role === "fat" ? "1 light portion" : row?.role === "produce" ? "1 cup" : "1 plate portion";
+}
+
 /** One day built to the targets: each meal gets a protein, a carb and a fat, plus up to three more foods while it is still off its share.
  *  What one meal misses is carried to the next. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
-export function planDay(targets, settings, foods = FOODS, logged = []) {
+export function planDay(targets, settings, foods = FOODS, logged = [], { structureOnly = false } = {}) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
   const allowed = foods.filter(f => checkFood(f, settings).ok);
@@ -279,10 +339,13 @@ export function planDay(targets, settings, foods = FOODS, logged = []) {
   const nameOf = m => String(s.mealNames?.[m] || "").trim() || mealName(m + 1);
   const open = Array.from({ length: meals }, (_, m) => m).filter(m => !eaten.has(nameOf(m)));
   if (!open.length) return [];
-  const left = dayTotals(logged), rem = {
-    kcal: Math.max(0, targets.kcal - left.kcal), protein: Math.max(0, targets.proteinG - left.protein),
-    fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
-  };
+  const openShare = open.length / meals;
+  const left = dayTotals(logged), rem = structureOnly
+    ? { kcal: targets.kcal * openShare, protein: targets.proteinG * openShare, fat: (targets.fatG || 0) * openShare, carbs: (targets.carbsG || 0) * openShare }
+    : {
+        kcal: Math.max(0, targets.kcal - left.kcal), protein: Math.max(0, targets.proteinG - left.protein),
+        fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
+      };
   if (!(rem.kcal > 0 && rem.protein > 0)) return [];
   const listFor = (role, kind) => {
     const ids = [...(role === "carbs" && lowCarb ? LOW_CARB_PICKS : []), ...PLAN_PICKS[role][kind]];
@@ -489,7 +552,7 @@ export function convertPortionDaily(pd, date) {
 }
 
 /**
- * Backend sleep estimate (pure logic, shared by the Quests screen and the coach context):
+ * Backend sleep estimate (pure logic, shared by the Trials screen and the coach context):
  * logged nights count at face value; nights with no claim count as probably short — the longer
  * the silence, the more the estimate assumes the target is being missed, never the reverse.
  * nights: [{date, hours, source}]. Returns null with no data at all.

@@ -1,4 +1,4 @@
-// views-game.mjs — Quests tab (today's quests + ranked lifetime quests) and Achievements tab.
+// views-game.mjs — Trials tab (today's trials + ranked lifetime trials) and Achievements tab.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
 import { store, cur, T, G, now, esc, fmt } from "./core.mjs";
@@ -8,6 +8,7 @@ import * as LQ from "./lifetime-quests.mjs";
 import { title, questRow } from "./app.mjs";
 import * as N from "./nutrition.mjs";
 import { loadNutrition } from "./views-nutrition.mjs";
+import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs";
 
 /** Every achievement pays XP, adds a title you can wear, and unlocks a badge you can use as your profile picture. */
 export const ACH_BADGE = { first_workout: "drop", workouts_10: "ticket", workouts_50: "medal", workouts_100: "burst", streak_7: "calendar", streak_30: "chain", volume_100k: "crown",
@@ -25,11 +26,14 @@ export function lifetimeRow(q, stats) {
 }
 export function questsView() {
   const p = cur(); if (!p) return `<div class="page">${title("Quests")}<p>Pick a player first.</p></div>`;
-  const qs = L.activeQuests(store, p.id, now()), stats = LQ.lifetimeStats(G(), T().sessions);
+  const g = G(), qs = L.activeQuests(store, p.id, now()), stats = LQ.lifetimeStats(g, T().sessions);
+  const s = seasonAt(now()), sid = `s${s.number}`, sxp = g.seasonXP[sid] || 0, stier = tierForXp(sxp), claims = g.seasonClaims[sid] || [];
+  const nextXp = stier < R.TIER_COUNT ? xpRequiredForTier(stier + 1) : xpRequiredForTier(R.TIER_COUNT);
   return `<div class="page">${title("Quests")}<div class="quest-cols"><div>
-  <section class="card"><h3>${I("sun")} Daily Quests</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day. Log sleep on Home.</p></section>
-  <section class="card"><h3>${I("calendar")} Weekly Quests</h3>${weeklyQuests(qs.filter(q => q.kind === "weekly"))}</section></div><div>
-  <section class="card"><h3>${I("mountain")} Lifetime Quests</h3><p class="caption">Ten ranks each, built over years of training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div></div></div>`;
+  <section class="card"><h3>${I("sun")} Daily Trials</h3>${qs.filter(q => q.kind === "daily").map(questRow).join("")}<p class="caption">New ones every day. Log sleep on Home.</p></section>
+  <section class="card"><h3>${I("calendar")} Weekly Trials</h3>${weeklyQuests(qs.filter(q => q.kind === "weekly"))}</section>
+  <section class="card"><h3>${I("crown")} Season Track · ${esc(s.name.replace(/^Season \d+: /, ""))}</h3><p class="caption">${esc(s.theme)} · Tier ${stier} of ${R.TIER_COUNT} (${fmt(sxp)}${stier < R.TIER_COUNT ? ` / ${fmt(nextXp)}` : ""} season XP)</p><div class="bar"><span style="width:${nextXp > 0 ? Math.min(100, Math.round((sxp / nextXp) * 100)) : 100}%"></span></div>${Array.from({ length: R.TIER_COUNT }, (_, i) => i + 1).map(t => { const r = rewardFor(s.number, t); return `<div class="row-between"><span>Tier ${t}: ${esc(r.label)}</span>${claims.includes(t) ? `<small class="done">Claimed</small>` : t <= stier ? `<button class="btn sm primary" data-act="claimTier" data-t="${t}">Claim</button>` : `<small>${fmt(xpRequiredForTier(t))} XP</small>`}</div>`; }).join("")}</section></div><div>
+  <section class="card"><h3>${I("mountain")} Lifetime Trials</h3><p class="caption">Ten ranks each, built over years of training.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}</section></div></div></div>`;
 }
 /** The Consistency weekly quest, dressed up: seven day-dots for this week plus its usual row. */
 export function weeklyQuests(qs, sessions = T().sessions) {

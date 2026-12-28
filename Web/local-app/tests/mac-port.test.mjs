@@ -161,10 +161,11 @@ test("hero class uses the last 28 days only (LocalGame.affinity)", () => {
   assert.equal(L.heroClassFor(g, now), "juggernaut");
 });
 
-test("mobile: Nutrition takes the Progress tab slot with Progress under it (7.81.0)", async () => {
+test("mobile: Nutrition has its own dedicated tab while Trials and Achievements live in Arena (8.32.0)", async () => {
   const { readFileSync: rfs } = await import("node:fs");
   const app = rfs(new URL("../app.mjs", import.meta.url), "utf8");
-  assert.match(app, /\["nutrition", "Nutrition", "plate", "var\(--accent\)", \["nutrition", "progress", "quests", "achievements"\]\]/);
+  assert.match(app, /\["nutrition", "Nutrition", "plate", "var\(--accent\)", \["nutrition"\]\]/);
+  assert.match(app, /\["community", "Arena", "arena", "var\(--accent\)", \["community", "quests", "achievements"\]\]/);
   assert.doesNotMatch(app, /\["progress", "Progress", "chart"/);
   const train = app.match(/\["train", "Train"[^\]]+\]/)[0];
   assert.ok(!train.includes('"nutrition"'), "no duplicate Nutrition entry in Train");

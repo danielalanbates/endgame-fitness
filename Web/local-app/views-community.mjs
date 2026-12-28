@@ -12,8 +12,10 @@ import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs
 import { HOME, inviteLink, share, shareNote, pendingInvite, clearInvite } from "./share.mjs";
 import { badge, title, questRow } from "./app.mjs";
 import { shadowRivalsCard } from "./shadow-rivals.mjs";
+import * as LQ from "./lifetime-quests.mjs";
+import { lifetimeRow, weeklyQuests, achievementCard } from "./views-game.mjs";
 
-const SECTIONS = [["friends", "Friends", "people"], ["feed", "Feed", "bolt"], ["leaderboard", "Leaderboard", "trophy"], ["group", "Group", "castle"], ["quests", "Quests", "check"]];
+const SECTIONS = [["friends", "Friends", "people"], ["feed", "Feed", "bolt"], ["leaderboard", "Leaderboard", "trophy"], ["group", "Group", "castle"], ["quests", "Trials", "target"]];
 /** Simplified in 7.60.0: player cards, QR share, Gym Party, raid bosses and challenges were removed. Old saved values
  *  (ui.community = "rivals" | "party" | "challenges" | "share") fall back to Friends. */
 /** A refusal from the server in the player's words: its sorting prefix ("Invalid group name: ") is ours, not theirs. */
@@ -37,10 +39,20 @@ const SYNC_NOTE = "Synced automatically from workouts logged under your BatesAI 
 const BOARD = [["relVolume", "Volume ÷ bodyweight"], ["days", "Training days"]];
 
 // ---------- Panes ----------
+function arenaCrestSvg(level, pct) {
+  const dash = (113.1 * Math.max(0, Math.min(1, pct))).toFixed(1);
+  return `<svg class="arena-crest" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+    <path d="M24 3L42 9.5v13.5c0 11.4-7.6 18.9-18 22.5C13.6 41.9 6 34.4 6 23V9.5z" fill="color-mix(in srgb, var(--accent) 16%, var(--panel))" stroke="var(--line)" stroke-width="2"/>
+    <circle cx="24" cy="23" r="18" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="${dash} 113.1" transform="rotate(-90 24 23)" stroke-linecap="square"/>
+    <text x="24" y="27" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="800">${level}</text>
+  </svg>`;
+}
 function header() {
-  const p = cur(), g = G(), cls = R.HERO_CLASSES[L.heroClassFor(g)];
-  // Community shows the drawn badge, never the account picture: no picture is shown to other players either.
-  return `<div class="pcard-head">${badge({ ...p, useGooglePic: false }, 48)}<div><b>${esc(p.name)}</b><small>Level ${g.level} · ${esc(g.title || R.rankBand(g.level))} · ${cls[0]} ${cls[2]}</small></div><div class="right"><b>${I("flame")} ${g.streak.current}</b><small>${I("snowflake", { cls: "ico-sm" }).repeat(g.streak.freezes)}</small></div></div>`;
+  const p = cur(), g = G(), cls = R.HERO_CLASSES[L.heroClassFor(g)], st = L.streakNow(store, p.id);
+  const xpNow = Math.max(0, g.xp - R.xpForLevel(g.level)), xpNeed = Math.max(1, R.xpForLevel(g.level + 1) - R.xpForLevel(g.level));
+  const s = seasonAt(now()), sid = `s${s.number}`, sxp = g.seasonXP?.[sid] || 0, stier = tierForXp(sxp);
+  // Arena shows the drawn badge, never the account picture: no picture is shown to other players either.
+  return `<div class="pcard-head arena-head">${badge({ ...p, useGooglePic: false }, 48)}<div class="arena-hero-meta"><b>${esc(p.name)}</b><small>Level ${g.level} · ${esc(g.title || R.rankBand(g.level))} · ${I(cls[0])} ${esc(cls[2])}</small><div class="meter"><i style="width:${Math.min(100, Math.round((xpNow / xpNeed) * 100))}%"></i></div><small class="muted">${fmt(xpNow)} / ${fmt(xpNeed)} XP · ${esc(s.name.replace(/^Season \d+: /, ""))} Tier ${stier}</small></div><div class="right arena-right">${arenaCrestSvg(g.level, xpNow / xpNeed)}<b>${I("flame")} ${st.days}</b><small>${I("snowflake", { cls: "ico-sm" }).repeat(st.freezes)}</small></div></div>`;
 }
 function feedPane() {
   if (!ui.user) return `<section class="card"><h3>${I("bolt")} Feed</h3><p class="muted">Sign in with BatesAI to see workouts from your accepted friends and groupmates.</p></section>`;
@@ -50,7 +62,7 @@ function feedPane() {
       const volLb = Math.round((Number(e.volumeKg) || 0) * 2.20462262);
       const kudos = e.kudos || {};
       return `<div class="feed"><div><b>${esc(e.name)}</b>${e.mine ? " (you)" : ""} finished <b>${esc(e.title || "Workout")}</b> — ${plural(e.sets || 0, "set")}${e.volumeKg != null ? ` · ${fmtWeight(volLb, u)}` : ""}${e.prs?.length ? ` <span class="tag green">${I("trophy")} ${plural(e.prs.length, "PR")}</span>` : ""}<small>${new Date(e.at).toLocaleString()}</small></div>
-      <div class="reacts">${KUDOS.map(k => `<button class="${e.myKudos === k ? "on" : ""}" data-act="onlineKudos" data-id="${esc(e.id)}" data-e="${esc(k)}" ${e.mine ? "disabled title=\"Can't react to your own workout\"" : ""}>${k} ${kudos[k] || ""}</button>`).join("")}${e.mine ? "" : `<details class="menu"><summary aria-label="More">${I("more")}</summary><div><button data-act="onlineReport" data-id="${esc(e.id)}" data-oid="${esc(e.user)}" data-name="${esc(e.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(e.user)}" data-name="${esc(e.name)}">Block ${esc(e.name)}</button></div></details>`}</div></div>`;
+      <div class="reacts">${KUDOS.map(k => `<button class="${e.myKudos === k ? "on" : ""}" data-act="onlineKudos" data-id="${esc(e.id)}" data-e="${esc(k)}" aria-label="Send kudos"${e.mine ? " disabled title=\"Can't react to your own workout\"" : ""}>${I(k)} ${kudos[k] || ""}</button>`).join("")}${e.mine ? "" : `<details class="menu"><summary aria-label="More">${I("more")}</summary><div><button data-act="onlineReport" data-id="${esc(e.id)}" data-oid="${esc(e.user)}" data-name="${esc(e.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(e.user)}" data-name="${esc(e.name)}">Block ${esc(e.name)}</button></div></details>`}</div></div>`;
     }).join("") : `<p class="muted">No workouts from friends in the last 14 days.</p>`}
     </section>`;
   }
@@ -124,19 +136,34 @@ function groupPane() {
   return `<section class="card"><h2>${I(g.emblem || "castle", { fallback: "castle" })} ${esc(g.name)}</h2><p class="muted">${esc(g.motto)}</p><h4>Members</h4>${Object.entries(g.members).map(([id, r]) => { const p = store.players.find(x => x.id === id); return p ? `<div class="row-between"><span>${esc(p.name)}</span><small>${r} · Lv ${L.game(store, id).level}</small></div>` : ""; }).join("")}
   ${!role ? `<button class="btn primary" data-act="joinGroupLocal">Join ${esc(g.name)}</button>` : `<div class="card soft"><small>Invite code</small><b class="code">${esc(g.inviteCode)}</b><p class="caption">Anyone with this code can join, up to 50 members.</p>${role !== "member" ? `<button class="btn sm" data-act="newInvite">New code</button>` : ""}</div><button class="btn danger" data-act="leaveGroup">Leave group</button>`}</section>`;
 }
-function seasonRewards() {
+export function seasonRewardsCard() {
   const s = seasonAt(now()), g = G(), sid = `s${s.number}`, xp = g.seasonXP[sid] || 0, tier = tierForXp(xp), claims = g.seasonClaims[sid] || [];
-  return `<h4>Season rewards · ${esc(s.name.replace(/^Season \d+: /, ""))}</h4><p class="muted">${esc(s.theme)}</p>${!s.active ? `<p class="caption">The season hasn't started yet.</p>` : ""}
-  <p>Tier ${tier} · ${fmt(xp)} season XP</p>${Array.from({ length: R.TIER_COUNT }, (_, i) => i + 1).map(t => { const r = rewardFor(s.number, t); return `<div class="row-between"><span>Tier ${t}: ${esc(r.label)}</span>${claims.includes(t) ? `<small>Claimed</small>` : t <= tier ? `<button class="btn sm primary" data-act="claimTier" data-t="${t}">Claim</button>` : `<small>Locked until ${fmt(xpRequiredForTier(t))} season XP</small>`}</div>`; }).join("")}
-  ${claims.length === R.TIER_COUNT ? `<p>Track complete</p>` : ""}`;
+  const nextXp = tier < R.TIER_COUNT ? xpRequiredForTier(tier + 1) : xpRequiredForTier(R.TIER_COUNT);
+  const pct = nextXp > 0 ? Math.min(100, Math.round((xp / nextXp) * 100)) : 100;
+  return `<div class="season-track"><h4>${I("crown")} Season rewards · ${esc(s.name.replace(/^Season \d+: /, ""))}</h4><p class="muted">${esc(s.theme)}</p>${!s.active ? `<p class="caption">The season hasn't started yet.</p>` : ""}
+  <div class="row-between"><b>Tier ${tier} of ${R.TIER_COUNT}</b><small>${fmt(xp)}${tier < R.TIER_COUNT ? ` / ${fmt(nextXp)}` : ""} season XP</small></div>
+  <div class="bar"><span style="width:${pct}%"></span></div>
+  ${Array.from({ length: R.TIER_COUNT }, (_, i) => i + 1).map(t => { const r = rewardFor(s.number, t); return `<div class="row-between"><span>Tier ${t}: ${esc(r.label)}</span>${claims.includes(t) ? `<small class="done">Claimed</small>` : t <= tier ? `<button class="btn sm primary" data-act="claimTier" data-t="${t}">Claim</button>` : `<small>Locked until ${fmt(xpRequiredForTier(t))} season XP</small>`}</div>`; }).join("")}
+  ${claims.length === R.TIER_COUNT ? `<p class="caption">Season track complete.</p>` : ""}</div>`;
 }
 function questsPane() {
-  const page = ui.questPage || "quests", g = G(), srvAch = ui.user ? srv("ach", "social/achievements") : null;
-  const onlineQuests = srvAch?.quests?.length ? `<h4>Online Weekly Quests</h4>${srvAch.quests.map(q => `<div class="quest"><div><b>${esc(q.name)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round((q.progress / Math.max(1, q.goal)) * 100)}%"></span></div></div><div class="right"><small>+${q.xp} XP</small>${q.done ? (g.weeklyPaid || []).includes(q.id) ? `<span class="done">Claimed</span>` : `<button class="btn sm primary" data-act="claimWeekly" data-id="${esc(q.id)}">Claim</button>` : `<small>${fmt(q.progress)}/${fmt(q.goal)}</small>`}</div></div>`).join("")}` : "";
-  const onlineAch = srvAch?.achievements?.length ? `<h4>Online Social Achievements</h4>${srvAch.achievements.map(a => `<div class="row-between ${a.unlocked ? "" : "dim"}"><span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span><small>${a.unlocked ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("")}` : "";
-  return `<section class="card"><div class="seg"><label><input type="radio" name="questPage" value="quests" ${page === "quests" ? "checked" : ""}><span>Quests</span></label><label><input type="radio" name="questPage" value="ach" ${page === "ach" ? "checked" : ""}><span>Achievements</span></label></div>
-  ${page === "quests" ? L.activeQuests(store, cur().id, now()).map(questRow).join("") + onlineQuests + seasonRewards() + `<p class="caption">Daily and weekly quests pay XP on top of your workouts.</p>`
-    : R.visibleAchievements(g.achievements).map(a => `<div class="row-between ${g.achievements[a.id] ? "" : "dim"}"><span><b>${esc(a.title)}</b><small>${esc(a.desc)} · ${a.rarity}</small></span><small>${g.achievements[a.id] ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("") + onlineAch}</section>`;
+  const page = ["quests", "ach", "season"].includes(ui.questPage) ? ui.questPage : "quests", g = G(), t = T(), srvAch = ui.user ? srv("ach", "social/achievements") : null;
+  const qs = L.activeQuests(store, cur().id, now()), stats = LQ.lifetimeStats(g, t.sessions);
+  const onlineQuests = srvAch?.quests?.length ? `<h4>${I("people")} Online Weekly Trials</h4>${srvAch.quests.map(q => `<div class="quest"><div><b>${esc(q.name)}</b><small>${esc(q.desc)}</small><div class="bar"><span style="width:${Math.round((q.progress / Math.max(1, q.goal)) * 100)}%"></span></div></div><div class="right"><small>+${q.xp} XP</small>${q.done ? (g.weeklyPaid || []).includes(q.id) ? `<span class="done">Claimed</span>` : `<button class="btn sm primary" data-act="claimWeekly" data-id="${esc(q.id)}">Claim</button>` : `<small>${fmt(q.progress)}/${fmt(q.goal)}</small>`}</div></div>`).join("")}` : "";
+  const onlineAch = srvAch?.achievements?.length ? `<h4>${I("people")} Online Social Achievements</h4>${srvAch.achievements.map(a => `<div class="row-between ${a.unlocked ? "" : "dim"}"><span><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span><small>${a.unlocked ? "Unlocked" : `+${a.xp} XP`}</small></div>`).join("")}` : "";
+  const achList = R.visibleAchievements(g.achievements);
+  const achStats = { totalWorkouts: g.totalWorkouts, longestStreak: g.streak.longest, totalVolume: g.totalVolume, level: g.level };
+  const nearOf = a => a.stat && a.goal > 1 ? { have: Math.min(a.goal, Number(achStats[a.stat]) || 0), goal: a.goal, pct: Math.min(1, (Number(achStats[a.stat]) || 0) / a.goal) } : null;
+  const body = page === "quests"
+    ? `<h4>${I("sun")} Daily Trials</h4>${qs.filter(q => q.kind === "daily").map(questRow).join("")}
+       <h4>${I("calendar")} Weekly Trials</h4>${weeklyQuests(qs.filter(q => q.kind === "weekly"), t.sessions)}
+       ${onlineQuests}
+       <h4>${I("mountain")} Lifetime Trials</h4><p class="caption">Ten ranks each, earned across your training career.</p>${LQ.LIFETIME_QUESTS.map(q => lifetimeRow(q, stats)).join("")}`
+    : page === "ach"
+      ? `<p class="caption">${achList.filter(a => g.achievements?.[a.id]).length} of ${achList.length} unlocked — each grants XP, a wearable title and an emblem badge.</p><div class="ach-grid">${achList.map(a => achievementCard(a, g.achievements?.[a.id] || null, g.achievements?.[a.id] ? null : nearOf(a))).join("")}</div>${onlineAch}`
+      : seasonRewardsCard();
+  return `<section class="card"><div class="seg"><label><input type="radio" name="questPage" value="quests" ${page === "quests" ? "checked" : ""}><span>Trials</span></label><label><input type="radio" name="questPage" value="ach" ${page === "ach" ? "checked" : ""}><span>Achievements</span></label><label><input type="radio" name="questPage" value="season" ${page === "season" ? "checked" : ""}><span>Season</span></label></div>
+  ${body}</section>`;
 }
 /** The name other players see, with the way to change it. The full account name and the account picture are never shared. */
 export function seenAsRow() {
@@ -152,7 +179,7 @@ export function communityView() {
   if (!cur()) return `<div class="page"><p>Pick a player first.</p></div>`;
   const panes = { friends: friendsPane, feed: feedPane, leaderboard: leaderboardPane, group: groupPane, quests: questsPane };
   const active = panes[ui.community] ? ui.community : "friends";
-  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-community.webp" alt="" width="86" height="60" loading="lazy" decoding="async">${title("Community")}</div>${header()}${seenAsRow()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
+  return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-community.webp?v=px831" alt="" width="95" height="64" loading="lazy" decoding="async">${title("Arena")}</div>${header()}${seenAsRow()}${quarantineNote()}<nav class="secbar">${SECTIONS.map(([id, l, i]) => `<button class="${active === id ? "on" : ""}" data-act="community" data-s="${id}">${I(i)} ${l}</button>`).join("")}</nav>${panes[active]()}</div>`;
 }
 
 export function communitySheets(s) {

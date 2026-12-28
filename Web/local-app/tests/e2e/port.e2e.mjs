@@ -29,18 +29,18 @@ test.after(() => browser.close());
 const SIZES = [[1280, 860], [390, 844], [360, 740], [932, 430]]; // last: big phone in landscape (wide but short → bottom bar)
 const sidebarSize = (w, h) => w >= 900 && h >= 560;
 // Phones: five bottom tabs grouping the ten sections (2026-12-02); a group with several shows a sub-tab strip.
-const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", goals: "train", equipment: "train", coach: "train", tools: "train", progress: "progress", quests: "progress",
-  achievements: "progress", community: "community", settings: "settings" };
+const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", progress: "train", goals: "train", equipment: "settings", coach: "train", tools: "train", nutrition: "nutrition",
+  quests: "community", achievements: "community", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Dashboard", "Home"], ["workouts", "Workouts", "Workout"], ["programs", "Program"], ["goals", "Goals"], ["equipment", "Equipment"], ["quests", "Quests"], ["achievements", "Achievements"], ["progress", "Progress"],
-  ["tools", "Tools"], ["coach", "Coach"], ["community", "Community"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Quests$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
+const TABS = [["dashboard", "Home", "Home"], ["workouts", "Workouts", "Workouts"], ["programs", "Program"], ["nutrition", "Nutrition"], ["goals", "Goals"],
+  ["coach", "Coach"], ["community", "Arena"], ["quests", "Trials"], ["achievements", "Achievements"], ["progress", "Progress"], ["tools", "Tools"], ["settings", "Settings"]];
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Trials$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
   tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
   "Circuit Training", "Fat Loss Shred", "Athlete Performance", "Olympic Lifting", "Calisthenics Foundations", "Longevity & Mobility", "Time-Crunched 2x", "Home Dumbbell Only",
   "Pre-Built Programs", "Combine Programs", "Quick Program Builder", "Create Your Own Workout", "Choose Your Program"];
-const COMMUNITY = ["Friends", "Feed", "Leaderboard", "Group", "Season", "Quests"];
+const COMMUNITY = ["Friends", "Feed", "Leaderboard", "Group", "Season", "Trials"];
 
 /** Collects console errors and page errors; 401 from /api/endgame/me while signed out is expected. */
 function watch(page) {
@@ -546,7 +546,7 @@ test("every screen renders at 1280/390/360 with no errors, no overflow, labels i
     } else {
       assert.ok(!(await page.locator(".sidebar").isVisible()), `no sidebar @${w}x${h}`);
       const labels = await page.locator(".tabbar button").allInnerTexts();
-      assert.deepEqual(labels.map(s => s.split("\n").pop().trim()), ["Home", "Train", "Progress", "Community", "Settings"]);
+      assert.deepEqual(labels.map(s => s.split("\n").pop().trim()), ["Home", "Train", "Nutrition", "Arena", "Settings"]);
       const bar = await page.locator(".tabbar").boundingBox();
       assert.ok(Math.abs(bar.y + bar.height - h) <= 1, `tab bar pinned to the bottom @${w}x${h}`);
       for (const b of await page.locator(".tabbar button").all()) { const bb = await b.boundingBox(); assert.ok(bb.width >= 44 && bb.height >= 44, `tab ≥44pt @${w}`); }
@@ -619,7 +619,7 @@ test("signed in: Friends first, then Feed, Leaderboard, Group and Quests read th
   await P.page.locator(".content").getByRole("button", { name: "Leaderboard" }).first().click();
   await P.page.locator(".content").getByText("Rowan").waitFor();
   assert.match(await P.page.locator(".content").innerText(), /2\.5×[\s\S]*Synced automatically/);
-  await P.page.locator(".content").getByRole("button", { name: "Quests" }).first().click();
+  await P.page.locator(".content").getByRole("button", { name: "Trials" }).first().click();
   await P.page.locator(".content").getByText("Spotter").waitFor();
   await P.page.locator(".content").getByRole("button", { name: "Group" }).first().click();
   await P.page.locator(".content").getByText("Iron Owls").waitFor();
