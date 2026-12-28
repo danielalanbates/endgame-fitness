@@ -62,7 +62,7 @@ test("every pose is reachable, keeps its bone lengths and stays inside the frame
     assert.ok(demo.label && demo.frames.length >= 1, id);
     demo.frames.forEach((f, i) => {
       const P = D.solvePose(f);
-      for (const [limb, miss] of Object.entries(P.miss)) assert.ok(miss <= 1.5, `${id} frame ${i}: ${limb} misses its target by ${miss.toFixed(1)}`);
+      for (const [limb, miss] of Object.entries(P.miss)) assert.ok(miss <= 0.75, `${id} frame ${i}: ${limb} misses its target by ${miss.toFixed(1)}`);
       assert.ok(Math.abs(dist(P.hipN, P.kN) - D.BONES.thigh) < 0.01 && Math.abs(dist(P.kN, P.aN) - D.BONES.shin) < 0.6, `${id} frame ${i}: leg length`);
       assert.ok(Math.abs(dist(P.shN, P.eN) - D.BONES.upper) < 0.01 && Math.abs(dist(P.eN, P.hN) - D.BONES.fore) < 0.6, `${id} frame ${i}: arm length`);
       for (const k of ["hip", "sh", "kN", "kF", "aN", "aF", "eN", "eF", "hN", "hF", "toeN", "toeF"]) {
@@ -74,6 +74,14 @@ test("every pose is reachable, keeps its bone lengths and stays inside the frame
       if (demo.floor !== false) assert.ok(head[1] + D.BONES.head <= D.FLOOR + 3, `${id} frame ${i}: head is below the floor`);
     });
   }
+});
+
+test("hamstring floss keeps the leg up: only the ankle pumps and the chin nods", () => {
+  const f = D.DEMOS.hamstringFloss.frames.map(D.solvePose);
+  assert.equal(f.length, 2);
+  assert.ok(dist(f[0].aN, f[1].aN) < 5, "the raised foot stays up between frames");
+  assert.ok(Math.abs(f[0].hip[1] - f[1].hip[1]) < 3, "the hips stay down");
+  assert.ok(Math.abs(f[0].toeN[0] - f[1].toeN[0]) > 3 || Math.abs(f[0].toeN[1] - f[1].toeN[1]) > 3, "the toes move (point to flex)");
 });
 
 test("demos draw with theme colours only, carry no emoji, and loop smoothly", () => {

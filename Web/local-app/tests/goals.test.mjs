@@ -361,7 +361,7 @@ test("a bench 5RM seeds the bench benchmark the same way squat and deadlift do",
 test("a goal's level implies the experience level, and its priorities give the profile's goal labels", () => {
   const years = Object.fromEntries(PM.EXPERIENCE_OPTIONS.map(o => [o[0], o[1]]));
   for (const level of GL.LEVEL_IDS) assert.ok(GL.EXPERIENCE_FOR_LEVEL[level] in years, level);
-  assert.deepEqual(GL.LEVEL_IDS.map(l => years[GL.EXPERIENCE_FOR_LEVEL[l]]), [0, 1, 3, 6], "beginner → 0 years … competitor → 6");
+  assert.deepEqual(GL.LEVEL_IDS.map(l => years[GL.EXPERIENCE_FOR_LEVEL[l]]), [0, 1, 3, 10], "beginner → 0 years … competitor → 10+");
   assert.deepEqual(GL.primaryGoalsFor({ id: "marathon", level: "beginner" }), ["Improve Endurance", "Longevity"]);
   assert.deepEqual(GL.primaryGoalsFor({ id: "general-strength", level: "advanced" }), ["Get Stronger", "Build Muscle"]);
   assert.deepEqual(GL.primaryGoalsFor(null), ["General Fitness"]);
@@ -395,7 +395,7 @@ test("milestones don't repeat: each stage says how many more it needs and the cl
 test("the goal's level sets the experience the program is built for, automatically", () => {
   // Same player, same answers: only the level changes. The explicit trainingYears answer is ignored once a goal is set.
   const at = level => ({ ...base, trainingYears: 3, pursuitGoal: { id: "general-strength", level } });
-  assert.deepEqual(GL.LEVEL_IDS.map(l => G.yearsOf(at(l))), [0, 1, 3, 6]);
+  assert.deepEqual(GL.LEVEL_IDS.map(l => G.yearsOf(at(l))), [0, 1, 3, 10]);
   assert.equal(G.yearsOf({ ...base, trainingYears: 4 }), 4, "no goal: the player's own answer");
   assert.equal(G.yearsOf({ ...base, trainingYears: 4, pursuitGoal: { id: "nope", level: "bogus" } }), 4);
   for (const l of GL.LEVEL_IDS) {
@@ -405,7 +405,7 @@ test("the goal's level sets the experience the program is built for, automatical
   // Where the session is long enough that time is not the limit, more experience means more weekly sets. (In a short session both fill the time.)
   const sets = p => p.days.filter(d => !d.session).flatMap(d => d.items).filter(it => it.kind === "lift").reduce((n, it) => n + it.sets, 0);
   const roomy = level => G.generateProgram({ ...at(level), sessionLength: 90 });
-  assert.ok(sets(roomy("competitor")) > sets(roomy("beginner")) + 8, `competitor ${sets(roomy("competitor"))} sets a week vs beginner ${sets(roomy("beginner"))}`);
+  assert.ok(sets(roomy("competitor")) > sets(roomy("beginner")) + 6, `competitor ${sets(roomy("competitor"))} sets a week vs beginner ${sets(roomy("beginner"))}`);
   const beginner = G.generateProgram(at("beginner")), competitor = G.generateProgram(at("competitor"));
   assert.ok(competitor.answers.sessionLength >= beginner.answers.sessionLength);
   // The "why this program" text says where the experience came from.

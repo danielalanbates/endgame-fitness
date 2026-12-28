@@ -130,7 +130,7 @@ test("answer sensitivity: onboarding goals pre-order the ranking; experience set
   assert.deepEqual(PM.prioritiesFromGoals(["Lose Weight"]).slice(0, 2), ["fatloss", "muscle"]);
   assert.deepEqual(PM.prioritiesFromGoals(["Longevity", "Get Stronger"]).slice(0, 2), ["longevity", "strength"]);
   assert.notEqual(sig(PG.generateProgram({ ...base, priorities: PM.prioritiesFromGoals(["Lose Weight"]) })), sig(PG.generateProgram({ ...base, priorities: PM.prioritiesFromGoals(["Build Muscle"]) })));
-  assert.deepEqual(PM.EXPERIENCE_OPTIONS.map(o => PM.yearsFor(o[0])), [0, 1, 3, 6]);
+  assert.deepEqual(PM.EXPERIENCE_OPTIONS.map(o => PM.yearsFor(o[0])), [0, 1, 3, 10, 10], "Veteran spans 6–9 and 10+; both imply a decade-scale training age");
   assert.equal(PM.levelFor(PM.yearsFor("Advanced")), "Advanced");
   const seeded = PM.seedLoad("Barbell Bench Press", { benchPress5RM: 225 }, 8, 2);
   assert.ok(seeded > 150 && seeded < 225, `bench 8 reps @2 RIR from a 225 5RM: ${seeded}`);

@@ -89,7 +89,7 @@ export function onboardingNeedsStep(o, experienceOptions) {
   const fields = lifts.map(l => { const k = OB_KEY[l.field]; return `<label class="field">${l.label} (5-rep max)<input data-ob="${k}" inputmode="decimal" placeholder="${metric ? `Weight in kg (e.g., ${e[k][1]})` : `Weight in lbs (e.g., ${e[k][0]})`}" value="${esc(o[k])}"></label>`; }).join("");
   if (!goal) {
     return `<h2>${I("muscle")} A bit about your training</h2><p class="muted">How long have you trained consistently?</p>
-    <div class="cards2">${experienceOptions.map(([v, , years, i], k) => `<button class="goal ${o.experience === v ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)"][k]}" data-act="obExperience" data-v="${v}"><span>${i}</span><b>${v}</b><small>${years}</small></button>`).join("")}</div>
+    <div class="cards2">${experienceOptions.map(([v, yrs, years, i], k) => `<button class="goal ${o.trainingYears === yrs ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)", "var(--red)"][k]}" data-act="obExperience" data-v="${yrs}"><span>${i}</span><b>${years}</b><small>training</small></button>`).join("")}</div>
     <p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
     <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline.</p>`;
   }

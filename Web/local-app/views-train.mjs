@@ -1024,6 +1024,8 @@ Object.assign(actions, {
       // An AMRAP keeps adding rounds, so it never counts itself done.
       const exerciseDone = e.protocol !== "amrap" && e.sets.length > 0 && e.sets.every(x => x.completed);
       if (el._autoFold && exerciseDone) e.closed = true;
+      // A logged stretch is done: mobility, stability and balance work folds itself away, no Done tap needed.
+      if (exerciseDone && (e.kind === "mobility" || e.kind === "stability" || e.kind === "balance" || e.rehab)) e.closed = true;
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet && !again) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // changing a finished set's RIR or RPE leaves the running timers alone // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
@@ -1171,10 +1173,10 @@ Object.assign(actions, {
     if (WX.exitChoices(a, "finish").partly) return openSheet("endWorkout", { from: "finish" }); // planned sets are still open: say it will be saved as partly done, and let them keep going
     actions.finishWorkoutSave();
   },
-  /** Finish was chosen and confirmed: the quick check-in if it is due, then save. */
+  /** Finish was chosen and confirmed: the quick check-in if it is due, then save. Never twice for one workout. */
   finishWorkoutSave() {
     const a = T().active; if (!a) return;
-    if (CKV.checkinsOn(T()) && CKV.askAbout({ dayIndex: a.dayIndex, workoutType: a.name })) return openSheet("postCheck", { d: {} }); // saved by finishWorkoutNow
+    if (!a.post && !a.postSkipped && CKV.checkinsOn(T()) && CKV.askAbout({ dayIndex: a.dayIndex, workoutType: a.name })) return openSheet("postCheck", { d: {} }); // saved by finishWorkoutNow
     actions.finishWorkoutNow();
   },
   finishWorkoutNow() {
@@ -1526,18 +1528,24 @@ export function trainSheets(s) {
     // The area offered to begin with is a joint the lift loads. Never Chest: on a pressing lift that word means the muscle, and as a pain area it means pressure in the chest.
     const guess = inWorkout ? PG.injuryFlags(e.baseName || e.name).find(a => a !== "Head" && a !== "Chest" && PR.PAIN_AREAS.includes(a)) || "" : "";
     // What was picked so far lives on the sheet, so the choice for today can follow the severity, the area and the kind as they change.
-    const area = s.area ?? guess, kind = s.kind || "", sev = Number(s.sev) || 3;
+    // Kind first, like the pre-workout questionnaire: joints narrow to joint areas, muscles to muscle areas.
+    const kind = s.kind || "";
+    const areasFor = kind === "joint" ? ["Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle", "Neck", "Low back", "Ribs"]
+      : kind === "muscle" ? PR.PAIN_AREAS.filter(a => a !== "Chest" && a !== "Head") : [...PR.PAIN_AREAS];
+    const rawArea = s.area ?? guess;
+    const area = rawArea && areasFor.includes(rawArea) ? rawArea : "";
+    const sev = Number(s.sev) || 3;
     const setNo = s.set != null ? String(s.set) : inWorkout && e.sets.length ? String(Math.max(1, e.sets.filter(x => x.completed).length)) : "";
     const today = PS.TODAY_CHOICES.includes(s.today) ? s.today : PS.todayDefault({ severity: sev, area, kind });
     const pick = (v, head, sub) => `<label class="check-row"><input type="radio" name="painToday" value="${v}" data-change="painField" data-k="today" ${today === v ? "checked" : ""}> <span><b>${head}</b><small>${sub}</small></span></label>`;
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
       ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
       <p class="caption">One entry changes nothing by itself unless you say so below. Severe or repeated pain takes a lift out of your program. Not medical advice.</p>
-      <label class="field">Where<select name="painArea" data-change="painField" data-k="area"><option value="">Not sure</option>${PR.PAIN_AREAS.map(a => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(PP.areaLabel(a))}</option>`).join("")}</select></label>
+      <label class="field">What kind of pain<select name="painKind" data-change="painField" data-k="kind"><option value="">Not sure</option>${PP.KINDS.map(([v, name, feel]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${esc(name)}: ${esc(feel)}</option>`).join("")}</select></label>
+      <label class="field">Where<select name="painArea" data-change="painField" data-k="area"><option value="">Not sure</option>${areasFor.map(a => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(PP.areaLabel(a))}</option>`).join("")}</select></label>
       ${area === "Head" ? `<p class="caption">Head pain is treated as a same-day headache: today's headache-trigger moves adjust, and your future programming stays as written.</p>` : ""}
       ${area === "Chest" ? `<p class="caption safety-note">${I("warning")} Pressure, tightness or heaviness in the chest, or pain spreading to your arm, neck or jaw, with breathlessness, sweating or nausea: stop and call emergency services. A sore rib or chest muscle that hurts when you press on it or twist belongs under Ribs or chest wall.</p>` : ""}
-      <label class="field">What kind of pain<select name="painKind" data-change="painField" data-k="kind"><option value="">Not sure</option>${PP.KINDS.map(([v, name, feel]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${esc(name)}: ${esc(feel)}</option>`).join("")}</select></label>
-      ${inWorkout && e.sets.length ? `<label class="field">Which set it came on<select name="painSet" data-change="painField" data-k="set"><option value="">Not sure</option>${e.sets.map((_, i) => `<option value="${i + 1}" ${String(i + 1) === setNo ? "selected" : ""}>Set ${i + 1}</option>`).join("")}</select></label>` : ""}
+      ${inWorkout && e.sets.length ? `<p><b>Which set it came on</b></p><div class="chips" role="group" aria-label="Which set">${e.sets.map((_, i) => `<button type="button" class="chip ${String(i + 1) === setNo ? "on" : ""}" data-act="painSet" data-v="${i + 1}" aria-pressed="${String(i + 1) === setNo}">Set ${i + 1}</button>`).join("")}</div>` : ""}
       <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity" data-change="painField" data-k="sev">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i + 1 === sev ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
       ${inWorkout ? `<fieldset class="pain-today"><legend>For the rest of today</legend>
         ${pick("keep", "Keep going", "Nothing changes today. The entry still counts in your pain plan.")}

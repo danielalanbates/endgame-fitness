@@ -211,7 +211,7 @@ export function goalDirectionText(goal) {
 // benchmarks actually use — the lifts that keep a 5-rep max in the profile, and the bodyweight skills it
 // names. Onboarding, the dashboard and the Goals page all read this, so they always agree.
 /** The level of experience a goal level implies (the generator reads it as training years). */
-export const EXPERIENCE_FOR_LEVEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Expert" };
+export const EXPERIENCE_FOR_LEVEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Veteran" };
 /** { lifts: [{field, label}], skills: [{id, label}], race } the goal at this level measures. */
 export function goalNeeds(goalId, level) {
   const g = goalById(goalId), lifts = [], skills = [];

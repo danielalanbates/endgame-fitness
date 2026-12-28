@@ -372,7 +372,7 @@ export function mainCeiling(a) {
   const floor = Math.max(Math.min(cap, 30), Math.round(cap * share));
   return clamp(cap - sum(extrasReserve(a, cap - floor)), Math.min(20, cap), 120);
 }
-const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Expert: 110 };
+const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Veteran: 110 };
 const MAIN_SHARE = { muscle: 0.75, strength: 0.75, sport: 0.65, longevity: 0.6, fatloss: 0.6, conditioning: 0.5, mobility: 0.5 };
 const sum = xs => xs.reduce((s, x) => s + x, 0);
 /** Minimum minutes reserved for the busiest day's extra sessions, within `room` minutes. */
@@ -388,7 +388,7 @@ function extrasReserve(a, room) {
 /** Main-session minutes that fit the work: experience sets the volume per session; fewer days pack more into each. */
 export function autoSessionLength(a) {
   const exp = experienceFor(yearsOf(a));
-  let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Expert: 75 }[exp];
+  let m = { Beginner: 45, Intermediate: 60, Advanced: 70, Veteran: 75 }[exp];
   if (a.daysPerWeek <= 3) m += 15; else if (a.daysPerWeek >= 6) m -= 10;
   if (Number(a.age) >= 55) m -= 5;
   return clamp(m, 30, 90);
@@ -407,10 +407,10 @@ export function priorityWeights(order, percents = null) {
   return Object.fromEntries(ids.map((id, i) => [id, raw[i] / sum]));
 }
 export function experienceFor(years) {
-  return years < 1 ? "Beginner" : years < 3 ? "Intermediate" : years < 6 ? "Advanced" : "Expert";
+  return years < 1 ? "Beginner" : years < 3 ? "Intermediate" : years < 6 ? "Advanced" : "Veteran";
 }
 /** Years of training each pursuit-goal level stands for (Beginner / Intermediate / Advanced / Competitor → 0 / 1 / 3 / 6). */
-export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 6 };
+export const LEVEL_YEARS = { beginner: 0, intermediate: 1, advanced: 3, competitor: 10 };
 /** The years of training the program is built for. A pursuit goal's level decides it automatically: players start at
  *  level 1 and earn each level by meeting its benchmarks (a level-up reaches the program at the next mesocycle, so
  *  `programLevel` holds the level the program was built at until then); the level IS how experienced you are at that goal, so exercise count, sets, session length and progression follow it. With no

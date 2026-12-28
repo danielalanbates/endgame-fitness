@@ -68,6 +68,7 @@ function usePre(pre, { reused = false } = {}) {
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
 const areaChips = d => `<p class="caption">Where?</p><div class="chips" role="group" aria-label="Where">${CK.AREAS.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
+const muscleChips = d => `<p class="caption">Which muscles?</p><div class="chips" role="group" aria-label="Which muscles">${CK.MUSCLES.map(a => `<button type="button" class="chip ${(d.areas || []).includes(a) ? "on" : ""}" data-act="ckArea" data-v="${esc(a)}" aria-pressed="${(d.areas || []).includes(a)}">${esc(a)}</button>`).join("")}</div>`;
 /** "Anything going on today?" (7.65.0): pick as many as apply; today's workouts adjust by tier, tomorrow is normal. */
 const conditionChips = d => `<div class="chips" role="group" aria-label="Anything going on today">${CK.CONDITIONS.map(([id, label]) => `<button type="button" class="chip ${(d.conditions || []).includes(id) ? "on" : ""}" data-act="ckCondition" data-v="${id}" aria-pressed="${(d.conditions || []).includes(id)}">${esc(label)}</button>`).join("")}</div>`;
 
@@ -78,7 +79,7 @@ export function checkinSheets(s) {
     <p class="caption">Today's workout adjusts to how you feel. All optional.</p>
     <p><b>Energy today</b></p>${chips("energy", CK.ENERGY, d.energy, "Energy today")}
     <p><b>Sleep last night</b></p>${chips("sleep", CK.SLEEP, d.sleep, "Sleep last night")}
-    <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : ""}
+    <p><b>Body</b></p>${chips("sore", CK.SORE, d.sore, "Body")}${d.sore === "joints" ? areaChips(d) : d.sore === "muscles" ? muscleChips(d) : ""}
     <p><b>Stress</b></p>${chips("stress", CK.STRESS, d.stress, "Stress")}
     <p><b>Anything going on today?</b></p>${conditionChips(d)}
     <p class="caption">Pick any that apply.</p>
@@ -103,7 +104,7 @@ Object.assign(actions, {
     const d = ui.sheet?.d; if (!d) return;
     const k = el.dataset.k, v = ["energy"].includes(k) ? Number(el.dataset.v) : el.dataset.v;
     d[k] = d[k] === v ? undefined : v;
-    if (k === "sore" && d.sore !== "joints") delete d.areas;
+    if (k === "sore" && d.sore !== "joints" && d.sore !== "muscles") delete d.areas;
     if (k === "pain" && !["mild", "sharp"].includes(d.pain)) delete d.areas;
     render();
   },
@@ -127,7 +128,7 @@ Object.assign(actions, {
     t.dayCheckin = CK.rememberDay(pre); persist(); // later workouts today reuse these answers (or skip, when none were given)
     usePre(pre);
   },
-  ckPostSkip() { closeSheet(); actions.finishWorkoutNow(); },
+  ckPostSkip() { const a = T().active; if (a) a.postSkipped = true; closeSheet(); actions.finishWorkoutNow(); },
   ckPostSave() {
     const a = T().active, d = { ...(ui.sheet?.d || {}), note: val("ckNote") };
     closeSheet();

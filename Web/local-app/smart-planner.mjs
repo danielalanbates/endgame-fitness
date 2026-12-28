@@ -299,6 +299,13 @@ const ALSO_NEEDS = {
 };
 /** The ways this player can do a movement with what they have: its gear, minus any that is missing its bench, rack or bar. Empty: they can't. */
 export const usableGear = (m, own) => m.gear.filter(g => own.includes(g) && (ALSO_NEEDS[m.name]?.[g] || []).every(n => own.includes(n)));
+/** Prime-mover muscle keys of a catalog lift (the same keys the soreness check-in offers), for matching sore muscles to lifts. */
+export function musclesOf(name) {
+  const prep = /^(?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) (.+?)(?: \(.*)?$/.exec(String(name || ""));
+  if (prep) return musclesOf(prep[1]);
+  const m = CATALOG.find(x => x.name === name);
+  return m ? Object.keys(m.muscles || {}).filter(k => (m.muscles[k] || 0) >= 0.5) : [];
+}
 export function gearRank(m, ctx) {
   const g = usableGear(m, ctx.gear);
   if (g.some(x => x === "barbell" || x === "machine")) return 0;

@@ -14,7 +14,8 @@ test("answers are whitelisted: junk is dropped, nothing answered means nothing s
   assert.equal(CK.normalizePre({}), null);
   assert.equal(CK.normalizePre({ energy: 9, sleep: "lots", sore: "x" }), null);
   assert.deepEqual(CK.normalizePre({ energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow", "Toe", "Knee"], stress: "low", evil: 1 }), { energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee", "Elbow"], stress: "low" });
-  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Knee"] }), { energy: 3, sore: "muscles" }, "areas only count for sore joints");
+  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Hamstrings", "Knee"] }), { energy: 3, sore: "muscles", areas: ["Hamstrings"] }, "muscle names count for sore muscles; joint names do not");
+  assert.deepEqual(CK.normalizePre({ energy: 3, sore: "muscles", areas: ["Knee"] }), { energy: 3, sore: "muscles" }, "joint names alone save nothing for sore muscles");
   assert.deepEqual(CK.normalizePost({ effort: "hard", pain: "none", areas: ["Knee"], next: "same", note: "  ok  " + "x".repeat(300) }).note.length, 200);
   assert.deepEqual(CK.normalizePost({ pain: "none", areas: ["Knee"] }), { pain: "none" }, "no areas without pain");
   assert.equal(CK.normalizeCheckin({ pre: null, post: {} }), undefined);

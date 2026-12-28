@@ -171,9 +171,10 @@ Object.assign(actions, {
   },
   goalBrowseOff() { ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; render(); },
   goalPick(el) {
-    const t = T(), g = GL.goalById(el.dataset.id), lvl = GL.levelById(el.dataset.level);
+    const t = T(), g = GL.goalById(el.dataset.id);
+    // Every new goal starts at level 1 (the button says so): switching goals never silently does nothing.
+    const lvl = currentGoal(t)?.id !== el.dataset.id ? GL.levelById(GL.LEVEL_IDS[0]) : GL.levelById(el.dataset.level);
     if (!g || !lvl) return;
-    if (lvl.id !== GL.LEVEL_IDS[0] && currentGoal(t)?.id !== g.id) return; // every new goal starts at level 1
     clearTimeout(goalTimer);
     const goal = { id: g.id, level: lvl.id }, tm = readGoalTime(g);
     if (tm.error) return note(tm.error);

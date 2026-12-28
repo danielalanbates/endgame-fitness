@@ -13,10 +13,13 @@
 // Both are saved on the session (`session.checkin = { pre, post }`), synced in the cloud save's sessionsMeta, and read back
 // here for the Progress card and the Program page notes (summarize, flags).
 import { PAIN_AREAS } from "./pain-rules.mjs";
+import { musclesOf } from "./smart-planner.mjs";
 
 export const ENERGY = [[1, "😴", "Wiped"], [2, "🥱", "Low"], [3, "😐", "OK"], [4, "🙂", "Good"], [5, "⚡", "Great"]];
 export const SLEEP = [["lt5", "Under 5 h"], ["5-6", "5 to 6 h"], ["7-8", "7 to 8 h"], ["9+", "9 h or more"]];
 export const SORE = [["none", "Feeling fresh"], ["muscles", "Muscles sore"], ["joints", "Joints sore"]];
+/** Muscle groups the pre-workout check-in offers when muscles (not joints) are sore. Exactly the catalog's muscle keys. */
+export const MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
 export const STRESS = [["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 export const EFFORT = [["easy", "Easy"], ["right", "About right"], ["hard", "Hard"], ["brutal", "Brutal"]];
 export const PAIN = [["none", "No pain"], ["mild", "Mild ache"], ["sharp", "Sharp pain"]];
@@ -64,6 +67,7 @@ export function normalizePre(x) {
   if (has(SLEEP, x.sleep)) out.sleep = x.sleep;
   if (has(SORE, x.sore)) out.sore = x.sore;
   if (out.sore === "joints") { const a = areasOf(x.areas); if (a.length) out.areas = a; }
+  if (out.sore === "muscles") { const a = [...new Set((Array.isArray(x.areas) ? x.areas : []).filter(a => MUSCLES.includes(a)))].slice(0, 4); if (a.length) out.areas = a; }
   if (has(STRESS, x.stress)) out.stress = x.stress;
   const conditions = conditionsOf(x.conditions);
   if (conditions.length) out.conditions = conditions;
@@ -371,6 +375,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
   const sleep = pre?.sleep ?? null;
   const sore = pre?.sore ?? "none";
   const soreAreas = Array.isArray(pre?.areas) && sore === "joints" ? pre.areas : [];
+  const soreMusclesHit = Array.isArray(pre?.areas) && sore === "muscles" ? pre.areas : [];
   const highStress = pre?.stress === "high";
   const tired = (energy != null && energy <= 2) || sleep === "lt5" || sleep === "5-6" || (score != null && score < 70);
   const wiped = (energy === 1 && sleep === "lt5") || (score != null && score < 30);
@@ -512,6 +517,9 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
     }
 
     const jointHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
+    // Tender from two days ago counts the same as a sore joint today: the muscle's lifts are protected, not repeated into.
+    const muscleHit = !jointHit && soreMusclesHit.length > 0 && musclesOf(name).some(m => soreMusclesHit.includes(m));
+    const hitNames = jointHit ? soreAreas : soreMusclesHit;
     if (isHardCardio(kind)) {
       if (jointHit || tired || wiped || (highStress && kind === "metcon")) {
         skipEx(e, jointHit ? `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.` : `Skipped today (${whyLabel}): saves recovery for your main lifts.`);
@@ -523,9 +531,9 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
 
     if (kind !== "lift") { res.keptUntouched++; continue; }
 
-    if (jointHit) {
+    if (jointHit || muscleHit) {
       if (energy === 1 || wiped) {
-        skipEx(e, `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.`);
+        skipEx(e, `Skipped today: protects your sore ${hitNames.join(" and ").toLowerCase()}.`);
       } else {
         if (e.protocol === "myo" || e.protocol === "restpause") { delete e.protocol; res.strippedIntensifiers.push(e.name); }
         const cut = dropOneSet(e);
@@ -535,7 +543,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
           if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
         }
         addRir(e, 2, 3);
-        const bits = [`protects sore ${soreAreas.join("/").toLowerCase()}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
+        const bits = [`protects sore ${hitNames.join("/").toLowerCase()}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
         appendNote(e, `Adjusted (${bits[0]}): ${bits.slice(1).join(", ")}.`);
         if (cut) res.trimmedSets.push(e.name);
         if (moved) res.steppedDown.push(e.name); else res.heldWeight.push(e.name);
@@ -548,6 +556,8 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
       continue;
     }
 
+    // Named sore muscles spare everything that does not use them: only whole-body soreness (no areas picked) trims the day.
+    if (!tired && !highStress && !mode && soreMusclesHit.length) { res.keptUntouched++; continue; }
     // No sore joint hit and not sick/severe: hold owned working weights and manage fatigue strategically via sets, intensifiers, RIR, and rest.
     snapIfUnowned(e);
     const changes = [];

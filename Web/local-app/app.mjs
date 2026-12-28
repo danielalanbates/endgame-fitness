@@ -708,7 +708,7 @@ Object.assign(actions, {
     list.has(w) ? list.delete(w) : list.add(w);
     o.dbMissing = [...list].sort((a, b) => a - b); render();
   },
-  obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
+  obExperience(el) { const o = ob(); o.trainingYears = Number(el.dataset.v) || 0; o.experience = PM.levelFor(o.trainingYears); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },
   obRehab() { const o = ob(); o.injured = o.injured ? null : newIntake(null); render(); },
@@ -778,11 +778,12 @@ Object.assign(actions, {
     }
     persist(); closeSheet(); note(v ? `Logged: ${FL.formatFatigue(e.fatigue, e.limiter)}. Future workouts will adapt from this.` : "Cleared.");
   },
+  painSet(el) { if (ui.sheet?.name !== "logPain") return; const v = el.dataset.v; ui.sheet.set = ui.sheet.set != null && String(ui.sheet.set) === String(v) ? undefined : v; render(); },
   savePain() {
     const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
     // In a workout the player says what happens today: carry on, stop this exercise, or stop it and route around the area (pain-skip.mjs).
     const today = Number.isInteger(ei) && !!T().active ? document.querySelector('[name="painToday"]:checked')?.value || "keep" : "keep";
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: val("painSet") || null, note: val("painNote") }); }
+    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: ui.sheet?.set ?? null, note: val("painNote") }); }
     catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
     const acc = PM.accommodatePain(T(), Date.now());
     const changes = today === "route" ? actions.painInWorkout?.(ei, area) || "" : today === "stop" ? actions.painStopHere?.(ei) || "" : "";

@@ -57,6 +57,9 @@ export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = 
   const snapFn = typeof snap === "function" ? snap : w => w;
   const raisedTo = raise ? snapFn(roundToLoadable(heaviest, unit, equipment) + stepLb * (bigRaise ? 2 : 1)) : null;
   const droppedTo = shortReps && !watch ? snapFn(roundToLoadable(heaviest, unit, equipment) - stepLb) : null;
+  // Bodyweight has no load to drop: when reps fall short, the target falls to what was
+  // actually shown (never below 1), so a stuck lift re-prescribes at a makable dose.
+  const shown = heaviest > 0 ? null : Math.max(0, ...last.sets.map(s => s.reps || 0));
   const rows = Array.from({ length: count }, (_, i) => {
     const r = rx.sets[Math.min(i, rx.sets.length - 1)];
     let weight = r.weight || 0;
@@ -64,14 +67,15 @@ export function regulate(rx, ex, { last, pain = "clear", deload = false, unit = 
     if (weight > 0 && hold) weight = Math.min(weight, heaviest);
     if (weight > 0 && droppedTo != null && droppedTo > 0) weight = Math.min(weight, droppedTo);
     if (weight > 0) weight = snapFn(weight);
-    return { ...r, weight, completed: false };
+    const reps = shown != null && shortReps && shown > 0 ? Math.min(r.reps || lo, Math.max(shown, 1)) : r.reps;
+    return { ...r, weight, reps, completed: false };
   });
 
   const parts = [];
   if (watch) parts.push("One set fewer while the pain settles.");
   else if (missed && shortReps && droppedTo > 0) parts.push("One set fewer and a little lighter. Hit every rep.");
   else if (missed) parts.push("One set fewer, same weight. Finish every set.");
-  else if (shortReps) parts.push(droppedTo > 0 ? "A little lighter so you can hit every rep." : `Same weight. Hit at least ${lo} reps on every set.`);
+  else if (shortReps) parts.push(droppedTo > 0 ? "A little lighter so you can hit every rep." : shown ? `Matched to what you showed: ${shown} reps a set. Build from here.` : `Same weight. Hit at least ${lo} reps on every set.`);
   if (raise) parts.push(count > rx.sets.length ? "Every set hit the top last time: more weight and one more set." : "Every set hit the top last time: more weight.");
   return { ...rx, sets: rows, raised: raise, note: parts.join(" ") || rx.note }; // one sentence: what is different today
 }
