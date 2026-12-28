@@ -139,12 +139,20 @@ export function goalsView(top = "") {
   : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p></div>`;
 }
+/** A goal change rebuilds the program; an open builder draft would still name the old goal and write it
+ *  back on save, so the draft is re-cloned from the fresh answers whenever one is open. */
+export function syncBuilderDraft(t) {
+  if (ui.sheet && (ui.sheet.name === "builder" || ui.sheet.name === "reprogramMix") && ui.sheet.a) {
+    ui.sheet.a = structuredClone(PG.normalizeAnswers(t.programming || {}));
+  }
+}
 function applyGoal(t, goal) {
   const before = t.customProgram;
   const a = PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers);
   const program = PM.buildFromAnswers(t, GL.applyGoalToAnswers(a, goal), Date.now(), { continueMeso: true });
   t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
   ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined; ui.needVals = null; ui.needSkills = undefined;
+  syncBuilderDraft(t);
   persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
   thinking(goal ? `Programming for ${GL.goalById(goal.id).name}` : "Building your program", { steps: goal ? STEPS.goal : STEPS.build });
   const pos = PM.mesoPosition(t);
@@ -208,6 +216,7 @@ Object.assign(actions, {
     const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
     ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined;
+    syncBuilderDraft(t);
     persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
     note(`Tracking ${g.name} for benchmarks — your priorities still set the program.`);
     thinking(`Setting your goal: ${g.name}`, { steps: STEPS.goal });
@@ -219,6 +228,7 @@ Object.assign(actions, {
     const before = t.customProgram;
     const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    syncBuilderDraft(t);
     persist(); saveAnswersToAccount(); render();
     note("Stopped tracking. Your priorities are untouched.");
     thinking("Updating your program");
@@ -227,6 +237,7 @@ Object.assign(actions, {
     const t = T(), a = GL.setPriorityMode(PG.normalizeAnswers(t.programming || PM.answersFor(t, {}).answers), "goal");
     if (!a.pursuitGoal) return;
     PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+    syncBuilderDraft(t);
     persist(); saveAnswersToAccount(); render(); note(`Following ${GL.goalById(a.pursuitGoal.id).name} again: your program was rebuilt and the mesocycle continues.`);
     thinking(`Programming for ${GL.goalById(a.pursuitGoal.id).name}`, { steps: STEPS.goal });
   },
