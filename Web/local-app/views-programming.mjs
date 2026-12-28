@@ -238,7 +238,7 @@ export function styleChips(a) {
 function prioritySection(a) {
   const n = PG.normalizeAnswers(a), custom = n.priorityMode === "custom", goal = n.pursuitGoal || n.parkedGoal, g = goal && GL.goalById(goal.id);
   const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal, pick simple focus tiers, or use expert sliders.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
-  if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. Switch back to Follow my goal and it sets the mix again.</p>` : ""}`;
+  if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. <button type="button" class="btn link" data-act="goalFollowParked">Follow ${esc(g.name)} instead</button></p>` : ""}`;
   const implied = PG.percentsFromOrder(n.priorities);
   const chips = `<div class="pct-readonly">${allocationBar(implied, { compact: true })}<p class="prio">${n.priorities.slice(0, 4).map(id => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${pIcon(id)} ${esc(label(id).label)} ${fmtPct(implied[id])}%</span>`).join("")}</p></div>`;
   return g ? `${head}<p class="caption"><b>${esc(g.name)}</b> sets this mix:</p>${chips}<p class="caption"><button class="btn link" data-act="goalChange">Pick a different goal</button></p>`

@@ -34,3 +34,22 @@ test("tracking shapes experience and volume like a goal level, never the priorit
   assert.equal(a.trackedGoal.id, "general-strength");
   assert.equal(a.pursuitGoal, null);
 });
+
+test("switching goals refreshes an open builder draft, so the old goal cannot come back on save", async () => {
+  const { ui } = await import("../core.mjs");
+  const { syncBuilderDraft } = await import("../views-goals.mjs");
+  ui.sheet = { name: "builder", a: { pursuitGoal: { id: "crossfit", level: "beginner" } } };
+  try {
+    syncBuilderDraft({ programming: { pursuitGoal: { id: "bodybuilding", level: "beginner" }, priorityMode: "goal" } });
+    assert.equal(ui.sheet.a.pursuitGoal?.id, "bodybuilding", "the draft names the new goal");
+  } finally {
+    ui.sheet = null;
+  }
+  ui.sheet = { name: "swap", a: { pursuitGoal: { id: "crossfit", level: "beginner" } } };
+  try {
+    syncBuilderDraft({ programming: { pursuitGoal: { id: "bodybuilding", level: "beginner" } } });
+    assert.equal(ui.sheet.a.pursuitGoal?.id, "crossfit", "other sheets are left alone");
+  } finally {
+    ui.sheet = null;
+  }
+});

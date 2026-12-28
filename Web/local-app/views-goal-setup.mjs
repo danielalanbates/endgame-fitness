@@ -11,7 +11,7 @@ import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
 import { fromDisplay, toDisplay } from "./tools.mjs";
-import { pathNodes, crumbs, nodeCards, raceField, readGoalTime, LEVEL_RULE } from "./views-goals.mjs";
+import { pathNodes, crumbs, nodeCards, raceField, readGoalTime, LEVEL_RULE, syncBuilderDraft } from "./views-goals.mjs";
 import { priorityModeChoice, prioritiesStep, styleChips } from "./views-programming.mjs";
 
 const currentGoal = t => PG.measuredGoal(PG.normalizeAnswers(t.programming || {}));
@@ -269,6 +269,7 @@ Object.assign(actions, {
     const before = t.customProgram;
     const program = PM.buildFromAnswers(t, out.answers, Date.now(), { continueMeso: true });
     t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    syncBuilderDraft(t);
     ui.needVals = null; ui.needSkills = undefined;
     persist(); saveAnswersToAccount(); closeSheet();
     note("Confirmed. Your program is rebuilt around your goal and your details.");
