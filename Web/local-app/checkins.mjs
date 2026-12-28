@@ -353,7 +353,7 @@ const appendNote = (e, msg) => { if (msg && !String(e.coachNote || "").includes(
  */
 export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null } = {}) {
   const list = Array.isArray(exercises) ? exercises : [];
-  const res = { skipped: [], trimmedSets: [], heldWeight: [], steppedDown: [], strippedIntensifiers: [], keptUntouched: 0, summary: "" };
+  const res = { skipped: [], trimmedSets: [], trimmedCardio: [], heldWeight: [], steppedDown: [], strippedIntensifiers: [], keptUntouched: 0, summary: "" };
   if (!pre && !advice) return res;
   const adv = advice || adviceFor(pre);
   if (!adv) return res;
@@ -402,6 +402,39 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
     const prev = e.targetRir != null ? e.targetRir : 2;
     const next = Math.min(5, Math.max(prev + add, floor));
     if (next !== prev) e.targetRir = next;
+  };
+  const trimCardioBlock = (e, { half = false, maxRpe = 5, label = "low energy" } = {}) => {
+    const isWalk = /\bwalk\b/i.test(e.name || "");
+    const open = (e.sets || []).filter(s => !s.completed);
+    const oldSecs = Math.max(0, ...(open.map(s => Number(s.durationSecs) || 0)), Number(e.targetSeconds) || 0, (Number(e.minutes) || 0) * 60);
+    const prevRpe = Number(e.effort) || 0;
+    if (oldSecs >= 600 && !(isWalk && !half && oldSecs <= 1200)) {
+      const targetMin = oldSecs / 60 * (half ? 0.5 : 0.72);
+      const nextMin = Math.max(10, targetMin >= 15 ? Math.round(targetMin / 5) * 5 : Math.round(targetMin));
+      const nextSecs = Math.min(oldSecs, nextMin * 60);
+      if (nextSecs < oldSecs) {
+        for (const s of open) if (Number(s.durationSecs) >= 600) s.durationSecs = nextSecs;
+        if (Number(e.targetSeconds) >= 600) e.targetSeconds = nextSecs;
+        if (Number(e.minutes) >= 10) e.minutes = nextMin;
+        const nextRpe = prevRpe > 0 ? Math.min(prevRpe, maxRpe) : maxRpe;
+        e.effort = nextRpe;
+        for (const s of open) if (s.rpe != null) s.rpe = Math.min(s.rpe, nextRpe);
+        const fromMin = Math.round(oldSecs / 60);
+        appendNote(e, half
+          ? `Very tired today (${label}): shortened cardio from ${fromMin} to ${nextMin} min at an easy recovery pace (RPE ${nextRpe}). Stop early if drained.`
+          : `Adjusted (${label}): shortened cardio from ${fromMin} to ${nextMin} min at an easier pace (RPE ${nextRpe}).`);
+        res.trimmedCardio.push(e.name);
+        return true;
+      }
+    }
+    if (prevRpe > maxRpe) {
+      e.effort = maxRpe;
+      for (const s of open) if (s.rpe != null) s.rpe = Math.min(s.rpe, maxRpe);
+      appendNote(e, `Adjusted (${label}): kept pace easy (RPE ${maxRpe}).`);
+      res.trimmedCardio.push(e.name);
+      return true;
+    }
+    return false;
   };
   const whyLabel = mode === "light" ? "sick/light day"
     : mode === "mild" || mode === "trim" ? "feeling under the weather"
@@ -452,8 +485,21 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
       }
       continue;
     }
-    if (isRecoveryKind(kind) || kind === "warmup" || kind === "cardio") {
+    if (isRecoveryKind(kind) || kind === "warmup") {
       res.keptUntouched++;
+      continue;
+    }
+    if (kind === "cardio") {
+      const jointCardioHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
+      if (jointCardioHit && (wiped || energy === 1)) {
+        skipEx(e, `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.`);
+      } else if (wiped) {
+        if (!trimCardioBlock(e, { half: true, maxRpe: 4, label: whyLabel })) res.keptUntouched++;
+      } else if (tired || mode === "trim" || (highStress && (Number(e.effort) || 0) >= 7) || jointCardioHit) {
+        if (!trimCardioBlock(e, { half: false, maxRpe: 5, label: jointCardioHit ? `sore ${soreAreas.join("/").toLowerCase()}` : whyLabel })) res.keptUntouched++;
+      } else {
+        res.keptUntouched++;
+      }
       continue;
     }
 
@@ -532,6 +578,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
   const parts = [];
   if (res.skipped.length) parts.push(`skipped ${res.skipped.length} item${res.skipped.length === 1 ? "" : "s"}`);
   if (res.trimmedSets.length) parts.push(`dropped a set on ${new Set(res.trimmedSets).size} lift${new Set(res.trimmedSets).size === 1 ? "" : "s"}`);
+  if (res.trimmedCardio.length) parts.push(`shortened/eased cardio (${new Set(res.trimmedCardio).size})`);
   if (res.heldWeight.length) parts.push(`kept weights on ${new Set(res.heldWeight).size} lift${new Set(res.heldWeight).size === 1 ? "" : "s"}`);
   if (res.steppedDown.length) parts.push(`eased ${new Set(res.steppedDown).size} lift${new Set(res.steppedDown).size === 1 ? "" : "s"} by 1 owned step`);
   if (res.strippedIntensifiers.length) parts.push(`removed failure finishers`);
@@ -551,10 +598,30 @@ export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = 
   const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
   const ease = trim.factor < 1, push = trim.factor > 1;
   const heavyEase = trim.factor <= 0.88;
-  let trimmedSets = 0, stepped = 0, held = 0;
+  let trimmedSets = 0, trimmedCardio = 0, stepped = 0, held = 0;
 
   for (const e of list) {
-    if (e.skipped || e.ramp || (e.kind && e.kind !== "lift")) continue;
+    if (e.skipped || e.ramp) continue;
+    if (e.kind === "cardio") {
+      if (ease && heavyEase) {
+        const open = (e.sets || []).filter(s => !s.completed);
+        const oldSecs = Math.max(0, ...(open.map(s => Number(s.durationSecs) || 0)), Number(e.targetSeconds) || 0, (Number(e.minutes) || 0) * 60);
+        if (oldSecs >= 900) {
+          const nextMin = Math.max(10, Math.round((oldSecs / 60 * 0.72) / 5) * 5);
+          const nextSecs = nextMin * 60;
+          if (nextSecs < oldSecs) {
+            for (const s of open) if (Number(s.durationSecs) >= 900) s.durationSecs = nextSecs;
+            if (Number(e.targetSeconds) >= 900) e.targetSeconds = nextSecs;
+            if (Number(e.minutes) >= 15) e.minutes = nextMin;
+            if (Number(e.effort) > 5) e.effort = 5;
+            appendNote(e, `Eased back: shortened cardio from ${Math.round(oldSecs / 60)} to ${nextMin} min at an easy pace.`);
+            trimmedCardio++;
+          }
+        }
+      }
+      continue;
+    }
+    if (e.kind && e.kind !== "lift") continue;
     const comp = isCompoundLift(e);
     if (ease) {
       if (e.protocol === "myo" || e.protocol === "restpause") delete e.protocol;
@@ -593,5 +660,5 @@ export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = 
       if (e.targetRir != null) e.targetRir = Math.max(Math.min(rirFloor, e.targetRir), e.targetRir + (trim.rirAdd || 0));
     }
   }
-  return { trimmedSets, stepped, held };
+  return { trimmedSets, trimmedCardio, stepped, held };
 }

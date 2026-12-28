@@ -108,3 +108,38 @@ test("headache blocks inverted and flat/horizontal moves; very light headache al
   assert.equal(exs[1].skipped, true);
   assert.equal(exs[2].skipped, undefined);
 });
+
+test("tired and very tired check-ins strategically shorten and ease steady cardio", () => {
+  const mkCardio = (name, mins, effort = 6) => ({
+    name,
+    kind: "cardio",
+    tracking: "timed",
+    minutes: mins,
+    targetSeconds: mins * 60,
+    effort,
+    sets: [{ durationSecs: mins * 60, rpe: effort, completed: false }],
+  });
+
+  // Very tired / wiped -> halve duration (floor 10 min) and cap RPE at 4
+  const wipedList = [mkCardio("Zone 2 Cycling", 40, 6)];
+  const wipedRes = CK.strategicAdjust(wipedList, { energy: 1, sleep: "lt5", sore: "none", stress: "low" });
+  assert.equal(wipedList[0].targetSeconds, 20 * 60);
+  assert.equal(wipedList[0].sets[0].durationSecs, 20 * 60);
+  assert.equal(wipedList[0].effort, 4);
+  assert.match(wipedList[0].coachNote, /shortened cardio from 40 to 20 min/i);
+  assert.deepEqual(wipedRes.trimmedCardio, ["Zone 2 Cycling"]);
+
+  // Tired -> ~25-30% shorter (30 min -> 20 min), cap RPE at 5
+  const tiredList = [mkCardio("Zone 2 Rowing", 30, 6)];
+  CK.strategicAdjust(tiredList, { energy: 2, sleep: "5-6", sore: "none", stress: "med" });
+  assert.equal(tiredList[0].targetSeconds, 20 * 60);
+  assert.equal(tiredList[0].effort, 5);
+  assert.match(tiredList[0].coachNote, /shortened cardio from 30 to 20 min/i);
+
+  // Heavy start trim also trims long cardio cleanly
+  const trimList = [mkCardio("Zone 2 Running", 40, 6)];
+  const trimRes = CK.strategicTrim(trimList, { factor: 0.85, rirAdd: 1 });
+  assert.equal(trimList[0].targetSeconds, 30 * 60);
+  assert.equal(trimList[0].effort, 5);
+  assert.equal(trimRes.trimmedCardio, 1);
+});
