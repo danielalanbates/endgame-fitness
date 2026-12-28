@@ -1,0 +1,100 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
+// Percentage-based priority customization, continuous programming effects, live mid-mesocycle reprogramming, and custom SVG allocation bar.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as PG from "../program-generator.mjs";
+import * as PM from "../program-model.mjs";
+import * as GL from "../goals.mjs";
+import { hasEmoji } from "../icons.mjs";
+import { allocationBar, prioritiesStep, progSheets } from "../views-programming.mjs";
+
+const sumPct = p => Math.round(PG.PRIORITY_IDS.reduce((s, id) => s + (p[id] || 0), 0) * 10) / 10;
+const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [], sessionsPerDay: 2 };
+
+test("normalizePercents and rebalancePercents always total exactly 100 and honor locked sliders", () => {
+  const hyp90 = PG.normalizePercents({ muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 });
+  assert.equal(hyp90.muscle, 90);
+  assert.equal(sumPct(hyp90), 100);
+
+  const rebal = PG.rebalancePercents(PG.DEFAULT_CUSTOM_PERCENTS, "muscle", 90);
+  assert.equal(rebal.muscle, 90);
+  assert.equal(sumPct(rebal), 100);
+  assert.ok(rebal.strength > 0 && rebal.strength < 5);
+
+  const locked = PG.rebalancePercents(hyp90, "muscle", 60, ["strength", "longevity"]);
+  assert.equal(locked.strength, 4, "locked strength stays unchanged");
+  assert.equal(locked.longevity, 2, "locked longevity stays unchanged");
+  assert.equal(locked.muscle, 60);
+  assert.equal(sumPct(locked), 100);
+
+  const w = PG.priorityWeights(PG.PRIORITY_IDS, hyp90);
+  assert.ok(Math.abs(w.muscle - 0.9) < 1e-6);
+  assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+});
+
+test("90% hypertrophy intelligently focuses programming compared with conditioning-heavy mix", () => {
+  const hyp90Pct = { muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 };
+  const condPct = { muscle: 10, strength: 5, longevity: 10, mobility: 5, fatloss: 10, conditioning: 55, sport: 5 };
+  const hyp = PG.generateProgram({ ...base, priorityMode: "custom", priorityPercents: hyp90Pct });
+  const cond = PG.generateProgram({ ...base, priorityMode: "custom", priorityPercents: condPct });
+
+  const liftSets = p => Object.values(PG.weeklySets(p)).reduce((a, b) => a + b, 0);
+  const cardioMin = p => p.days.reduce((n, d) => n + d.items.filter(i => ["cardio", "intervals", "metcon"].includes(i.kind)).reduce((m, i) => m + (i.minutes || 0), 0), 0);
+
+  assert.equal(PG.extraQuotas(hyp.answers, hyp.weights).zone2, 0, "1% conditioning/fatloss/longevity schedules zero forced Zone 2 extras");
+  assert.ok(PG.extraQuotas(cond.answers, cond.weights).zone2 >= 4, "55% conditioning schedules heavy Zone 2 extras");
+  assert.equal(hyp.config.jointCare, false, "2% longevity does not restrict hypertrophy rotation with jointCare");
+  assert.ok(liftSets(hyp) > liftSets(cond), `90% hypertrophy (${liftSets(hyp)} sets) lifts more than 55% conditioning (${liftSets(cond)} sets)`);
+  assert.ok(cardioMin(cond) > cardioMin(hyp), `conditioning (${cardioMin(cond)}m) prescribes more cardio than 90% hypertrophy (${cardioMin(hyp)}m)`);
+  assert.ok(hyp.targets.Chest.want > hyp.targets.Chest.lo, "dominant 90% muscle biases target sets above floor toward MAV");
+  assert.ok(hyp.meso.rampEnd > cond.meso.rampEnd, "90% hypertrophy ramps volume steeper across the mesocycle");
+});
+
+test("mid-mesocycle reprogramMix updates percentages, preserves week, history, XP, and records diff", () => {
+  const NOW = 1_800_000_000_000, DAY = 864e5;
+  const t = { sessions: [{ id: "h1", date: new Date(NOW - 7 * DAY).toISOString(), exercises: [] }], pain: [], prefs: { log: [] } };
+  const initial = { ...base, priorityMode: "custom", priorityPercents: { muscle: 25, strength: 25, longevity: 15, mobility: 10, fatloss: 10, conditioning: 10, sport: 5 } };
+  const before = PM.buildFromAnswers(t, initial, NOW - 14 * DAY);
+  t.cycleStartDay = PM.weekStart(NOW - 14 * DAY);
+  assert.equal(PM.mesoPosition(t, NOW).week, 3);
+
+  const hyp90Pct = { muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 };
+  const after = PM.reprogramMix(t, hyp90Pct, { continueMeso: true, now: NOW });
+  assert.equal(PM.mesoPosition(t, NOW).week, 3, "current mesocycle week is preserved");
+  assert.equal(t.sessions.length, 1, "workout history is preserved");
+  assert.equal(after.answers.priorityPercents.muscle, 90);
+  assert.ok(t.prefs.log.some(x => x.kind === "mix"));
+
+  const diff = PM.explainMixDiff(before, after);
+  assert.ok(diff && Number.isFinite(diff.totalSetsAfter) && Number.isFinite(diff.cardioMinAfter));
+  assert.ok(PM.explainProgram(after).some(([k, v]) => k === "Focus" && /90%/.test(v)));
+
+  PM.reprogramMix(t, { muscle: 15, strength: 75, longevity: 3, mobility: 3, fatloss: 1, conditioning: 1, sport: 2 }, { continueMeso: false, now: NOW });
+  assert.equal(PM.mesoPosition(t, NOW).week, 1, "restart option starts fresh at week 1");
+});
+
+test("switching between goal and custom preserves saved percentage mix", () => {
+  const pct = { muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 };
+  const custom = PG.normalizeAnswers({ priorityMode: "custom", priorityPercents: pct });
+  const withGoal = GL.applyGoalToAnswers(custom, { id: "marathon", level: "intermediate" });
+  assert.equal(withGoal.priorityMode, "goal");
+  assert.equal(withGoal.priorityPercents, null);
+  assert.equal(withGoal.customPriorityPercents.muscle, 90);
+  const back = GL.setPriorityMode(withGoal, "custom");
+  assert.equal(back.priorityPercents.muscle, 90);
+});
+
+test("allocationBar and reprogramMix sheet render custom SVG with zero emojis", () => {
+  const pct = { muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 };
+  const svg = allocationBar(pct);
+  assert.match(svg, /<svg class="pct-bar-svg"/);
+  assert.match(svg, /data-pct-seg="muscle"/);
+  assert.ok(!hasEmoji(svg));
+  const uiHtml = prioritiesStep({ priorityMode: "custom", priorityPercents: pct, priorities: PG.orderFromPercents(pct) });
+  assert.match(uiHtml, /Total 100%/);
+  assert.ok(!hasEmoji(uiHtml));
+  const sheetHtml = progSheets({ name: "reprogramMix", a: { priorityMode: "custom", priorityPercents: pct, priorities: PG.orderFromPercents(pct), ...base } });
+  assert.match(sheetHtml, /Reprogram current mesocycle/);
+  assert.match(sheetHtml, /Start fresh mesocycle/);
+  assert.ok(!hasEmoji(sheetHtml));
+});

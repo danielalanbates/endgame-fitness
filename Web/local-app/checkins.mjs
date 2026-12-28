@@ -67,6 +67,7 @@ export function normalizePre(x) {
   if (has(STRESS, x.stress)) out.stress = x.stress;
   const conditions = conditionsOf(x.conditions);
   if (conditions.length) out.conditions = conditions;
+  if (x.headacheLight === true && conditions.includes("headache")) out.headacheLight = true;
   if (Number.isFinite(x.trim) && x.trim > 0.5 && x.trim < 1) out.trim = Math.round(x.trim * 100) / 100; // loads were trimmed by this factor
   return Object.keys(out).some(k => k !== "trim") ? out : null;
 }
@@ -174,6 +175,33 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 /** Moves that put the head below the heart: out for the day when headache or migraine is selected. */
 const HEAD_BELOW_HEART = /handstand|headstand|pike|inverted|downward|toe touch|good morning|jefferson|windmill|neck bridge/i;
 export const headBelowHeart = name => HEAD_BELOW_HEART.test(String(name || ""));
+/** Horizontal, supine, or prone positions that elevate cranial pressure during a headache or migraine. */
+const HORIZONTAL_MOVE = /\b((bench|floor|decline|incline|flat)\s+(barbell\s+|dumbbell\s+|machine\s+|neutral-grip\s+)?press|chest press|skull ?crushers?|push-?ups?|ring dips?|weighted dips?|planks?|side planks?|burpees?|mountain climbers?|glute bridges?|hip thrusts?|dead bugs?|bird dogs?|superman|flutter kicks?|sit-?ups?|crunches?|ab wheel|roll ?outs?|nordic|lying\b|chest-supported|pec deck|pull-?overs?|chest fl(y|ye|yes|ies))\b/i;
+const UPRIGHT_EXCEPT = /\b(shoulder press|overhead press|military press|arnold|seated.*curl|standing.*curl|landmine press)\b/i;
+export const isHorizontalMove = name => {
+  const s = String(name || "");
+  return HORIZONTAL_MOVE.test(s) && !UPRIGHT_EXCEPT.test(s);
+};
+/** False when today's headache or migraine rules out this exercise (inverted always; horizontal unless headacheLight). */
+export function headSafeMove(name, pre) {
+  const cs = conditionsOf(pre?.conditions);
+  const hasHeadache = cs.includes("headache"), hasMigraine = cs.includes("migraine");
+  if (!hasHeadache && !hasMigraine) return true;
+  if (headBelowHeart(name)) return false;
+  if (hasMigraine) return !isHorizontalMove(name);
+  return pre?.headacheLight === true ? true : !isHorizontalMove(name);
+}
+/** Plain-words explanation for swap sheets when headache or migraine filtering is active. */
+export function headacheBlockedReason(pre) {
+  const cs = conditionsOf(pre?.conditions);
+  if (cs.includes("migraine")) return "Inverted and flat/horizontal moves are hidden today because you logged a migraine.";
+  if (cs.includes("headache")) {
+    return pre?.headacheLight === true
+      ? "Inverted moves are hidden today for your headache. Flat/horizontal moves are shown because you marked the pain as very light."
+      : "Inverted and flat/horizontal moves are hidden today because you logged a headache.";
+  }
+  return "";
+}
 /**
  * What happens to one exercise on a condition day: "keep" (trimmed by the advice factor) or "skip" (folded away for
  * today, undoable, not counted). No conditions, or a mild day without headache: everything stays.
@@ -262,6 +290,7 @@ export function flags(sessions) {
   if (three.length === 3 && three.every(s => (readiness(s.checkin.pre) ?? 100) < 50)) out.push({ id: "tired", tone: "warn", text: "You've started 3 workouts in a row feeling run down. Sleep, food and stress count as much as another hard session." });
   return out;
 }
+
 /** The check-in as short lines for the summary and the workout detail. */
 export function describe(c) {
   const out = [];
@@ -286,4 +315,350 @@ export function describe(c) {
     out.push(`After: ${bits.join(", ")}.${p.note ? ` “${p.note}”` : ""}`);
   }
   return out;
+}
+
+// ---------- Strategic day-of autoregulation (replaces blind % weight multipliers) ----------
+const toOwnedLb = (list, weightsUnit) => (Array.isArray(list) ? list : [])
+  .map(Number).filter(n => Number.isFinite(n) && n > 0)
+  .map(n => (weightsUnit === "kg" ? n * 2.20462 : n))
+  .sort((a, b) => a - b);
+
+/** Discrete owned-weight step (never produces an unowned dumbbell/kettlebell like 35 lb via % multiplication). */
+export function stepOwnedWeight(weightLb, deltaSteps, { implement = null, ownedWeights = null, weightsUnit = "lb", unit = "lb", roundFallback = null } = {}) {
+  const w = Number(weightLb) || 0;
+  if (!(w > 0)) return w;
+  const fixed = toOwnedLb(ownedWeights, weightsUnit);
+  if (fixed.length && implement !== "barbell") {
+    const idx = fixed.reduce((best, x, i) => (Math.abs(x - w) < Math.abs(fixed[best] - w) ? i : best), 0);
+    const nextIdx = Math.max(0, Math.min(fixed.length - 1, idx + deltaSteps));
+    // If deltaSteps < 0 and snapped weight was already strictly below w (e.g., snapping an unowned weight), keep it.
+    if (deltaSteps < 0 && fixed[idx] < w - 0.01 && deltaSteps === -1) return Math.round(fixed[idx] * 100) / 100;
+    if (deltaSteps > 0 && fixed[idx] > w + 0.01 && deltaSteps === 1) return Math.round(fixed[idx] * 100) / 100;
+    return Math.round(fixed[nextIdx] * 100) / 100;
+  }
+  const stepLb = unit === "kg" ? 2.5 * 2.20462 : (implement === "dumbbell" || implement === "kettlebell" ? 5 : 5);
+  const raw = Math.max(stepLb, w + deltaSteps * stepLb);
+  return typeof roundFallback === "function" ? roundFallback(raw, unit, implement || "barbell") : Math.round(raw * 10) / 10;
+}
+
+const isRecoveryKind = k => ["walk", "mobility", "balance", "stability", "rehab"].includes(k);
+const isHardCardio = k => ["power", "metcon", "intervals"].includes(k);
+const isCompoundLift = e => e?.mechanic === "compound" || (e?.kind === "lift" && /\b(squat|deadlift|bench press|overhead press|barbell row|pull-?up|chin-?up|dip|clean|snatch|jerk|thruster|lunge|hip thrust)\b/i.test(e?.name || ""));
+const appendNote = (e, msg) => { if (msg && !String(e.coachNote || "").includes(msg)) e.coachNote = [e.coachNote, msg].filter(Boolean).join(" ").trim(); };
+
+/**
+ * Strategically adapts today's exercises to the user's check-in response instead of running a blind
+ * percentage multiplier across all weights. Decides per exercise what to keep, reduce in volume (sets),
+ * strip of failure intensifiers, step down discretely (owned weights only), or skip for today.
+ */
+export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null, weightsUnit = "lb", unit = "lb", flagsOf = () => [], roundFallback = null } = {}) {
+  const list = Array.isArray(exercises) ? exercises : [];
+  const res = { skipped: [], trimmedSets: [], trimmedCardio: [], heldWeight: [], steppedDown: [], strippedIntensifiers: [], keptUntouched: 0, summary: "" };
+  if (!pre && !advice) return res;
+  const adv = advice || adviceFor(pre);
+  if (!adv) return res;
+
+  const score = adv.score ?? readiness(pre);
+  const energy = pre?.energy ?? null;
+  const sleep = pre?.sleep ?? null;
+  const sore = pre?.sore ?? "none";
+  const soreAreas = Array.isArray(pre?.areas) && sore === "joints" ? pre.areas : [];
+  const highStress = pre?.stress === "high";
+  const tired = (energy != null && energy <= 2) || sleep === "lt5" || sleep === "5-6" || (score != null && score < 70);
+  const wiped = (energy === 1 && sleep === "lt5") || (score != null && score < 30);
+  const soreMuscles = sore === "muscles";
+  const mode = adv.mode || null;
+  const needEase = !!mode || tired || soreMuscles || highStress || soreAreas.length > 0;
+  if (!needEase) { res.summary = adv.text || "Ready to go: train as planned."; return res; }
+
+  const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
+  const snapIfUnowned = e => {
+    const ow = toOwnedLb(owned(e), weightsUnit);
+    if (!ow.length || e.implement === "barbell") return;
+    for (const s of e.sets || []) {
+      if (s.completed || !(s.weight > 0)) continue;
+      if (!ow.some(x => Math.abs(x - s.weight) <= 0.5)) {
+        const under = ow.filter(x => x <= s.weight + 0.01);
+        s.weight = Math.round((under.length ? Math.max(...under) : ow[0]) * 100) / 100;
+      }
+    }
+  };
+  const dropOneSet = e => {
+    const open = (e.sets || []).filter(s => !s.completed);
+    if ((e.sets || []).length >= 3 && open.length >= 2) {
+      const idx = e.sets.map((s, i) => (!s.completed ? i : -1)).filter(i => i >= 0).pop();
+      if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; return true; }
+    }
+    return false;
+  };
+  const skipEx = (e, reason) => {
+    if (e.skipped || (e.sets || []).some(s => s.completed)) return false;
+    e.skipped = true; e.skipReason = "conditions"; e.closed = true;
+    appendNote(e, reason);
+    res.skipped.push(e.name);
+    return true;
+  };
+  const addRir = (e, add, floor = 0) => {
+    const prev = e.targetRir != null ? e.targetRir : 2;
+    const next = Math.min(5, Math.max(prev + add, floor));
+    if (next !== prev) e.targetRir = next;
+  };
+  const trimCardioBlock = (e, { half = false, maxRpe = 5, label = "low energy" } = {}) => {
+    const isWalk = /\bwalk\b/i.test(e.name || "");
+    const open = (e.sets || []).filter(s => !s.completed);
+    const oldSecs = Math.max(0, ...(open.map(s => Number(s.durationSecs) || 0)), Number(e.targetSeconds) || 0, (Number(e.minutes) || 0) * 60);
+    const prevRpe = Number(e.effort) || 0;
+    if (oldSecs >= 600 && !(isWalk && !half && oldSecs <= 1200)) {
+      const targetMin = oldSecs / 60 * (half ? 0.5 : 0.72);
+      const nextMin = Math.max(10, targetMin >= 15 ? Math.round(targetMin / 5) * 5 : Math.round(targetMin));
+      const nextSecs = Math.min(oldSecs, nextMin * 60);
+      if (nextSecs < oldSecs) {
+        for (const s of open) if (Number(s.durationSecs) >= 600) s.durationSecs = nextSecs;
+        if (Number(e.targetSeconds) >= 600) e.targetSeconds = nextSecs;
+        if (Number(e.minutes) >= 10) e.minutes = nextMin;
+        const nextRpe = prevRpe > 0 ? Math.min(prevRpe, maxRpe) : maxRpe;
+        e.effort = nextRpe;
+        for (const s of open) if (s.rpe != null) s.rpe = Math.min(s.rpe, nextRpe);
+        const fromMin = Math.round(oldSecs / 60);
+        appendNote(e, half
+          ? `Very tired today (${label}): shortened cardio from ${fromMin} to ${nextMin} min at an easy recovery pace (RPE ${nextRpe}). Stop early if drained.`
+          : `Adjusted (${label}): shortened cardio from ${fromMin} to ${nextMin} min at an easier pace (RPE ${nextRpe}).`);
+        res.trimmedCardio.push(e.name);
+        return true;
+      }
+    }
+    if (prevRpe > maxRpe) {
+      e.effort = maxRpe;
+      for (const s of open) if (s.rpe != null) s.rpe = Math.min(s.rpe, maxRpe);
+      appendNote(e, `Adjusted (${label}): kept pace easy (RPE ${maxRpe}).`);
+      res.trimmedCardio.push(e.name);
+      return true;
+    }
+    return false;
+  };
+  const whyLabel = mode === "light" ? "sick/light day"
+    : mode === "mild" || mode === "trim" ? "feeling under the weather"
+    : wiped ? "very low energy"
+    : tired ? "low energy"
+    : soreMuscles ? "sore muscles"
+    : highStress ? "high stress"
+    : "recovery";
+
+  // When truly wiped, drop the single lowest-ROI final isolation lift if enough main lifts remain.
+  const openIsolations = list.filter(e => !e.skipped && !e.ramp && (e.kind === "lift" || !e.kind) && !isCompoundLift(e) && !(e.sets || []).some(s => s.completed));
+  const openLifts = list.filter(e => !e.skipped && !e.ramp && (e.kind === "lift" || !e.kind));
+  const dropIso = wiped && !mode && openLifts.length >= 3 && openIsolations.length ? openIsolations.at(-1) : null;
+
+  for (const e of list) {
+    if (e.skipped || (e.sets || []).some(s => s.completed)) continue;
+    if (e.ramp) continue; // handled after target lifts so it mirrors skipped/adjusted lifts
+    const kind = e.kind || "lift";
+    const name = e.baseName || e.name;
+
+    if (!headSafeMove(name, pre)) {
+      skipEx(e, headBelowHeart(name) ? "Skipped today: keeps your head above your heart." : "Skipped today: avoids flat/horizontal strain with a headache.");
+      continue;
+    }
+    if (mode === "rest") {
+      if (!isRecoveryKind(kind)) skipEx(e, "Skipped today: rest is the priority.");
+      else res.keptUntouched++;
+      continue;
+    }
+    if (mode === "light") {
+      if (isHardCardio(kind) || (kind === "lift" && isCompoundLift(e))) {
+        skipEx(e, "Skipped today: keeping the session light.");
+        continue;
+      }
+      if (kind === "lift") {
+        if (e.protocol === "myo" || e.protocol === "restpause") { delete e.protocol; res.strippedIntensifiers.push(e.name); }
+        while ((e.sets || []).length > 2 && dropOneSet(e)) res.trimmedSets.push(e.name);
+        let moved = false;
+        for (const s of e.sets || []) if (!s.completed && s.weight > 0) {
+          const next = stepOwnedWeight(s.weight, -1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+          if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
+        }
+        addRir(e, 2, adv.rirFloor || 4);
+        appendNote(e, moved ? "Light day: eased down one owned step, capped at 2 sets." : "Light day: kept easy, capped at 2 sets.");
+        if (moved) res.steppedDown.push(e.name); else res.heldWeight.push(e.name);
+      } else {
+        res.keptUntouched++;
+      }
+      continue;
+    }
+    if (isRecoveryKind(kind) || kind === "warmup") {
+      res.keptUntouched++;
+      continue;
+    }
+    if (kind === "cardio") {
+      const jointCardioHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
+      if (jointCardioHit && (wiped || energy === 1)) {
+        skipEx(e, `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.`);
+      } else if (wiped) {
+        if (!trimCardioBlock(e, { half: true, maxRpe: 4, label: whyLabel })) res.keptUntouched++;
+      } else if (tired || mode === "trim" || (highStress && (Number(e.effort) || 0) >= 7) || jointCardioHit) {
+        if (!trimCardioBlock(e, { half: false, maxRpe: 5, label: jointCardioHit ? `sore ${soreAreas.join("/").toLowerCase()}` : whyLabel })) res.keptUntouched++;
+      } else {
+        res.keptUntouched++;
+      }
+      continue;
+    }
+
+    const jointHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
+    if (isHardCardio(kind)) {
+      if (jointHit || tired || wiped || (highStress && kind === "metcon")) {
+        skipEx(e, jointHit ? `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.` : `Skipped today (${whyLabel}): saves recovery for your main lifts.`);
+      } else {
+        res.keptUntouched++;
+      }
+      continue;
+    }
+
+    if (kind !== "lift") { res.keptUntouched++; continue; }
+
+    if (jointHit) {
+      if (energy === 1 || wiped) {
+        skipEx(e, `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.`);
+      } else {
+        if (e.protocol === "myo" || e.protocol === "restpause") { delete e.protocol; res.strippedIntensifiers.push(e.name); }
+        const cut = dropOneSet(e);
+        let moved = false;
+        for (const s of e.sets || []) if (!s.completed && s.weight > 0) {
+          const next = stepOwnedWeight(s.weight, -1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+          if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
+        }
+        addRir(e, 2, 3);
+        const bits = [`protects sore ${soreAreas.join("/").toLowerCase()}`, ...(cut ? ["dropped 1 set"] : []), ...(moved ? ["1 step lighter"] : []), "+2 RIR"];
+        appendNote(e, `Adjusted (${bits[0]}): ${bits.slice(1).join(", ")}.`);
+        if (cut) res.trimmedSets.push(e.name);
+        if (moved) res.steppedDown.push(e.name); else res.heldWeight.push(e.name);
+      }
+      continue;
+    }
+
+    if (e === dropIso) {
+      skipEx(e, "Skipped today (very low energy): trims low-priority fatigue so main lifts stay sharp.");
+      continue;
+    }
+
+    // No sore joint hit and not sick/severe: hold owned working weights and manage fatigue strategically via sets, intensifiers, RIR, and rest.
+    snapIfUnowned(e);
+    const changes = [];
+    if ((tired || soreMuscles || highStress || mode === "trim") && (e.protocol === "myo" || e.protocol === "restpause")) {
+      delete e.protocol;
+      res.strippedIntensifiers.push(e.name);
+      changes.push("straight sets (no failure finisher)");
+    }
+    const comp = isCompoundLift(e);
+    const shouldDropSet = tired || soreMuscles || mode === "trim" || (highStress && comp && (e.sets || []).length >= 4);
+    if (shouldDropSet && dropOneSet(e)) {
+      res.trimmedSets.push(e.name);
+      changes.push("dropped 1 set");
+    }
+    let stepped = false;
+    // Only step load down one discrete increment on heavy axial barbell compounds when truly wiped (never blind % on dumbbells!).
+    if (wiped && comp && e.implement === "barbell") {
+      for (const s of e.sets || []) if (!s.completed && s.weight > 0) {
+        const next = stepOwnedWeight(s.weight, -1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+        if (Math.abs(next - s.weight) > 0.01) { s.weight = next; stepped = true; }
+      }
+      if (stepped) { res.steppedDown.push(e.name); changes.push("1 step lighter for bar speed"); }
+    }
+    if (!stepped && (e.sets || []).some(s => s.weight > 0)) {
+      res.heldWeight.push(e.name);
+      changes.push("kept working weight");
+    }
+    const rirBump = mode === "trim" ? Math.max(adv.rirAdd || 0, 2) : (wiped || (highStress && tired) ? 2 : 1);
+    addRir(e, rirBump, adv.rirFloor || 0);
+    changes.push(`+${rirBump} RIR`);
+    if (wiped && comp && Number.isFinite(e.restSec)) e.restSec = Math.min(300, e.restSec + 30);
+    appendNote(e, `Adjusted (${whyLabel}): ${changes.join(", ")}.`);
+  }
+
+  // Build plain-words summary describing the exact strategic choices made.
+  const parts = [];
+  if (res.skipped.length) parts.push(`skipped ${res.skipped.length} item${res.skipped.length === 1 ? "" : "s"}`);
+  if (res.trimmedSets.length) parts.push(`dropped a set on ${new Set(res.trimmedSets).size} lift${new Set(res.trimmedSets).size === 1 ? "" : "s"}`);
+  if (res.trimmedCardio.length) parts.push(`shortened/eased cardio (${new Set(res.trimmedCardio).size})`);
+  if (res.heldWeight.length) parts.push(`kept weights on ${new Set(res.heldWeight).size} lift${new Set(res.heldWeight).size === 1 ? "" : "s"}`);
+  if (res.steppedDown.length) parts.push(`eased ${new Set(res.steppedDown).size} lift${new Set(res.steppedDown).size === 1 ? "" : "s"} by 1 owned step`);
+  if (res.strippedIntensifiers.length) parts.push(`removed failure finishers`);
+  res.summary = parts.length
+    ? `Strategic adjustment (${whyLabel}): ${parts.join(", ")}.`
+    : (adv.text || "Session adjusted for today.");
+  return res;
+}
+
+/**
+ * Strategic trim for start-of-workout signals (return from break, post-workout "brutal"/"easier", skip trims).
+ * Never applies blind percentage multipliers onto fixed-size dumbbells or kettlebells.
+ */
+export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = "lb", unit = "lb", roundFallback = null, rirFloor = 0 } = {}) {
+  const list = Array.isArray(exercises) ? exercises : [];
+  if (!trim) return { trimmedSets: 0, stepped: 0, held: 0 };
+  const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
+  const ease = trim.factor < 1, push = trim.factor > 1;
+  const heavyEase = trim.factor <= 0.88;
+  let trimmedSets = 0, trimmedCardio = 0, stepped = 0, held = 0;
+
+  for (const e of list) {
+    if (e.skipped || e.ramp) continue;
+    if (e.kind === "cardio") {
+      if (ease && heavyEase) {
+        const open = (e.sets || []).filter(s => !s.completed);
+        const oldSecs = Math.max(0, ...(open.map(s => Number(s.durationSecs) || 0)), Number(e.targetSeconds) || 0, (Number(e.minutes) || 0) * 60);
+        if (oldSecs >= 900) {
+          const nextMin = Math.max(10, Math.round((oldSecs / 60 * 0.72) / 5) * 5);
+          const nextSecs = nextMin * 60;
+          if (nextSecs < oldSecs) {
+            for (const s of open) if (Number(s.durationSecs) >= 900) s.durationSecs = nextSecs;
+            if (Number(e.targetSeconds) >= 900) e.targetSeconds = nextSecs;
+            if (Number(e.minutes) >= 15) e.minutes = nextMin;
+            if (Number(e.effort) > 5) e.effort = 5;
+            appendNote(e, `Eased back: shortened cardio from ${Math.round(oldSecs / 60)} to ${nextMin} min at an easy pace.`);
+            trimmedCardio++;
+          }
+        }
+      }
+      continue;
+    }
+    if (e.kind && e.kind !== "lift") continue;
+    const comp = isCompoundLift(e);
+    if (ease) {
+      if (e.protocol === "myo" || e.protocol === "restpause") delete e.protocol;
+      const open = (e.sets || []).filter(s => !s.completed);
+      if ((heavyEase ? (e.sets || []).length >= 3 : (e.sets || []).length >= 4) && open.length >= 2) {
+        const idx = e.sets.map((s, i) => (!s.completed ? i : -1)).filter(i => i >= 0).pop();
+        if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; trimmedSets++; }
+      }
+      // Step down 1 discrete owned increment only on heavier ease trims or barbell compounds; hold fixed-size dumbbell weights on mild ease trims.
+      const allowStep = heavyEase || e.implement === "barbell";
+      let moved = false;
+      for (const s of e.sets || []) {
+        if (s.completed || !(s.weight > 0)) continue;
+        const ow = toOwnedLb(owned(e), weightsUnit);
+        const unowned = ow.length && e.implement !== "barbell" && !ow.some(x => Math.abs(x - s.weight) <= 0.5);
+        if (allowStep || unowned) {
+          const next = stepOwnedWeight(s.weight, -1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+          if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
+        }
+      }
+      if (moved) stepped++; else if ((e.sets || []).some(s => s.weight > 0)) held++;
+      if (e.targetRir != null) e.targetRir = Math.min(5, e.targetRir + Math.max(0, trim.rirAdd || 0));
+      appendNote(e, moved ? "Eased back 1 step with extra RIR." : (comp ? "Held working weight; trimmed fatigue with extra RIR." : "Held working weight with extra RIR."));
+    } else if (push) {
+      let moved = false;
+      for (const s of e.sets || []) {
+        if (s.completed) continue;
+        if (s.weight > 0 && comp) {
+          const next = stepOwnedWeight(s.weight, 1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+          if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
+        } else if (s.reps > 0) {
+          s.reps += 1;
+        }
+      }
+      if (moved) stepped++;
+      if (e.targetRir != null) e.targetRir = Math.max(Math.min(rirFloor, e.targetRir), e.targetRir + (trim.rirAdd || 0));
+    }
+  }
+  return { trimmedSets, trimmedCardio, stepped, held };
 }

@@ -141,7 +141,10 @@ export function coachSummary(input = {}) {
   const a = input;
   const lines = [];
   const goals = (a.goals || []).map(clean).filter(Boolean);
-  lines.push(`Profile: ${goals.length ? `goals ${goals.join(", ")}` : "no goals recorded"}; priorities ${(a.priorities || []).slice(0, 3).join(" > ") || "not ranked"};`
+  const prioText = a.priorityPercents && typeof a.priorityPercents === "object"
+    ? Object.entries(a.priorityPercents).filter(([, v]) => Number(v) > 0).sort((x, y) => Number(y[1]) - Number(x[1])).map(([k, v]) => `${k} ${v}%`).join(", ")
+    : (a.priorities || []).slice(0, 3).join(" > ") || "not ranked";
+  lines.push(`Profile: ${goals.length ? `goals ${goals.join(", ")}` : "no goals recorded"}; priorities ${prioText};`
     + `${a.age ? ` age ${a.age};` : ""} ${a.sex && a.sex !== "unspecified" ? `sex ${a.sex}; ` : ""}equipment ${clean(a.equipment) || "not recorded"}.`);
   lines.push(`Schedule: ${a.daysPerWeek || "?"} days a week, main sessions about ${a.sessionLength || "?"} minutes`
     + `${a.dailyMinutes ? `, at most ${a.dailyMinutes} minutes a day` : ""}${a.sessionsPerDay > 1 ? `, up to ${a.sessionsPerDay} sessions a day` : ", one session a day"}.`);

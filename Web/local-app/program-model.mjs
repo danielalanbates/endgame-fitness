@@ -20,14 +20,15 @@ import { settleAway } from "./away.mjs";
 import { stampDays, sameWorkout } from "./rolling.mjs";
 import { workStatus } from "./calendar.mjs";
 import { volumeFactor, scaleCalibration } from "./skip-reasons.mjs";
-import { barLb } from "./tools.mjs";
+import { barLb, fmtWeight } from "./tools.mjs";
+import * as BW from "./bodyweight.mjs";
 import * as FL from "./fatigue-limiters.mjs";
 import { dayKey } from "./diet-dates.mjs";
 import * as ST from "./short-on-time.mjs"; // Short on Time: one day cut to the minutes the player has (short-on-time.mjs)
 
 export const PROGRAM_NAME = "My Program";
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 27; // 27: ladder rungs (wall push-ups, knee push-ups, feet-elevated pike and freestanding handstand push-ups, pull-up negatives, box pistols) join the catalog for stepping only (ladders.mjs), so the saved injury-flag table grows; the training built is the same. 26: sessions of 30 minutes or less are built as paired sets with a shared warm-up, every lift at two sets or more; a lift left out for time no longer counts against the week's joint limits; lifts carry what they were picked over and days carry what was left out for time. 25: one day has a ceiling of sets, of sets for one muscle and of lifts, one lift has a ceiling of sets in every week, and the main session never passes two hours; under 18 is its own tier (loaded lifts at 6 reps or more, 8 under 16, two reps in reserve, all-out builds as fill-my-time); no add-on blocks in lifting sessions under half an hour; lone sets are built back to two or folded into another lift; joint-safe building falls back to the gentlest allowed lift; a held sore rib routes around what loads it (program-generator.mjs dayLimits/capDays/consolidate/ageTier/injuryFlags); 24: weekly minimums come first — when a week still leaves a muscle a set short, the day's unused minutes go to it, then lifts above their own minimum, low-ranked add-ons and spare accessories make room; Minimum and Light keep every group's own floor; the audit counts core drills as core work (program-generator.mjs fitVolume/reclaim/generateCore); 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 28; // 28: percentage-based priority customization (priorityPercents) drives continuous volume bias, session split, joint-care threshold, Zone 2 quotas, candidate fit and mid-mesocycle live reprogramming; strict owned-weight snapping on ramp-up sets, trims and autoregulated loads. 27: ladder rungs (wall push-ups, knee push-ups, feet-elevated pike and freestanding handstand push-ups, pull-up negatives, box pistols) join the catalog for stepping only (ladders.mjs), so the saved injury-flag table grows; the training built is the same. 26: sessions of 30 minutes or less are built as paired sets with a shared warm-up, every lift at two sets or more; a lift left out for time no longer counts against the week's joint limits; lifts carry what they were picked over and days carry what was left out for time. 25: one day has a ceiling of sets, of sets for one muscle and of lifts, one lift has a ceiling of sets in every week, and the main session never passes two hours; under 18 is its own tier (loaded lifts at 6 reps or more, 8 under 16, two reps in reserve, all-out builds as fill-my-time); no add-on blocks in lifting sessions under half an hour; lone sets are built back to two or folded into another lift; joint-safe building falls back to the gentlest allowed lift; a held sore rib routes around what loads it (program-generator.mjs dayLimits/capDays/consolidate/ageTier/injuryFlags); 24: weekly minimums come first — when a week still leaves a muscle a set short, the day's unused minutes go to it, then lifts above their own minimum, low-ranked add-ons and spare accessories make room; Minimum and Light keep every group's own floor; the audit counts core drills as core work (program-generator.mjs fitVolume/reclaim/generateCore); 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); }; // calendar days: a clock change is not 24 hours
 
@@ -681,10 +682,51 @@ export function snapToOwned(weightLb, implement, answers, unit = "lb") {
  *  assumed (program-generator.mjs defaultWeights: dumbbells to 50 lb), so a load is never written for a weight nobody has.
  *  Gyms differ too much to guess, so a full gym with nothing ticked keeps 5 lb steps and a note (prescribeFull). */
 const FIXED_SIZES = ["dumbbell", "kettlebell", "medicineBall", "slamBall"];
+export const isFixedSize = implement => FIXED_SIZES.includes(implement);
 export function ownedList(implement, answers) {
   const ticked = answers?.weights?.[implement];
-  if (ticked?.length) return ticked;
+  if (Array.isArray(ticked) && ticked.length) return ticked;
   return FIXED_SIZES.includes(implement) && answers?.equipment && answers.equipment !== "Full Gym" ? PG.defaultWeights(implement, answers?.weightsUnit === "kg" ? "kg" : "lb", answers?.equipment || "Full Gym") : null;
+}
+/** Removes one fixed-size weight (e.g. a 35 lb dumbbell) from the player's owned list and snaps the active workout
+ *  exercise (and its ramp-up sets) to owned weights. Works even on Full Gym with nothing ticked yet. */
+export function markWeightMissing(t, implement, weightValue, displayUnit = "lb") {
+  if (!isFixedSize(implement) || !(weightValue > 0) || !t) return { removed: false, snapped: 0 };
+  const a = structuredClone(t.programming || PG.defaultAnswers());
+  const u = a.weightsUnit === "kg" ? "kg" : "lb";
+  const scale = displayUnit === u ? 1 : u === "kg" ? 1 / 2.20462 : 2.20462;
+  const target = weightValue * scale;
+  const setList = PG.WEIGHT_SETS[implement]?.[u] || [];
+  if (!setList.length) return { removed: false, snapped: 0 };
+  const current = a.weights?.[implement]?.length
+    ? [...a.weights[implement]]
+    : (a.equipment === "Full Gym" ? [...setList] : PG.defaultWeights(implement, u, a.equipment));
+  const match = current.find(x => Math.abs(Number(x) - target) <= (u === "kg" ? 0.6 : 1.0));
+  if (match == null) return { removed: false, snapped: 0 };
+  const next = current.filter(x => x !== match);
+  if (!next.length) return { removed: false, snapped: 0 };
+  a.weights = { ...(a.weights || {}), [implement]: next };
+  a.weightsUnit = u;
+  if (!a.gear?.length) a.gear = PG.GEAR_IDS.filter(g => (SP.GEAR[a.equipment] || SP.GEAR["Full Gym"]).includes(g) && g !== "bodyweight");
+  a.gearExact = true;
+  t.programming = PG.normalizeAnswers(a);
+  if (t.customProgram) t.customProgram.answers = { ...t.customProgram.answers, weights: t.programming.weights, weightsUnit: t.programming.weightsUnit };
+  let snapped = 0;
+  if (t.active?.exercises?.length) {
+    for (const ex of t.active.exercises) {
+      const imp = ex.implement || implementOf(ex.baseName || ex.name, t.customProgram);
+      if (imp !== implement) continue;
+      for (const s of ex.sets || []) {
+        if (s.completed || !(s.weight > 0)) continue;
+        const fix = snapToOwned(s.weight, imp, t.programming, displayUnit);
+        if (Math.abs(fix - s.weight) > 0.01) { s.weight = fix; snapped++; }
+      }
+      if (ex.ramp) {
+        ex.sets = (ex.sets || []).filter((s, idx, arr) => idx === arr.findIndex(o => Math.abs((o.weight || 0) - (s.weight || 0)) < 0.01));
+      }
+    }
+  }
+  return { removed: true, weight: match, unit: u, snapped };
 }
 /** The heaviest owned weight in pounds, or 0 when the list is empty. */
 export function heaviestOwned(implement, answers) {
@@ -768,7 +810,8 @@ export function prescribeSets(ex, program, pos, opts = {}) {
 }
 function prescribeFull(ex, program, pos, opts = {}) {
   const imp = ex.implement || implementOf(ex.baseName || ex.name, program), raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
-  // Week-to-week regulation from this lift's last session (micro-cycle.mjs), before the load is snapped to owned weights.
+  // Week-to-week regulation from this lift's last session (micro-cycle.mjs); snap and heaviest-weight cap run right after
+  // so `heaviestIsTooLight` sees the unsnapped wanted load and prescribes slow-lowering + extra reps when the rack tops out.
   const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";
   const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
     unit: opts.unit || "lb", equipment: imp || "barbell" });
@@ -804,6 +847,22 @@ function prescribeFull(ex, program, pos, opts = {}) {
     }
   }
   if (fat.restDelta > 0) rx.restDelta = fat.restDelta;
+  const bwSpec = BW.bwMoveSpec(ex.baseName || ex.name);
+  if (bwSpec && (bwSpec.highRisk || isBodyweightMove(ex.baseName || ex.name, ex.tracking)) && !pos?.deload) {
+    const est = BW.estimateBodyweight({ profile: opts.profile, weighins: opts.weighins, answers: program?.answers, bwMemory: opts.bwMemory });
+    const eff = BW.effectiveBodyweightLoad(ex, est.lb, { addedLb: Math.max(0, ...rx.sets.map(s => Number(s.weight) || 0)) });
+    const hadRecent = !!MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
+    const baseRir = Number.isFinite(ex.targetRir) ? ex.targetRir : (pos?.rir ?? 2);
+    const safeRir = BW.safeBodyweightRir(ex, baseRir, { hasRecentHistory: hadRecent, bwConfidence: est.confidence });
+    if (safeRir > baseRir) {
+      rx.sets = rx.sets.map(s => ({ ...s, rir: Math.max(s.rir ?? 0, safeRir) }));
+      rx.rirDelta = Math.max(rx.rirDelta || 0, safeRir - baseRir);
+    }
+    if (bwSpec.highRisk && !/warm-up ramp|est\. bodyweight|bodyweight/i.test(rx.note || "")) {
+      const bwText = est.confidence === "exact" ? `${fmtWeight(est.lb, opts.unit || "lb")} bodyweight` : `~${fmtWeight(est.lb, opts.unit || "lb")} est. bodyweight`;
+      rx.note = `${rx.note || ""} (${bwText}, ~${fmtWeight(eff.lb, opts.unit || "lb")} effective — complete the warm-up ramp right above before working sets.)`.trim();
+    }
+  }
   return rx;
 }
 /** Pause or no pause, programmed per lift: dead-stop work always pauses, Olympic and ballistic work never
@@ -870,7 +929,7 @@ function intensifierSets(ex, program, pos, opts) {
     ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
   return { sets: rows, note: `${first} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
 }
-function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, unit = "lb", now = Date.now(), implement = null } = {}) {
+function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, weighins = null, bwMemory = null, unit = "lb", now = Date.now(), implement = null } = {}) {
   if (ex.kind === "metcon") return metconSets(ex);
   if (ex.protocol === "myo" || ex.protocol === "restpause") return intensifierSets(ex, program, pos, { sessions, profile, unit, now, implement });
   const reps = ex.targetRepMin ?? 8, rir = ex.targetRir ?? pos?.rir ?? 2, n = Math.max(1, ex.targetSets ?? 3);
@@ -892,7 +951,7 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
       // RPE model: aim at this week's RIR, not the goal's default effort.
       if (rx.kind === "autoregulated" && pos && !pos.deload) {
         const st = rows[0]; const e1 = st.weightLb > 0 && rx.targetRPE ? st.weightLb / Math.max(0.3, loadAt(1, st.reps, rx.targetRPE)) : 0;
-        if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit) }));
+        if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit, implement || "barbell") }));
       }
       return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, rir, completed: false })), note: rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
     }
@@ -905,7 +964,17 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, uni
   if (isBandLoaded(base, implement)) return blank(0, `Pick a band you could do ${rir} more rep${rir === 1 ? "" : "s"} with: lighter if you can't reach the reps, heavier if they feel easy. Log the band's tension if it's printed on it.`);
   if (isBoxSquatMove({ ...ex, baseName: base, implement })) return blank(0, `Use the box height to adjust depth. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   if (isBodyweightSquat({ ...ex, baseName: base, implement })) return blank(0, `Use the incline angle to adjust difficulty. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
-  if (isBodyweightMove(base, ex.tracking)) return blank(0, `Your bodyweight is the load. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
+  if (isBodyweightMove(base, ex.tracking)) {
+    const est = BW.estimateBodyweight({ profile, weighins, answers: program?.answers, bwMemory });
+    const eff = BW.effectiveBodyweightLoad(base, est.lb);
+    const bwSpec = BW.bwMoveSpec(base);
+    const safeRir = BW.safeBodyweightRir(ex, rir, { hasRecentHistory: false, bwConfidence: est.confidence });
+    const bwTxt = est.confidence === "exact" ? `${fmtWeight(est.lb, unit)} bodyweight` : `~${fmtWeight(est.lb, unit)} est. bodyweight`;
+    const note = bwSpec?.highRisk
+      ? `${bwTxt} (~${fmtWeight(eff.lb, unit)} effective). Complete the warm-up ramp above first, and stop with about ${safeRir} rep${safeRir === 1 ? "" : "s"} left.`
+      : `Your bodyweight is the load. ${bwTxt} (~${fmtWeight(eff.lb, unit)} effective). Stop with about ${safeRir} rep${safeRir === 1 ? "" : "s"} left.`;
+    return { ...blank(0, note), sets: blank(0, note).sets.map(s => ({ ...s, rir: safeRir })) };
+  }
   return blank(0, `Pick a weight you could lift for ${rir} more rep${rir === 1 ? "" : "s"}.`);
 }
 
@@ -1011,8 +1080,11 @@ export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "
   else if (implement === "kettlebell" && imp === "barbell") { frac *= PER_HAND; imp = "kettlebell"; }
   else if (implement && implement !== imp && ["machine", "cable"].includes(implement)) imp = implement;
   const lb = loadAt(e1RM(fiveRMFor(anchor, profile, answers), 5) * frac, Math.max(1, reps), 10 - Math.max(0, rir ?? 2));
-  const r = roundToLoadable(lb, unit, imp === "kettlebell" ? "dumbbell" : imp);
-  return r > 0 ? r : null;
+  const finalImp = imp === "kettlebell" ? "dumbbell" : imp;
+  const r = roundToLoadable(lb, unit, finalImp);
+  if (!(r > 0)) return null;
+  const snapped = snapToOwned(r, imp, answers, unit);
+  return snapped > 0 ? snapped : r;
 }
 
 // ---------- Plain-words explanations ----------
@@ -1025,7 +1097,10 @@ export function explainProgram(program, profile = null) {
   const a = program.answers, out = [], m = program.meso;
   const goal = a.pursuitGoal, level = goal && GL.levelById(goal.programLevel || goal.level).name;
   if (goal) out.push(["Goal", `${GL.goalById(goal.id).name}, ${level} level`]);
-  out.push(["Focus", (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map(LABEL).join(", ")]);
+  const pctList = a.priorityMode === "custom" && a.priorityPercents
+    ? a.priorities.filter(id => (a.priorityPercents[id] || 0) > 0).map(id => `${LABEL(id)} ${a.priorityPercents[id]}%`).join(", ")
+    : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map(LABEL).join(", ");
+  out.push(["Focus", pctList]);
   { const main = program.days.filter(d => !d.session);
     out.push(["Schedule", `${scheduleText(a)}${a.scheduleMode === "rolling" ? "" : ` (${main.map(d => short(d.weekday)).join(", ")})`}, about ${a.sessionLength} minutes each${a.dailyMinutes ? `, ${a.dailyMinutes} minutes a day at most` : ""}`]); }
   const extras = program.days.filter(d => d.session).length;
@@ -1097,10 +1172,48 @@ function trainedThisWeek(s, weekStartMs, { label, weekday, dayIndex }) {
 export function dayStatusThisWeek(t, weekStartMs, day) {
   return workStatus((t.sessions || []).filter(s => trainedThisWeek(s, weekStartMs, day)));
 }
-const ANSWER_LABEL = { priorities: "Priorities", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Max sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days", pursuitGoal: "Pursuit goal", trackedGoal: "Tracked goal", focusAreas: "Focus areas" };
-const showAnswer = (k, v) => k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "pursuitGoal" || k === "trackedGoal" ? (v ? GL.goalLabel(v) : "none") : k === "injuries" ? (v.length ? v.join(", ") : "none")
+const ANSWER_LABEL = { priorities: "Priorities", priorityPercents: "Priority mix", age: "Age", sex: "Sex", trainingYears: "Experience", injuries: "Injuries", equipment: "Equipment", scheduleMode: "Schedule", daysPerWeek: "Days per week", daysOn: "Days on", daysOff: "Days off", sessionLength: "Main session length", sessionsPerDay: "Max sessions per day", dailyMinutes: "Max daily time", weekdays: "Training days", pursuitGoal: "Pursuit goal", trackedGoal: "Tracked goal", focusAreas: "Focus areas" };
+const formatPct = (pct, order) => (order || PG.PRIORITY_IDS).filter(id => Number(pct?.[id]) > 0).map(id => `${LABEL(id)} ${pct[id]}%`).join(", ");
+const showAnswer = (k, v, a) => k === "priorityPercents" ? (v ? formatPct(v, a?.priorities) : "preset") : k === "priorities" ? v.slice(0, 3).map(LABEL).join(" > ") : k === "pursuitGoal" || k === "trackedGoal" ? (v ? GL.goalLabel(v) : "none") : k === "injuries" ? (v.length ? v.join(", ") : "none")
   : k === "sessionLength" ? `${v} min` : k === "dailyMinutes" ? (v > 0 ? `${v} min` : "no limit") : k === "scheduleMode" ? (v === "rolling" ? "days on / days off" : "same days each week") : k === "trainingYears" ? (EXPERIENCE_OPTIONS.find(o => o[1] === v)?.[2] || `${v} years`) : k === "weekdays" ? (v?.length ? v.map(short).join(", ") : "spread out")
   : k === "sex" ? (PG.SEXES.find(s => s[0] === v)?.[1] || v) : k === "focusAreas" ? ((v || []).map(id => PG.FOCUS_LABEL[id] || id).join(", ") || "none") : String(v);
+/** Structured before/after preview metrics for adjusting priority percentages mid-mesocycle. */
+export function explainMixDiff(before, after) {
+  if (!after) return null;
+  const cardioMin = p => (p?.days || []).reduce((n, d) => n + d.items.filter(it => ["cardio", "intervals", "metcon"].includes(it.kind)).reduce((m, it) => m + (Number(it.minutes) || 0), 0), 0);
+  const mobMin = p => (p?.days || []).reduce((n, d) => n + d.items.filter(it => ["mobility", "balance", "stability"].includes(it.kind)).reduce((m, it) => m + (Number(it.minutes) || 0), 0), 0);
+  const v0 = before ? PG.weeklySets(before) : {}, v1 = PG.weeklySets(after);
+  const total0 = Object.values(v0).reduce((s, x) => s + x, 0), total1 = Object.values(v1).reduce((s, x) => s + x, 0);
+  const groupDeltas = SP.MUSCLE_GROUPS.map(g => ({ group: g, before: Math.round((v0[g] || 0) * 10) / 10, after: Math.round((v1[g] || 0) * 10) / 10, delta: Math.round(((v1[g] || 0) - (v0[g] || 0)) * 10) / 10 }))
+    .filter(x => Math.abs(x.delta) >= 0.5).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  return {
+    totalSetsBefore: Math.round(total0 * 10) / 10, totalSetsAfter: Math.round(total1 * 10) / 10,
+    setsDelta: Math.round((total1 - total0) * 10) / 10,
+    cardioMinBefore: Math.round(cardioMin(before)), cardioMinAfter: Math.round(cardioMin(after)),
+    mobMinBefore: Math.round(mobMin(before)), mobMinAfter: Math.round(mobMin(after)),
+    loadingWeeksBefore: before?.meso?.loadingWeeks ?? null, loadingWeeksAfter: after.meso.loadingWeeks,
+    endRirBefore: before?.meso?.endRir ?? null, endRirAfter: after.meso.endRir,
+    sessionsBefore: before?.days?.length ?? 0, sessionsAfter: after.days.length,
+    groupDeltas,
+    auditScore: after.audit?.score ?? null,
+    summary: explainChanges(before, after),
+  };
+}
+/** Mid-mesocycle live reprogramming with new percentage priorities: switches to custom mode, keeps history/XP/streaks,
+ *  and preserves the current mesocycle week by default (`continueMeso: true`). */
+export function reprogramMix(t, priorityPercents, { continueMeso = true, now = Date.now() } = {}) {
+  const before = t.customProgram;
+  const cur = PG.normalizeAnswers(t.programming || answersFor(t, {}).answers);
+  const nextPct = PG.normalizePercents(priorityPercents, cur.priorities);
+  const custom = GL.setPriorityMode(cur, "custom");
+  const nextAns = { ...custom, priorityMode: "custom", priorityPercents: nextPct, customPriorityPercents: nextPct, priorities: PG.orderFromPercents(nextPct, custom.priorities) };
+  const after = buildFromAnswers(t, nextAns, now, { continueMeso });
+  t.lastRebuild = { at: now, changes: explainChanges(before, after) };
+  t.prefs ||= {}; t.prefs.log ||= [];
+  t.prefs.log.unshift({ at: now, kind: "mix", text: `Priority mix updated (${formatPct(nextPct, after.answers.priorities)})${continueMeso ? " — current mesocycle reprogrammed." : " — new mesocycle started at week 1."}` });
+  t.prefs.log = t.prefs.log.slice(0, 20);
+  return after;
+}
 /** What a rebuild changed, in plain words: the answers, then the program (days, exercises, weekly sets, mesocycle). */
 export function explainChanges(before, after) {
   const out = [];
@@ -1108,7 +1221,8 @@ export function explainChanges(before, after) {
   const a = before.answers, b = after.answers;
   for (const k of Object.keys(ANSWER_LABEL)) {
     const x = k === "priorities" ? a[k].slice(0, 3) : a[k], y = k === "priorities" ? b[k].slice(0, 3) : b[k];
-    if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)) out.push(`${ANSWER_LABEL[k]}: ${showAnswer(k, a[k])} → ${showAnswer(k, b[k])}.`);
+    if (k === "priorities" && (a.priorityPercents || b.priorityPercents)) continue;
+    if (JSON.stringify(x ?? null) !== JSON.stringify(y ?? null)) out.push(`${ANSWER_LABEL[k]}: ${showAnswer(k, a[k], a)} → ${showAnswer(k, b[k], b)}.`);
   }
   const labels = p => p.days.filter(d => !d.session).map(d => `${short(d.weekday)} ${d.label}`).join(" · ");
   if (labels(before) !== labels(after)) out.push(`Week: ${labels(after)}.`);

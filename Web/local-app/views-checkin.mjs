@@ -5,6 +5,9 @@ import { icon as I } from "./icons.mjs";
 import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, unit } from "./core.mjs";
 import * as CK from "./checkins.mjs";
 import * as EF from "./effort.mjs";
+import * as PG from "./program-generator.mjs";
+import * as PM from "./program-model.mjs";
+import * as RP from "./ramp.mjs";
 import { roundToLoadable } from "./smart-coach.mjs";
 
 /** Asked unless the player turned it off in Settings. */
@@ -32,25 +35,35 @@ function usePre(pre, { reused = false } = {}) {
   if (!a || !pre) return render();
   pre = { ...pre }; delete pre.trim;
   const advice = CK.adviceFor(pre);
-  // A workout after a break was already trimmed when it started (away.mjs): only trim by what the check-in asks for beyond that.
-  const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 }, factor = Math.min(1, advice ? advice.factor / done.factor : 1), rirAdd = Math.max(0, (advice?.rirAdd || 0) - done.rirAdd);
-  if (advice?.factor < 1 && (factor < 1 || rirAdd > 0 || advice.mode)) {
-    // Trim planned loads and ask for reps in reserve: every number can still be edited. On a condition day the hard
-    // work folds away as skipped (undoable, not counted); an exercise with sets already logged is only eased.
-    for (const e of a.exercises) {
-      if (CK.exerciseVerdict(e, advice) === "skip" && !e.skipped && !e.sets.some(s => s.completed)) { e.skipped = true; e.skipReason = "conditions"; e.closed = true; continue; }
-      if (e.kind && e.kind !== "lift") continue;
-      if (factor < 1) for (const s of e.sets) if (!s.completed && s.weight > 0) s.weight = roundToLoadable(s.weight * factor, unit(), e.implement || "barbell");
-      if (e.targetRir != null) e.targetRir = Math.max(e.targetRir + rirAdd, advice.rirFloor || 0);
-      else if (advice.rirFloor) e.targetRir = advice.rirFloor;
-      EF.syncSetEffort(e);
-    }
+  // A workout after a break or prior feedback may already have been eased on start (startTrim); avoid double-stacking.
+  const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 };
+  const ans = T().customProgram?.answers || T().programming;
+  const ownedFor = imp => PM.ownedList(imp, ans);
+  const weightsUnit = ans?.weightsUnit || unit();
+  let summary = advice?.text || "";
+  if (advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) {
+    const strat = CK.strategicAdjust(a.exercises, pre, {
+      advice: done.factor < 1 && !advice.mode ? { ...advice, rirAdd: Math.max(0, (advice.rirAdd || 0) - done.rirAdd) } : advice,
+      ownedFor, weightsUnit, unit: unit(), flagsOf: n => PG.injuryFlags(n), roundFallback: roundToLoadable,
+    });
+    for (const e of a.exercises) EF.syncSetEffort(e);
+    a.exercises.forEach((e, i) => {
+      if (!e.ramp) return;
+      const lift = a.exercises[i + 1];
+      if (!lift || lift.skipped) { e.skipped = true; e.skipReason = "conditions"; e.closed = true; return; }
+      const first = (lift.sets || []).find(s => s.weight > 0);
+      if (!first) return;
+      const imp = lift.implement || RP.implementOf(lift);
+      const sets = RP.rampSets(first.weight, { unit: unit(), implement: imp, reps: lift.targetRepMin ?? 8, ownedWeights: ownedFor(imp), weightsUnit });
+      e.sets = sets.map(s => ({ reps: s.reps, weight: s.weight, rir: 5, completed: false }));
+    });
     pre.trim = advice.factor;
+    if (strat.summary) summary = strat.summary;
   }
   a.pre = pre;
   persist(); render();
-  if (advice?.factor < 1) note(reused ? `Using your check-in from earlier today. ${advice.text}` : advice.text);
-  else if (advice && !reused) note(advice.text);
+  if (advice && (advice.mode || advice.factor < 1 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) note(reused ? `Using your check-in from earlier today. ${summary}` : summary);
+  else if (advice && !reused) note(summary);
 }
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;

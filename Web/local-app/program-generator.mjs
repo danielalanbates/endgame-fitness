@@ -70,6 +70,72 @@ const METCON_REPS = { "Sit-Up": 12, "Kettlebell Swings": 15, "Goblet Squats": 10
 export const SPORTS = [["court", "Court / field sports"], ["mat", "Mat / grappling sports"]];
 export const SEXES = [["male", "Male"], ["female", "Female"], ["unspecified", "Prefer not to say"]];
 export const DECAY = 0.6;
+/** Equal-rounding defaults and quick presets for percentage-based priority customization. */
+export const DEFAULT_CUSTOM_PERCENTS = Object.freeze({ muscle: 25, strength: 25, longevity: 15, mobility: 10, fatloss: 10, conditioning: 10, sport: 5 });
+export const PRIORITY_PRESETS = Object.freeze([
+  { id: "hypertrophy90", label: "90% Hypertrophy", percents: { muscle: 90, strength: 4, longevity: 2, mobility: 1, fatloss: 1, conditioning: 1, sport: 1 } },
+  { id: "strengthPeak", label: "Strength Peak", percents: { muscle: 15, strength: 75, longevity: 3, mobility: 3, fatloss: 1, conditioning: 1, sport: 2 } },
+  { id: "longevity", label: "Longevity Balance", percents: { muscle: 25, strength: 20, longevity: 30, mobility: 15, fatloss: 0, conditioning: 10, sport: 0 } },
+  { id: "cutCondition", label: "Cut & Condition", percents: { muscle: 30, strength: 10, longevity: 5, mobility: 5, fatloss: 30, conditioning: 20, sport: 0 } },
+  { id: "athletic", label: "Athletic Hybrid", percents: { muscle: 20, strength: 25, longevity: 5, mobility: 10, fatloss: 0, conditioning: 20, sport: 20 } },
+  { id: "balanced", label: "Even Split", percents: { muscle: 15, strength: 15, longevity: 14, mobility: 14, fatloss: 14, conditioning: 14, sport: 14 } },
+]);
+/** Convert a ranked priority list into default percentages matching the rank-decay weights (rounded to 0.1%, summing to 100). */
+export function percentsFromOrder(order = PRIORITY_IDS) {
+  const ids = [...new Set([...(Array.isArray(order) ? order : []).filter(id => PRIORITY_IDS.includes(id)), ...PRIORITY_IDS])];
+  const raw = ids.map((_, i) => DECAY ** i), total = raw.reduce((a, b) => a + b, 0);
+  return normalizePercents(Object.fromEntries(ids.map((id, i) => [id, (raw[i] / total) * 100])));
+}
+/** Normalize any percentage map to non-negative tenths summing to exactly 100. */
+export function normalizePercents(raw, fallbackOrder = PRIORITY_IDS) {
+  if (!raw || typeof raw !== "object") return percentsFromOrder(fallbackOrder);
+  const vals = PRIORITY_IDS.map(id => {
+    const n = Number(raw[id]);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  });
+  const total = vals.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return percentsFromOrder(fallbackOrder);
+  const scaled = vals.map(v => Math.round((v / total) * 1000) / 10);
+  const diff = Math.round((100 - scaled.reduce((a, b) => a + b, 0)) * 10) / 10;
+  if (Math.abs(diff) > 0) {
+    let pick = 0;
+    for (let i = 1; i < scaled.length; i++) if (scaled[i] > scaled[pick]) pick = i;
+    scaled[pick] = Math.max(0, Math.round((scaled[pick] + diff) * 10) / 10);
+  }
+  return Object.fromEntries(PRIORITY_IDS.map((id, i) => [id, scaled[i]]));
+}
+/** Order priority IDs descending by percentage allocation (tie-broken by previous order). */
+export function orderFromPercents(percents, tieOrder = PRIORITY_IDS) {
+  const p = normalizePercents(percents, tieOrder);
+  const idx = id => { const i = tieOrder.indexOf(id); return i < 0 ? 99 : i; };
+  return [...PRIORITY_IDS].sort((a, b) => p[b] - p[a] || idx(a) - idx(b));
+}
+/** Adjust one priority slider to `newVal` while honoring locked sliders and rebalancing the rest to exactly 100%. */
+export function rebalancePercents(current, changedKey, newVal, lockedKeys = []) {
+  if (!PRIORITY_IDS.includes(changedKey)) return normalizePercents(current);
+  const base = normalizePercents(current);
+  const locked = new Set((Array.isArray(lockedKeys) ? lockedKeys : []).filter(id => PRIORITY_IDS.includes(id) && id !== changedKey));
+  const lockedSum = [...locked].reduce((s, id) => s + base[id], 0);
+  const maxForKey = Math.max(0, Math.round((100 - lockedSum) * 10) / 10);
+  const target = Math.min(maxForKey, Math.max(0, Math.round((Number(newVal) || 0) * 10) / 10));
+  const unlocked = PRIORITY_IDS.filter(id => id !== changedKey && !locked.has(id));
+  if (!unlocked.length) return { ...base, [changedKey]: target };
+  const rem = Math.max(0, Math.round((100 - lockedSum - target) * 10) / 10);
+  const prevUnlockSum = unlocked.reduce((s, id) => s + base[id], 0);
+  const out = { ...base, [changedKey]: target };
+  for (const id of unlocked) {
+    out[id] = prevUnlockSum > 0
+      ? Math.round(((base[id] / prevUnlockSum) * rem) * 10) / 10
+      : Math.round((rem / unlocked.length) * 10) / 10;
+  }
+  const actual = PRIORITY_IDS.reduce((s, id) => s + out[id], 0);
+  const drift = Math.round((100 - actual) * 10) / 10;
+  if (Math.abs(drift) > 0) {
+    const sink = [...unlocked].sort((a, b) => out[b] - out[a])[0];
+    out[sink] = Math.max(0, Math.round((out[sink] + drift) * 10) / 10);
+  }
+  return out;
+}
 /** Equipment tab checklist. Bodyweight is always available. An empty list means "use the equipment level preset". */
 export const GEAR_ITEMS = [
   ["barbell", "Barbell & plates", "🏋️", "Free weights"], ["dumbbell", "Dumbbells", "💪", "Free weights"], ["kettlebell", "Kettlebells", "🔔", "Free weights"],
@@ -109,7 +175,7 @@ export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 export function gearList(a) {
   const own = [...new Set((Array.isArray(a?.gear) ? a.gear : []).filter(g => GEAR_IDS.includes(g)))];
   if (!own.length || a.gearExact) return own;
-  const add = own.includes("barbell") ? ["bench", "rack", "landmine"] : own.includes("dumbbell") && a.equipment !== "Minimal" ? ["bench"] : [];
+  const add = own.includes("barbell") ? ["bench", "rack"] : own.includes("dumbbell") && a.equipment !== "Minimal" ? ["bench"] : [];
   return GEAR_IDS.filter(g => own.includes(g) || add.includes(g));
 }
 
@@ -149,7 +215,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], priorityPercents: null, focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -167,6 +233,8 @@ export function normalizeAnswers(a = {}) {
   // customPriorities only remembers the player's own ranking while a goal sets the order, so switching to custom brings it back
   // (goals.mjs setPriorityMode). Without a goal, `priorities` itself is the player's ranking, as it always was.
   o.customPriorities = Array.isArray(a.customPriorities) ? rank(a.customPriorities) : [...PRIORITY_IDS];
+  o.customPriorityPercents = a.customPriorityPercents && typeof a.customPriorityPercents === "object" ? normalizePercents(a.customPriorityPercents, o.customPriorities) : null;
+  o.priorityPercents = a.priorityPercents && typeof a.priorityPercents === "object" ? normalizePercents(a.priorityPercents, o.priorities) : null;
   o.styles = [...new Set((Array.isArray(a.styles) ? a.styles : []).filter(id => STYLE_IDS.includes(id)))];
   o.age = clamp(Math.round(Number(o.age) || d.age), 13, 100);
   o.trainingYears = clamp(Number(o.trainingYears) || 0, 0, 60);
@@ -202,12 +270,17 @@ export function normalizeAnswers(a = {}) {
   if (o.priorityMode === "custom") {
     if (o.pursuitGoal) o.parkedGoal = o.pursuitGoal; // parked, not lost: switching back to the goal brings it (and its level) back
     o.pursuitGoal = null; // the tracked goal measures; it never rules the priorities
+    if (o.priorityPercents) {
+      o.priorities = orderFromPercents(o.priorityPercents, o.priorities);
+      o.customPriorityPercents = { ...o.priorityPercents };
+    }
     o.customPriorities = [...o.priorities];
   } else {
     if (!o.pursuitGoal && o.parkedGoal) o.pursuitGoal = o.parkedGoal; // back to following the goal they had
     o.parkedGoal = null;
     o.trackedGoal = null; // goal mode: the pursuit goal measures; nothing is tracked on the side
     o.styles = []; // the goal decides the specialised work
+    o.priorityPercents = null; // goal mode derives weights from the goal's preset priority order
     // The goal is the main determinant of the programming: with one, the priorities are the goal's own, in its order, and the
     // rest follow in the default order. The player's own ranking (customPriorities) is kept for a switch to custom, but steers nothing here.
     if (o.pursuitGoal) o.priorities = [...new Set([...goalById(o.pursuitGoal.id).priorities, ...PRIORITY_IDS])];
@@ -251,7 +324,8 @@ export function mainCeiling(a) {
   // (a mobility- or conditioning-first week shouldn't stretch into 90-minute lifting sessions to chase set counts).
   if (!cap) return ["muscle", "strength", "sport"].includes(a.priorities[0]) ? MAX_MAIN[experienceFor(yearsOf(a))] : autoSessionLength(a) + 10;
   // The main session never drops under 30 minutes (or the whole limit, if smaller) to make room for extras.
-  const floor = Math.max(Math.min(cap, 30), Math.round(cap * MAIN_SHARE[a.priorities[0]]));
+  const share = a.priorityPercents ? PRIORITY_IDS.reduce((s, id) => s + (priorityWeights(a.priorities, a.priorityPercents)[id] || 0) * MAIN_SHARE[id], 0) : MAIN_SHARE[a.priorities[0]];
+  const floor = Math.max(Math.min(cap, 30), Math.round(cap * share));
   return clamp(cap - sum(extrasReserve(a, cap - floor)), Math.min(20, cap), 120);
 }
 const MAX_MAIN = { Beginner: 75, Intermediate: 90, Advanced: 100, Expert: 110 };
@@ -260,7 +334,7 @@ const sum = xs => xs.reduce((s, x) => s + x, 0);
 /** Minimum minutes reserved for the busiest day's extra sessions, within `room` minutes. */
 function extrasReserve(a, room) {
   if (a.sessionsPerDay <= 1) return [];
-  const q = extraQuotas(a, priorityWeights(a.priorities)), out = [];
+  const q = extraQuotas(a, priorityWeights(a.priorities, a.priorityPercents)), out = [];
   for (const k of ["zone2", "accessory", "mobility"]) {
     if ((k === "zone2" || k === "mobility") && !(q[k] > 0)) continue;
     if (out.length < a.sessionsPerDay - 1 && sum(out) + EXTRA_MIN[k] <= room) out.push(EXTRA_MIN[k]);
@@ -278,8 +352,12 @@ export function autoSessionLength(a) {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const r1 = v => Math.round(v * 10) / 10;
 
-/** Rank-decaying weights: 0.6^rank, normalised to sum 1. */
-export function priorityWeights(order) {
+/** Priority weights summing to 1: exact percentages when provided, else rank-decaying (0.6^rank). */
+export function priorityWeights(order, percents = null) {
+  if (percents && typeof percents === "object") {
+    const p = normalizePercents(percents, order);
+    return Object.fromEntries(PRIORITY_IDS.map(id => [id, p[id] / 100]));
+  }
   const ids = normalizeAnswers({ priorities: order }).priorities;
   const raw = ids.map((_, i) => DECAY ** i), sum = raw.reduce((a, b) => a + b, 0);
   return Object.fromEntries(ids.map((id, i) => [id, raw[i] / sum]));
@@ -314,7 +392,7 @@ export function sexFactors(sex) {
 
 // ---------- Weekly targets ----------
 /** Blended weekly set range per group: Σ weight × SmartPlanner.targetRange(goal), then age/sex, capped at the adjusted MRV. */
-export function volumeTargets(answers, weights = priorityWeights(answers.priorities), cal, fatigue = null) {
+export function volumeTargets(answers, weights = priorityWeights(answers.priorities, answers.priorityPercents), cal, fatigue = null) {
   const a = normalizeAnswers(answers), exp = experienceFor(yearsOf(a)), tier = ageTier(a.age), sx = sexFactors(a.sex);
   const covered = coveredGroups(a.priorities[0]);
   const out = {};
@@ -345,7 +423,11 @@ export function volumeTargets(answers, weights = priorityWeights(answers.priorit
     lo = Math.min(hi, floor);
     // What the sets are built up to while the session has time: the floor, or, when the player asked for full sessions, the top of
     // the range (Max time) and close enough to the cap that the ramp weeks reach it (All-out and Maximum).
-    const want = a.intensity === "maxTime" ? hi : a.intensity === "allOut" || a.intensity === "maxTraining" ? Math.max(lo, hi * 0.85) : lo;
+    // With percentage-based customization, a dominant top priority (e.g. 90% hypertrophy) scales target volume higher inside [lo, hi].
+    const topW = a.priorityPercents ? (weights[a.priorities[0]] || 0) : 0;
+    const pctBias = a.priorityPercents && covered.includes(lm.group) && topW >= 0.45 && a.intensity === "balanced"
+      ? Math.min(0.85, (topW - 0.35) * 1.15) : 0;
+    const want = a.intensity === "maxTime" ? hi : a.intensity === "allOut" || a.intensity === "maxTraining" ? Math.max(lo, hi * 0.85) : lo + (hi - lo) * pctBias;
     out[lm.group] = { lo: r1(lo), hi: r1(hi), mrv: cap, want: r1(want), priority: covered.includes(lm.group) || focus };
   }
   return out;
@@ -533,7 +615,7 @@ function plannerConfig(a, w, extra = {}) {
     preferLongevity: tier.preferLongevity || w.longevity >= 0.14, extraFlags: EXTRA_FLAGS,
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
     romAreas: ROM_AREAS.map(([id]) => id).filter(id => a.rom?.[id] === "fail"),
-    jointCare: a.priorities.indexOf("longevity") <= 2 || a.age >= 55 || a.injuries.length > 0,
+    jointCare: (a.priorityPercents ? w.longevity >= 0.14 : a.priorities.indexOf("longevity") <= 2) || a.age >= 55 || a.injuries.length > 0,
     strengthFirst: a.priorities[0] === "strength", ...goalConfig(a), ...extra }; // 0.14: longevity ranked #3 counts
 }
 /**
@@ -647,7 +729,10 @@ function goalMetcons(program, a, plan) {
 /** Hypertrophy-first final isolation moves become myo-reps; strength-first ones become rest-pause.
  *  Activation carries the top-end reps, mini-sets fill the remaining volume — same set counts, new stimulus. */
 function intensifyAccessories(program, a) {
-  const kind = a.priorities[0] === "muscle" ? "myo" : a.priorities[0] === "strength" ? "restpause" : null;
+  const w = program.weights || priorityWeights(a.priorities, a.priorityPercents);
+  const kind = a.priorityPercents
+    ? (w.muscle >= 0.35 && w.muscle >= w.strength ? "myo" : w.strength >= 0.35 && w.strength > w.muscle ? "restpause" : null)
+    : (a.priorities[0] === "muscle" ? "myo" : a.priorities[0] === "strength" ? "restpause" : null);
   // Both end in short sets to failure. At 55+ the program promises to stay 2 reps away from it, and a first-year lifter is still
   // learning the movement: both get plain sets.
   if (!kind || ageTier(a.age).minRir >= 2 || experienceFor(yearsOf(a)) === "Beginner") return;
@@ -665,7 +750,8 @@ function intensifyAccessories(program, a) {
 /** Muscle-first days with three free isolation moves group the last three into a giant set (shared superset
  *  id, 60-second rests). Grouped moves are skipped by the accessory split, so the giant stays intact. */
 function groupGiants(program, a) {
-  if (a.priorities[0] !== "muscle") return;
+  const w = program.weights || priorityWeights(a.priorities, a.priorityPercents);
+  if (a.priorityPercents ? !(w.muscle >= 0.35 && w.muscle >= w.strength) : a.priorities[0] !== "muscle") return;
   program.days.forEach((d, di) => {
     if (d.session || (d.kind !== "strength" && d.kind !== "mixed")) return;
     const iso = d.items.map((it, i) => ({ it, i }))
@@ -796,7 +882,7 @@ function generateCore(answers, { calibration, zone2, avoid = [], painAreas = [],
   // avoid: painKey()s of movements the player must not get (pain "stop" flags). normalizeAnswers drops unknown keys, so it is attached here.
   // painAreas: the areas those stops cover — warm-ups route around them and add extra prep instead of just skipping lifts.
   const activeFatigue = fatigue && !fatigue.empty ? fatigue : null;
-  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas], rehabPlans: rehab }, w = priorityWeights(a.priorities), floors = lapTargets(volumeTargets(a, w, calibration, activeFatigue), a);
+  const a = { ...normalizeAnswers(answers), avoid: [...avoid], painAreas: [...painAreas], rehabPlans: rehab }, w = priorityWeights(a.priorities, a.priorityPercents), floors = lapTargets(volumeTargets(a, w, calibration, activeFatigue), a);
   // Session length is worked out, not asked: start from the experience/days estimate and, if the week can't deliver
   // its weekly set floors in that time, add 5 minutes at a time up to the main session's ceiling (the daily limit minus
   // the extra sessions' share, or an experience maximum). The shortest length that delivers what the ceiling would wins.
@@ -844,7 +930,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
     const c = SP.makeCtx({ ...cfg, goal });
     for (const cand of SP.candidates(c, week, 7)) {
       const lifting = cand.filter(s => s.kind === "strength").length;
-      const fit = candidateFit(cand, target) + 0.1 * a.priorities.indexOf(id) - (allLift && lifting === cand.length ? 1 : 0);
+      const fit = candidateFit(cand, target) + (a.priorityPercents ? 0.15 * (1 - (w[id] || 0)) : 0.1 * a.priorities.indexOf(id)) - (allLift && lifting === cand.length ? 1 : 0);
       if (fit < bestFit - 1e-9) { bestFit = fit; best = cand; }
     }
   }
@@ -1371,8 +1457,10 @@ export function fitVolume(program, { roomOf = null, force = false, floorsOnly = 
   //     makes way (a third glute exercise for the week's only calf work). Main lifts never do, and a major muscle group keeps
   //     its two days a week.
   const rankOf = id => program.answers.priorities.indexOf(id);
-  const yields = (d, it) => d.kind === "strength" && !it.rehab && (it.kind === "intervals" && /^Conditioning Finisher/.test(it.name) ? Math.min(rankOf("conditioning"), rankOf("fatloss")) >= 2
-    : ["mobility", "balance", "stability"].includes(it.kind) && Math.min(rankOf("mobility"), rankOf("longevity")) >= 2 && !program.config.jointCare);
+  const wProg = program.weights || priorityWeights(program.answers.priorities, program.answers.priorityPercents);
+  const yields = (d, it) => d.kind === "strength" && !it.rehab && (it.kind === "intervals" && /^Conditioning Finisher/.test(it.name)
+    ? (program.answers.priorityPercents ? Math.max(wProg.conditioning, wProg.fatloss) < 0.12 : Math.min(rankOf("conditioning"), rankOf("fatloss")) >= 2)
+    : ["mobility", "balance", "stability"].includes(it.kind) && (program.answers.priorityPercents ? Math.max(wProg.mobility, wProg.longevity) < 0.12 : Math.min(rankOf("mobility"), rankOf("longevity")) >= 2) && !program.config.jointCare);
   const liftDays = () => program.days.filter(d => d.kind === "strength" || d.kind === "mixed");
   const freq = (g, without) => liftDays().filter(d => d.items.some(x => x !== without && x.kind === "lift" && (x.muscles[g] || 0) >= 0.5)).length;
   // level 0: only what a lift has beyond the amount asked for. 1: down to its own minimums. 2: sharing, add-ons and accessories.
@@ -1501,7 +1589,7 @@ export function phaseSplit(goal, weeks) {
   return recipe.map((r, k) => ({ name: r[0], weeks: split[k], repRange: r[2], focus: r[3], emoji: r[4] }));
 }
 /** One mesocycle: loading weeks with a volume ramp and falling RIR, then a deload. */
-export function buildMesocycle(answers, w = priorityWeights(answers.priorities)) {
+export function buildMesocycle(answers, w = priorityWeights(answers.priorities, answers.priorityPercents)) {
   const a = normalizeAnswers(answers), tier = ageTier(a.age), exp = experienceFor(yearsOf(a));
   let loading = Math.round(PRIORITY_IDS.reduce((s, id) => s + w[id] * LOADING_BASE[id], 0));
   if (exp === "Beginner") loading += 1;
@@ -1618,7 +1706,7 @@ export function trainable(program, group) {
     && (!ctx.beginner || m.beginner) && (!m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)));
 }
 export function auditProgram(program) {
-  const t = program.targets, lifted = weeklySets(program), w = program.weights || priorityWeights(program.answers.priorities), deficiencies = [];
+  const t = program.targets, lifted = weeklySets(program), w = program.weights || priorityWeights(program.answers.priorities, program.answers.priorityPercents), deficiencies = [];
   // A weekly minimum is met by lifts and by core drills alike; what a muscle can recover from is counted on lifts alone.
   const v = { ...lifted, Core: lifted.Core + coreDrillSets(program) };
   const scores = {};
@@ -1686,10 +1774,10 @@ export function auditProgram(program) {
   })[id];
   // The headline fit stays top-weighted so the 0-100 score keeps its calibrated meaning; coverage flags below
   // cover every goal with a real share of the ranking, so ranks below the top three stay visible.
-  const top = program.answers.priorities.slice(0, 3);
+  const top = program.answers.priorityPercents ? program.answers.priorities : program.answers.priorities.slice(0, 3);
   const tw = top.reduce((s, id) => s + w[id], 0);
   scores.priorityFit = top.reduce((s, id) => s + w[id] * has(id), 0) / (tw || 1);
-  program.answers.priorities.forEach((id, i) => { if (w[id] >= 0.08 && has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is your #${i + 1} priority, but this week has little of it.`); });
+  program.answers.priorities.forEach((id, i) => { if (w[id] >= 0.08 && has(id) < 0.75) deficiencies.push(`"${PRIORITIES.find(p => p.id === id).label}" is ${program.answers.priorityPercents ? `set to ${program.answers.priorityPercents[id]}%` : `your #${i + 1} priority`}, but this week has little of it.`); });
   const W8 = { volume: 0.3, frequency: 0.15, balance: 0.15, safety: 0.15, recovery: 0.1, priorityFit: 0.15 };
   const score = Math.round(100 * Object.entries(W8).reduce((s, [k, x]) => s + x * scores[k], 0));
   return { score, scores: Object.fromEntries(Object.entries(scores).map(([k, x]) => [k, Math.round(x * 100)])), deficiencies };
@@ -1876,10 +1964,17 @@ export const zone2Minutes = (a, w, delta = 0) => clamp(Math.round(extraFull("zon
 /** Zone 2 sessions a week by priority rank (index = rank, 0 = top). Mobility has no standalone sessions:
  *  mobility work lives inside sessions (warm-ups, finishers, ROM-targeted drills) and on rest days. */
 const ZONE2_BY_RANK = { conditioning: [5, 4, 3, 2, 1, 0, 0], fatloss: [4, 3, 3, 2, 1, 0, 0], longevity: [3, 3, 2, 1, 1, 0, 0] };
-export function extraQuotas(a) {
+export function extraQuotas(a, w = priorityWeights(a.priorities, a.priorityPercents)) {
   const r = id => a.priorities.indexOf(id);
+  let zone2;
+  if (a.priorityPercents) {
+    const zScore = Math.max(w.conditioning || 0, 0.9 * (w.fatloss || 0), 0.7 * (w.longevity || 0));
+    zone2 = zScore >= 0.55 ? 5 : zScore >= 0.35 ? 4 : zScore >= 0.22 ? 3 : zScore >= 0.12 ? 2 : zScore >= 0.06 ? 1 : 0;
+  } else {
+    zone2 = Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)]));
+  }
   // Court sports need an aerobic base for repeat sprints: at least two Zone 2 sessions a week.
-  const zone2 = Math.max(Math.max(...Object.entries(ZONE2_BY_RANK).map(([id, t]) => t[r(id)])), a.sport === "court" ? 2 : 0);
+  zone2 = Math.max(zone2, a.sport === "court" ? 2 : 0);
   return { zone2 };
 }
 /** Kinds of extra session for each main day: [[kind, ...], ...]. Only effort counts as a session:

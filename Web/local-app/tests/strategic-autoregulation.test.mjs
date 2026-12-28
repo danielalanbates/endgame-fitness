@@ -1,0 +1,145 @@
+// Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
+// Verifies strategic day-of autoregulation replaces blind percentage weight reductions.
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as CK from "../checkins.mjs";
+import * as PG from "../program-generator.mjs";
+
+const NO_35 = [5, 10, 15, 20, 25, 30, 40, 45, 50];
+const ownedFor = imp => (imp === "dumbbell" ? NO_35 : null);
+const makeSet = (w, r = 8) => ({ reps: r, weight: w, rir: 2, completed: false });
+
+test("tired / low sleep keeps 40 lb dumbbells crisp, cuts volume (sets), strips intensifiers, skips metcon, never creates 35 lb", () => {
+  const exs = [
+    { name: "Dumbbell Bench Press", baseName: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
+    { name: "Dumbbell Lateral Raise", baseName: "Dumbbell Lateral Raise", kind: "lift", mechanic: "isolation", implement: "dumbbell", protocol: "myo", targetRir: 1, sets: [makeSet(20, 12), makeSet(20, 12), makeSet(20, 12)] },
+    { name: "Metcon: EMOM 10", kind: "metcon", sets: [makeSet(0, 10)] },
+    { name: "Zone 2 Cardio", kind: "cardio", sets: [{ durationSecs: 1200, completed: false }] },
+  ];
+  const out = CK.strategicAdjust(exs, { energy: 2, sleep: "5-6" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.ok(exs[0].sets.every(s => s.weight === 40), "40 lb kept instead of naive 10% drop into unowned 35 lb");
+  assert.equal(exs[0].sets.length, 2, "compound dropped 1 fatiguing set (floor 2)");
+  assert.equal(exs[0].targetRir, 3, "compound gained +1 RIR");
+  assert.equal(exs[1].protocol, undefined, "failure intensifier stripped");
+  assert.equal(exs[1].sets.length, 2);
+  assert.equal(exs[2].skipped, true, "exhaustive metcon skipped when tired");
+  assert.equal(exs[3].skipped, undefined, "Zone 2 recovery cardio stays");
+  assert.match(out.summary, /dropped a set/i);
+  assert.match(out.summary, /kept weights/i);
+});
+
+test("wiped (energy 1 + <5h sleep) drops final redundant isolation to protect main lifts", () => {
+  const exs = [
+    { name: "Back Squats", baseName: "Back Squats", kind: "lift", mechanic: "compound", implement: "barbell", targetRir: 2, restSec: 180, sets: [makeSet(225, 5), makeSet(225, 5), makeSet(225, 5)] },
+    { name: "Dumbbell Bench Press", baseName: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
+    { name: "Cable Lateral Raise", baseName: "Cable Lateral Raise", kind: "lift", mechanic: "isolation", implement: "cable", targetRir: 1, sets: [makeSet(15, 12), makeSet(15, 12), makeSet(15, 12)] },
+  ];
+  CK.strategicAdjust(exs, { energy: 1, sleep: "lt5" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.equal(exs[0].sets[0].weight, 220, "barbell axial compound steps down one 5 lb increment for bar speed");
+  assert.equal(exs[0].restSec, 210, "extra rest for CNS recovery");
+  assert.ok(exs[1].sets.every(s => s.weight === 40), "dumbbell lift never jumps to unowned 35 lb");
+  assert.equal(exs[2].skipped, true, "final redundant isolation skipped when wiped");
+});
+
+test("sore joints ONLY adjust lifts loading that joint, leaving non-loading lifts at full strength", () => {
+  const exs = [
+    { name: "Back Squats", baseName: "Back Squats", kind: "lift", mechanic: "compound", implement: "barbell", targetRir: 2, sets: [makeSet(225, 5), makeSet(225, 5), makeSet(225, 5)] },
+    { name: "Dumbbell Bench Press", baseName: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
+  ];
+  CK.strategicAdjust(exs, { energy: 4, sleep: "7-8", sore: "joints", areas: ["Knee"] }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.equal(exs[0].sets.length, 2, "knee-loading squat trimmed 1 set");
+  assert.equal(exs[0].sets[0].weight, 220, "knee-loading squat stepped down 1 increment");
+  assert.equal(exs[0].targetRir, 4, "knee-loading squat gained +2 RIR");
+  assert.equal(exs[1].sets.length, 3, "bench press stays at full volume");
+  assert.equal(exs[1].sets[0].weight, 40, "bench press stays at full weight");
+});
+
+test("stepOwnedWeight skips missing 35 lb dumbbell cleanly", () => {
+  assert.equal(CK.stepOwnedWeight(40, -1, { implement: "dumbbell", ownedWeights: NO_35, unit: "lb" }), 30);
+  assert.equal(CK.stepOwnedWeight(30, 1, { implement: "dumbbell", ownedWeights: NO_35, unit: "lb" }), 40);
+});
+
+test("strategicTrim never turns a 40 lb dumbbell into 35 lb on a mild ease trim", () => {
+  const exs = [{ name: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40), makeSet(40)] }];
+  const r = CK.strategicTrim(exs, { factor: 0.95, rirAdd: 1 }, { ownedFor, unit: "lb" });
+  assert.ok(exs[0].sets.every(s => s.weight === 40), "40 lb kept on mild ease trim");
+  assert.equal(exs[0].sets.length, 3, "volume trimmed by 1 set on 4-set compound");
+  assert.equal(exs[0].targetRir, 3);
+  assert.equal(r.trimmedSets, 1);
+  assert.equal(r.held, 1);
+});
+
+test("moderate illness skips compounds/power/metcon and keeps light isolation eased by discrete owned step", () => {
+  const exs = [
+    { name: "Back Squats", kind: "lift", mechanic: "compound", implement: "barbell", targetRir: 2, sets: [makeSet(225, 5), makeSet(225, 5)] },
+    { name: "Dumbbell Curl", kind: "lift", mechanic: "isolation", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
+    { name: "Zone 2 Cardio", kind: "cardio", sets: [{ durationSecs: 1200, completed: false }] },
+  ];
+  CK.strategicAdjust(exs, { conditions: ["sick"] }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.equal(exs[0].skipped, true);
+  assert.equal(exs[1].skipped, undefined);
+  assert.equal(exs[1].sets.length, 2);
+  assert.equal(exs[1].sets[0].weight, 30, "40 lb dumbbell steps down to 30 lb (never 35 lb or 24 lb)");
+  assert.equal(exs[2].skipped, undefined);
+});
+
+test("headache blocks inverted and flat/horizontal moves; very light headache allows flat only while keeping inverted blocked", () => {
+  const headache = { conditions: ["headache"] };
+  const light = { conditions: ["headache"], headacheLight: true };
+  const migraine = { conditions: ["migraine"] };
+  for (const blocked of ["Handstand Push-ups", "Pike Push-ups", "Barbell Bench Press", "Push-ups", "Plank", "Glute Bridges", "Skull Crushers"]) {
+    assert.equal(CK.headSafeMove(blocked, headache), false, `headache blocks ${blocked}`);
+    assert.equal(CK.headSafeMove(blocked, migraine), false, `migraine blocks ${blocked}`);
+  }
+  assert.equal(CK.headSafeMove("Handstand Push-ups", light), false, "inverted stays blocked even for very light headache");
+  assert.equal(CK.headSafeMove("Pike Push-ups", light), false, "pike stays blocked even for very light headache");
+  assert.equal(CK.headSafeMove("Barbell Bench Press", light), true, "very light headache allows horizontal press");
+  assert.equal(CK.headSafeMove("Dumbbell Shoulder Press", headache), true, "upright overhead dumbbell press allowed");
+  assert.equal(CK.headSafeMove("Cable Lateral Raises", headache), true, "standing upright raise allowed");
+  assert.match(CK.headacheBlockedReason(headache), /Inverted and flat\/horizontal/i);
+
+  const exs = [
+    { name: "Handstand Push-ups", kind: "lift", mechanic: "compound", sets: [makeSet(0, 8)] },
+    { name: "Barbell Bench Press", kind: "lift", mechanic: "compound", implement: "barbell", sets: [makeSet(185, 8)] },
+    { name: "Dumbbell Shoulder Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40, 8), makeSet(40, 8), makeSet(40, 8)] },
+  ];
+  CK.strategicAdjust(exs, headache, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.equal(exs[0].skipped, true);
+  assert.equal(exs[1].skipped, true);
+  assert.equal(exs[2].skipped, undefined);
+});
+
+test("tired and very tired check-ins strategically shorten and ease steady cardio", () => {
+  const mkCardio = (name, mins, effort = 6) => ({
+    name,
+    kind: "cardio",
+    tracking: "timed",
+    minutes: mins,
+    targetSeconds: mins * 60,
+    effort,
+    sets: [{ durationSecs: mins * 60, rpe: effort, completed: false }],
+  });
+
+  // Very tired / wiped -> halve duration (floor 10 min) and cap RPE at 4
+  const wipedList = [mkCardio("Zone 2 Cycling", 40, 6)];
+  const wipedRes = CK.strategicAdjust(wipedList, { energy: 1, sleep: "lt5", sore: "none", stress: "low" });
+  assert.equal(wipedList[0].targetSeconds, 20 * 60);
+  assert.equal(wipedList[0].sets[0].durationSecs, 20 * 60);
+  assert.equal(wipedList[0].effort, 4);
+  assert.match(wipedList[0].coachNote, /shortened cardio from 40 to 20 min/i);
+  assert.deepEqual(wipedRes.trimmedCardio, ["Zone 2 Cycling"]);
+
+  // Tired -> ~25-30% shorter (30 min -> 20 min), cap RPE at 5
+  const tiredList = [mkCardio("Zone 2 Rowing", 30, 6)];
+  CK.strategicAdjust(tiredList, { energy: 2, sleep: "5-6", sore: "none", stress: "med" });
+  assert.equal(tiredList[0].targetSeconds, 20 * 60);
+  assert.equal(tiredList[0].effort, 5);
+  assert.match(tiredList[0].coachNote, /shortened cardio from 30 to 20 min/i);
+
+  // Heavy start trim also trims long cardio cleanly
+  const trimList = [mkCardio("Zone 2 Running", 40, 6)];
+  const trimRes = CK.strategicTrim(trimList, { factor: 0.85, rirAdd: 1 });
+  assert.equal(trimList[0].targetSeconds, 30 * 60);
+  assert.equal(trimList[0].effort, 5);
+  assert.equal(trimRes.trimmedCardio, 1);
+});

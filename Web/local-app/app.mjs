@@ -149,8 +149,13 @@ function picker() {
 export const DB_MAX = { lb: [20, 30, 40, 50, 60, 75, 100], kg: [10, 14, 18, 24, 28, 34, 46] };
 export function ownedDumbbells(o, metric) {
   const max = Number(o?.dbMax), u = metric ? "kg" : "lb";
-  if (!(max > 0) || o?.equipment === "Bodyweight") return {};
-  return { weights: { dumbbell: PG.WEIGHT_SETS.dumbbell[u].filter(x => x <= max) }, weightsUnit: u };
+  if (o?.equipment === "Bodyweight") return {};
+  const missing = new Set((Array.isArray(o?.dbMissing) ? o.dbMissing : []).map(Number).filter(Number.isFinite));
+  if (!(max > 0) && !missing.size) return {};
+  const all = PG.WEIGHT_SETS.dumbbell[u];
+  const base = max > 0 ? all.filter(x => x <= max) : (o?.equipment === "Full Gym" ? all : PG.defaultWeights("dumbbell", u, o?.equipment || "Home Gym"));
+  const kept = base.filter(x => !missing.has(x));
+  return kept.length ? { weights: { dumbbell: kept }, weightsUnit: u } : {};
 }
 const ob = () => (ui.onboarding ||= { step: 0, waiver: false, units: "imperial", name: cur()?.name || "", age: "", weight: "", ft: "", inch: "", cm: "", pursuit: null, goalSkipped: false, experience: "Beginner", equipment: "Full Gym", bench: "", squat: "", deadlift: "", medicalShown: false, ...programmingDefaults(), trainingYears: 0, ...landingPlan(), ...(cur()?.name === PLACEHOLDER ? { name: "" } : {}) });
 // A goal picked on the home page is already chosen: setup goes straight to programming it (7.88.0).
@@ -168,7 +173,7 @@ const stepIds = o => ["waiver", ...(o.fromLanding ? [] : ["intro"]), ...(goalCho
 const STEP_INFO = {
   waiver: ["Safety first", "You need to accept these before you train."],
   intro: ["Welcome", "Training, nutrition and health in one plan."],
-  goal: ["Your goal or your priorities", "Pick a goal, or rank what matters most to you."],
+  goal: ["Your goal or your mix", "Pick a goal, or allocate exact percentages."],
   rehab: ["Your injury", "Your program works around it and rebuilds it step by step."],
   about: ["About you", "Used for your starting weights, calories and recovery."],
   needs: ["What your goal needs", "Recent lifts, so your first weights are right."],
@@ -204,7 +209,11 @@ function onboarding() {
     <label class="field">${metric ? "Weight (kg)" : "Weight (lb)"}<input data-ob="weight" placeholder="${metric ? "68" : "150"}" inputmode="decimal" value="${esc(o.weight)}"></label>
     ${metric ? `<label class="field">Height (cm)<select data-ob="cm"><option value="">Choose</option>${Array.from({ length: 101 }, (_, i) => 120 + i).map(v => `<option ${v === o.cm ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
       : `<div class="row2"><label class="field">Height (ft)<select data-ob="ft"><option value="">Choose</option>${[3, 4, 5, 6, 7].map(v => `<option ${v === o.ft ? "selected" : ""}>${v}</option>`).join("")}</select></label><label class="field">(in)<select data-ob="inch"><option value="">0</option>${Array.from({ length: 11 }, (_, i) => i + 1).map(v => `<option ${v === o.inch ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}`;
-  if (id === "equipment") body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>${o.equipment && o.equipment !== "Bodyweight" ? `<h3 class="gear-group">Heaviest dumbbells you can use</h3><p class="muted">Weights are never written heavier than this. You can tick every pair you have under Equipment later.</p><div class="chips" role="group" aria-label="Heaviest dumbbells">${(metric ? DB_MAX.kg : DB_MAX.lb).map(w => `<button type="button" class="chip ${Number(o.dbMax) === w ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="${w}" aria-pressed="${Number(o.dbMax) === w}">${w} ${metric ? "kg" : "lb"}</button>`).join("")}<button type="button" class="chip ${!o.dbMax ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="" aria-pressed="${!o.dbMax}">Not sure</button></div>` : ""}`;
+  if (id === "equipment") {
+    const dbU = metric ? "kg" : "lb", dbMaxVal = Number(o.dbMax) || 0, dbMiss = new Set((o.dbMissing || []).map(Number));
+    const dbRange = dbMaxVal > 0 ? PG.WEIGHT_SETS.dumbbell[dbU].filter(x => x <= dbMaxVal) : (o.equipment === "Full Gym" ? PG.WEIGHT_SETS.dumbbell[dbU].filter(x => x <= (metric ? 40 : 100)) : PG.defaultWeights("dumbbell", dbU, o.equipment || "Home Gym"));
+    body = `<h2>${I("barbell")} Available Equipment</h2><p class="muted">We'll customize exercises for your setup</p><div class="cards2">${[["Full Gym", "barbell", "Full Gym Access"], ["Home Gym", "home", "Home Gym"], ["Minimal", "muscle", "Minimal Equipment"], ["Bodyweight", "mobility", "Bodyweight Only"]].map(([v, i, l]) => `<button class="goal ${o.equipment === v ? "on" : ""}" style="--c:var(--blue)" data-act="obPick" data-k="equipment" data-v="${v}"><span>${I(i)}</span><b>${l}</b></button>`).join("")}</div>${o.equipment && o.equipment !== "Bodyweight" ? `<h3 class="gear-group">Heaviest dumbbells you can use</h3><p class="muted">Weights are never written heavier than this. You can tick every pair you have under Equipment later.</p><div class="chips" role="group" aria-label="Heaviest dumbbells">${(metric ? DB_MAX.kg : DB_MAX.lb).map(w => `<button type="button" class="chip ${dbMaxVal === w ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="${w}" aria-pressed="${dbMaxVal === w}">${w} ${dbU}</button>`).join("")}<button type="button" class="chip ${!o.dbMax ? "on" : ""}" data-act="obPick" data-k="dbMax" data-v="" aria-pressed="${!o.dbMax}">Not sure</button></div><details class="db-missing"${dbMiss.size ? " open" : ""}><summary>Missing any dumbbell sizes?${dbMiss.size ? ` (${dbMiss.size} unticked)` : ""}</summary><p class="caption">Tap any weight you do not own so workouts never prescribe it.</p><div class="weights" role="group" aria-label="Owned dumbbell sizes">${dbRange.map(w => `<button type="button" class="wchip ${!dbMiss.has(w) ? "on" : ""}" data-act="obDbToggle" data-w="${w}" aria-pressed="${!dbMiss.has(w)}">${w}</button>`).join("")}<small class="muted">${dbU}</small></div></details>` : ""}`;
+  }
   if (id === "needs") body = onboardingNeedsStep(o, PM.EXPERIENCE_OPTIONS);
   if (id === "profile") body = intensityStep(o) + profileStep(o);
   const last = id === "profile";
@@ -328,7 +337,9 @@ function dashboardView() {
   const recent = [...t.sessions].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const ans = t.customProgram?.answers, prio = id => PRIORITY_LABEL[id] || id;
   const focus = ans ? prio(ans.priorities[0]) : "General Fitness";
-  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.` : ans ? `Built from your answers: ${(ans.priorityMode === "custom" ? ans.priorities : ans.priorities.slice(0, 3)).map(prio).join(" > ")}.` : "A program built from your answers.";
+  let desc = ans?.pursuitGoal ? `Built around your goal, ${GL.goalById(ans.pursuitGoal.id).name}: it leads with ${ans.priorities.slice(0, 3).map(prio).join(" > ")}.`
+    : ans?.priorityMode === "custom" && ans.priorityPercents ? `Custom mix: ${ans.priorities.filter(id => ans.priorityPercents[id] > 0).slice(0, 4).map(id => `${prio(id)} ${ans.priorityPercents[id]}%`).join(", ")}.`
+    : ans ? `Built from your answers: ${(ans.priorityMode === "custom" ? ans.priorities : ans.priorities.slice(0, 3)).map(prio).join(" > ")}.` : "A program built from your answers.";
   const fives = [["bench", "benchPress5RM"], ["squat", "squat5RM"], ["deadlift", "deadlift5RM"]].filter(([, k]) => t.profile?.[k] > 0);
   if (fives.length) desc += ` Starting 5-rep maxes: ${fives.map(([n, k]) => `${n} ${fmtWeight(t.profile[k], unit())}`).join(", ")}.`;
   const perWeek = t.scheduleMode === "rolling" ? t.cycleDaysOn * 7 / (t.cycleDaysOn + t.cycleDaysOff) : t.schedule.length / Math.max(1, ...t.schedule.map(w => Number(/Wk (\d+)/.exec(w.dayOfWeek)?.[1] || 1)));
@@ -606,6 +617,16 @@ function stripEdges(strip) {
   const f = stripFades(strip), nav = strip.parentElement;
   nav?.classList.toggle("fade-l", f.left); nav?.classList.toggle("fade-r", f.right);
 }
+/** Persistent Resume Workout bar shown on every page while a workout is open and not currently on screen. */
+export function resumeBar(t = safeT()) {
+  const a = t?.active;
+  if (!a || (ui.tab === "workouts" && !ui.workoutClosed)) return "";
+  const done = (a.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
+  const total = (a.exercises || []).reduce((n, e) => n + (e.skipped ? 0 : (e.sets || []).length), 0);
+  const secs = Math.max(0, Math.floor((Date.now() - (a.startedAt || Date.now())) / 1000));
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  return `<div class="resume-bar" role="region" aria-label="Active workout"><span class="resume-ic" aria-hidden="true">${I("dumbbell", { size: 16 })}</span><div class="resume-info"><b>${esc(a.name || "Workout in progress")}</b><small><span id="resumeElapsed">${clock}</span> · ${done}${total ? `/${total}` : ""} sets</small></div><div class="resume-btns"><button type="button" class="btn sm" data-act="endWorkoutAsk">End</button><button type="button" class="btn sm primary" data-act="resumeWorkout">Resume</button></div></div>`;
+}
 function paint() {
   const root = document.getElementById("app");
   // The launch screen (a plain "loading" line, no logo: the dragon never flashes while the app starts) never changes once
@@ -617,7 +638,7 @@ function paint() {
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content" data-tab="${ui.tab}">${subtabs()}${offlineBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content" data-tab="${ui.tab}">${subtabs()}${offlineBar()}${resumeBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -689,6 +710,11 @@ Object.assign(actions, {
   },
   switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
   obPick(el) { ob()[el.dataset.k] = el.dataset.v; render(); },
+  obDbToggle(el) {
+    const o = ob(), w = Number(el.dataset.w), list = new Set((o.dbMissing || []).map(Number));
+    list.has(w) ? list.delete(w) : list.add(w);
+    o.dbMissing = [...list].sort((a, b) => a - b); render();
+  },
   obExperience(el) { const o = ob(); o.experience = el.dataset.v; o.trainingYears = PM.yearsFor(el.dataset.v); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },

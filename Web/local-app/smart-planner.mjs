@@ -177,7 +177,7 @@ export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0
 export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
 
 // ---------- Context (SmartPlanner.Ctx) ----------
-export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "landmine", "cable", "machine", "pullupBar", "band", "bodyweight"],
+export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "cable", "machine", "pullupBar", "band", "bodyweight"],
   "Home Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
