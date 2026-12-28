@@ -110,10 +110,10 @@ test("idea 42: the dumbbell and barbell drawings differ", () => {
   assert.ok(game.includes('"barbell"') && game.includes('"dumbbell"'), "both are still avatar symbols");
 });
 
-test("idea 47: the rep arrows are wider and reach past the box", () => {
-  assert.match(css, /\.rep-spin \{[^}]*width: 24px; \}/);
-  assert.match(css, /\.rep-spin button:first-child::after \{ top: -10px;/);
-  assert.match(css, /\.rep-spin button:last-child::after \{ top: 0; bottom: -10px; \}/);
+test("idea 47: reps use an inline minus/plus stepper matching the RIR stepper", () => {
+  assert.match(train, /class="rep-step"[\s\S]{0,200}data-act="repStep"[\s\S]{0,120}data-d="-1"[\s\S]{0,120}>−<\/button>[\s\S]{0,160}data-change="setReps"[\s\S]{0,200}data-act="repStep"[\s\S]{0,120}data-d="1"[\s\S]{0,120}>\+<\/button>/);
+  assert.match(css, /\.rep-step \{ display: grid; grid-template-columns: 28px minmax\(28px, 1fr\) 28px;/);
+  assert.match(css, /\.rep-step \.btn\.step \{[^}]*min-height: 44px;/);
 });
 
 test("idea 49: every icon-only button has a name; a rest's end is announced", () => {
