@@ -119,20 +119,45 @@ export function allocationBar(percents, { id = "", compact = false } = {}) {
 }
 /** The two-way choice, used by Build Your Program and by onboarding (act names the action that handles a pick). */
 export function priorityModeChoice(mode, { act = "pfPriorityMode", goalName = "" } = {}) {
-  const opts = [["goal", "target", "Follow my goal", goalName ? `${goalName} sets the mix` : "Your goal sets the mix"], ["custom", "sliders", "Set my own mix", "Dial exact percentages"]];
+  const opts = [["goal", "target", "Follow my goal", goalName ? `${goalName} sets the mix` : "Your goal sets the mix"], ["custom", "sliders", "Set my own mix", "Focus tiers or expert sliders"]];
   return `<div class="cards2 sched" role="radiogroup" aria-label="How your program sets priorities">${opts.map(([v, i, l, d]) => {
     const on = (mode === "custom") === (v === "custom");
     return `<button class="goal ${on ? "on" : ""}" style="--c:var(--accent)" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${esc(d)}</small></button>`; }).join("")}</div>`;
 }
-/** Percentage-based priority customizer with quick presets, custom SVG allocation bar, sliders, exact inputs, and lock toggles. */
+/** Focus Tiers (default) or Expert custom percentage sliders, sharing the exact same normalized weight engine. */
 export function prioritiesStep(a, { showPresets = true } = {}) {
   const pct = ensurePercents(a);
+  const expert = a.priorityUi === "sliders";
   const locked = new Set(Array.isArray(a._pctLocked) ? a._pctLocked : []);
   const total = Math.round(PG.PRIORITY_IDS.reduce((s, id) => s + (pct[id] || 0), 0) * 10) / 10;
   const presets = showPresets ? `<div class="pct-presets" role="group" aria-label="Priority mix presets">${PG.PRIORITY_PRESETS.map(pr => {
     const on = PG.PRIORITY_IDS.every(id => Math.abs((pct[id] || 0) - pr.percents[id]) < 0.2);
     return `<button type="button" class="chip${on ? " on" : ""}" data-act="pfPctPreset" data-v="${pr.id}">${esc(pr.label)}</button>`;
   }).join("")}</div>` : "";
+  const modeBtn = `<button type="button" class="btn sm expert-toggle${expert ? " on" : ""}" data-act="pfPctMode" data-v="${expert ? "tiers" : "sliders"}" aria-pressed="${expert}">${I("sliders", { size: 15 })} ${expert ? "Simple tiers" : "Expert: custom sliders"}</button>`;
+  if (!expert) {
+    const tiers = PG.tiersFromPercents(pct);
+    const tierRows = PG.PRIORITIES.map(p => {
+      const curTier = tiers[p.id] || "maintain", v = pct[p.id] ?? 0;
+      const segs = PG.FOCUS_TIERS.map(([tid, tlab]) => `<button type="button" class="tier-btn tier-${tid}${curTier === tid ? " on" : ""}" data-act="pfTier" data-k="${p.id}" data-v="${tid}" aria-pressed="${curTier === tid}">${esc(tlab)}</button>`).join("");
+      return `<div class="pct-row tier-row${curTier === "primary" ? " hot" : ""}" data-tier-row="${p.id}">
+        <div class="pct-head">
+          <span class="pct-dot" style="background:${PRIO_COLOR[p.id]}" aria-hidden="true"></span>
+          <span class="pct-ic" aria-hidden="true">${pIcon(p.id)}</span>
+          <b class="pct-lab">${esc(p.label)}</b>
+          <span class="tag tier-pct">${fmtPct(v)}%</span>
+        </div>
+        <div class="tier-seg" role="group" aria-label="${esc(p.label)} focus tier">${segs}</div>
+      </div>`;
+    }).join("");
+    return `<div class="pct-customizer" data-pct-root>
+      <div class="row-between pct-top"><small class="caption">Tag each category as Primary, Secondary, Maintain, or Off.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${modeBtn}</div></div>
+      ${allocationBar(pct, { id: "pct-bar-live" })}
+      ${presets}
+      <div class="pct-list" role="group" aria-label="Priority focus tiers">${tierRows}</div>
+      <p class="caption">Want exact percentage control? Turn on <b>Expert: custom sliders</b> above.</p>
+    </div>`;
+  }
   const rows = PG.PRIORITIES.map(p => {
     const v = pct[p.id] ?? 0, isLocked = locked.has(p.id);
     return `<div class="pct-row${v >= 25 ? " hot" : ""}${isLocked ? " locked" : ""}" data-pct-row="${p.id}">
@@ -147,7 +172,7 @@ export function prioritiesStep(a, { showPresets = true } = {}) {
     </div>`;
   }).join("");
   return `<div class="pct-customizer" data-pct-root>
-    <div class="row-between pct-top"><small class="caption">Drag sliders to allocate training focus. Unlocked goals rebalance to 100%.</small><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span></div>
+    <div class="row-between pct-top"><small class="caption">Expert mode: drag sliders to allocate focus. Unlocked goals rebalance to 100%.</small><div class="pct-actions"><span class="tag${Math.abs(total - 100) < 0.2 ? " green" : ""}" data-pct-total>Total ${fmtPct(total)}%</span>${modeBtn}</div></div>
     ${allocationBar(pct, { id: "pct-bar-live" })}
     ${presets}
     <div class="pct-list" role="group" aria-label="Priority percentages">${rows}</div>
@@ -162,7 +187,7 @@ export function styleChips(a) {
 /** Build Your Program, first section: goal or custom percentages. */
 function prioritySection(a) {
   const n = PG.normalizeAnswers(a), custom = n.priorityMode === "custom", goal = n.pursuitGoal || n.parkedGoal, g = goal && GL.goalById(goal.id);
-  const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal, or dial your exact percentage mix.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
+  const head = `<h2>${I("target")} How should your program set priorities?</h2><p class="muted">Follow a goal, pick simple focus tiers, or use expert sliders.</p>${priorityModeChoice(n.priorityMode, { goalName: g?.name })}`;
   if (custom) return `${head}${prioritiesStep(a)}${styleChips(a)}${g ? `<p class="caption">Your goal, ${esc(g.name)}, is kept. Switch back to Follow my goal and it sets the mix again.</p>` : ""}`;
   const implied = PG.percentsFromOrder(n.priorities);
   const chips = `<div class="pct-readonly">${allocationBar(implied, { compact: true })}<p class="prio">${n.priorities.slice(0, 4).map(id => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${pIcon(id)} ${esc(label(id).label)} ${fmtPct(implied[id])}%</span>`).join("")}</p></div>`;
@@ -388,6 +413,20 @@ Object.assign(actions, {
     delete a._pctLocked;
     render();
   },
+  pfPctMode(el) {
+    const a = form(); if (!a) return;
+    a.priorityUi = el.dataset.v === "sliders" ? "sliders" : "tiers";
+    render();
+  },
+  pfTier(el) {
+    const a = form(); if (!a) return;
+    const tiers = PG.tiersFromPercents(ensurePercents(a));
+    tiers[el.dataset.k] = el.dataset.v;
+    const next = PG.percentsFromTiers(tiers);
+    a.priorityPercents = next; a.customPriorityPercents = { ...next }; a.priorities = PG.orderFromPercents(next, a.priorities);
+    a._pctLocked = [];
+    render();
+  },
   pfPctPreset(el) {
     const a = form(); if (!a) return;
     const pr = PG.PRIORITY_PRESETS.find(x => x.id === el.dataset.v);
@@ -409,6 +448,7 @@ Object.assign(actions, {
     const t = T(), base = structuredClone(t.programming || PM.answersFor(t, {}).answers);
     const custom = GL.setPriorityMode(base, "custom");
     custom.priorityPercents = base.priorityPercents ? PG.normalizePercents(base.priorityPercents, base.priorities) : PG.percentsFromOrder(base.priorities);
+    custom.priorityUi = base.priorityUi === "sliders" ? "sliders" : "tiers";
     custom._pctLocked = [];
     openSheet("reprogramMix", { a: custom });
   },

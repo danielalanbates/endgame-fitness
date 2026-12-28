@@ -92,9 +92,32 @@ test("allocationBar and reprogramMix sheet render custom SVG with zero emojis", 
   assert.ok(!hasEmoji(svg));
   const uiHtml = prioritiesStep({ priorityMode: "custom", priorityPercents: pct, priorities: PG.orderFromPercents(pct) });
   assert.match(uiHtml, /Total 100%/);
+  assert.match(uiHtml, /Expert: custom sliders/);
+  assert.match(uiHtml, /data-act="pfTier" data-k="muscle" data-v="primary"/);
   assert.ok(!hasEmoji(uiHtml));
+  const expertHtml = prioritiesStep({ priorityMode: "custom", priorityUi: "sliders", priorityPercents: pct, priorities: PG.orderFromPercents(pct) });
+  assert.match(expertHtml, /data-pct-slider="muscle"/);
+  assert.match(expertHtml, /Simple tiers/);
+  assert.ok(!hasEmoji(expertHtml));
   const sheetHtml = progSheets({ name: "reprogramMix", a: { priorityMode: "custom", priorityPercents: pct, priorities: PG.orderFromPercents(pct), ...base } });
   assert.match(sheetHtml, /Reprogram current mesocycle/);
   assert.match(sheetHtml, /Start fresh mesocycle/);
   assert.ok(!hasEmoji(sheetHtml));
+});
+
+test("Focus Tiers map cleanly onto the continuous percentage engine and round-trip with Expert sliders", () => {
+  const pct = PG.percentsFromTiers({ muscle: "primary", strength: "secondary", longevity: "maintain", mobility: "maintain", fatloss: "off", conditioning: "maintain", sport: "off" });
+  assert.equal(sumPct(pct), 100);
+  assert.equal(pct.fatloss, 0);
+  assert.equal(pct.sport, 0);
+  assert.ok(pct.muscle > pct.strength && pct.strength > pct.longevity);
+  const back = PG.tiersFromPercents(pct);
+  assert.equal(back.muscle, "primary");
+  assert.equal(back.strength, "secondary");
+  assert.equal(back.longevity, "maintain");
+  assert.equal(back.fatloss, "off");
+  assert.equal(back.sport, "off");
+  assert.equal(sumPct(PG.percentsFromTiers({ muscle: "off", strength: "off", longevity: "off", mobility: "off", fatloss: "off", conditioning: "off", sport: "off" })), 100, "all Off falls back safely");
+  assert.equal(PG.normalizeAnswers({ priorityUi: "sliders" }).priorityUi, "sliders");
+  assert.equal(PG.normalizeAnswers({ priorityUi: "bogus" }).priorityUi, "tiers");
 });

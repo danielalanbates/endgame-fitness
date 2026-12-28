@@ -80,6 +80,31 @@ export const PRIORITY_PRESETS = Object.freeze([
   { id: "athletic", label: "Athletic Hybrid", percents: { muscle: 20, strength: 25, longevity: 5, mobility: 10, fatloss: 0, conditioning: 20, sport: 20 } },
   { id: "balanced", label: "Even Split", percents: { muscle: 15, strength: 15, longevity: 14, mobility: 14, fatloss: 14, conditioning: 14, sport: 14 } },
 ]);
+/** Focus tiers for the default simple priority picker; maps cleanly onto the same normalized percentage engine. */
+export const FOCUS_TIERS = Object.freeze([["primary", "Primary"], ["secondary", "Secondary"], ["maintain", "Maintain"], ["off", "Off"]]);
+export const TIER_WEIGHTS = Object.freeze({ primary: 18, secondary: 5, maintain: 1, off: 0 });
+/** Convert per-category focus tiers into normalized percentages summing to 100. */
+export function percentsFromTiers(tiers = {}) {
+  const raw = {};
+  let sum = 0;
+  for (const id of PRIORITY_IDS) {
+    const w = TIER_WEIGHTS[tiers?.[id]] ?? TIER_WEIGHTS.maintain;
+    raw[id] = w; sum += w;
+  }
+  return sum > 0 ? normalizePercents(raw) : { ...DEFAULT_CUSTOM_PERCENTS };
+}
+/** Infer simple focus tiers from any percentage map (used when switching from Expert sliders back to Focus Tiers). */
+export function tiersFromPercents(percents = DEFAULT_CUSTOM_PERCENTS) {
+  const p = normalizePercents(percents);
+  const max = Math.max(...PRIORITY_IDS.map(id => p[id] || 0));
+  return Object.fromEntries(PRIORITY_IDS.map(id => {
+    const v = p[id] || 0;
+    if (v <= 0.5) return [id, "off"];
+    if (v >= 25 || (max >= 18 && Math.abs(v - max) < 0.2)) return [id, "primary"];
+    if (v >= 10) return [id, "secondary"];
+    return [id, "maintain"];
+  }));
+}
 /** Convert a ranked priority list into default percentages matching the rank-decay weights (rounded to 0.1%, summing to 100). */
 export function percentsFromOrder(order = PRIORITY_IDS) {
   const ids = [...new Set([...(Array.isArray(order) ? order : []).filter(id => PRIORITY_IDS.includes(id)), ...PRIORITY_IDS])];
@@ -215,7 +240,7 @@ export const EXTRA_FLAGS = (() => {
 })();
 
 export function defaultAnswers() {
-  return { priorities: [...PRIORITY_IDS], priorityPercents: null, focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
+  return { priorities: [...PRIORITY_IDS], priorityPercents: null, priorityUi: "tiers", focusAreas: [], trackedGoal: null, priorityMode: "goal", customPriorities: [...PRIORITY_IDS], customPriorityPercents: null, parkedGoal: null, styles: [], age: 35, sex: "unspecified", trainingYears: 1, injuries: [], rehab: {}, equipment: "Full Gym", gear: [], weights: {}, weightsUnit: "lb", skills: [], skillsAnswered: false, rom: { shoulder: null, hip: null, ankle: null, tspine: null }, romAnswered: false, peakDate: null, maxHR: null, sport: null, daysPerWeek: 4, sessionLength: 60, sessionLengthAuto: true, dailyMinutes: 0, sessionsPerDay: 2, weekdays: [], scheduleMode: "weekly", daysOn: 3, daysOff: 1, pursuitGoal: null, goalLevels: {}, goalConfirmed: null, intensity: "balanced" };
 }
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /** Whitelisted, clamped answers: only the Build Your Program questions survive (old saves carried every onboarding field). */
@@ -230,6 +255,7 @@ export function normalizeAnswers(a = {}) {
   // Saves from before 7.63.0 have no mode: they read as "goal", and their own ranking is the one they had with no goal, so
   // every existing program builds exactly as before.
   o.priorityMode = a.priorityMode === "custom" ? "custom" : "goal";
+  o.priorityUi = a.priorityUi === "sliders" ? "sliders" : "tiers";
   // customPriorities only remembers the player's own ranking while a goal sets the order, so switching to custom brings it back
   // (goals.mjs setPriorityMode). Without a goal, `priorities` itself is the player's ranking, as it always was.
   o.customPriorities = Array.isArray(a.customPriorities) ? rank(a.customPriorities) : [...PRIORITY_IDS];

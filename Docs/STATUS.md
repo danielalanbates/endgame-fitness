@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Inline reps −/+ stepper and Focus Tiers + Expert custom sliders (8.23.0)
+
+- Inline reps stepper (`views-train.mjs`, `style.css`): replaced the stacked chevron overlay (`.rep-spin`) with an inline `− [reps] +` stepper (`.rep-step`, `role="group"`, `data-act="repStep"`, `disabled` at `0`/`100`, `min-height: 44px` tap targets) matching the RIR stepper look while keeping direct numeric entry intact across 390 px phone and desktop layouts.
+- Focus Tiers default with Expert mode custom sliders (`program-generator.mjs`, `views-programming.mjs`, `style.css`):
+  - Added `FOCUS_TIERS`, `TIER_WEIGHTS`, `percentsFromTiers`, `tiersFromPercents`, and `priorityUi` (`"tiers" | "sliders"`, default `"tiers"`, `MODEL_VERSION` 29) — UI preference with zero effect on generated workouts.
+  - Default custom mode opens on one-tap **Primary | Secondary | Maintain | Off** tiers per category (showing the inferred `%` share and custom SVG stacked bar) across Build Your Program, onboarding, and the mid-mesocycle **Adjust mix & reprogram** sheet.
+  - **Expert: custom sliders** button toggles full 0–100% sliders, exact numeric inputs, and lock toggles; switching back preserves the mix via `tiersFromPercents`.
+- Tests: updated `gui-batch-2.test.mjs` (`idea 47`), `priority-mode-strongman.test.mjs`, and `priority-percents.test.mjs`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Percentage-based priority customization, mid-mesocycle reprogramming, strict owned-weight enforcement (8.22.0)
 
 - Percentage-based priority mix (`MODEL_VERSION` 28): replaced custom-mode drag-to-rank list with interactive 0–100% allocation sliders, exact numeric % inputs, lock/unlock toggles, quick presets (`90% Hypertrophy`, `Strength Peak`, `Longevity Balance`, `Cut & Condition`, `Athletic Hybrid`, `Even Split`), and a custom Forge SVG stacked allocation bar (`allocationBar`) in Build Your Program, onboarding, Program summary, and the new **Adjust mix & reprogram** sheet (`reprogramMix`) inside the Mesocycle card.

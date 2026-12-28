@@ -138,6 +138,11 @@ test("Build Your Program opens on the goal-or-custom choice, and the percentage 
   assert.equal(ui.sheet.a.priorityMode, "custom");
   assert.equal(ui.sheet.a.parkedGoal.id, "strongman");
   html = progSheets(ui.sheet);
+  assert.match(html, /data-act="pfTier" data-k="muscle" data-v="primary"/, "default custom UI opens on Focus Tiers");
+  assert.match(html, /data-act="pfPctMode" data-v="sliders"/, "Expert custom sliders toggle is offered");
+  assert.doesNotMatch(html, /data-pct-slider="muscle"/, "sliders stay tucked behind Expert mode until toggled");
+  actions.pfPctMode({ dataset: { v: "sliders" } });
+  html = progSheets(ui.sheet);
   assert.match(html, /data-pct-slider="muscle"/);
   assert.match(html, /data-act="pfPctPreset" data-v="hypertrophy90"/);
   assert.match(html, /data-act="pfStyle" data-v="strongman"/);
@@ -161,7 +166,8 @@ test("first-run setup offers Set my own mix on the goal step", async () => {
   actions.obPriorityMode({ dataset: { v: "custom" } });
   const html = onboardingGoalStep(ui.onboarding);
   assert.match(html, /What matters most to you\?/);
-  assert.match(html, /data-pct-slider="muscle"/);
+  assert.match(html, /data-act="pfTier" data-k="muscle"/);
+  assert.match(html, /data-act="pfPctMode" data-v="sliders"/);
   assert.match(html, /data-pct-total/);
   ui.onboarding = null;
 });
