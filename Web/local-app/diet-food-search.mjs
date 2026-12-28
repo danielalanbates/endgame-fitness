@@ -1,13 +1,15 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Endgame Fitness nutrition (from Portion Daily) — food search on the device. Two sources live here:
-//   • the generic table (foods-generic.json: USDA FoodData Central SR Legacy,
-//     public domain), loaded on first search and kept by the service worker,
+//   • the generic table (foods-usda.json: USDA FoodData Central SR Legacy, Foundation Foods,
+//     and FNDDS Survey foods, public domain), loaded on first search and kept by the service worker,
 //     so common foods are found offline;
 //   • the user's own foods (custom foods, favorites, recipes, recents).
 // Packaged foods come from the network (core/api.js). The pure functions
-// (tokenize, scoreName, toFood, searchRows) are unit-tested under Node.
+// (tokenize, scoreName, toFood, datasetTier, consolidateFoods, searchRows) are unit-tested under Node.
 
-const TABLE_URL = './foods-usda.json';
+const TABLE_URL = typeof import.meta?.url === 'string' && /^https?:/.test(import.meta.url)
+  ? new URL('./foods-usda.json', import.meta.url).href
+  : './foods-usda.json';
 
 let table = null;      // { fields, foods: [...rows], names: [lower-cased names] }
 let loading = null;
@@ -102,6 +104,154 @@ export function scoreName(nameWords, queryWords) {
   return score - Math.min(12, nameWords.length) * 0.6;
 }
 
+/** Dataset quality tier for a food object or id. Higher rank wins duplicate consolidation:
+ *  Custom/Recipe (4) > USDA SR Legacy (3) > Foundation Foods (2) > Curated starter (1.5) > FNDDS Survey / other (1). */
+export function datasetTier(foodOrId) {
+  const isObj = foodOrId && typeof foodOrId === 'object';
+  const id = String(isObj ? foodOrId.id || '' : foodOrId || '');
+  const src = isObj ? String(foodOrId.source || '') : '';
+  if (src === 'custom' || /^custom[:-]/.test(id)) return { id: 'custom', label: 'Custom', rank: 4 };
+  if (src === 'recipe' || /^recipe[:-]/.test(id)) return { id: 'recipe', label: 'Recipe', rank: 4 };
+  const usda = /^(?:usda:)?(\d+)$/.exec(id);
+  if (usda && (src === 'usda' || id.startsWith('usda:') || !src)) {
+    const n = Number(usda[1]);
+    if (n < 200000) return { id: 'sr', label: 'SR Legacy', rank: 3 };
+    if (n < 2700000) return { id: 'foundation', label: 'Foundation', rank: 2 };
+    return { id: 'survey', label: 'Survey', rank: 1 };
+  }
+  if (src === 'starter' || (id && !/^(?:usda|fdc|menu|recent):/.test(id) && src !== 'recent' && src !== 'fdc' && src !== 'menu')) {
+    return { id: 'curated', label: 'Curated', rank: 1.5 };
+  }
+  return { id: 'other', label: src === 'fdc' ? 'FDC' : src === 'menu' ? 'Menu' : 'Saved', rank: 1 };
+}
+
+const SINGULARS = { eggs: 'egg', apples: 'apple', carrots: 'carrot', blueberries: 'blueberry', strawberries: 'strawberry', raspberries: 'raspberry', blackberries: 'blackberry' };
+/** Canonical order-independent key for grouping duplicate entries of the same food.
+ *  Strips parenthetical notes and generic raw/fresh/plain/unprepared qualifiers only;
+ *  preparation terms that change macros (cooked, fried, canned, dried, syrup, water) stay in the key. */
+export function foodGroupKey(name) {
+  const stripped = String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/,\s*(raw|fresh|plain|unprepared|nfs)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (!stripped) return '';
+  const tokens = stripped
+    .split(/\s+/)
+    .filter((w) => w && !['raw', 'fresh', 'plain', 'unprepared', 'nfs'].includes(w))
+    .map((w) => SINGULARS[w] || w);
+  return [...new Set(tokens)].sort().join(' ');
+}
+
+const kcalOf = (f) => {
+  const v = Number(f?.per100?.kcal ?? f?.kcal);
+  return Number.isFinite(v) && v >= 0 ? v : 0;
+};
+const fiberOf = (f) => (f?.per100?.fiber ?? f?.fiber);
+const kcalWithin = (a, b, tol) => {
+  const ka = kcalOf(a);
+  const kb = kcalOf(b);
+  if (ka === 0 && kb === 0) return true;
+  return Math.abs(ka - kb) / Math.max(ka, kb, 1) <= tol;
+};
+const foodRankScore = (f) => {
+  const tier = datasetTier(f);
+  const pLen = Array.isArray(f?.portions) ? f.portions.length : 0;
+  return [
+    tier.rank,
+    f?.common ? 1 : 0,
+    pLen > 0 ? 1 : 0,
+    fiberOf(f) != null && fiberOf(f) !== 0 ? 1 : 0,
+    pLen,
+    Number(f?.common) || 0,
+  ];
+};
+const cmpRank = (a, b) => {
+  const ra = foodRankScore(a);
+  const rb = foodRankScore(b);
+  for (let i = 0; i < ra.length; i++) if (rb[i] !== ra[i]) return rb[i] - ra[i];
+  return 0;
+};
+const normPortionLabel = (label) => String(label || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9/.]+/g, ' ').trim();
+const normPortionObj = (p) => {
+  const label = p?.label ?? (Array.isArray(p) ? p[0] : '');
+  const grams = Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN));
+  return label && grams > 0 ? { label: String(label), grams } : null;
+};
+
+/**
+ * Consolidate duplicate food results into one entry per food using dataset quality ranking.
+ * Never alters or averages the winner's nutrients; merges only unique valid portions from
+ * siblings whose kcal/100g is within `portionTolerance` of the winner.
+ * Pure: returns shallow copies and preserves earliest input position per group.
+ */
+export function consolidateFoods(foods, { groupTolerance = 0.18, portionTolerance = 0.25 } = {}) {
+  const list = Array.isArray(foods) ? foods.filter(Boolean) : [];
+  if (!list.length) return [];
+  const buckets = new Map();
+  list.forEach((food, idx) => {
+    const key = foodGroupKey(food.name) || `id:${food.id || idx}`;
+    const brand = String(food.brand || '').toLowerCase().trim();
+    const gKey = brand ? `${key}|b:${brand}` : key;
+    if (!buckets.has(gKey)) buckets.set(gKey, []);
+    buckets.get(gKey).push({ food, idx });
+  });
+  const merged = [];
+  for (const entries of buckets.values()) {
+    const sorted = [...entries].sort((a, b) => cmpRank(a.food, b.food) || a.idx - b.idx);
+    const clusters = [];
+    for (const item of sorted) {
+      const target = clusters.find((c) => kcalWithin(c.winner, item.food, groupTolerance));
+      if (target) {
+        target.members.push(item.food);
+        if (item.idx < target.firstIdx) target.firstIdx = item.idx;
+      } else {
+        clusters.push({ winner: item.food, members: [item.food], firstIdx: item.idx });
+      }
+    }
+    for (const c of clusters) {
+      const winner = c.winner;
+      const tier = datasetTier(winner);
+      const portions = [];
+      const seenLabels = new Set();
+      for (const raw of winner.portions || []) {
+        const p = normPortionObj(raw);
+        if (!p) continue;
+        const lk = normPortionLabel(p.label);
+        if (lk && !seenLabels.has(lk)) { seenLabels.add(lk); portions.push(p); }
+      }
+      for (const sib of c.members.slice(1)) {
+        if (!kcalWithin(winner, sib, portionTolerance)) continue;
+        for (const raw of sib.portions || []) {
+          const p = normPortionObj(raw);
+          if (!p) continue;
+          const lk = normPortionLabel(p.label);
+          if (!lk || seenLabels.has(lk)) continue;
+          seenLabels.add(lk);
+          portions.push(p);
+        }
+      }
+      const mergedSources = [...new Set(c.members.map((m) => datasetTier(m).label))];
+      merged.push({
+        firstIdx: c.firstIdx,
+        food: {
+          ...winner,
+          portions,
+          dataset: tier.id,
+          datasetLabel: tier.label,
+          mergedCount: c.members.length,
+          mergedSources,
+        },
+      });
+    }
+  }
+  merged.sort((a, b) => a.firstIdx - b.firstIdx);
+  return merged.map((x) => x.food);
+}
+
 /** A row of the generic table -> Food. Row layout is given by `fields`. */
 export function toFood(row, fields) {
   const get = (k) => row[fields.indexOf(k)];
@@ -111,9 +261,12 @@ export function toFood(row, fields) {
     if (v !== null && v !== undefined) per100[k] = v;
   }
   const portions = (get('portions') || []).map(([label, grams]) => ({ label, grams }));
+  const id = `usda:${get('id')}`;
+  const tier = datasetTier({ id, source: 'usda' });
   return {
-    id: `usda:${get('id')}`, name: get('name'), brand: '', source: 'usda', per100, portions,
+    id, name: get('name'), brand: '', source: 'usda', per100, portions,
     liquid: false, ingredients: '', categories: get('group') || '', common: !!get('common'),
+    dataset: tier.id, datasetLabel: tier.label,
   };
 }
 
@@ -283,13 +436,14 @@ export function searchGeneric(query, limit = 25) {
   if (!table) return [];
   const q = queryTokens(query);
   if (!q.length) return [];
+  const pool = Math.min(Math.max(limit * 3, 40), 100);
   const staple = stapleName(query);
   const fixed = correctedQuery(query);
-  const found = fixed ? preferTyped(genericCore(q, limit), genericCore(queryTokens(fixed), limit), limit) : genericCore(q, limit);
-  if (!staple) return found;
-  const first = genericCore(queryTokens(staple), 3, true);
+  const found = fixed ? preferTyped(genericCore(q, pool), genericCore(queryTokens(fixed), pool), pool) : genericCore(q, pool);
+  if (!staple) return consolidateFoods(found).slice(0, limit);
+  const first = genericCore(queryTokens(staple), 6, true);
   const seen = new Set(first.map((f) => f.id));
-  return [...first, ...found.filter((f) => !seen.has(f.id))].slice(0, limit);
+  return consolidateFoods([...first, ...found.filter((f) => !seen.has(f.id))]).slice(0, limit);
 }
 
 function genericCore(q, limit, strictOnly = false) {
@@ -300,6 +454,7 @@ function genericCore(q, limit, strictOnly = false) {
   const df = q.length < 2 || strictOnly ? null : q.map(() => 0);
   if (df) for (const words of table.words) q.forEach((w, k) => { if (scoreName(words, [w]) > 0) df[k] += 1; });
   const N = table.foods.length;
+  const idAt = table.fields.indexOf('id');
   for (let i = 0; i < table.foods.length; i++) {
     let s = scoreName(table.words[i], q);
     const strict = s > 0;
@@ -313,6 +468,8 @@ function genericCore(q, limit, strictOnly = false) {
     // the curation list) wins a tie: "eggs" -> whole egg before egg white.
     const rank = table.common >= 0 ? table.foods[i][table.common] : 0;
     if (rank) s += 8 + Math.min(rank, 1000) / 1000;
+    // Slight preference for higher-quality datasets (SR Legacy > Foundation > FNDDS Survey).
+    if (idAt >= 0) s += datasetTier(`usda:${table.foods[i][idAt]}`).rank * 0.4;
     if (strict) hits.push([s, i]); else loose.push([s, i, m.key]);
   }
   hits.sort((a, b) => b[0] - a[0]);

@@ -59,15 +59,16 @@ export function previewSkip(t, reason, { area = null, hurt = null, now = Date.no
  * Skip today's workout for `reason`. h.logPain({ exercise, area, severity, timing }) writes a pain entry (local-game.mjs logPain, which
  * needs the store). Returns { ok, label, k, lines, rebuilt, changes } or { ok: false, why }. The caller saves and syncs.
  */
-export function applySkip(t, { reason, area = null, hurt = null }, h = {}, now = Date.now()) {
+export function applySkip(t, { reason, area = null, hurt = null, note = "" }, h = {}, now = Date.now()) {
   if (!SR.REASON_IDS.includes(reason)) return { ok: false, why: "Pick a reason first." };
   if (reason === "pain" && !area) return { ok: false, why: "Pick where it hurts." };
+  const noteText = String(note || "").replace(/\s+/g, " ").trim().slice(0, 200);
   const plan = previewSkip(t, reason, { area, hurt, now });
   if (!plan.target) return { ok: false, why: "There's no workout to skip today." };
   const { target, effects, lines } = plan, before = t.customProgram;
   // 1. The skip itself. Days on / days off: the cycle moves on (rolling.mjs). Weekly: the day is marked skipped (calendar.mjs).
   if (target.k) RL.skipDay(t, now);
-  const entry = SR.skipEntry({ at: now, label: target.label, k: target.k, dayIndex: target.dayIndex, reason, area, hurt, effects });
+  const entry = SR.skipEntry({ at: now, label: target.label, k: target.k, dayIndex: target.dayIndex, reason, area, hurt, note: noteText, effects });
   t.workoutSkips = [...(t.workoutSkips || []), entry].slice(-SR.MAX_LOG); // before any rebuild: the volume factor reads it
   // 2. What the reason changes.
   let rebuild = false, painChanged = false;
@@ -97,8 +98,9 @@ export function applySkip(t, { reason, area = null, hurt = null }, h = {}, now =
     } else if (painChanged) { const acc = PM.accommodatePain(t, now); rebuilt = !!acc.changed; changes = acc.changed ? acc.notes || [] : []; }
   }
   t.prefs ||= {}; t.prefs.log ||= [];
-  t.prefs.log.unshift({ at: now, kind: "skip", text: `Skipped ${target.label} (${SR.reasonById(reason).label.toLowerCase()}). ${lines.slice(1, 2).join(" ")}`.trim().slice(0, 300) });
+  const whyLabel = `${SR.reasonById(reason).label.toLowerCase()}${noteText ? `: ${noteText}` : ""}`;
+  t.prefs.log.unshift({ at: now, kind: "skip", text: `Skipped ${target.label} (${whyLabel}). ${lines.slice(1, 2).join(" ")}`.trim().slice(0, 300) });
   t.prefs.log = t.prefs.log.slice(0, 20);
-  return { ok: true, label: target.label, k: target.k, lines, rebuilt, changes };
+  return { ok: true, label: target.label, k: target.k, lines, rebuilt, changes, note: noteText };
 }
 const lightText = f => `You skipped your last workout, so today's loads start ${Math.round((1 - f) * 100)}% lighter and every set should end with one more rep in reserve.`;

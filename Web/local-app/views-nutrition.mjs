@@ -18,7 +18,8 @@ import { DIET_STYLES, waterWhy, waterContextFor } from "./diet-targets.mjs";
 import * as DB from "./diet-body.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
 import { dayKey as engineDay } from "./diet-dates.mjs";
-import { loadGeneric, searchGeneric } from "./diet-food-search.mjs";
+import { loadGeneric, searchGeneric, genericLoaded, consolidateFoods, datasetTier } from "./diet-food-search.mjs";
+import { G_PER_OZ, LB_PER_KG, ML_PER_FLOZ } from "./diet-units.mjs";
 import { normalizeAnswers, trainingDays } from "./program-generator.mjs";
 import { mesoPosition } from "./program-model.mjs";
 import { thinking } from "./thinking.mjs";
@@ -230,6 +231,71 @@ const volume = (ml, s) => (s?.volumeUnit === "floz" ? `${Math.round(ml / 29.5735
 const shortDate = key => new Date(key + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const longDate = key => new Date(key + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
+const G_PER_LB = 1000 / LB_PER_KG;
+export const NUT_UNITS = Object.freeze([
+  { id: "serving", label: "serving", grams: null },
+  { id: "g", label: "g", grams: 1 },
+  { id: "oz", label: "oz", grams: G_PER_OZ },
+  { id: "lb", label: "lb", grams: G_PER_LB },
+  { id: "ml", label: "ml", grams: 1 },
+  { id: "floz", label: "fl oz", grams: ML_PER_FLOZ },
+  { id: "cup", label: "cup", grams: 240 },
+  { id: "tbsp", label: "tbsp", grams: 15 },
+  { id: "tsp", label: "tsp", grams: 5 },
+]);
+const UNIT_BY_ID = Object.fromEntries(NUT_UNITS.map(u => [u.id, u]));
+const trimNum = n => { const r = Math.round(n * 100) / 100; return Number.isInteger(r) ? String(r) : String(r); };
+const stdUnitDefault = id => (id === "g" || id === "ml" ? 100 : 1);
+
+/** Convert a typed quantity when switching between concrete units (g, oz, lb, cup, etc.). Returns null if incompatible. */
+export function convertUnitAmount(qty, fromUnit, toUnit) {
+  const n = Number(qty);
+  if (!(n > 0) || fromUnit === toUnit) return null;
+  const from = UNIT_BY_ID[fromUnit], to = UNIT_BY_ID[toUnit];
+  if (!from?.grams || !to?.grams) return null;
+  const grams = n * from.grams;
+  return Math.max(0.1, Math.round((grams / to.grams) * 100) / 100);
+}
+
+/** Dropdown options for one food row: named USDA portions first, then standard weight/volume units. */
+export function unitOptionsFor(food) {
+  const portions = (food?.portions || [])
+    .map((p, i) => ({ value: `p:${i}`, label: String(p?.label || ""), grams: Number(p?.grams) || 0 }))
+    .filter(p => p.label && p.grams > 0);
+  const std = NUT_UNITS.filter(u => u.id !== "serving").map(u => ({ value: u.id, label: u.label, grams: u.grams }));
+  return portions.length ? [...portions, ...std] : [{ value: "serving", label: "serving", grams: N.defaultAmount(food, 0) }, ...std];
+}
+
+/** Resolve a food + { qty, unit } selection into exact grams, display label, and normalized control values. */
+export function resolveFoodMeasure(food, { qty = 0, unit = "serving" } = {}) {
+  const rawQty = Number(qty) || 0;
+  const uId = unit || "serving";
+  const portions = (food?.portions || []).filter(p => p?.label && Number(p?.grams) > 0);
+  if (uId.startsWith("p:")) {
+    const p = portions[Number(uId.slice(2))];
+    if (p) {
+      const q = rawQty > 0 ? Math.min(200, rawQty) : 1;
+      const grams = Math.max(0.1, Math.min(10000, Math.round(q * Number(p.grams) * 10) / 10));
+      return { grams, label: q === 1 ? p.label : `${trimNum(q)} × ${p.label}`, unitValue: uId, qtyValue: q };
+    }
+  }
+  if (uId === "serving") {
+    const s = portions[0] ? { label: String(portions[0].label), grams: Number(portions[0].grams) } : null;
+    const q = rawQty > 0 ? Math.min(200, rawQty) : 1;
+    if (s) {
+      const grams = Math.max(0.1, Math.min(10000, Math.round(q * s.grams * 10) / 10));
+      return { grams, label: q === 1 ? s.label : `${trimNum(q)} × ${s.label}`, unitValue: "p:0", qtyValue: q };
+    }
+    const base = N.defaultAmount(food, 0);
+    const grams = Math.max(0.1, Math.min(10000, Math.round(q * base * 10) / 10));
+    return { grams, label: `${trimNum(grams)} g`, unitValue: "g", qtyValue: grams };
+  }
+  const u = UNIT_BY_ID[uId] || UNIT_BY_ID.g;
+  const q = rawQty > 0 ? Math.min(10000, rawQty) : stdUnitDefault(u.id);
+  const grams = Math.max(0.1, Math.min(10000, Math.round(q * u.grams * 10) / 10));
+  return { grams, label: `${trimNum(q)} ${u.label}`, unitValue: u.id, qtyValue: q };
+}
+
 // ---------- food tables ----------
 // Every food on this page uses the same columns, in the same order, so numbers line up down the page.
 const MACROS = [["kcal", "Calories", "Cal"], ["protein", "Protein g", "Pro"], ["fat", "Fat g", "Fat"], ["carbs", "Carbs g", "Carb"]];
@@ -402,16 +468,28 @@ const fitNote = a => {
   return bits.join(" ");
 };
 function searchResults(d, s = d.settings) {
-  const found = ui.nutritionSearch || [], typed = Number(ui.nutritionGrams) || 0;
+  const found = ui.nutritionSearch || [];
+  const topUnit = ui.nutritionUnit || "serving", topQty = Number(ui.nutritionGrams) || 0;
   const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
-    const serving = typed ? null : N.servingOf(food), each = N.defaultAmount(food, typed); // serving first, unless an amount is typed
-    const amount = serving ? `${serving.label} (${Math.round(serving.grams)} g)` : `${each} g`;
-    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(food.id)}" data-g="${each}"${serving ? ` data-serving="${esc(serving.label)}"` : ""} aria-label="Log ${serving ? esc(serving.label) + " of " : ""}${esc(food.name)}" title="Log ${serving ? esc(serving.label) : `${each} g`}">${I("plus")}</button>`;
-    return foodRow(food.name + (check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`), amount, N.scaleFood(food, each), s, act, check.ok ? "" : "flag");
+    const idKey = String(food.id);
+    const over = ui.nutritionRowQty?.[idKey];
+    const resolved = resolveFoodMeasure(food, over || { qty: topQty, unit: topUnit });
+    const opts = unitOptionsFor(food);
+    const dsId = food.dataset || datasetTier(food).id;
+    const dsLabel = food.datasetLabel || datasetTier(food).label;
+    const mergedNote = food.mergedCount > 1 ? ` · ${food.mergedCount} merged` : "";
+    const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="Dataset source${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
+    const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
+    const qtyCtl = `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
+    const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(resolved.label)}" aria-label="Log ${esc(resolved.label)} of ${esc(food.name)}" title="Log ${esc(resolved.label)}">${I("plus")}</button>`;
+    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span> ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
   }).join("");
-  return `${rows ? `<table class="nut-table">${tableHead("Search result", s)}<tbody>${rows}</tbody></table>` : ""}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}</p>`).join("")}${!found.length ? `<p class="caption">No food found. Add it as a custom food below.</p>` : ""}`;
+  const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
+  const blockedIntro = !hits.length && blocked.length ? `<p class="caption">No allowed matches under your dietary rules — ${blocked.length} matching ${blocked.length === 1 ? "food is" : "foods are"} blocked:</p>` : "";
+  const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading USDA food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the USDA food database right now. <button class="btn link sm" data-act="nutSearch">Retry</button></p>` : `<p class="caption">No food found. Add it as a custom food below.</p>`;
+  return `${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}</p>`).join("")}${emptyState}`;
 }
 
 export function nutritionView() {
@@ -440,6 +518,8 @@ export function nutritionView() {
     if (!ui.nutritionAuto || ui.nutritionAuto.key !== key) ui.nutritionAuto = { key, plan: N.planDay(targets, s, planFoods(d), d.log[today()] || []) };
     plan = ui.nutritionAuto.plan;
   }
+  const topUnit = ui.nutritionUnit || "serving";
+  const topPlaceholder = topUnit === "serving" ? "1 serving" : (topUnit === "g" || topUnit === "ml" ? "100" : "1");
   return `<div class="page nutrition"><div class="page-head-art"><img class="page-art" src="./dragon-nutrition.webp" alt="" width="62" height="66" loading="lazy" decoding="async"><h1 class="page-title">Nutrition</h1></div>
   <div class="nut-layout"><div class="nut-side">
   ${goalCard(d, v)}
@@ -447,7 +527,7 @@ export function nutritionView() {
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline"><input name="nutGrams" type="number" value="${ui.nutritionGrams || ""}" min="1" max="5000" placeholder="1 serving" data-change="nutGrams" aria-label="Amount in grams. Leave empty for one serving"> g</span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search 12,000 foods: chicken, oats, yogurt…"><span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
   <div id="foodResults">${searchResults(d, sEff)}</div>
   <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
@@ -844,36 +924,61 @@ Object.assign(actions, {
   async nutSearch() {
     ui.nutritionQuery = val("nutQuery").trim();
     ui.nutritionMeal = val("nutMeal");
-    ui.nutritionGrams = Math.max(0, Math.min(5000, Number(val("nutGrams")) || 0));
+    ui.nutritionGrams = Math.max(0, Math.min(10000, Number(val("nutGrams")) || 0));
+    ui.nutritionUnit = val("nutUnit") || ui.nutritionUnit || "serving";
+    ui.nutritionRowQty = {};
     const run = () => {
       const d = state(), s = d.settings;
-      const own = N.searchFoods(ui.nutritionQuery, s, allFoods(d));
-      const usda = searchGeneric(ui.nutritionQuery, 25).map(f => ({ id: f.id, name: f.name, fiber: 0, ...f.per100, portions: f.portions }));
-      ui.nutritionFound = usda;
-      const listed = new Set(usda.map(f => f.name.toLowerCase())); // a starter food the big table also has is shown once
-      ui.nutritionSearch = [...own.filter(r => String(r.food.id).startsWith("custom") || !listed.has(r.food.name.toLowerCase())), ...usda.map(food => ({ food, check: N.checkFood(food.name, s) }))];
+      const own = N.searchFoods(ui.nutritionQuery, s, allFoods(d)).map(r => {
+        const isCustom = String(r.food.id).startsWith("custom");
+        return { ...r.food, source: r.food.source || (isCustom ? "custom" : "starter") };
+      });
+      const usda = searchGeneric(ui.nutritionQuery, 30).map(f => ({
+        id: f.id, name: f.name, source: "usda", common: !!f.common,
+        dataset: f.dataset, datasetLabel: f.datasetLabel,
+        mergedCount: f.mergedCount || 1, mergedSources: f.mergedSources || [f.datasetLabel],
+        fiber: 0, ...f.per100, portions: f.portions,
+      }));
+      const combined = consolidateFoods([...own, ...usda]).slice(0, 25);
+      ui.nutritionFound = combined;
+      ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food.name, s) }));
       render();
     };
+    if (!ui.nutritionQuery) { ui.nutritionLoading = false; ui.nutritionLoadFailed = false; return run(); }
+    if (!genericLoaded()) {
+      ui.nutritionLoading = true;
+      ui.nutritionLoadFailed = false;
+      run();
+      const ok = await loadGeneric();
+      ui.nutritionLoading = false;
+      ui.nutritionLoadFailed = !ok;
+      run();
+      return;
+    }
+    ui.nutritionLoading = false;
+    ui.nutritionLoadFailed = false;
     run();
-    if (ui.nutritionQuery && await loadGeneric()) run();
   },
   nutLog(el) {
-    const d = state(), food = [...allFoods(d), ...(ui.nutritionFound || [])].find(f => String(f.id) === el.dataset.id);
+    const d = state(), food = [...(ui.nutritionFound || []), ...allFoods(d)].find(f => String(f.id) === el.dataset.id);
     if (!food) return;
     const meal = val("nutMeal") || N.defaultMeal();
     const check = N.checkFood(food.name, d.settings, meal, today());
     if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
-    const grams = Number(el.dataset.g) || N.defaultAmount(food, ui.nutritionGrams);
+    const over = ui.nutritionRowQty?.[String(food.id)];
+    const fallback = resolveFoodMeasure(food, over || { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" });
+    const grams = Number(el.dataset.g) || fallback.grams;
+    const serving = el.dataset.serving || (fallback.unitValue === "g" ? null : fallback.label);
     const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
-    (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: el.dataset.serving || null, ...N.scaleFood(food, grams) });
+    (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams) });
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note(`${food.name} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
+    commit(); note(`${food.name}${serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), m = (ui.nutritionPlan || [])[Number(el.dataset.i)];
@@ -1085,8 +1190,45 @@ Object.assign(actions, {
 /** Display-only settings: changing these never rebuilds targets or the plan. */
 const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-  /** The amount box: every result shows what one tap logs. */
-  nutGrams(input) { ui.nutritionGrams = Math.max(0, Math.min(5000, Number(input.value) || 0)); ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal; render(); },
+  /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
+  nutGrams(input) {
+    ui.nutritionGrams = Math.max(0, Math.min(10000, Number(input.value) || 0));
+    ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal;
+    ui.nutritionRowQty = {};
+    render();
+  },
+  /** The top unit selector: converts concrete units cleanly and refreshes every search result. */
+  nutUnit(select) {
+    const prev = ui.nutritionUnit || "serving", next = select.value || "serving";
+    ui.nutritionUnit = next;
+    ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal;
+    const converted = convertUnitAmount(ui.nutritionGrams, prev, next);
+    if (converted != null) ui.nutritionGrams = converted;
+    else if (next === "serving" || Number(ui.nutritionGrams) >= 50) ui.nutritionGrams = 0;
+    ui.nutritionRowQty = {};
+    render();
+  },
+  /** Per-row quantity edit inside search results. */
+  nutRowAmt(input) {
+    const id = input.dataset.id; if (!id) return;
+    const food = (ui.nutritionFound || []).find(f => String(f.id) === id) || allFoods(state()).find(f => String(f.id) === id);
+    const curRow = ui.nutritionRowQty?.[id] || (food ? resolveFoodMeasure(food, { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" }) : { unitValue: "g" });
+    const qty = Math.max(0.1, Math.min(10000, Number(input.value) || 0));
+    ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: curRow.unitValue || curRow.unit || "g" } };
+    render();
+  },
+  /** Per-row unit selector inside search results: switches units cleanly without wildly scaling servings. */
+  nutRowUnit(select) {
+    const id = select.dataset.id; if (!id) return;
+    const next = select.value || "g";
+    const food = (ui.nutritionFound || []).find(f => String(f.id) === id) || allFoods(state()).find(f => String(f.id) === id);
+    const curRow = ui.nutritionRowQty?.[id] || (food ? resolveFoodMeasure(food, { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" }) : { unitValue: "g", qtyValue: 1 });
+    const prev = curRow.unitValue || curRow.unit || "g", prevQty = Number(curRow.qtyValue ?? curRow.qty) || 0;
+    const converted = convertUnitAmount(prevQty, prev, next);
+    const qty = converted != null ? converted : (next === "g" || next === "ml" ? 100 : 1);
+    ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: next } };
+    render();
+  },
   nutSteps(input) { dayOf(state()).steps = Math.max(0, Number(input.value) || 0); commit(); },
   /** Every nutrition control saves itself on change: no save button. Keeps the open settings group open. */
   nutSetting(input) {

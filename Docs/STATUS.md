@@ -5,6 +5,21 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Skip-workout upgrades, food unit selectors, and dataset-ranked consolidation (8.26.0)
+
+- Skip workout upgrades (`skip-reasons.mjs`, `skip-workout.mjs`, `views-skip.mjs`, `today-card.mjs`, `views-train.mjs`, `style.css`):
+  - Replaced raw emojis in `SKIP_REASONS` with Forge SVG icons (`battery1`, `medical`, `bandage`, `calendar`, `clock`, `flame`, `compass`, `pen`).
+  - Added `Other` reason and optional written `note` field (`skipNote`, capped at 200 chars, persisted in `t.workoutSkips`, appended to `t.prefs.log`, synced across devices via `cleanSkips`).
+  - Added `Skip` action on Home's Today card (with `Skipped today` badge after skipping) and `Skip This Workout…` inside the active workout `More` menu (`skipActive`, confirming discard when completed sets exist).
+  - Added `skipHistoryHtml(t)` inside the History sheet so skipped workouts and their reasons/notes remain visible.
+- Food units of measure and dataset-ranked consolidation (`diet-food-search.mjs`, `views-nutrition.mjs`, `style.css`):
+  - Added `datasetTier` (`Custom/Recipe > SR Legacy > Foundation > Curated > FNDDS Survey`) and `consolidateFoods` (pure, zero-data-loss merging of identical/raw-equivalent duplicate entries whose kcal/100g is compatible within `18%`, never averaging or modifying winner nutrients, adding only unique compatible portion labels within `25%`).
+  - Biased `genericCore` ties slightly toward higher-quality datasets and ran combined search hits through `consolidateFoods` before capping at 25 results.
+  - Added unit-of-measure selector (`serving`, `g`, `oz`, `lb`, `ml`, `fl oz`, `cup`, `tbsp`, `tsp`, plus named USDA portions per food) both in the top `nut-search` bar and inline in each search result row (dedicated single-control row layout with live macro scaling, dataset badge with merged count, and smart unit conversion).
+  - Fixed food search reliability (e.g. `"pumpkin pie"` returning 0 results): precached `foods-usda.json` in `sw.js` `FILES` (served cache-first by cache version for instant offline search), resolved `TABLE_URL` from `import.meta.url`, replaced the premature `"No food found."` flash with explicit loading / retry / dietary-rule-blocked states in `views-nutrition.mjs`.
+- Tests: updated `skip-workout.test.mjs`, added `nutrition-units-dedup.test.mjs`.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Custom logo-based dragon illustrations across app pages and landing page (8.25.0)
 
 - Generated 5 cohesive transparent `.webp` dragon illustrations with Nano Banana matched to `dragon-logo.webp` (31–45 KB each, pure-white background flood-fill keyed with clean alpha edges and zero text):

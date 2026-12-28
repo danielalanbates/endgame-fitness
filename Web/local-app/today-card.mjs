@@ -13,6 +13,7 @@ import * as P from "./plan-text.mjs";
 import * as RL from "./rolling.mjs";
 import * as CAL from "./calendar.mjs";
 import * as RD from "./rest-day.mjs";
+import * as SW from "./skip-workout.mjs";
 import { esc, plural } from "./core.mjs";
 import { icon as I } from "./icons.mjs";
 
@@ -46,7 +47,8 @@ export function todayModel(t, { now = new Date(), plan = w => (w?.exercises || [
     first: main.slice(0, 3).map(p => ({ name: p.name, scheme: P.schemeText(p) })), more: Math.max(0, main.length - 3) };
   if (st?.status === CAL.STATUS.done) return { ...base, kind: "done" };
   if (st?.status === CAL.STATUS.partly) return { ...base, kind: "partly", left: st.left };
-  return { ...base, kind: "workout" };
+  const skipped = !!SW.skippedTodayWorkout(t, +now);
+  return { ...base, kind: "workout", ...(skipped ? { skipped: true } : { canSkip: !!SW.skippable(t, +now) }) };
 }
 
 const dateLine = now => new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
@@ -74,6 +76,8 @@ export function todayCardHtml(m, { now = new Date() } = {}) {
       <div class="today-actions"><button class="btn" data-act="tab" data-tab="workouts">See Your Week</button></div></section>`;
   }
   const start = m.kind === "partly" ? `Finish the Rest · ${plural(m.left, "set")}` : "Start Workout";
-  return `<section class="card today-card">${kicker}<h2 class="today-name">${esc(m.name)}</h2>${meta ? `<div class="today-meta">${meta}</div>` : ""}${list}
-    <div class="today-actions"><button class="btn" data-act="tab" data-tab="workouts">See the Day</button><button class="btn primary today-start" data-act="startToday">${start}</button></div></section>`;
+  const skipTag = m.skipped ? ` <span class="tag">Skipped today</span>` : "";
+  const skipBtn = m.kind === "workout" && !m.skipped && m.canSkip !== false ? `<button class="btn" data-act="skipOpen">Skip</button>` : "";
+  return `<section class="card today-card">${kicker}<h2 class="today-name">${esc(m.name)}${skipTag}</h2>${meta ? `<div class="today-meta">${meta}</div>` : ""}${list}
+    <div class="today-actions"><button class="btn" data-act="tab" data-tab="workouts">See the Day</button>${skipBtn}<button class="btn primary today-start" data-act="startToday">${start}</button></div></section>`;
 }

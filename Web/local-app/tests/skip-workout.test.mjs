@@ -9,8 +9,10 @@ import * as P from "../plan-text.mjs";
 import * as RL from "../rolling.mjs";
 import * as SR from "../skip-reasons.mjs";
 import * as SW from "../skip-workout.mjs";
+import * as SKV from "../views-skip.mjs";
 import * as CAL from "../calendar.mjs";
 import * as AS from "../account-sync.mjs";
+import { iconName } from "../icons.mjs";
 import { validatePainEvent } from "../pain-rules.mjs";
 import * as L from "../local-game.mjs";
 import { validateState } from "../engine.mjs";
@@ -31,15 +33,37 @@ function weeklyPlayer(start = at(12, 14, 8)) {
 }
 const painLogger = t => ev => { t.pain ||= []; t.pain.push(validatePainEvent({ ...ev, id: `pain-${t.pain.length}-skip`, at: Math.floor(Date.now() / 1000) }, Math.floor(Date.now() / 1000))); };
 
-test("there are 7 reasons, each with an emoji, a label and a hint, and an unknown reason is refused", () => {
-  assert.equal(SR.SKIP_REASONS.length, 7);
-  assert.equal(new Set(SR.REASON_IDS).size, 7);
-  for (const r of SR.SKIP_REASONS) assert.ok(r.emoji && r.label && r.hint, r.id);
+test("there are 8 reasons (including Other), each with a Forge icon, a label and a hint, and an unknown reason is refused", () => {
+  assert.equal(SR.SKIP_REASONS.length, 8);
+  assert.equal(new Set(SR.REASON_IDS).size, 8);
+  assert.ok(SR.REASON_IDS.includes("other"));
+  for (const r of SR.SKIP_REASONS) {
+    assert.ok(r.icon && r.label && r.hint, r.id);
+    assert.ok(iconName(r.icon), `valid Forge icon for ${r.id}: ${r.icon}`);
+    assert.equal(r.emoji, undefined, `${r.id} has no raw emoji`);
+  }
   assert.throws(() => SR.planSkip("bored", [], { now: at(12, 1) }));
   const { t, now } = weeklyPlayer();
   assert.equal(SW.applySkip(t, { reason: "" }, {}, now).ok, false, "a reason is required");
   assert.equal(SW.applySkip(t, { reason: "pain" }, {}, now).ok, false, "pain needs where it hurts");
   assert.equal(t.workoutSkips, undefined, "nothing was saved");
+});
+
+test("other reason and custom written note are saved, synced, merged, and rendered in skip history", () => {
+  const { t, now } = weeklyPlayer();
+  const r = SW.applySkip(t, { reason: "other", note: "  Family   dinner tonight  " }, {}, now);
+  assert.equal(r.ok, true);
+  assert.equal(r.note, "Family dinner tonight");
+  assert.equal(t.workoutSkips[0].reason, "other");
+  assert.equal(t.workoutSkips[0].note, "Family dinner tonight");
+  assert.match(t.prefs.log[0].text, /Family dinner tonight/);
+  const cleaned = SR.cleanSkips(t.workoutSkips);
+  assert.equal(cleaned[0].note, "Family dinner tonight");
+  const hist = SKV.skipHistoryHtml(t);
+  assert.match(hist, /Skipped workouts \(1\)/);
+  assert.match(hist, /Family dinner tonight/);
+  assert.match(hist, /Other/);
+  assert.match(hist, /<svg class="ico ico-pen/);
 });
 
 test("days on / days off: a skip moves the cycle on, keeps the days already done, and survives a rebuild", () => {

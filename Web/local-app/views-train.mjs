@@ -434,7 +434,7 @@ function activeWorkout(a) {
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
   const nextBox = nextTick(a);
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>${I("stopwatch")} <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small>${ui.nutritionHr ? ` <span class="chip">${I("heart")} <b id="live-hr">${ui.nutritionHrBpm ? `${ui.nutritionHrBpm} bpm` : "— bpm"}</b></span>` : ""} <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
-  <div class="row-end"><details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">${I("more")}</span><span class="wk-menu-label">More</span></summary><div>${openWarmups ? `<button data-act="completeWarmups">Mark Warm-ups Done</button>` : ""}${canFoldDone ? `<button data-act="foldDone">Fold Completed Exercises</button>` : ""}<button data-act="expandAllEx">Expand All Exercises</button><button data-act="toggleCondensed">${condensed ? "Detailed Layout" : "Condensed Layout"}</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>${planned ? `<div class="wk-progress" role="progressbar" aria-label="Sets done" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}"><i style="width:${Math.round(done / planned * 100)}%"></i></div>` : ""}
+  <div class="row-end"><details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">${I("more")}</span><span class="wk-menu-label">More</span></summary><div>${openWarmups ? `<button data-act="completeWarmups">Mark Warm-ups Done</button>` : ""}${canFoldDone ? `<button data-act="foldDone">Fold Completed Exercises</button>` : ""}<button data-act="expandAllEx">Expand All Exercises</button><button data-act="toggleCondensed">${condensed ? "Detailed Layout" : "Condensed Layout"}</button><button data-act="skipActive">Skip This Workout…</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>${planned ? `<div class="wk-progress" role="progressbar" aria-label="Sets done" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}"><i style="width:${Math.round(done / planned * 100)}%"></i></div>` : ""}
   ${a.earlierLogged?.length ? `<details class="card soft"><summary><b>Already logged earlier today (${plural(a.earlierLogged.reduce((n, e) => n + e.sets.length, 0), "set")})</b></summary>${a.earlierLogged.map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${e.sets.map(x => { const rt = EF.displayRating(x).aria; const main = e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${x.assistLb ? `−${disp(x.assistLb)} ` : `${disp(x.weight)} `}${unit()} × ${x.reps}`; return `${main}${rt && rt !== "done" ? ` (${rt})` : ""}`; }).join(", ")}${e.effort > 0 ? ` · RPE ${e.effort}` : ""}</p>`).join("")}</details>` : ""}
   ${CKV.activeNote(a)}
   ${checkHint(done, a.exercises.some(e => EF.isRated(e) && !RH.isRehab(e.name)))}
@@ -1136,6 +1136,13 @@ Object.assign(actions, {
     const n = T().active.exercises.reduce((c, e) => c + e.sets.filter(s => s.completed).length, 0);
     if (confirm(`Discard this workout?\n\n${n ? `${n} completed set${n === 1 ? "" : "s"} will be deleted. This cannot be undone.` : "Nothing has been logged yet."}`)) { WX.endWithoutSaving(T()); ui.rest = null; NV.cancelAlert("rest"); persist(); render(); }
   },
+  skipActive() {
+    const t = T(); if (!t.active) return actions.skipOpen();
+    const n = t.active.exercises.reduce((c, e) => c + e.sets.filter(s => s.completed).length, 0);
+    if (n && !confirm(`Skip this workout instead?\n\n${n} completed set${n === 1 ? "" : "s"} will be discarded before you pick why.`)) return;
+    WX.endWithoutSaving(t); ui.rest = null; NV.cancelAlert("rest"); persist();
+    if (SW.skippable(t)) actions.skipOpen(); else { render(); note("Workout cleared. No scheduled workout left to skip today."); }
+  },
   finishWorkout() {
     const a = T().active;
     const done = a.exercises.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0);
@@ -1581,7 +1588,8 @@ export function trainSheets(s) {
   if (s.name === "editSession") return sessionEditor(s.draft);
   if (s.name === "history") {
     const list = [...T().sessions].sort((a, b) => new Date(b.date) - new Date(a.date));
-    return `<div class="sheet-wrap"><div class="sheet"><header><h2>History</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>${list.length ? list.map(x => `<button class="session-row" data-act="sessionDetail" data-id="${x.id}"><div><b>${esc(x.programName || "Workout")}</b><small>${new Date(x.date).toLocaleDateString()} · ${relTime(x.date)}</small></div><div class="right"><small>${plural(setsOf(x), "set")}${(p => p ? `<br>${esc(p)}` : x.continues ? "<br>Rest of an earlier workout" : "")(CAL.partlyText(x, T().sessions))}</small></div></button>`).join("") : `<h3>No workouts yet</h3><p class="muted">Finished workouts show up here. Tap one to see every set, edit it or delete it.</p>`}</div></div>`;
+    const skipped = SKV.skipHistoryHtml(T());
+    return `<div class="sheet-wrap"><div class="sheet"><header><h2>History</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>${list.length ? list.map(x => `<button class="session-row" data-act="sessionDetail" data-id="${x.id}"><div><b>${esc(x.programName || "Workout")}</b><small>${new Date(x.date).toLocaleDateString()} · ${relTime(x.date)}</small></div><div class="right"><small>${plural(setsOf(x), "set")}${(p => p ? `<br>${esc(p)}` : x.continues ? "<br>Rest of an earlier workout" : "")(CAL.partlyText(x, T().sessions))}</small></div></button>`).join("") : skipped ? "" : `<h3>No workouts yet</h3><p class="muted">Finished workouts show up here. Tap one to see every set, edit it or delete it.</p>`}${skipped}</div></div>`;
   }
   return null;
 }
