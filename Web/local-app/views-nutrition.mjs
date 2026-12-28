@@ -454,7 +454,7 @@ export function nutSheets(s) {
 function todayCard(d, v, totals) {
   const s = d.settings, t = goalsOf(v), tr = s.trackers || {};
   if (isEdSafe(v)) {
-    return `<section class="card nut-today nut-ed-safe"><h3>${I("plate")} Today</h3><p class="muted">Regular meals and snacks matter more than numbers. Log foods by name whenever it helps you keep a steady routine — calorie, macro and weight numbers stay off.</p>${edHelpHtml()}</section>`;
+    return `<section class="card nut-today nut-ed-safe"><h3>${I("plate")} Today</h3><p class="muted">Regular meals and snacks matter more than numbers. Log foods by name whenever it helps you keep a steady routine — calorie, macro and weight numbers stay off.</p></section>`;
   }
   if (numbersOff(d, v)) {
     const safetyOff = v?.safety?.allow?.dailyNumber === false && d.settings.tracking !== "hidden" && v?.kind !== "habits";

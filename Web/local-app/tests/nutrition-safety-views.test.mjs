@@ -287,7 +287,7 @@ test("answering 2+ 'You and food' (SCOFF) items turns on full ED-safe no-numbers
   assert.doesNotMatch(nv, /name="nutGrams"/, "top numeric amount/unit picker hidden in ED-safe mode");
   assert.doesNotMatch(nv, /nut-g-eq/, "no gram-equivalent badge in search results");
   assert.match(nt, /eating-disorder service/i, "shows professional support text");
-  assert.match(nt, /eating disorder helpline/i, "shows S23 help resources");
+  assert.equal((nt.match(/eating disorder helpline/gi) || []).length, 1, "shows S23 help resources once on the Nutrition page, not duplicated");
   assert.equal(text(V.weightCard()), "", "weight card hidden");
   assert.equal(text(V.weeklyCheckinCard()), "", "Home check-in card hidden");
   assert.doesNotMatch(V.nutritionSheets({ name: "nutSettings", g: "more" }), /data-nut-setting="tracking"/, "Food numbers picker replaced with safety notice");

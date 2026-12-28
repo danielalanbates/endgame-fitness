@@ -10,6 +10,7 @@ Updated December 27, 2026.
 - Converted all 5 page/landing dragon sprites (`dragon-train.webp`, `dragon-plan.webp`, `dragon-progress.webp`, `dragon-nutrition.webp`, `dragon-community.webp`) to crisp lossless pixel-art WebPs matching `dragon-logo.webp`'s chunky pixel blocks, hard binary alpha, limited non-dithered palette (`36–42` colors), and 1-logical-px dark outer ink outline (`4×` integer nearest-neighbor upscale, `4.5–6.3 KB` each — ~7× smaller than the previous lossy versions).
 - Removed the stray floating puff artifact from `dragon-train.webp` while preserving clean chalk-dust accents beside the barbell.
 - Added `image-rendering: pixelated;` on `.page-art` (`style.css`) and `.lp-mascots img` (`landing.css`).
+- Removed duplicated `HELP_RESOURCES` block from Nutrition's `Today` card in ED-safe mode (kept once in the nutrition goal card on the same screen, plus inside modal sheets and the Coach tab).
 - Not checked: real phone, real Mac browser, real Google/Apple sign-in.
 
 ## 2026-12-27: Restored eating-disorder safe no-numbers mode for questionnaire answers (8.27.0)
