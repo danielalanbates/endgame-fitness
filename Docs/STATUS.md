@@ -11,6 +11,7 @@ Updated December 27, 2026.
 - Removed the stray floating puff artifact from `dragon-train.webp` while preserving clean chalk-dust accents beside the barbell.
 - Added `image-rendering: pixelated;` on `.page-art` (`style.css`) and `.lp-mascots img` (`landing.css`).
 - Removed duplicated `HELP_RESOURCES` block from Nutrition's `Today` card in ED-safe mode (kept once in the nutrition goal card on the same screen, plus inside modal sheets and the Coach tab).
+- Added a rotating safety-aware Nutrition tip banner at the top of the Nutrition page (`pickNutritionTip`): general adults see practical tips including `"Log before you eat when you can"`, while ED-safe, caution (`SCOFF === 1`), minor, pregnant/breastfeeding, paused/unwell, no-deficit, and hidden-numbers users only see gentle regular-eating / self-care tips with no pre-meal gatekeeping, oil/sauce guilt, or pre-meal water cues.
 - Not checked: real phone, real Mac browser, real Google/Apple sign-in.
 
 ## 2026-12-27: Restored eating-disorder safe no-numbers mode for questionnaire answers (8.27.0)

@@ -318,3 +318,33 @@ test("answering 2+ 'You and food' (SCOFF) items turns on full ED-safe no-numbers
   safety.enterEdSafe(perm, "2026-12-10", "compensatory");
   assert.equal(safety.edSafeReview(perm, "2026-12-10", { scoff: [false, false, false, false, false] }).eligible, false);
 });
+
+test("Nutrition top tip rotates and never shows 'log before you eat' or pre-meal water cues in ED-safe, caution, minor, or hidden modes", () => {
+  // General adult (outside caution): gets general pool including 'Log before you eat'.
+  hiddenNumbersPlayer(34, {});
+  const gen = V.dietToday();
+  assert.ok(V.NUTRITION_TIPS_GENERAL.some(t => /log before you eat/i.test(t)));
+  assert.equal(V.pickNutritionTip(stored(), gen, 0), V.NUTRITION_TIPS_GENERAL[0]);
+  assert.match(text(V.nutritionView()), /Tip:/);
+
+  // ED-safe, SCOFF=1 caution, under-18, and hidden numbers always get gentle pool only.
+  for (const [label, age, health, tracking] of [
+    ["edSafe SCOFF>=2", 29, { scoff: [true, true, false, false, false] }, "full"],
+    ["edSafe history", 29, { edHistory: true }, "full"],
+    ["caution SCOFF=1", 29, { scoff: [true, false, false, false, false] }, "full"],
+    ["minor", 16, {}, "full"],
+    ["hidden preference", 34, {}, "hidden"],
+  ]) {
+    hiddenNumbersPlayer(age, { ...health });
+    const d = stored();
+    d.settings.tracking = tracking;
+    mem.set("endgamefitness.nutrition.v1.p1", JSON.stringify(d));
+    ui.nutrition = null;
+    const v = V.dietToday();
+    for (let i = 0; i < V.NUTRITION_TIPS_GENTLE.length; i++) {
+      const tip = V.pickNutritionTip(d, v, i);
+      assert.ok(V.NUTRITION_TIPS_GENTLE.includes(tip), `${label}: uses gentle tip`);
+      assert.doesNotMatch(tip, /log before you eat|glass of water when you get hungry|oils, sauces|off-target/i, `${label}: safe wording`);
+    }
+  }
+});

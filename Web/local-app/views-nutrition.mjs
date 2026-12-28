@@ -204,6 +204,39 @@ export function weighInAllowed() { return !cur() || dietToday().safety?.allow?.w
 export function nutritionSafety() { return cur() ? dietToday()?.safety || null : null; }
 const bodyCheckinsAllowed = v => v?.safety?.allow?.bodyCheckins !== false;
 const isEdSafe = v => v?.safety?.mode === "edSafe";
+const useGentleTips = (d, v) => {
+  const s = v?.safety;
+  return isEdSafe(v)
+    || d?.settings?.tracking === "hidden"
+    || !!s?.caution
+    || ["minor", "pregnant", "clinician", "paused", "unwell", "minimums"].includes(s?.mode)
+    || s?.allow?.deficit === false
+    || s?.allow?.preMealWater === false;
+};
+export const NUTRITION_TIPS_GENERAL = Object.freeze([
+  "Log before you eat when you can — it helps with portion awareness and saves guessing later.",
+  "Aim for a source of protein and some fruit or vegetables at most meals.",
+  "Keep logging simple: consistent rough entries beat chasing perfection once a week.",
+  "Cooking oils, sauces, and drinks add up quietly — include them when you want accurate totals.",
+  "Sleep and daily steps support recovery right alongside what you eat.",
+  "One off-target meal does not undo a week. Just log your next meal normally.",
+  "Prep one easy breakfast or lunch ahead so busy days stay effortless.",
+  "A glass of water when you get hungry helps separate thirst from appetite.",
+]);
+export const NUTRITION_TIPS_GENTLE = Object.freeze([
+  "Regular meals and snacks every 3 to 4 hours help keep energy and mood steady.",
+  "No food needs to be earned or paid back with exercise.",
+  "Logging is optional — eat first if that feels calmer and easier.",
+  "Hunger and fullness can shift from day to day; noticing them gently is enough.",
+  "Aim for variety and foods you enjoy alongside steady sleep and hydration.",
+  "One day looks different from the next, and that is completely normal.",
+  "Keeping a gentle meal routine makes fueling your training simpler.",
+  "If food feels stressful today, pause logging and reach out to someone you trust.",
+]);
+export function pickNutritionTip(d, v, seed = 0) {
+  const pool = useGentleTips(d, v) ? NUTRITION_TIPS_GENTLE : NUTRITION_TIPS_GENERAL;
+  return pool[Math.abs(Math.floor(Number(seed) || 0)) % pool.length];
+}
 const edHelpHtml = () => `<ul class="nut-why nut-help">${HELP_RESOURCES.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
 const edServingOnly = row => (typeof row?.serving === "string" ? row.serving : row?.serving?.label) || "";
 
@@ -544,7 +577,11 @@ export function nutritionView() {
   }
   const topUnit = ui.nutritionUnit || "serving";
   const topPlaceholder = topUnit === "serving" ? "1 serving" : (topUnit === "g" || topUnit === "ml" ? "100" : "1");
+  const curTab = ui.tab || "nutrition";
+  if (ui.nutTipVisit !== curTab) { ui.nutTipVisit = curTab; ui.nutTipIdx = (Number.isInteger(ui.nutTipIdx) ? ui.nutTipIdx + 1 : Math.floor(Math.random() * 100)); }
+  const tip = pickNutritionTip(d, v, ui.nutTipIdx);
   return `<div class="page nutrition"><div class="page-head-art"><img class="page-art" src="./dragon-nutrition.webp" alt="" width="62" height="66" loading="lazy" decoding="async"><h1 class="page-title">Nutrition</h1></div>
+  <p class="nut-tip" role="note">${I("bulb", { size: 16 })} <span><b>Tip:</b> ${esc(tip)}</span></p>
   <div class="nut-layout"><div class="nut-side">
   ${goalCard(d, v)}
   ${todayCard(d, v, totals)}
