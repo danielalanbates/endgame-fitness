@@ -85,3 +85,13 @@ test("an allergy or diet covers foods and dishes whose name does not say it", ()
   for (const [name, preset] of [["Oat milk latte", "milk"], ["Rice cakes", "gluten"], ["Corn tortilla", "gluten"], ["Gluten free pancakes", "gluten"], ["Goat cheese", "vegetarian"], ["Kidney beans", "vegan"], ["Butternut squash", "treenut"], ["Vegan alfredo sauce", "vegan"]]) assert.equal(ok(name, preset), true, `${name} on ${preset}`);
   assert.equal(ok({ name: "Chocolate chip cookie", ingredients: "almond flour, coconut oil, dark chocolate" }, "milk"), true, "an ingredient list settles it");
 });
+
+test("nuts swap in by the handful, not bare grams", () => {
+  const oil = row("olive-oil", 14, "Dinner", "fat");
+  const almonds = swapOptions(oil, { settings }).find(o => o.food.id === "almonds");
+  assert.ok(almonds, "almonds are offered for oil");
+  assert.match(almonds.serving, /handful/, `got: ${almonds.serving}`);
+  assert.ok(almonds.grams >= 15, `a filling amount, got ${almonds.grams} g`);
+  const walnuts = swapOptions(oil, { settings }).find(o => o.food.id === "walnuts");
+  assert.match(walnuts.serving, /handful/, `got: ${walnuts.serving}`);
+});
