@@ -5,6 +5,14 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 27, 2026.
 
+## 2026-12-27: Real USDA fruits & vegetables added to meal planner (8.29.0)
+
+- Added 9 USDA SR Legacy non-starchy vegetables and 2 extra fruits to `STAPLE_ROWS` (`food-swaps.mjs`, exact values from `foods-usda.json`): Broccoli, Spinach, Carrots, Bell pepper (red), Green beans, Asparagus, Cucumber, Zucchini, Cauliflower, Raspberries, and Mango.
+- Added a dedicated `produce` slot to `PLAN_PICKS` and `planDay()` (`nutrition.mjs`) so every planned meal includes a real fruit or vegetable serving (`breakfast`: berries/fruit, `main`: vegetables, `snack`: fruit/crisp veggies) before solving remaining macros — never dropped by the low-calorie `< 40 kcal` filter.
+- Low-carb and keto plans draw only from `PRODUCE_LOW_CARB` (non-starchy vegetables + berries) and stay within the carb ceiling; banned/allergen rules still block items normally.
+- Updated `roleOf()` (`food-swaps.mjs`) and `foodWhy()` (`why.mjs`) so produce rows swap cleanly and explain fiber/micronutrients in In-depth coaching.
+- Not checked: real phone, real Mac browser, real Google/Apple sign-in.
+
 ## 2026-12-27: Pixel-art dragon illustrations matched to main logo (8.28.0)
 
 - Converted all 5 page/landing dragon sprites (`dragon-train.webp`, `dragon-plan.webp`, `dragon-progress.webp`, `dragon-nutrition.webp`, `dragon-community.webp`) to crisp lossless pixel-art WebPs matching `dragon-logo.webp`'s chunky pixel blocks, hard binary alpha, limited non-dithered palette (`36–42` colors), and 1-logical-px dark outer ink outline (`4×` integer nearest-neighbor upscale, `4.5–6.3 KB` each — ~7× smaller than the previous lossy versions).
