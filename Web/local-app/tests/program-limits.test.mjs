@@ -27,7 +27,7 @@ function players(n, seed) {
     const gear = pick(GEAR); if (gear) { a.gear = gear.filter(g => PG.GEAR_IDS.includes(g)); a.gearExact = true; }
     a.injuries = chance(0.45) ? some(PG.INJURY_AREAS, chance(0.2) ? 6 : 2) : [];
     a.focusAreas = chance(0.3) ? some(PG.FOCUS_IDS, 3) : [];
-    if (chance(0.3)) { a.scheduleMode = "rolling"; a.daysOn = pick([1, 2, 3, 4, 5, 6]); a.daysOff = pick([1, 1, 2, 3]); } else a.daysPerWeek = pick([2, 3, 4, 5, 6, 7]);
+    if (chance(0.3)) { a.scheduleMode = "rolling"; a.daysOn = pick([1, 2, 3, 4, 5, 6, 7, 8]); a.daysOff = pick([0, 1, 1, 2, 3]); } else a.daysPerWeek = pick([2, 3, 4, 5, 6, 7]);
     a.sessionsPerDay = pick([1, 1, 2, 2, 3, 4]);
     if (chance(0.6)) a.dailyMinutes = pick([20, 30, 45, 60, 75, 90, 120, 180, 300]);
     else if (chance(0.3)) { a.sessionLengthAuto = false; a.sessionLength = pick([20, 30, 45, 60, 90, 120]); a.dailyMinutes = 0; }
