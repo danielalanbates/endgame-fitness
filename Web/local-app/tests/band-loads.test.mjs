@@ -24,10 +24,10 @@ test("the chosen implement decides: a Pallof press on a band is band work, on a 
   assert.equal(PM.isBandLoaded("Pallof Press", "cable"), false);
 });
 
-test("the band lat pulldown note names a band, never bodyweight", () => {
+test("the band lat pulldown carries a band tension, never bodyweight", () => {
   const ex = { name: "Band Lat Pulldowns", baseName: "Band Lat Pulldowns", key: "Band Lat Pulldowns", tracking: "weighted", implement: "band", kind: "accessory", targetSets: 3, targetRepMin: 12, targetRepMax: 15, targetRir: 2 };
   const out = PM.prescribeSets(ex, { answers: { equipment: "Home Gym" } }, { week: 1, day: 1 }, { sessions: [], unit: "lb" });
   assert.doesNotMatch(String(out.note || ""), /bodyweight/i);
-  assert.match(String(out.note || ""), /band/i);
-  assert.ok(out.sets.every(s => !s.weight));
+  assert.match(String(out.note || ""), /band tension/i);
+  assert.ok(out.sets.every(s => s.weight > 0), "every band move opens with a tension to adjust");
 });

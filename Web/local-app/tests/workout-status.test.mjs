@@ -159,3 +159,17 @@ test("saving as partly done refreshes untouched sets but keeps hand-edited loads
   assert.equal(restored.exercises[0].note, "felt fast", "exercise note restored from sync");
   assert.equal(restored.partialDraft.exercises.length, 3, "partialDraft restored from sync");
 });
+
+test("a set taken off mid-workout shrinks the plan: the workout can still finish", () => {
+  const ex = (name, n) => ({ kind: "lift", name, planned: true, sets0: n, sets: Array.from({ length: n }, () => ({ completed: false })) });
+  const curls = ex("Dumbbell Curls", 4), rows = ex("Barbell Rows", 4);
+  CAL.dropPlannedSet(curls, 3); // headache: one set off
+  assert.equal(curls.sets0, 3, "the plan is the sets left");
+  for (const e of [curls, rows]) e.sets.forEach(s => { s.completed = true; });
+  assert.deepEqual(CAL.planCounts([curls, rows]), { sets: 7, done: 7 });
+  const s = { id: "w1", date: new Date().toISOString(), plan: CAL.planCounts([curls, rows]), exercises: [curls, rows] };
+  assert.equal(CAL.workStatus([s]).status, CAL.STATUS.done);
+  // undo still brings the set back: putBack restores the whole exercise, sets0 included (views-train.mjs)
+  const gone = CAL.dropPlannedSet(rows, 0);
+  assert.ok(gone && rows.sets0 === 3);
+});

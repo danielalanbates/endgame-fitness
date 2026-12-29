@@ -928,6 +928,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .chip, .tag { background: var(--panel-3); color: var(--text); border-radius: 8px; font-weight: 600; letter-spacing: 0; }
 .chip svg.ico { --icon-tone: currentColor; }
 .chip.hint { background: rgb(var(--accent-rgb) / .13); color: var(--chip-text); }
+.chip-range { background: rgb(var(--scale-rgb) / .16); color: var(--text); }
 .chip .chip-x { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -6px -8px -6px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; vertical-align: middle; }
 .chip .chip-x:hover, .chip .chip-x:focus-visible { opacity: 1; background: rgb(var(--accent-rgb) / .18); }
 .chip .chip-x svg.ico { width: 14px; height: 14px; }
@@ -1077,6 +1078,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .offline-bar { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 14px; line-height: 1.35; }
 .offline-bar .ico { flex: none; color: var(--accent-text); }
 .offline-bar b { font-weight: 700; }
+.offline-bar > span { flex: 1; min-width: 0; }
+.offline-bar .x { flex: none; margin: -10px -8px -10px 0; color: var(--muted); }
+.offline-bar .x .ico { color: inherit; }
 .phone-app .install-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 6px; border-radius: 12px; background: rgb(var(--accent-rgb) / .10); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .phone-app .install-row > .ico { flex: none; width: 28px; height: 28px; color: var(--accent-text); }
 .phone-app .install-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -1089,7 +1093,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .coach-note p { margin: 0; line-height: 1.4; }
 .coach-more { margin-top: 6px; }
 .coach-more summary { cursor: pointer; color: var(--accent-text, var(--accent)); font-size: .86rem; font-weight: 600; }
-.coach-more ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.coach-more ul { margin: 6px 0 0; padding-left: 0; list-style: none; color: var(--muted); font-size: .88rem; line-height: 1.4; }
 .coach-more li + li { margin-top: 4px; }
 .why-line { display: block; margin: 0 0 3px; color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.35; text-wrap: pretty; }
 .card.ex > .why-line { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
@@ -1733,16 +1737,34 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .nut-ds-badge.ds-junk { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, var(--line)); background: color-mix(in srgb, var(--orange) 12%, var(--panel-2)); }
 .nut-score { margin: 10px 0 4px; line-height: 1.45; }
 .nut-score b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.nut-ds-badge.ds-sr { color: var(--scale-text); border-color: color-mix(in srgb, var(--scale) 40%, var(--line)); background: color-mix(in srgb, var(--scale) 10%, var(--panel-2)); }
+.nut-ds-badge.ds-sr, .nut-ds-badge.ds-usda { color: var(--scale-text); border-color: color-mix(in srgb, var(--scale) 40%, var(--line)); background: color-mix(in srgb, var(--scale) 10%, var(--panel-2)); }
 .nut-ds-badge.ds-foundation { color: var(--ice-text); border-color: color-mix(in srgb, var(--ice) 40%, var(--line)); background: color-mix(in srgb, var(--ice) 10%, var(--panel-2)); }
 .nut-row-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
 .nut-row-qty input[type="number"] { width: 62px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .nut-row-qty select { width: auto; min-width: 84px; max-width: 170px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .82rem; }
 .nut-g-eq { color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nut-row-qty .nut-row-ban { margin-left: auto; min-height: 32px; padding: 0 6px; }
 @container nutmain (max-width: 600px) {
   .nut-row-qty input[type="number"] { width: 54px; }
   .nut-row-qty select { max-width: 132px; }
   .nut-ds-badge { margin-left: 0; margin-top: 3px; }
+  /* Search results on a phone: the food and its amount take the full width of the card, and its numbers sit on the next line under their headings. */
+  .nut-results, .nut-results thead, .nut-results tbody { display: block; }
+  .nut-results colgroup { display: none; }
+  .nut-results tr { display: flex; flex-wrap: wrap; align-items: center; }
+  .nut-results thead th:first-child { flex: 1 1 0; min-width: 0; }
+  .nut-results th.n, .nut-results td.n { flex: 0 0 48px; }
+  .nut-results thead th:last-child, .nut-results td.act { flex: 0 0 40px; }
+  .nut-results thead tr, .nut-results tbody tr { border-bottom: 1px solid var(--line); }
+  .nut-results tbody tr { padding: 4px 0 6px; }
+  .nut-results thead th, .nut-results tbody td { border-bottom: 0; }
+  .nut-results td.nut-res-food { flex: 1 1 100%; padding-bottom: 2px !important; }
+  .nut-results td.nut-res-food + td.n { margin-left: auto; }
+  .nut-results td.n { font-size: .92rem; font-weight: 600; }
+  .nut-results .nut-res-food > span { display: inline; }
+  .nut-results .nut-res-food > span:first-child { font-size: .98rem; margin-right: 8px; }
+  .nut-results .nut-ds-badge { display: inline-block; margin: 2px 6px 2px 0; }
+  .nut-results .nut-row-qty select { max-width: 150px; }
 }
 /* Eating-disorder safe no-numbers mode */
 .nut-ed-safe { border-left: 3px solid var(--ice); background: color-mix(in srgb, var(--ice) 8%, var(--panel)); }
@@ -1777,5 +1799,19 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .arena-crest { display: block; flex: none; }
 .season-track { display: grid; gap: 8px; }
 .nut-medical { margin: 10px 0 12px; align-items: flex-start; }
+.nut-prompt { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.nut-prompt p { margin: 0 0 8px; }
+.nut-prompt .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nut-medical small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
 .nut-medical a { color: var(--accent-text); }
+/* What today's check-in changed: it stays at the top of the open workout, with a way to put it away. */
+.checkin-note { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 12px; padding: 10px 6px 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); color: var(--text); font-size: .92rem; line-height: 1.4; }
+.checkin-note > svg.ico { flex: none; margin-top: 2px; color: var(--muted); }
+.checkin-note > p { flex: 1; min-width: 0; margin: 0; }
+.checkin-note > .x { flex: none; margin: -8px -2px -8px 0; color: var(--muted); } .checkin-note > .x .ico { color: inherit; }
+p.checkin-note { padding-right: 12px; }
+/* A message can be tapped away before its time is up. */
+#notice.show { pointer-events: auto; cursor: pointer; }
+/* The page behind an open sheet stays where it is: a swipe that reaches the end of the sheet does not move it. */
+html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
+.sheet-wrap, .alert-wrap, .sheet, .alert { overscroll-behavior: contain; }

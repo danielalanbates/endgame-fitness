@@ -106,9 +106,10 @@ function liftWhy(it, program, day) {
   }
   const pair = pairLine(it, day);
   if (!because && !pair && it.superset) because = "Done back to back with its partner to fit the session in less time.";
-  const reps = repsLine(it, program) || (day?.intensity === "heavy" && !because ? "A heavier day for strength." : "");
-  // Three sentences at most: what it is for, then why this lift, then how it is done.
-  return [what, overLine(it, program, day), pair, because, reps].filter(Boolean).slice(0, 3).join(" ");
+  const rangeWhy = (repsLine(it, program) || "").replace(/^\d+[\u2013-]\d+ reps: /, "");
+  const heavy = !rangeWhy && day?.intensity === "heavy" && !because ? "A heavier day for strength." : "";
+  // The numbers live beside the effort boxes on the workout screen; the tip keeps only why this range.
+  return [what, overLine(it, program, day), pair, because, rangeWhy || heavy].filter(Boolean).slice(0, 3).join(" ");
 }
 function warmupWhy(it) {
   const n = String(it.name || "");

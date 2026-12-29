@@ -16,7 +16,7 @@ import * as PM from "../program-model.mjs";
 import * as SP from "../smart-planner.mjs";
 
 const lifts = p => p.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => i.name));
-const bandOnly = p => lifts(p).filter(n => SP.CATALOG.find(m => m.name === n)?.gear.every(g => g === "band"));
+const bandOnly = p => lifts(p).filter(n => { const g = SP.CATALOG.find(m => m.name === n)?.gear || []; return g.length > 0 && g.every(x => x === "bandHandle" || x === "bandLoop" || x === "band"); });
 
 test("bands unticked: no band-only lift appears, whatever the days, experience, age or injuries", () => {
   for (const daysPerWeek of [2, 3, 4, 5, 6]) for (const trainingYears of [0, 3]) for (const injuries of [[], ["Elbow"], ["Shoulder"], ["Low back"]]) {

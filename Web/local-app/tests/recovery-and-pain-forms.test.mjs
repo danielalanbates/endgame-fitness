@@ -196,3 +196,14 @@ test("pain routing by muscle: later lifts that train it are skipped, others are 
   assert.deepEqual(plan.map(p => [p.ei, p.action]), [[0, "skip"], [2, "skip"]]);
   assert.match(PS.painNote(plan, [ex("Leg Curls"), ex("Barbell Bench Press"), ex("Romanian Deadlifts")], null, "Hamstrings"), /they train your hamstrings/);
 });
+
+test("soreness names upper vs lower back, and either eases back lifts", () => {
+  assert.ok(CK.MUSCLES.includes("Upper back") && CK.MUSCLES.includes("Lower back"), `got ${CK.MUSCLES}`);
+  assert.ok(!CK.MUSCLES.includes("Back"), "no single Back choice");
+  // legacy saves naming Back still protect the back
+  const legacy = CK.normalizePre({ soreKinds: ["muscles"], muscles: ["Back"], energy: 3 });
+  assert.deepEqual([...(legacy.muscles || legacy.areas || [])].sort(), ["Lower back", "Upper back"]);
+  assert.equal(CK.soreGroup("Lower back"), "Back");
+  assert.ok(CK.soreCovers("Back", ["Upper back"]));
+  assert.ok(!CK.soreCovers("Chest", ["Upper back"]));
+});

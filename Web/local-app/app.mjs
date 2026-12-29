@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades, bannerOff, bannerDismiss } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -28,7 +28,7 @@ import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { rehabSheets, setupChoice, setupStep, setupReady, newIntake } from "./views-rehab.mjs";
 import { communityView, communitySheets, handleDeepLinks, seenAsRow } from "./views-community.mjs";
-import { intensityStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { intensityStep, profileStep, programmingDefaults, applyAnswers, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
 import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
@@ -130,7 +130,7 @@ export function signInUrl(provider = "google") {
   if (provider !== "google") return "";
   return `https://batesai.org/api/auth/oauth/google?return_to=${back}&web_handoff=${location.hostname}`;
 }
-const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>Train on endgamefitness.app</b><small>Sign in with Google at <a href="https://endgamefitness.app/">endgamefitness.app</a> to pick up where you left off.</small></div></section>`;
+const movedBanner = () => isNewHost() || bannerOff(T(), "moved") ? "" : `<section class="card banner"><div><b>Train on endgamefitness.app</b><small>Sign in with Google at <a href="https://endgamefitness.app/">endgamefitness.app</a> to pick up where you left off.</small></div><div class="row-end">${bannerDismiss("moved")}</div></section>`;
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
   // The home page for people without an account (views-landing.mjs, 7.87.0).
@@ -237,7 +237,7 @@ function finishOnboarding({ skipped = false } = {}) {
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb", ...(o.assumed?.length ? { assumed: o.assumed } : {}) }; // assumed: numbers a skipped setup made up
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: goal || !Number.isFinite(o.trainingYears) ? PM.yearsFor(experience) : o.trainingYears, yearsOwn: !goal }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
+  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: o.yearsAnswered ? o.trainingYears : PM.yearsFor(experience), yearsOwn: o.yearsAnswered === true }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   t.settings.terms = { v: TERMS_VERSION, at: Date.now() };
   if (o.injured?.area) PM.startRehab(t, o.injured.area, o.injured);
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
@@ -463,7 +463,6 @@ function settingsView() {
   <section class="card form"><h3>Equipment</h3><button class="row-btn" data-act="tab" data-tab="equipment">${I("barbell")}Where you train and what you have<em>Manage</em></button></section>
   <section class="card form"><h3>Workout Settings</h3>
   <p class="caption">Rest is set by your program: heavy compounds rest longer, supersets flow, easy work skips the timer.</p>
-  <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   </section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
@@ -474,7 +473,6 @@ function settingsView() {
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
-  ${programmingCard()}
   <section class="card form"><h3>About and support</h3><a class="btn" href="./terms.html">Terms of use</a>
   <a class="btn" href="./privacy.html">Privacy and data</a>
   <p class="caption">${NOT_A_PRO}</p>
@@ -484,9 +482,9 @@ function settingsView() {
 }
 // ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
 function offlineBar() {
-  if (ui.online) return "";
+  if (ui.online || ui.offlineBarOff) return "";
   const waiting = ui.user && syncPending();
-  return `<div class="offline-bar" role="status">${I("wifiOff")}<span><b>Offline.</b> ${waiting ? "Your workouts are saved on this device and sync to your account when you're back online." : "Everything still works and saves on this device."}</span></div>`;
+  return `<div class="offline-bar" role="status">${I("wifiOff")}<span><b>Offline.</b> ${waiting ? "Your workouts are saved on this device and sync to your account when you're back online." : "Everything still works and saves on this device."}</span><button class="x" data-act="offlineBarOff" aria-label="Dismiss">${I("close")}</button></div>`;
 }
 function alertsLine(s) {
   const perm = NV.alertPermission();
@@ -717,7 +715,7 @@ Object.assign(actions, {
     list.has(w) ? list.delete(w) : list.add(w);
     o.dbMissing = [...list].sort((a, b) => a - b); render();
   },
-  obExperience(el) { const o = ob(); o.trainingYears = Number(el.dataset.v) || 0; o.experience = PM.levelFor(o.trainingYears); render(); },
+  obExperience(el) { const o = ob(); o.trainingYears = Number(el.dataset.v) || 0; o.yearsAnswered = true; o.experience = PM.levelFor(o.trainingYears); render(); },
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },
   obRehab() { const o = ob(); o.injured = o.injured ? null : newIntake(null); render(); },
@@ -735,6 +733,7 @@ Object.assign(actions, {
   },
   dismissSetup() { delete T().setupSkipped; persist(); render(); },
   dismissSaveHint() { store.saveHintDismissed = true; persist(); render(); },
+  offlineBarOff() { ui.offlineBarOff = true; render(); },
   obNext() {
     const o = ob(); if (!canContinue(o)) return;
     const id = stepIds(o)[o.step];
@@ -885,7 +884,6 @@ function onChange(ev) {
   const el = ev.target;
   if (el.name === "units" && ui.stage === "app" && ui.tab === "settings") { G().units = el.value; persist(); render(); return; }
   if (el.name === "appTheme") { setTheme(el.value); render(); return; } // Appearance (7.56.0): Dark, Light or match the device
-  if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
   if (el.dataset.ob) { const o = ob(); if (el.dataset.ob === "units" && el.value !== o.units) convertBody(o, el.value === "metric"); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
   const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
   if (fn) act(fn, el, ev).catch(e => note(e.message || String(e)));
@@ -1049,7 +1047,7 @@ function boot() {
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
   document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
   addEventListener("online", () => { ui.online = true; render(); retryPendingSync(true); syncFood(); }); // sync what was logged offline (7.58.0)
-  addEventListener("offline", () => { ui.online = false; render(); });
+  addEventListener("offline", () => { ui.online = false; ui.offlineBarOff = false; render(); }); // each time the connection drops, the bar says so once
   NV.useSettings(() => safeT()?.settings); // background timer alerts follow Settings (native.mjs)
   NV.onInstallChange(() => { if (ui.tab === "settings") render(); }); // the Install button appears once the browser offers it
   addEventListener("hashchange", handleDeepLinks);

@@ -98,6 +98,7 @@ export function mergeRemote(doc, rows, first) {
     let keep;                                                              // undefined: take the account's
     if (both3 !== undefined) { if (!same(both3, v)) keep = { value: both3 }; }
     else if (k === "health" && mine && v) { if (String(mine.answeredAt || "") > String(v.answeredAt || "")) keep = { value: mine }; }
+    else if (k === "health" && mine?.answeredAt && !v) keep = { value: mine };  // an empty account row never erases an answered health check
     else if (first) { if (!isBlank(k, mine)) { const both = join(k, mine, v); if (!same(both, v)) keep = { value: both }; } }
     else if (k === "plan" && mine?.block && v?.block && mine.block.start !== v.block.start) { if (mine.block.start > v.block.start) keep = { value: mine }; }
     else if (at > t) keep = { value: mine };

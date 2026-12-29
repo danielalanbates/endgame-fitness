@@ -4,7 +4,7 @@
 // rehab.mjs decides the stage and the moves; this file only shows them. The questions are asked in setup ("Coming back from an
 // injury?") or from the Program page, a pain plan or a ticked injury. Any warning sign means no moves and "see a clinician first".
 import { icon as I } from "./icons.mjs";
-import { ui, T, esc, actions, render, openSheet, closeSheet, persist, note, plural } from "./core.mjs";
+import { ui, T, esc, actions, render, openSheet, closeSheet, persist, note, plural, bannerOff, bannerDismiss } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as RH from "./rehab.mjs";
@@ -48,7 +48,7 @@ export function rehabSection() {
   const t = T(), rehab = t.programming?.rehab || {}, areas = Object.keys(rehab), now = Date.now();
   const offer = (t.programming?.injuries || []).filter(a => RH.hasPlan(a) && !rehab[a]);
   const offerHtml = offer.length ? `<div class="chips">${offer.map(a => `<button class="btn sm" data-act="rehabStart" data-area="${esc(a)}">Start ${esc(a.toLowerCase())} rehab</button>`).join("")}</div>` : "";
-  if (!areas.length) return offer.length ? `<section class="card rehab"><h3>${I("bandage")} Rehab your ${esc(offer[0].toLowerCase())}</h3><p>Gentle moves first, then strength, then your usual lifts again. A few minutes on training days.</p>${offerHtml}</section>` : "";
+  if (!areas.length) return offer.length && !bannerOff(t, "rehabOffer", offer.join("|")) ? `<section class="card rehab"><h3>${I("bandage")} Rehab your ${esc(offer[0].toLowerCase())}</h3><p>Gentle moves first, then strength, then your usual lifts again. A few minutes on training days.</p>${offerHtml}<div class="row-end">${bannerDismiss("rehabOffer", offer.join("|"), "Not now", "btn sm")}</div></section>` : "";
   return `<section class="card rehab"><h3>${I("bandage")} Rehab</h3>${areas.map(a => jointBlock(t, a, rehab[a], now)).join("")}
     ${startButton(t, "primary wide")}${offerHtml}<p class="caption">${REHAB_NOTE}</p></section>`;
 }

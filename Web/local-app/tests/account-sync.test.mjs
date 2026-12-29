@@ -268,3 +268,21 @@ test("tombstones are capped and a delete with no edit time still blocks an empty
   assert.equal(AS.pullBlockedByDelete(s2, { port: {} }), true, "an empty cloud copy is the deleted player with nothing newer");
   assert.equal(AS.pullBlockedByDelete(s2, null), false);
 });
+
+test("vacation dates ride along to the account and back, merging across devices", () => {
+  const now = Date.now(), wk = 7 * 864e5;
+  const mac = deviceWithAnswers("Knee", 1000);
+  mac.t.timeOff = [{ id: "off-1", label: "Beach week", from: now + wk, to: now + 2 * wk }];
+  const cloud = cloudFrom(mac);
+  assert.deepEqual(cloud.port.timeOff, mac.t.timeOff, "the port carries the dates and passes server validation");
+  const phone = L.freshStore(), q = L.addPlayer(phone, { name: "Daniel" });
+  assert.ok(AS.applyMapped(phone, q.id, AS.mapLegacyPlayer(cloud)));
+  assert.deepEqual(L.training(phone, q.id).timeOff, mac.t.timeOff, "a new device restores them");
+  // a second window marked on the phone merges with the mac's on the next sync
+  const pt = L.training(phone, q.id);
+  pt.timeOff = [...pt.timeOff, { id: "off-2", label: "Ski trip", from: now + 30 * wk, to: now + 31 * wk }];
+  const merged = AS.mergeTimeOff(mac.t.timeOff, pt.timeOff);
+  assert.equal(merged.length, 2, "both windows survive");
+  // junk never survives: bad rows dropped, long-past windows pruned
+  assert.deepEqual(AS.cleanTimeOff([{ id: 1, from: 1, to: 2 }, { id: "old", label: "x", from: now - 60 * wk, to: now - 59 * wk }], now), []);
+});

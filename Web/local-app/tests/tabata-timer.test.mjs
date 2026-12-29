@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as TT from "../tabata-timer.mjs";
+import * as WT from "../work-timer.mjs";
 import { readFileSync } from "node:fs";
 
 const plan = TT.buildPlan();
@@ -141,4 +142,27 @@ test("the Tabata WORK part is coloured by time left: green, then red for the las
   assert.equal(at(31).left, undefined, "REST keeps its blue");
   assert.equal(TT.timeLeftLevel(11, 60), "low"); assert.equal(TT.timeLeftLevel(31, 60), "plenty"); assert.equal(TT.timeLeftLevel(60, 600), "low");
   assert.equal(TT.timeLeftLevel(61, 600), "plenty"); assert.equal(TT.timeLeftLevel(0, 0), "final");
+});
+
+test("a Tabata that alternates moves beeps Switch when the move changes, GO otherwise", () => {
+  const moves = ["Left Side Plank", "Right Side Plank"];
+  const all = TT.cuesBetween(plan, -1, plan.totalMs, moves);
+  const starts = all.filter(c => ["work", "last", "switch"].includes(c.cue));
+  assert.equal(starts.length, 8);
+  assert.equal(starts[0].cue, "work", "round 1 is a plain GO");
+  assert.ok(starts.slice(1).every(c => c.cue === "switch"), "every later round changes sides, so every one beeps Switch");
+  const single = TT.cuesBetween(plan, -1, plan.totalMs, ["Side Plank"]);
+  assert.equal(single.filter(c => c.cue === "switch").length, 0, "one move: no Switch beeps");
+  assert.equal(TT.cueFor("switch").label, "Switch");
+});
+
+test("an EMOM with two moves beeps halfway through each minute; one move stays quiet", () => {
+  const spec = { kind: "emom", label: "EMOM 3", word: "GO", prep: 0, work: [60, 60, 60], easy: 0, sets: [], minutes: 3, moves: ["Push-ups", "Squats"] };
+  const p = WT.buildPlan(spec);
+  const two = WT.cuesBetween(p, -1, p.totalMs, spec.moves);
+  const sw = two.filter(c => c.cue === "switch");
+  assert.equal(sw.length, 3, "one switch beep per minute");
+  assert.ok(sw.every(c => c.at % 60000 === 30000), "halfway through the minute");
+  const one = WT.cuesBetween(p, -1, p.totalMs, ["Push-ups"]);
+  assert.equal(one.filter(c => c.cue === "switch").length, 0, "one move: no Switch beeps");
 });

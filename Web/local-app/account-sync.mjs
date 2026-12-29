@@ -293,6 +293,8 @@ export function applyMapped(store, playerId, mapped) {
   const restoredBwMem = cleanBodyweightMemory(mapped.portMeta?.bodyweightMemory);
   if (restoredBwMem) t.bodyweightMemory = restoredBwMem;
   const restoredSkips = cleanSkips(mapped.portMeta?.workoutSkips), restoredRoll = cleanRollSkips(mapped.portMeta?.rollSkips);
+  const restoredOff = cleanTimeOff(mapped.portMeta?.timeOff);
+  if (restoredOff.length) t.timeOff = mergeTimeOff(t.timeOff, restoredOff);
   if (restoredSkips.length) t.workoutSkips = restoredSkips;
   if (restoredRoll.length) t.rollSkips = restoredRoll;
   importSessions(store, playerId, mapped.sessions);
@@ -381,6 +383,8 @@ export function adoptAnswers(store, playerId, mapped) {
   if (avatar) g.avatar = avatar;
   if (typeof isPublic === "boolean") g.isPublic = isPublic;
   if (typeof mapped.portMeta?.settings?.inDepthTraining === "boolean") t.settings = { ...(t.settings || {}), inDepthTraining: mapped.portMeta.settings.inDepthTraining };
+  const pulledOff = cleanTimeOff(mapped.portMeta?.timeOff);
+  if (pulledOff.length) t.timeOff = mergeTimeOff(t.timeOff, pulledOff);
   return true;
 }
 
@@ -419,6 +423,8 @@ export function mergeCloudSessions(store, playerId, cloudPlayer) {
   if (skips.length) t.workoutSkips = skips;
   const roll = mergeByTime(cleanRollSkips(t.rollSkips), cleanRollSkips(cloudPlayer.port?.rollSkips), 40);
   if (roll.length) t.rollSkips = roll;
+  const off = mergeTimeOff(t.timeOff, cloudPlayer.port?.timeOff);
+  if (off.length) t.timeOff = off;
 
   let deleted = 0, added = 0, updated = 0;
   const beforeLen = t.sessions.length;
@@ -649,6 +655,7 @@ export function exportAnswers(store, playerId) {
   }
   const deletedSessions = Array.isArray(t.deletedSessions) ? t.deletedSessions.slice(-500) : [];
   const weighins = cleanWeighins(t.weighins), workoutSkips = cleanSkips(t.workoutSkips), rollSkips = cleanRollSkips(t.rollSkips);
+  const timeOff = cleanTimeOff(t.timeOff);
   const bodyweightMemory = cleanBodyweightMemory(t.bodyweightMemory);
   return {
     version: 2,
@@ -666,6 +673,7 @@ export function exportAnswers(store, playerId) {
     ...(bodyweightMemory ? { bodyweightMemory } : {}),
     ...(workoutSkips.length ? { workoutSkips } : {}),
     ...(rollSkips.length ? { rollSkips } : {}),
+    ...(timeOff.length ? { timeOff } : {}),
   };
 }
 /** Days-on / days-off skips ({ k, at }, rolling.mjs skipDay): validated, oldest first, the newest 40. */
@@ -675,6 +683,17 @@ export function cleanRollSkips(list) {
 }
 /** Two skip lists as one: one entry per moment (same `at` is the same skip), oldest first, the newest `cap`. */
 const mergeByTime = (a, b, cap) => [...new Map([...a, ...b].map(x => [x.at, x])).values()].sort((x, y) => x.at - y.at).slice(-cap);
+/** Planned time off ({ id, label, from, to }): validated, long-past windows dropped, oldest first, capped. */
+export function cleanTimeOff(list, now = Date.now()) {
+  const day = new Date(now); day.setHours(0, 0, 0, 0);
+  const keep = day.getTime() - 30 * 864e5;
+  return (Array.isArray(list) ? list : [])
+    .filter(w => w && typeof w.id === "string" && w.id.length <= 60 && Number.isFinite(w.from) && Number.isFinite(w.to) && w.from <= w.to && w.to >= keep)
+    .map(w => ({ id: w.id, label: String(w.label || "Time off").slice(0, 40), from: w.from, to: w.to }))
+    .sort((a, b) => a.from - b.from).slice(0, 20);
+}
+/** Time off from two devices as one: same id is the same window (later copy wins), oldest first. */
+export const mergeTimeOff = (a, b, now = Date.now()) => cleanTimeOff([...new Map([...(a || []), ...(b || [])].map(w => [w?.id, w])).values()], now);
 /**
  * Weigh-in log entries ({d: "YYYY-MM-DD", lb, at}): validated, one per date (latest write wins),
  * oldest first, capped at a year. Shared by the port payload, the cloud merge and the log UI.

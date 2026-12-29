@@ -21,7 +21,7 @@ const PROGRAMS = PEOPLE.map(a => PG.generateProgram(a));
 const label = (p, d) => `${p.answers.priorities[0]} ${p.answers.daysPerWeek}d ${p.answers.equipment} / ${d.label}`;
 
 test("a list of gear with no bench, rack or bar never gets a lift that needs one", () => {
-  for (const gear of [["dumbbell"], ["band"], ["barbell"], ["dumbbell", "band", "kettlebell"]]) for (const first of ["muscle", "strength", "longevity"]) {
+  for (const gear of [["dumbbell"], ["bandHandle", "bandLoop"], ["barbell"], ["dumbbell", "bandHandle", "bandLoop", "kettlebell"]]) for (const first of ["muscle", "strength", "longevity"]) {
     const p = PG.generateProgram(answers({ priorities: rank(first), gear, gearExact: true }));
     for (const d of p.days) for (const it of lifts(d)) {
       const m = SP.CATALOG.find(x => x.name === it.name);

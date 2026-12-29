@@ -8,11 +8,12 @@ import { NUT_UNITS, unitOptionsFor, resolveFoodMeasure, convertUnitAmount } from
 
 const src = f => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
-test("datasetTier ranks Custom > SR Legacy > Foundation > Curated > FNDDS Survey", () => {
+test("datasetTier ranks Custom > the basics > SR Legacy > Foundation > FNDDS Survey", () => {
   assert.deepEqual(datasetTier({ id: "custom-123", source: "custom" }), { id: "custom", label: "Custom", rank: 4 });
   assert.deepEqual(datasetTier({ id: "usda:173944", source: "usda" }), { id: "sr", label: "SR Legacy", rank: 3 });
   assert.deepEqual(datasetTier({ id: "usda:2346411", source: "usda" }), { id: "foundation", label: "Foundation", rank: 2 });
-  assert.deepEqual(datasetTier({ id: "chicken-breast", source: "starter" }), { id: "curated", label: "Curated", rank: 1.5 });
+  assert.deepEqual(datasetTier({ id: "chicken-breast", source: "starter" }), { id: "curated", label: "Curated", rank: 3.5 });
+  assert.ok(datasetTier("chicken-breast").rank > datasetTier("usda:173944").rank, "a basic keeps its place when the big table has the same food");
   assert.deepEqual(datasetTier({ id: "usda:2709224", source: "usda" }), { id: "survey", label: "Survey", rank: 1 });
   assert.ok(datasetTier("custom-1").rank > datasetTier("usda:173944").rank);
   assert.ok(datasetTier("usda:173944").rank > datasetTier("usda:2346411").rank);
@@ -65,11 +66,14 @@ test("consolidateFoods keeps unique Foundation entries intact (zero good data lo
   assert.equal(out[0].mergedCount, 1);
 });
 
-test("consolidateFoods merges starter food and SR Legacy twin preferring Custom > SR Legacy > Curated", () => {
+test("consolidateFoods merges a basic and its SR Legacy twin preferring Custom > the basic > SR Legacy", () => {
   const starter = { id: "chicken-breast", name: "Chicken breast, cooked", source: "starter", kcal: 165, protein: 31, fat: 3.6, carbs: 0, portions: [] };
   const sr = { id: "usda:171477", name: "Chicken breast, cooked", source: "usda", common: true, kcal: 165, protein: 31, fat: 3.6, carbs: 0, portions: [{ label: "1 breast", grams: 172 }] };
   const custom = { id: "custom-1", name: "Chicken breast, cooked", source: "custom", kcal: 160, protein: 30, fat: 3, carbs: 0, portions: [{ label: "1 pack", grams: 140 }] };
-  assert.equal(consolidateFoods([starter, sr])[0].id, "usda:171477");
+  const kept = consolidateFoods([starter, sr]);
+  assert.equal(kept.length, 1, "one row for one food");
+  assert.equal(kept[0].id, "chicken-breast", "the basic keeps its name, numbers and id");
+  assert.deepEqual(kept[0].portions, [{ label: "1 breast", grams: 172 }], "and gains the big table's portions");
   assert.equal(consolidateFoods([starter, sr, custom])[0].id, "custom-1");
 });
 
@@ -113,17 +117,17 @@ test("views-nutrition renders top unit selector, single per-row unit picker, and
   assert.match(v, /data-change="nutRowAmt"/);
   assert.match(v, /data-change="nutRowUnit"/);
   assert.match(v, /nut-ds-badge/);
-  assert.match(v, /consolidateFoods\(\[\.\.\.own, \.\.\.simple\]\)/, "custom foods merge with the simplified database, not USDA");
+  assert.match(v, /consolidateFoods\(\[\.\.\.own, \.\.\.tables\]\)/, "the player's own foods merge with the basics and the big table");
   assert.doesNotMatch(v, /nut-table">\$\{tableHead\("Search result"/, "search results use a dedicated single-control row layout");
   assert.match(v, /Loading food database/);
   assert.match(v, /Could not load the food database/);
-  assert.doesNotMatch(v, /USDA food database/, "no USDA copy remains in the UI");
-  assert.doesNotMatch(src("sw.js"), /foods-usda\.json/, "the service worker no longer precaches the deleted USDA table");
+  assert.match(v, /Food values: USDA FoodData Central and Endgame's own table of everyday foods\./, "the page says where its food values come from");
+  assert.match(src("sw.js"), /'foods-usda\.json'/, "the service worker saves the big food table for offline search");
 });
 
-test("cookies and plurals resolve cleanly from the simplified database", async () => {
+test("cookies and plurals resolve cleanly from the basics alone", async () => {
   const dfs = await import("../diet-food-search.mjs");
-  assert.equal(await dfs.loadGeneric(), true);
+  await dfs.loadGeneric(); // the big table cannot be fetched under Node: the basics answer without it
   const hits = dfs.searchGeneric("cookies", 10).map(f => f.id);
   assert.ok(hits.includes("cookies-junk"), "finds the store-bought twin");
   assert.ok(hits.includes("cookies"), "the plain cookie rides along");

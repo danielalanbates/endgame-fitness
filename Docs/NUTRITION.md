@@ -14,7 +14,11 @@ nutrition block, and blocks run in training mesocycles.
 | `diet.mjs` | Endgame layer: `goalKind`, `bodyMarkers`, `recommend`, `alignWeeks`, `tickPlan`, `roadmap`, `runDiet` (pure; tests in `tests/diet.test.mjs`) |
 | `nutrition.mjs` | Settings shape and migration, food rules gate, diary totals, meal planner, Portion Daily import |
 | `views-nutrition.mjs` | Tab, dashboard "Fuel for your goal" card, Settings → Nutrition |
-| `foods-usda.json` | 12,881 foods (USDA FoodData Central, public domain), loaded on first search, then cached |
+| `foods-usda.json` | The big table: 12,881 foods (USDA FoodData Central, public domain), fetched on the first search, saved for offline by `sw.js` |
+| `foods-simple.mjs` | Endgame's own table: the everyday basics, their junk-food twins, junk-only extras, and the pantry (supplements and items USDA lacks); the 0 to 100 day score |
+| `food-junk.mjs` | Which foods of the big table count as junk food, by rule |
+| `diet-food-search.mjs` | One search over both tables: `searchFull(query)` |
+| `scripts/food-probe.mjs` | Prints what a search returns, from the same code the page runs |
 
 Rules and sources: [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md).
 
@@ -36,6 +40,86 @@ answers, so a safety restriction applies on every device.
 | Merge | `nutrition-sync.mjs`: each edit stamps its item; the newest wins |
 | A device's first sync | The account wins for single values; food, saved meals and own foods from both sides are kept |
 | Shared devices | Only the signed-in person's own player syncs; a diary stays with the first account it synced to |
+
+## Food tables and search (8.47.0)
+
+The search answers from two tables at once. Do not remove either one: the big table was dropped once (2026-12-28, 130
+foods were left) and everyday searches such as "quinoa", "plant protein" and "husk" found nothing.
+
+| Table | Where | What it holds | Used by |
+|---|---|---|---|
+| Basics | `foods-simple.mjs` `BASICS`, `TWINS`, `EXTRAS` (`SIMPLE_FOODS`) | Hand-made everyday foods, each with a junk-food twin where one exists | Search, the meal planner, hints, the day score |
+| Pantry | `foods-simple.mjs` `PANTRY` (`PANTRY_FOODS`) | Supplements and common items USDA does not carry: protein powders, psyllium husk, creatine, bars | Search, the diary and the day score. Never the meal planner or hints |
+| Big table | `foods-usda.json` | 12,881 USDA foods with servings | Search, the diary |
+
+`SEARCH_FOODS` is basics plus pantry; `SIMPLE_BY_ID` resolves both by id.
+
+**Order of results** (`genericCore` and `basicTier` in `diet-food-search.mjs`), with the big table loaded:
+
+1. Basics and pantry foods the query names outright ("eggs" is "Eggs, whole"; "whole milk" is "Milk, whole").
+2. Big-table foods whose whole name is the query ("olives" is "Olives", ahead of olive oil), then its everyday foods that
+   hold every word ("peas" is "Green peas, cooked"). At most three.
+3. Basics whose name holds the words ("chicken" finds "Chicken breast, cooked").
+4. Up to three big-table foods whose name leads with the query ("Quinoa, puffed").
+5. Basics the whole query is another name for ("oreos", "kfc"), then basics that hold the words only in a qualifier
+   ("nacho" of "Cheese, processed (American, nacho)").
+6. The rest of the big table. A dry or undiluted form the query did not ask for (powder, concentrate, mix, dry) ranks
+   under the food as eaten.
+
+A basic that holds the words only inside a longer phrase ("fettuccine" of "fettuccine alfredo") answers when nothing else
+does. A junk twin still reads before its own basic unless the query is the basic's name (`junkFirst`); a list of part
+matches is left in its own order.
+
+**Words.** `sameWord` (`foods-simple.mjs`) treats singular and plural as one word, including -es and -y/-ies, and "bbq"
+as "barbecue". A typed word matches a name word it starts, or its singular or plural: "peas" does not find "peach".
+The spell-fixer (`fixSpelling`) only changes a word to one with the same first letter, and a four-letter word only when
+two letters were swapped; brand and dish words nobody should "fix" are listed in `EXTRA_WORDS`. A brand the tables lack
+finds nothing; it is never read as another food.
+
+A query no food holds whole returns part matches, each flagged `partial`; the page says so. A misspelling that was read
+another way comes back in `corrected`; the page says that too. The player's own foods always lead (`nutSearch` in
+`views-nutrition.mjs`). Where a basic and a USDA row are the same food, the basic wins the merge and takes the USDA
+servings (`datasetTier`, `consolidateFoods`).
+
+**Loading.** The basics and pantry are code, so a search always answers. `loadGeneric()` fetches the big table on the
+first search and resolves true only when it is in. `sw.js` saves the file with each release and serves the saved copy
+first, so the search works offline. A file missing from `scripts/build-web.mjs` or `sw.js` is a 404 for players:
+`tests/food-database.test.mjs` and `tests/ship-list.test.mjs` guard both lists.
+
+**Junk food in the big table** has no hand mark, so `food-junk.mjs` decides by rule from the name and the per-100 g
+values: restaurant and chain food, deep-fried food, sweets, salty snacks, sugary drinks (juice included), alcohol,
+processed meats, creamy dressings, margarine, processed cheese, white bread, sugary cereal, sweetened yogurt, creamy
+canned soup. A rule fires only on a clear case: a healthy food marked junk costs a player 8 points a serving. A junk or
+banned food of the big table stores its serving size on the diary entry (`servingG`), because the score counts servings.
+
+**Checking a search.** `node scripts/food-probe.mjs "plant protein" husk quinoa` prints the results a player sees
+(`--basics` for the basics alone, `--file` for a list, `--json` for a script).
+
+**Adding a food.** Something USDA lacks goes in `PANTRY` (per 100 g from the product label, one real serving, the phrases
+people type; `tests/food-database.test.mjs` checks that the energy agrees with the macros). A USDA food people cannot
+find by its USDA name gets a shortcut in `STAPLE_NAMES`. An everyday food worth planning meals with goes in `BASICS`.
+
+**Possible next steps.** Barcode lookup (Open Food Facts) for packaged brands; a "report a missing food" button that
+queues the name; vitamins and minerals (1.2 MB more data).
+
+## Messages a player can put away (8.47.0)
+
+A message that stays on screen until something changes has a way out. `tests/dismissible-notices.test.mjs` scans every
+banner in the app and fails on one with no Dismiss that is not on its short list of exceptions.
+
+| Message | Way out | Stored |
+|---|---|---|
+| Health check prompt (Nutrition goal card, Home weekly check-in) | Answer, "None apply to me", or Dismiss | `settings.healthPromptDismissed` (follows the account) |
+| "Record a clinician's review" | Dismiss | `settings.clinicianPromptDismissed` |
+| Home weekly check-in | "Not this week" | `settings.checkinSkipWeek` (the week's Sunday) |
+| A safety alert in the goal card | Dismiss; it moves into "How this was worked out" | `t.bannersOff.nutMonitor` |
+| Banners on Program, Home, Arena, Workouts | Dismiss or Not now | `t.bannersOff[key]`, a hash of what the banner said, so a new problem shows again (`bannerOff`, `bannerDismiss` in `core.mjs`) |
+| Offline bar | Close | This visit only |
+
+Dismissing hides a message, never a limit. While the health check is unanswered the plan stays on its gentlest setting
+(rule S9a), and "How this was worked out" says so once the prompt is gone. **Done** on the Health check sheet saves the
+answers as they stand (the X closes without answering). A saved answer cannot be erased by a tab that was opened before
+it (`saveNutrition`) or by an empty account row (`mergeRemote`).
 
 ## Servings first (7.93.0)
 

@@ -331,7 +331,7 @@ Mac note: "friends" on the Mac are the other local players on the device (househ
 Title **Settings**; grouped form:
 - **Account**: row "👤 <player name> … Manage" → Account sheet.
 - **Units**: Weight segmented "Pounds (lb)" / "Kilograms (kg)"; "Weights are entered and shown in this unit everywhere, including plate math. History is kept in pounds and converts automatically."
-- **Workout Settings**: "Default Rest Time" number + "seconds" (default 90); "Weekly goal: N workout(s)" stepper 1–14 (default 5).
+- **Workout Settings**: "Default Rest Time" number + "seconds" (default 90). The web app has no weekly workout goal in Settings (removed in 8.47.0: nothing read it).
 - Session game toggles: "Auto rest timer after each set", "XP pop-ups", "Haptics (iPhone)" (web: "Vibration (phones)", `navigator.vibrate`), "Sound when rest ends"; note "Rest length uses Default Rest Time above. Set a per-exercise override from the exercise card during a workout."
 - **Your Data**: "Export Workouts…", "Import Workouts…", "An export is a JSON file of your whole training log: keep it as a backup or import it on another device. Imported workouts stay on that device."; messages "Exported N workout(s).", "Export failed.", "That file could not be read.", "That file is not an Endgame Fitness workout export.", "No new workouts in that file.", "Imported N workout(s)."
 - **Programming**: "Reset All Programming" → dialog "Reset all programming?" / "Reset Programming" / Cancel; "Clears your scheduled workouts so you can start fresh with a new program. Your workout history is not affected."

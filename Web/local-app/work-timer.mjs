@@ -18,11 +18,12 @@ import { CUES as TABATA, timeLeftLevel } from "./tabata-timer.mjs";
 
 export const CUES = {
   ready: TABATA.ready, tick: TABATA.tick, work: TABATA.work, warn: TABATA.warn, rest: TABATA.rest, last: TABATA.last, done: TABATA.done,
+  switch: TABATA.switch,
   minute: { label: "New minute", means: "two rising beeps at the start of every EMOM minute, after 3-2-1 ticks", tones: [{ hz: 880, at: 0, len: 0.14, type: "triangle" }, { hz: 1175, at: 0.17, len: 0.4, type: "triangle" }], vibrate: [120, 60, 200] },
   half: { label: "Halfway", means: "two soft notes at the halfway point of a long block", tones: [{ hz: 587, at: 0, len: 0.14 }, { hz: 740, at: 0.2, len: 0.3 }], vibrate: [90, 60, 90] },
   oneMin: { label: "One minute left", means: "three soft low notes with a minute to go", tones: [{ hz: 440, at: 0, len: 0.12 }, { hz: 440, at: 0.2, len: 0.12 }, { hz: 440, at: 0.4, len: 0.12 }], vibrate: [80, 60, 80, 60, 80] },
 };
-export const CUE_ORDER = ["ready", "tick", "work", "warn", "rest", "last", "half", "oneMin", "minute", "done"];
+export const CUE_ORDER = ["ready", "tick", "work", "switch", "warn", "rest", "last", "half", "oneMin", "minute", "done"];
 export const cueFor = name => CUES[name] || CUES.work;
 
 const MAX_SECS = 4 * 3600, STOPWATCH_CAP = 3600;
@@ -131,12 +132,14 @@ export function stateAt(plan, ms) {
  *    the end; each easy part: falling beeps, then ticks before the next hard part; EMOM: 3-2-1 ticks and a beep every minute; long blocks: a
  *    "halfway" chime and a "one minute left" chime; the end: the rising run.
  */
-export function cuesBetween(plan, fromMs, toMs) {
+export function cuesBetween(plan, fromMs, toMs, moves = []) {
   const out = [], inRange = at => at > fromMs && at <= toMs, emom = plan.kind === "emom";
+  const switchMid = emom && moves.length > 1; // two moves share the minute: the beep halfway through means switch
   const works = plan.segs.filter(s => s.phase === "work"), lastWork = works[works.length - 1];
   for (const s of plan.segs) {
     let start = s.phase === "prep" ? "ready" : s.phase === "easy" ? "rest" : emom ? (s === lastWork ? "last" : "minute") : works.length > 1 && s === lastWork ? "last" : "work";
     if (inRange(s.startMs)) out.push({ at: s.startMs, cue: start });
+    if (switchMid && s.phase === "work") { const at = s.startMs + Math.round(s.secs / 2) * 1000; if (at > s.startMs && at < s.endMs && inRange(at)) out.push({ at, cue: "switch" }); }
     const quietEnd = s.phase === "work" && plan.countUp; // a stopwatch has no end to count down to (an EMOM minute ticks 3-2-1 into the next one)
     if (!quietEnd) for (const k of [3, 2, 1]) {
       const at = s.endMs - k * 1000;

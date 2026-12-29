@@ -58,19 +58,22 @@ export const CUES = {
   warn:  { label: "Almost over", means: "three short low ticks before REST starts", tones: [{ hz: 392, at: 0, len: 0.09 }], vibrate: 40 },
   rest:  { label: "Rest", means: "two falling beeps: breathe", tones: [{ hz: 523, at: 0, len: 0.16 }, { hz: 330, at: 0.2, len: 0.45 }], vibrate: [120, 60, 120] },
   last:  { label: "Last round", means: "three quick high beeps instead of the usual GO", tones: [{ hz: 1175, at: 0, len: 0.1, type: "triangle" }, { hz: 1175, at: 0.16, len: 0.1, type: "triangle" }, { hz: 1568, at: 0.32, len: 0.5, type: "triangle" }], vibrate: [100, 50, 100, 50, 300] },
+  switch: { label: "Switch", means: "the movement changes here: switch sides or moves", tones: [{ hz: 660, at: 0, len: 0.14, type: "triangle" }, { hz: 990, at: 0.16, len: 0.14, type: "triangle" }, { hz: 660, at: 0.32, len: 0.3, type: "triangle" }], vibrate: [150, 70, 150, 70, 250] },
   done:  { label: "Finished", means: "a rising run of notes and a long buzz", tones: [{ hz: 523, at: 0, len: 0.16 }, { hz: 659, at: 0.18, len: 0.16 }, { hz: 784, at: 0.36, len: 0.16 }, { hz: 1047, at: 0.54, len: 0.7 }], vibrate: [200, 100, 200, 100, 500] },
 };
-export const CUE_ORDER = ["ready", "tick", "work", "warn", "rest", "last", "done"];
+export const CUE_ORDER = ["ready", "tick", "work", "switch", "warn", "rest", "last", "done"];
 export const cueFor = name => CUES[name] || CUES.work;
 
 /**
  * Every beep that falls after `fromMs` up to and including `toMs`, in order: [{ at, cue, phase, round }].
  * Pass fromMs = -1 on the first call so the beep at time zero is included.
  */
-export function cuesBetween(plan, fromMs, toMs) {
+export function cuesBetween(plan, fromMs, toMs, movements = []) {
   const out = [], inRange = at => at > fromMs && at <= toMs;
+  const moveOf = r => (movements.length > 1 ? movements[(r - 1) % movements.length] : null);
   for (const s of plan.segs) {
-    const start = s.phase === "prep" ? "ready" : s.phase === "rest" ? "rest" : s.round === plan.rounds ? "last" : "work";
+    const switchMove = s.phase === "work" && s.round > 1 && moveOf(s.round) && moveOf(s.round) !== moveOf(s.round - 1);
+    const start = s.phase === "prep" ? "ready" : s.phase === "rest" ? "rest" : switchMove ? "switch" : s.round === plan.rounds ? "last" : "work";
     if (inRange(s.startMs)) out.push({ at: s.startMs, cue: start, phase: s.phase, round: s.round });
     const next = s.phase === "work" ? "warn" : "tick"; // ticks before WORK come from a get-ready or a rest; before REST (or the end) from a work part
     for (const k of [3, 2, 1]) {

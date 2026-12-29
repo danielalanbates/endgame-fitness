@@ -19,7 +19,11 @@ export const ENERGY = [[1, "😴", "Wiped"], [2, "🥱", "Low"], [3, "😐", "OK
 export const SLEEP = [["lt5", "Under 5 h"], ["5-6", "5 to 6 h"], ["7-8", "7 to 8 h"], ["9+", "9 h or more"]];
 export const SORE = [["none", "Feeling fresh"], ["muscles", "Muscles sore"], ["joints", "Joints sore"]];
 /** Muscle groups the pre-workout check-in offers when muscles (not joints) are sore. Exactly the catalog's muscle keys. */
-export const MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+export const MUSCLES = Object.freeze(["Chest", "Upper back", "Lower back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+/** The check-in names the program's "Back" group by region; a saved "Back" from before the split counts as both. */
+export const soreGroup = m => (m === "Upper back" || m === "Lower back" || m === "Back" ? "Back" : m);
+/** True when a sore check-in name covers a program muscle group (either back region covers Back). */
+export const soreCovers = (programMuscle, soreList) => (Array.isArray(soreList) ? soreList : []).some(m => m === programMuscle || (programMuscle === "Back" && (m === "Upper back" || m === "Lower back")));
 /** Whole local days since the epoch: the gap between two workouts is counted in calendar days, not hours. */
 const dayIndex = ms => { const d = new Date(ms); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
 /** Hard work in the log: [{ day, muscles }] oldest first. A muscle was trained hard when one of its lifts had a completed
@@ -68,7 +72,7 @@ export function learnedRecovery(sessions, { now = Date.now(), weeks = RECOVERY_W
     const pre = days.get(day), named = soreMusclesOf(pre);
     if (musclesSore(pre) && !named.length) continue; // sore somewhere, nowhere named: says nothing about any one muscle
     for (const m of MUSCLES) {
-      const gap = gapSinceHard(hard, m, day);
+      const gap = gapSinceHard(hard, soreGroup(m), day);
       if (gap == null) continue;
       if (named.includes(m)) { need[m] = Math.max(need[m] || 0, gap); clears[m] = []; }
       else if (need[m] && gap <= need[m]) {
@@ -124,7 +128,7 @@ export function conditionTier(pre) {
 
 const has = (list, v) => list.some(x => x[0] === v);
 const areasOf = v => [...new Set((Array.isArray(v) ? v : []).filter(a => AREAS.includes(a)))].slice(0, 8);
-const musclesIn = v => [...new Set((Array.isArray(v) ? v : []).filter(a => MUSCLES.includes(a)))].slice(0, 10);
+const musclesIn = v => [...new Set((Array.isArray(v) ? v : []).flatMap(a => (a === "Back" ? ["Upper back", "Lower back"] : [a])).filter(a => MUSCLES.includes(a)))].slice(0, 10);
 /**
  * Sore muscles and sore joints are separate answers, and a check-in can give both, each with its own places.
  * Saved shape: `sore` is the worse of the two ("joints" over "muscles"), `areas` its places; when both are sore,
@@ -696,11 +700,11 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
 
     const jointHit = soreAreas.length > 0 && flagsOf(name).some(f => soreAreas.includes(f));
     // Tender from two days ago counts the same as a sore joint today: the muscle's lifts are protected, not repeated into.
-    const muscleHit = !jointHit && soreMusclesHit.length > 0 && musclesOf(name).some(m => soreMusclesHit.includes(m));
-    const hitNames = jointHit ? soreAreas.filter(a => flagsOf(name).includes(a)) : soreMusclesHit.filter(m => musclesOf(name).includes(m));
+    const muscleHit = !jointHit && soreMusclesHit.length > 0 && musclesOf(name).some(m => soreCovers(m, soreMusclesHit));
+    const hitNames = jointHit ? soreAreas.filter(a => flagsOf(name).includes(a)) : [...new Set(musclesOf(name).flatMap(m => soreMusclesHit.filter(h => h === m || (m === "Back" && (h === "Upper back" || h === "Lower back")))))];
     // A muscle still inside its own recovery time eases off without being asked about (never skipped, just eased).
-    const memHit = !jointHit && !muscleHit && musclesOf(name).some(m => memHard.includes(m));
-    const memNames = memHit ? recovering.filter(x => musclesOf(name).includes(x.muscle)) : [];
+    const memHit = !jointHit && !muscleHit && musclesOf(name).some(m => soreCovers(m, memHard));
+    const memNames = memHit ? recovering.filter(x => musclesOf(name).some(m => x.muscle === m || (m === "Back" && (x.muscle === "Upper back" || x.muscle === "Lower back")))) : [];
     if (isHardCardio(kind)) {
       if (jointHit || tired || wiped || (highStress && kind === "metcon")) {
         skipEx(e, jointHit ? `Skipped today: protects your sore ${soreAreas.join(" and ").toLowerCase()}.` : `Skipped today (${whyLabel}): saves recovery for your main lifts.`);
