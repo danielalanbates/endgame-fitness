@@ -34,7 +34,7 @@ const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", 
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
 const TABS = [["dashboard", "Home", "Home"], ["workouts", "Workout", "Workout"], ["programs", "Program"], ["nutrition", "Nutrition"], ["goals", "Goals"],
   ["coach", "Coach"], ["community", "Arena"], ["quests", "Trials"], ["achievements", "Achievements"], ["progress", "Progress"], ["tools", "Tools"], ["settings", "Settings"]];
-const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Trials$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
+const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workout$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Trials$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
   tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };
 // Archived 2026-11-29: none of these may appear in the rendered Program tab (or anywhere in the app).
 const FORBIDDEN = ["Push-Pull-Legs", "PPL x6", "Upper-Lower Split", "Full Body 3x", "Starting Strength", "5x5 Strength", "Powerlifting Peaking", "Bodybuilding Bro Split",
