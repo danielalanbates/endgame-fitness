@@ -18,7 +18,7 @@ import { DIET_STYLES, waterWhy, waterContextFor } from "./diet-targets.mjs";
 import * as DB from "./diet-body.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
 import { dayKey as engineDay } from "./diet-dates.mjs";
-import { loadGeneric, searchGeneric, genericLoaded, consolidateFoods, datasetTier } from "./diet-food-search.mjs";
+import { loadGeneric, searchFull, genericLoaded, consolidateFoods, datasetTier } from "./diet-food-search.mjs";
 import { G_PER_OZ, LB_PER_KG, ML_PER_FLOZ } from "./diet-units.mjs";
 import { normalizeAnswers, trainingDays } from "./program-generator.mjs";
 import { mesoPosition } from "./program-model.mjs";
@@ -340,7 +340,8 @@ const MACROS = [["kcal", "Calories", "Cal"], ["protein", "Protein g", "Pro"], ["
 /** "Eggs, whole (1 large = 50 g)" without its serving note: the amount beside it already says that. */
 const plainName = name => String(name).replace(/ \([^)]*=[^)]*\)$/, "");
 /** Name of a banned food id for the Banned list: the catalog name, a custom food name, else the id. */
-const bannedName = id => { const d = state?.() || null; const f = d ? [...(d.customFoods || []), ...N.FOODS].find(x => String(x.id) === String(id)) : N.FOODS.find(x => String(x.id) === String(id)); return f ? plainName(f.name) : String(id); };
+/** A banned food's name: from the player's foods or the basics, else the name kept when it was banned (a food of the big table). */
+const bannedName = id => { const d = state?.() || null; const f = (d?.customFoods || []).find(x => String(x.id) === String(id)) || N.SIMPLE_BY_ID.get(String(id)); return f ? plainName(f.name) : d?.settings?.bannedFoodNames?.[String(id)] || "A food you banned"; };
 const columns = s => (s?.tracking === "hidden" ? [] : s?.tracking === "simple" ? MACROS.slice(0, 2) : MACROS);
 const numCells = (v, s) => columns(s).map(([k]) => `<td class="n">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
 const tableHead = (first, s, amount = "Amount") => `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col">${first}</th><th scope="col" class="amt">${amount}</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
@@ -584,10 +585,11 @@ function searchResults(d, s = d.settings, edMode = false) {
     const resolved = resolveFoodMeasure(food, over || { qty: topQty, unit: topUnit });
     const opts = unitOptionsFor(food);
     const dsId = food.dataset || datasetTier(food).id;
-    const dsLabel = food.datasetLabel || datasetTier(food).label;
+    // One plain word for where the numbers come from: the three USDA datasets all read "USDA".
+    const dsLabel = ["sr", "foundation", "survey"].includes(dsId) ? "USDA" : dsId === "curated" ? "Basics" : food.datasetLabel || datasetTier(food).label;
     const mergedNote = food.mergedCount > 1 ? ` · ${food.mergedCount} merged` : "";
-    const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="Dataset source${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
-    const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Made at a restaurant or bought at a store: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
+    const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="${dsLabel === "USDA" ? "Values from USDA FoodData Central" : dsLabel === "Basics" ? "Endgame's own table of everyday foods" : "Where these values come from"}${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
+    const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Junk food: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
     const isBanned = check.bannedFood || N.bannedIdsOf(s).has(idKey);
     const bannedTag = isBanned ? ` <span class="nut-ds-badge ds-junk" title="You banned this food: logging it counts as overate, ${N.BANNED_POINTS} points off for each serving">Banned</span>` : "";
     const banBtn = isBanned ? `<button class="btn link sm" data-act="nutUnban" data-id="${esc(idKey)}" aria-label="Unban ${esc(food.name)}">Unban</button>` : `<button class="btn link sm" data-act="nutBan" data-id="${esc(idKey)}" aria-label="Ban ${esc(food.name)}">Ban</button>`;
@@ -602,8 +604,15 @@ function searchResults(d, s = d.settings, edMode = false) {
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
   const blockedIntro = !hits.length && blocked.length ? `<p class="caption">No allowed matches under your dietary rules — ${blocked.length} matching ${blocked.length === 1 ? "food is" : "foods are"} blocked:</p>` : "";
-  const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now. <button class="btn link sm" data-act="nutSearch">Retry</button></p>` : `<p class="caption">No food found. Add it as a custom food below.</p>`;
-  return `${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}${check.bannedFood ? ` <button class="btn link sm" data-act="nutUnban" data-id="${esc(String(food.id))}">Unban</button>` : ""}</p>`).join("")}${emptyState}`;
+  const asked = esc(String(ui.nutritionQuery).slice(0, 60));
+  const retry = `<button class="btn link sm" data-act="nutSearch">Retry</button>`;
+  // What the search did, said plainly: a typo it read another way, or no food that holds every word.
+  const readAs = ui.nutritionRead && hits.length ? `<p class="caption">No food is called "${asked}". Showing "${esc(ui.nutritionRead)}".</p>` : "";
+  const partOnly = hits.length && hits.every(r => r.food.partial) ? `<p class="caption">No food matches all of "${asked}". These match part of it:</p>` : "";
+  // The basics answer at once; the full list follows on a first search, and says so when it cannot load.
+  const fullList = !hits.length && !blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading the full food list…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Only the everyday basics are showing: the full food list did not load. ${retry}</p>` : "";
+  const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now, and the everyday basics have no "${asked}". ${retry}</p>` : `<p class="caption">No food matches "${asked}". Add it as your own food below.</p>`;
+  return `${readAs}${partOnly}${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${fullList}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}${check.bannedFood ? ` <button class="btn link sm" data-act="nutUnban" data-id="${esc(String(food.id))}">Unban</button>` : ""}</p>`).join("")}${emptyState}`;
 }
 
 export function nutritionView() {
@@ -660,7 +669,7 @@ export function nutritionView() {
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom, edMode)}</section>
   <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${planIntro}<button class="btn primary" data-act="nutPlan">Build today's plan</button>${plan.length ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets: planTargets, settings: sEff }) : null, { hideGrams: hideNums, foods: planFoods(d) })}${targets ? planGap(plan, entries, targets, sEff) : ""}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
-  <p class="caption">${s.medicalDisclaimerDismissed ? "Food values: the Endgame simplified database." : "Always read the label for allergies. Food values: the Endgame simplified database."}</p></div>`;
+  <p class="caption">${s.medicalDisclaimerDismissed ? "" : "Always read the label for allergies. "}Food values: USDA FoodData Central and Endgame's own table of everyday foods.</p></div>`;
 }
 
 /** When the foods a player's rules leave cannot reach the target, the plan says so instead of looking complete. */
@@ -1060,20 +1069,20 @@ Object.assign(actions, {
     ui.nutritionRowQty = {};
     const run = () => {
       const d = state(), s = d.settings;
-      const own = N.searchFoods(ui.nutritionQuery, s, allFoods(d)).map(r => {
-        const isCustom = String(r.food.id).startsWith("custom");
-        return { ...r.food, source: r.food.source || (isCustom ? "custom" : "starter") };
-      });
-      const mine = new Set(own.map(f => String(f.id))); // the typed search adds what a typo hid; a food already found is not a second source
-      const simple = searchGeneric(ui.nutritionQuery, 30).filter(f => !mine.has(String(f.id))).map(f => ({
-        id: f.id, name: f.name, source: "simple", common: !!f.common,
+      // The player's own foods lead; the basics and the big table follow, already in order (diet-food-search.mjs searchFull).
+      const own = N.searchFoods(ui.nutritionQuery, s, d.customFoods).map(r => ({ ...r.food, source: r.food.source || "custom" }));
+      const mine = new Set(own.map(f => String(f.id)));
+      const full = searchFull(ui.nutritionQuery, 30);
+      const tables = full.foods.filter(f => !mine.has(String(f.id)) && !(own.length && f.partial)).map(f => ({
+        id: f.id, name: f.name, source: f.source, common: !!f.common,
         dataset: f.dataset, datasetLabel: f.datasetLabel,
         mergedCount: f.mergedCount || 1, mergedSources: f.mergedSources || [f.datasetLabel],
-        junk: !!f.junk, basicId: f.basicId || null,
+        junk: !!f.junk, basicId: f.basicId || null, ...(f.partial ? { partial: true } : {}),
         fiber: 0, ...f.per100, portions: f.portions,
       }));
-      const combined = consolidateFoods([...own, ...simple]).slice(0, 25);
+      const combined = consolidateFoods([...own, ...tables]).slice(0, 25);
       ui.nutritionFound = combined;
+      ui.nutritionRead = full.corrected && tables.some(f => !f.partial) ? full.corrected : null;
       ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food, s) }));
       render();
     };
@@ -1097,12 +1106,15 @@ Object.assign(actions, {
     if (!id) return;
     const ids = new Set((d.settings.bannedFoodIds || []).map(String));
     ids.add(id); d.settings.bannedFoodIds = [...ids];
+    const food = (ui.nutritionFound || []).find(f => String(f.id) === id);
+    if (food?.name) d.settings.bannedFoodNames = { ...(d.settings.bannedFoodNames || {}), [id]: String(food.name).slice(0, 120) };
     ui.nutritionSearch = (ui.nutritionSearch || []).map(r => ({ food: r.food, check: N.checkFood(r.food, d.settings) }));
     commit(); note("Banned. Logging it will count as overate."); render();
   },
   nutUnban(el) {
     const d = state(), id = String(el.dataset.id || "");
     d.settings.bannedFoodIds = (d.settings.bannedFoodIds || []).filter(x => String(x) !== id);
+    if (d.settings.bannedFoodNames?.[id]) { const { [id]: _gone, ...rest } = d.settings.bannedFoodNames; d.settings.bannedFoodNames = rest; }
     ui.nutritionSearch = (ui.nutritionSearch || []).map(r => ({ food: r.food, check: N.checkFood(r.food, d.settings) }));
     commit(); note("Unbanned."); render();
   },
@@ -1122,7 +1134,9 @@ Object.assign(actions, {
     ui.nutritionMeal = meal;
     const dayLog = (d.log[today()] ||= []);
     const p = cur(), counts = !!(p && !check.bannedFood && N.isCleanPick(food) && !dayLog.some(e => e.meal === meal && e.planClean)); // one Clean Fuel step per meal, like plan logging; banned food never counts
-    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
+    // A food of the big table is not in the player's own lists, so its serving size rides on the entry: junk and banned servings are counted from it.
+    const servingG = (food.junk || check.bannedFood) && String(food.id).startsWith("usda:") ? Number(food.portions?.[0]?.grams) || 0 : 0;
+    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(servingG ? { servingG } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); }
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {

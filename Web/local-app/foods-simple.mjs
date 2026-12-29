@@ -1,5 +1,6 @@
-// foods-simple.mjs — the simplified nutrition database: everyday basics, a junk-food (restaurant or store-bought) version
-// of every basic with its own measured numbers, and the phrases people type for each ("chicken wing", "oreos").
+// foods-simple.mjs — the table of basics: everyday basics, a junk-food (restaurant or store-bought) version of every basic
+// with its own measured numbers, the phrases people type for each ("chicken wing", "oreos"), and the pantry: supplements
+// and everyday items the big table (foods-usda.json, 12,881 USDA foods) does not carry. Search reads both tables.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. https://batesai.org · help@batesai.org
 // Pure data plus search relevance and the 0-100 daily nutrition score. Values per 100 g.
 
@@ -144,6 +145,23 @@ const EXTRAS = [
   ["liquor-junk", "Liquor, straight", 231, 0, 0, 0, 0, 0, 0, 1, "1 shot", 44, ["liquor", "vodka", "whiskey", "whisky", "tequila", "rum", "gin", "bourbon", "shot", "scotch", "brandy"], 33],
 ];
 
+// The pantry: supplements and everyday items the big table does not carry, so a search for them finds a food. They are
+// searched like the basics but are never planned into a meal. Label values, per 100 g.
+// [id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk 0|1]
+const PANTRY = [
+  ["plant-protein", "Plant protein powder", 383, 70, 7, 10, 4, 1, 1.5, 900, "1 scoop", 33, ["plant protein", "plant protein powder", "plant based protein", "plant based protein powder", "vegan protein", "vegan protein powder", "pea protein", "pea protein powder", "rice protein", "vegan protein shake", "plant protein shake"], 0],
+  ["casein-protein", "Casein protein powder", 365, 80, 1.5, 8, 1, 3, 1, 250, "1 scoop", 33, ["casein", "casein protein", "casein powder", "micellar casein", "night protein"], 0],
+  ["protein-shake-rtd", "Protein shake, ready to drink", 50, 9, 0.9, 1.5, 0.3, 0.6, 0.3, 110, "1 bottle (11 fl oz)", 340, ["protein shake", "ready to drink protein shake", "premier protein", "fairlife protein shake", "core power", "muscle milk", "bottled protein shake", "protein drink"], 0],
+  ["collagen-peptides", "Collagen peptides", 360, 90, 0, 0, 0, 0, 0, 300, "1 scoop", 10, ["collagen", "collagen peptides", "collagen powder", "collagen protein", "vital proteins"], 0],
+  ["creatine", "Creatine monohydrate", 0, 0, 0, 0, 0, 0, 0, 0, "1 scoop", 5, ["creatine", "creatine monohydrate", "creatine powder"], 0],
+  ["psyllium-husk", "Psyllium husk", 190, 2, 0.6, 85, 83, 0, 0.1, 10, "1 tbsp", 9, ["psyllium husk", "psyllium", "husk", "psyllium husk powder", "psyllium fiber", "fiber supplement", "fiber powder", "metamucil"], 0],
+  ["kirkland-protein-bar", "Protein bar, Kirkland Signature", 317, 35, 11.7, 26.7, 16.7, 3.3, 4.2, 300, "1 bar", 60, ["kirkland protein bar", "kirkland bar", "costco protein bar", "kirkland signature protein bar"], 1],
+  ["quest-protein-bar", "Protein bar, Quest", 317, 33.3, 11.7, 30, 21.7, 1.7, 4.2, 420, "1 bar", 60, ["quest protein bar", "quest bar"], 1],
+  ["coconut-milk-canned", "Coconut milk, canned (full-fat)", 197, 2, 21.3, 2.8, 0, 2.8, 18.9, 13, "1/4 cup", 60, ["coconut milk", "canned coconut milk", "full fat coconut milk"], 0],
+  ["pb-cookie-homemade", "Peanut butter cookie, homemade", 486, 14.3, 28.6, 45.7, 2.9, 28.6, 7, 330, "1 cookie", 35, ["peanut butter cookie", "peanut butter cookies", "pb cookie", "homemade peanut butter cookie"], 0],
+  ["hazelnut-chocolate-treat", "Hazelnut chocolate treat", 584, 8, 40, 48, 3, 40, 14, 60, "1 piece", 12.5, ["hazelnut chocolate", "hazelnut chocolate treat", "ferrero rocher", "hazelnut truffle"], 1],
+];
+
 const portionsOf = (label, grams) => (label && grams > 0 ? [{ label, grams }] : []);
 function basicFood([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases]) {
   return { id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portions: portionsOf(portionLabel, portionGrams), phrases, junk: false, basicId: null };
@@ -157,9 +175,17 @@ function junkOnly([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, so
 
 export const SIMPLE_BASICS = BASICS.map(basicFood);
 const byId = new Map(SIMPLE_BASICS.map(f => [f.id, f]));
+function pantryFood([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk]) {
+  return { id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portions: portionsOf(portionLabel, portionGrams), phrases, junk: !!junk, basicId: null, pantry: true };
+}
+/** The foods a meal plan is built from: the basics, their junk-food versions and the junk food with no plain version. */
 export const SIMPLE_FOODS = [...SIMPLE_BASICS, ...TWINS.map(junkTwin), ...EXTRAS.map(junkOnly)];
-export const SIMPLE_BY_ID = new Map(SIMPLE_FOODS.map(f => [f.id, f]));
-const BY_NAME = new Map(SIMPLE_FOODS.map(f => [f.name.toLowerCase(), f]));
+/** Supplements and everyday items the big table lacks: found by search, never planned into a meal. */
+export const PANTRY_FOODS = PANTRY.map(pantryFood);
+/** Every food of this table, as a search reads it. */
+export const SEARCH_FOODS = [...SIMPLE_FOODS, ...PANTRY_FOODS];
+export const SIMPLE_BY_ID = new Map(SEARCH_FOODS.map(f => [f.id, f]));
+const BY_NAME = new Map(SEARCH_FOODS.map(f => [f.name.toLowerCase(), f]));
 export const isJunkFood = f => !!(f && (f.junk || (typeof f === "string" && f.endsWith("-junk"))));
 export const basicOf = f => {
   const id = typeof f === "string" ? f : f?.basicId || f?.id;
@@ -187,6 +213,8 @@ export function foodPhrases(food) {
   return out.filter(p => p.length);
 }
 const same = (w, q) => w === q || w === `${q}s` || `${w}s` === q || w === `${q}es` || `${w}es` === q;
+/** Two words are the same word, singular or plural. */
+export const sameWord = same;
 /**
  * How well one phrase answers the query words: every query word must be a word of this phrase (or start one). A phrase
  * the query names in full outranks a longer phrase that only contains it, so "chips" is chips before banana chips and
@@ -242,7 +270,8 @@ export const JUNK_POINTS = 8, JUNK_CAP = 40, MACRO_CAP = 45;
 export const BANNED_POINTS = 12, BANNED_CAP = 36;
 /**
  * The daily nutrition score, 0-100. A day starts at 100.
- *  - Junk food: 8 points a serving, up to 40. A serving is the food's labeled serving, or 100 g.
+ *  - Junk food: 8 points a serving, up to 40. A serving is the food's labeled serving (for a food of the big table,
+ *    the serving its entry saved as `servingG`), or 100 g.
  *  - Banned food: 12 points a serving, up to 36. Logging a food you banned counts as overate.
  *  - Targets: missing the day's protein, fat, carbs, calories, fiber or sugar limit costs up to 45 more.
  *  - Without targets only junk food, banned food and heavy sugar count.
@@ -268,8 +297,10 @@ export function nutritionScoreDay(entries, targets, lookup, { final = true, bann
     for (const k in totals) totals[k] += Number(e?.[k]) || 0;
     const food = entryFood(e, lookup);
     const isBanned = !!e?.banned || banned.has(String(e?.foodId || "")) || banned.has(String(food?.id || ""));
-    if (isBanned) bannedServings += grams / servingGrams(food);
-    else if (e?.junk || isJunkFood(food)) junkServings += grams / servingGrams(food);
+    // A food of the big table is known only by what its entry kept: the size of one serving, saved when it was logged.
+    const one = food ? servingGrams(food) : Number(e?.servingG) > 0 ? Number(e.servingG) : 100;
+    if (isBanned) bannedServings += grams / one;
+    else if (e?.junk || isJunkFood(food)) junkServings += grams / one;
   }
   junkServings = Math.round(junkServings * 10) / 10;
   bannedServings = Math.round(bannedServings * 10) / 10;
@@ -310,7 +341,7 @@ export const SIMPLE_FIELDS = ["id", "name", "kcal", "protein", "fat", "carbs", "
 export function simpleTable() {
   return {
     fields: SIMPLE_FIELDS,
-    foods: SIMPLE_FOODS.map(f => [f.id, f.name, f.kcal, f.protein, f.fat, f.carbs, f.fiber ?? 0, f.sugar ?? 0, f.satFat ?? 0, f.sodiumMg ?? 0, f.alcohol ?? null,
+    foods: SEARCH_FOODS.map(f => [f.id, f.name, f.kcal, f.protein, f.fat, f.carbs, f.fiber ?? 0, f.sugar ?? 0, f.satFat ?? 0, f.sodiumMg ?? 0, f.alcohol ?? null,
       (f.portions || []).map(p => [p.label, p.grams]), f.junk ? 0 : 1, (f.phrases || []).join("|"), f.junk ? 1 : 0, f.basicId || null]),
   };
 }

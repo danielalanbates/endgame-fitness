@@ -36,8 +36,9 @@ export function defaultMeal(date = new Date()) {
   return h < 11 ? "Breakfast" : h < 15 ? "Lunch" : h < 21 ? "Dinner" : "Snack";
 }
 
-/** The simplified nutrition database (foods-simple.mjs): everyday basics plus a
- *  junk-food restaurant / store twin of every basic — users can add custom foods. */
+/** The table of basics (foods-simple.mjs): everyday basics plus a junk-food restaurant / store twin of every basic.
+ *  Meal plans are built from these. A search also reads the pantry and the big table (diet-food-search.mjs), and
+ *  users can add custom foods. */
 import * as SimpleDB from "./foods-simple.mjs";
 export const FOODS = SimpleDB.SIMPLE_FOODS;
 export const SIMPLE_BASICS = SimpleDB.SIMPLE_BASICS;
@@ -67,7 +68,7 @@ export const defaultNutritionSettings = () => ({
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
   mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false, planSubscribe: false,
-  presetIds: [], allergyTerms: "", bannedTerms: "", bannedFoodIds: [], exceptions: "", mealRules: [], strictRules: true,
+  presetIds: [], allergyTerms: "", bannedTerms: "", bannedFoodIds: [], bannedFoodNames: {}, exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
   energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8, medicalDisclaimerDismissed: false,
