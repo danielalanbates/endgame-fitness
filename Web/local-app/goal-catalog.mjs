@@ -75,7 +75,9 @@ const athletic = () => [squat(SQ_M, 1), dead(DL_M, 1), bench(BP_M, 2)];
 // ---------- Tree builders ----------
 const P = { M: "muscle", S: "strength", L: "longevity", B: "mobility", F: "fatloss", C: "conditioning", P: "sport" };
 const pr = s => [...s].map(c => P[c]);
-/** A goal (leaf): priorities as letters (M S L B F C P) in order, benchmarks for the four levels. */
+/** A goal (leaf): priorities as letters (M S L B F C P) in order, benchmarks for the four levels. A goal may also carry its own
+ *  `mix`: the share of the training each priority gets (percent, in the same order as the letters). Without one, the order
+ *  alone sets the shares. */
 const goal = (id, name, icon, blurb, priorities, benchmarks, extra = {}) => ({ id, name, icon, blurb, priorities: pr(priorities), benchmarks, ...extra });
 /** A branch: a group of goals or deeper branches. */
 const branch = (id, name, icon, blurb, children) => ({ id, name, icon, blurb, children });
@@ -136,11 +138,11 @@ export const GOAL_TREE = [
   ]),
 
   branch("physique", "Muscle & physique", "💪", "Build size and shape, from first gains to the stage.", [
-    goal("build-muscle", "Build muscle (general)", "💪", "Add lean size across the whole body with steady progressive overload.", "MSL", [squat(SQ, 0), bench(BP, 0), row(ROW, 0), press(OHP, 1), dy([3, 4, 5, 5])]),
-    goal("bodybuilding", "Bodybuilding (stage)", "🏆", "Maximum muscle and symmetry, then a lean stage look. Competing is earned on stage.", "MFC", [squat(SQ, 1), bench(BP, 1), row(ROW, 1), press(OHP, 1), pull(PULL, 1), z2([60, 90, 120, 150]), dy([4, 5, 6, 6])]),
-    goal("glutes", "Glutes & lower body", "🍑", "Glute, quad and hamstring size and strength.", "MS", [hip(), squat(), dead(DL, 1), dy([3, 3, 4, 4])]),
-    goal("upper-body", "Upper-body size", "🦍", "Chest, back, shoulders and arms: bigger and stronger on top.", "MS", [bench(), press(), row(), pull(), dy([3, 4, 4, 5])]),
-    goal("athletic-look", "Lean & athletic look", "🪞", "Muscle with low body fat: a strong, defined, athletic build.", "MFC", [squat(), bench(), pull(), z2([60, 90, 120, 150]), dy([3, 4, 5, 5])]),
+    goal("build-muscle", "Build muscle (general)", "💪", "Add lean size across the whole body with steady progressive overload.", "MSL", [squat(SQ, 0), bench(BP, 0), row(ROW, 0), press(OHP, 1), dy([3, 4, 5, 5])], { mix: { muscle: 70, strength: 20, longevity: 10 } }),
+    goal("bodybuilding", "Bodybuilding (stage)", "🏆", "Maximum muscle and symmetry, then a lean stage look. Competing is earned on stage.", "MSF", [squat(SQ, 1), bench(BP, 1), row(ROW, 1), press(OHP, 1), pull(PULL, 1), z2([60, 90, 120, 150]), dy([4, 5, 6, 6])], { mix: { muscle: 85, strength: 10, fatloss: 5 } }),
+    goal("glutes", "Glutes & lower body", "🍑", "Glute, quad and hamstring size and strength.", "MS", [hip(), squat(), dead(DL, 1), dy([3, 3, 4, 4])], { mix: { muscle: 75, strength: 25 } }),
+    goal("upper-body", "Upper-body size", "🦍", "Chest, back, shoulders and arms: bigger and stronger on top.", "MS", [bench(), press(), row(), pull(), dy([3, 4, 4, 5])], { mix: { muscle: 75, strength: 25 } }),
+    goal("athletic-look", "Lean & athletic look", "🪞", "Muscle with low body fat: a strong, defined, athletic build.", "MFC", [squat(), bench(), pull(), z2([60, 90, 120, 150]), dy([3, 4, 5, 5])], { mix: { muscle: 60, fatloss: 25, conditioning: 15 } }),
   ]),
 
   branch("bodycomp", "Fat loss & body composition", "🔥", "Change your body, keep your muscle. No weight targets here: we measure the training.", [

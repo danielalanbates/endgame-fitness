@@ -928,6 +928,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .chip, .tag { background: var(--panel-3); color: var(--text); border-radius: 8px; font-weight: 600; letter-spacing: 0; }
 .chip svg.ico { --icon-tone: currentColor; }
 .chip.hint { background: rgb(var(--accent-rgb) / .13); color: var(--chip-text); }
+.chip .chip-x { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -6px -8px -6px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; vertical-align: middle; }
+.chip .chip-x:hover, .chip .chip-x:focus-visible { opacity: 1; background: rgb(var(--accent-rgb) / .18); }
+.chip .chip-x svg.ico { width: 14px; height: 14px; }
 .chip.on { background: var(--text); color: var(--bg); }
 .tag.green { background: rgb(var(--scale-rgb) / .18); color: var(--scale-text); }
 .pain-today { border: 0; padding: 0; margin: 14px 0 4px; } .pain-today .check-row { min-height: 44px; } .pain-today legend { font-weight: 700; padding: 0; margin-bottom: 2px; }

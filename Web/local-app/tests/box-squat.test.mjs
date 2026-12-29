@@ -14,15 +14,18 @@ const answers = { ...PG.defaultAnswers(), gear: ["barbell", "dumbbell", "bodywei
 
 // The exercise shape views-train builds: makeExercise maps repMin/repMax/sets, then baseName and implement are copied on.
 const appShape = p => ({ ...p, targetSets: p.sets ?? null, targetRepMin: p.repMin ?? null, targetRepMax: p.repMax ?? null, tracking: "weighted", key: p.baseName ?? p.name });
+const boxIn = p => { for (let di = 0; di < p.days.length; di++) { const ex = PM.dayPlan(p, di, 1).find(e => e.baseName === PM.BOX_LIFT); if (ex) return appShape(ex); } return null; };
+// A build only reaches for the box squat when nothing with a fuller range is free, so the player swaps one in: the same
+// engine-approved swap the Program tab offers.
 function programWithBoxSquat() {
   const t = L.training(L.freshStore(), "hero");
   PM.buildFromAnswers(t, answers, NOW);
-  const p = t.customProgram;
-  for (let di = 0; di < p.days.length; di++) {
-    const ex = PM.dayPlan(p, di, 1).find(e => e.baseName === PM.BOX_LIFT);
-    if (ex) return { p, ex: appShape(ex) };
+  let p = t.customProgram;
+  if (!boxIn(p)) {
+    for (let di = 0; di < p.days.length && !boxIn(p); di++) for (let ii = 0; ii < p.days[di].items.length; ii++)
+      if (PM.swapOptions(p, di, ii).includes(PM.BOX_LIFT)) { p = PM.applySwap(p, di, ii, PM.BOX_LIFT); break; }
   }
-  return { p, ex: null };
+  return { p, ex: boxIn(p) };
 }
 
 test("box squat estimate is the back squat estimate × BOX_FACTOR, rounded to loadable", () => {
@@ -33,7 +36,7 @@ test("box squat estimate is the back squat estimate × BOX_FACTOR, rounded to lo
 
 test("a programmed box squat with no history is 90% of the back squat it is equivalent to", () => {
   const { p, ex } = programWithBoxSquat();
-  assert.ok(ex, "the generated program includes barbell box squats");
+  assert.ok(ex, "the program holds barbell box squats");
   const reps = ex.targetRepMin;
   assert.ok(reps > 0, "the box squat has a planned rep range");
   const rx = PM.prescribeSets(ex, p, { week: 1 }, { sessions: [], profile, now: NOW });
@@ -44,12 +47,14 @@ test("a programmed box squat with no history is 90% of the back squat it is equi
 
 test("a logged box squat counts as a back squat at weight / BOX_FACTOR for the next prescription", () => {
   const { p, ex } = programWithBoxSquat();
+  // Logged well under the cold start, at the top of the planned reps: the next weight follows the log, not the profile.
+  const reps = ex.targetRepMax || ex.targetRepMin, logged = 150;
   const sessions = [{ id: "s1", date: "2026-12-03T12:00:00Z", exercises: [{ name: "Barbell Box Squats", tracking: "weighted",
-    sets: [{ reps: 5, weight: 200, rir: 2, completed: true }, { reps: 5, weight: 200, rir: 2, completed: true }] }] }];
-  const rx = PM.prescribeSets(ex, p, { week: 1 }, { sessions, profile, now: NOW });
-  const top = Math.max(...rx.sets.map(s => s.weight));
-  // A 200 lb box squat is a 222 lb back squat (200 / 0.9). The logged 5s fall under the planned range, so the next weight stays under 200.
-  assert.ok(top >= 160 && top < 200, `${top} lb is worked out from the box squat history`);
+    sets: [{ reps, weight: logged, rir: 2, completed: true }, { reps, weight: logged, rir: 2, completed: true }] }] }];
+  const top = list => Math.max(...PM.prescribeSets(ex, p, { week: 1 }, { sessions: list, profile, now: NOW }).sets.map(s => s.weight));
+  const cold = top([]), next = top(sessions);
+  assert.ok(cold > logged * 1.15, `the cold start (${cold} lb) sits well above the logged ${logged} lb`);
+  assert.ok(next >= logged * 0.9 && next <= logged * 1.15, `${next} lb is worked out from the box squat history`);
 });
 
 test("box squat history is not mixed into the back squat when the same session also has a back squat", () => {

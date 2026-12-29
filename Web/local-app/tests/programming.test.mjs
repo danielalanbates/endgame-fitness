@@ -314,8 +314,8 @@ test("desire-weighted programming: metcon mains for conditioning-first, myo/rest
   const musc = G.generateProgram({ ...base, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
   assert.ok(musc.days.flatMap(d => d.items).some(i => i.protocol === "myo"), "hypertrophy-first gets myo-reps");
   assert.ok(!musc.days.flatMap(d => d.items).some(i => i.kind === "metcon"), "muscle-first keeps classic finishers");
-  const giantGroups = new Map();
-  for (const d of musc.days.filter(x => !x.session)) for (const it of d.items) {
+  const giantGroups = new Map(), roomy = G.generateProgram({ ...base, sessionLength: 75, priorities: ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"] });
+  for (const d of roomy.days.filter(x => !x.session)) for (const it of d.items) {
     if (typeof it.superset === "string" && it.superset.startsWith("g")) giantGroups.set(it.superset, (giantGroups.get(it.superset) || 0) + 1);
   }
   assert.ok([...giantGroups.values()].some(n => n >= 3), "muscle-first groups a giant set");

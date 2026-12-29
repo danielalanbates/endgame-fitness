@@ -11,12 +11,19 @@ import { saveAnswersToAccount, ui, persist, T, esc, note, actions, render, unit,
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
+import { STYLES } from "./goal-plan.mjs";
 import { toDisplay } from "./tools.mjs";
 
 const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
 /** How levels work, in plain words (shown wherever a goal is started). */
 export const LEVEL_RULE = "Everyone starts at level 1 (Beginner). Meet every benchmark for your level and you level up: a celebration pops up, and your program steps up at the end of your current mesocycle.";
 const currentGoal = t => PG.measuredGoal(PG.normalizeAnswers(t.programming || {}));
+/** The player's own mix in a line: "Build muscle 100%, Metcons, Olympic lifts". */
+export function mixText(a) {
+  const w = PG.priorityWeights(a.priorities, a.priorityPercents), off = new Set(a.pctOff || []);
+  const parts = a.priorities.filter(id => !off.has(id) && Math.round((w[id] || 0) * 100) > 0).map(id => `${PG.PRIORITIES.find(x => x.id === id)?.label || id} ${Math.round(w[id] * 100)}%`);
+  return [...parts.slice(0, 4), ...(a.styles || []).map(id => STYLES.find(x => x[0] === id)?.[1]).filter(Boolean)].join(", ");
+}
 const goalMode = t => PG.normalizeAnswers(t.programming || {}).priorityMode === "custom" ? "tracked" : "pursuit";
 const fmtLb = lb => `${Math.round(toDisplay(lb, unit()))} ${unit()}`;
 function fmtValue(b, v) {
@@ -95,7 +102,9 @@ function pickPanel(t, goal, level) {
   ${race ? raceField(goal, time) : ""}
   ${assessmentHtml(a)}
   ${customMode ? "" : `<p class="caption">Your program will focus on ${top.map(esc).join(", ")}. You keep your place in it.</p>`}
-  ${customMode ? `<button class="btn primary wide" data-act="goalTrack" data-id="${goal.id}" data-level="${level}">Track for benchmarks</button><p class="caption">Tracking only. Your own priorities set the program. <button class="btn link" data-act="goalPick" data-id="${goal.id}" data-level="${level}">Follow it</button></p>` : `<button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button>`}</section>`;
+  ${customMode ? `<p class="caption">Your program is rebuilt for it and will focus on ${top.map(esc).join(", ")}. Your own mix (${esc(mixText(answers))}) is saved, and you can go back to it in Build Your Program.</p>
+  <button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">Make this my goal</button>
+  <p class="caption">Or keep training by your own mix and only measure yourself against this goal. <button class="btn link" data-act="goalTrack" data-id="${goal.id}" data-level="${level}">Only track its benchmarks</button></p>` : `<button class="btn primary wide" data-act="goalPick" data-id="${goal.id}" data-level="${level}">${same ? "Keep this goal" : `Start this goal at level 1 (${esc(lvl.name)})`}</button>`}</section>`;
 }
 function browseHtml(t, current) {
   const nodes = pathNodes(), last = nodes[nodes.length - 1];
@@ -121,7 +130,7 @@ function customNote(t) {
   if (a.priorityMode !== "custom") return "";
   if (a.trackedGoal && GL.goalById(a.trackedGoal.id)) {
     const g = GL.goalById(a.trackedGoal.id);
-    return `<section class="card banner"><div><b>${I("grip")} Tracking ${esc(g.icon)} ${esc(g.name)} for benchmarks</b><small>Tracking only. Your own priorities set the program.</small></div><div class="row-end"><button class="btn" data-act="goalStopTrack">Stop tracking</button></div></section>`;
+    return `<section class="card banner"><div><b>${I("grip")} Tracking ${esc(g.icon)} ${esc(g.name)} for benchmarks</b><small>Tracking only: your program is not built for ${esc(g.name)}. It follows your own mix: ${esc(mixText(a))}.</small></div><div class="row-end"><button class="btn primary" data-act="goalPick" data-id="${g.id}" data-level="${a.trackedGoal.level}">Build my program for ${esc(g.name)}</button><button class="btn" data-act="goalStopTrack">Stop tracking</button></div></section>`;
   }
   const parked = a.parkedGoal && GL.goalById(a.parkedGoal.id);
   return `<section class="card banner"><div><b>${I("grip")} You set your own priorities</b><small>Track a goal below to see its benchmarks and levels.</small></div>${parked ? `<div class="row-end"><button class="btn primary" data-act="goalFollowParked">Follow ${esc(parked.name)}</button></div>` : ""}</section>`;
@@ -218,7 +227,7 @@ Object.assign(actions, {
     ui.goalBrowse = false; ui.goalPath = []; ui.goalLevel = null; ui.goalTime = undefined;
     syncBuilderDraft(t);
     persist(); saveAnswersToAccount(); ui.tab = "goals"; render();
-    note(`Tracking ${g.name} for benchmarks — your priorities still set the program.`);
+    note(`Tracking ${g.name} for benchmarks. Your own mix still sets the program.`);
     thinking(`Setting your goal: ${g.name}`, { steps: STEPS.goal });
   },
   goalStopTrack() {

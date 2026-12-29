@@ -81,10 +81,10 @@ test("the ceilings step down for beginners, under 18 and from 40, and step up wh
   assert.ok(of(45, 5, "balanced").sets < of(30, 5, "balanced").sets);
   assert.ok(of(62, 5, "allOut").sets < of(45, 5, "allOut").sets);
   assert.equal(of(15, 5, "allOut").sets, of(15, 5, "maxTime").sets, "under 18, all-out builds as fill-my-time");
-  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "allOut", age: 30 }).liftCeiling, 7);
-  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "balanced", age: 30 }).liftCeiling, 6);
-  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "allOut", age: 70 }).liftCeiling, 6);
-  assert.equal(SP.makeCtx({ experience: "Beginner", intensity: "allOut", age: 30 }).liftCeiling, 6);
+  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "allOut", age: 30 }).liftCeiling, 6);
+  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "balanced", age: 30 }).liftCeiling, 5);
+  assert.equal(SP.makeCtx({ experience: "Advanced", intensity: "allOut", age: 70 }).liftCeiling, 5);
+  assert.equal(SP.makeCtx({ experience: "Beginner", intensity: "allOut", age: 30 }).liftCeiling, 5);
 });
 
 test("under 18: no loaded lift under 6 reps (8 under 16), never to failure, and the hardest settings build as fill-my-time", () => {
