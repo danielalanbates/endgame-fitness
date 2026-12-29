@@ -47,6 +47,7 @@ export const basicOf = SimpleDB.basicOf;
 export const nutritionScoreDay = SimpleDB.nutritionScoreDay;
 export const entryFood = SimpleDB.entryFood;
 export const JUNK_POINTS = SimpleDB.JUNK_POINTS;
+export const BANNED_POINTS = SimpleDB.BANNED_POINTS, BANNED_CAP = SimpleDB.BANNED_CAP;
 
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
 export const RULE_PRESETS = PRESETS.map(p => ({ id: p.id, label: p.label, kind: p.kind }));
@@ -66,7 +67,7 @@ export const defaultNutritionSettings = () => ({
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
   mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false, planSubscribe: false,
-  presetIds: [], allergyTerms: "", bannedTerms: "", exceptions: "", mealRules: [], strictRules: true,
+  presetIds: [], allergyTerms: "", bannedTerms: "", bannedFoodIds: [], exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
   energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8, medicalDisclaimerDismissed: false,
@@ -83,13 +84,19 @@ function exceptionsOf(text) {
   return out;
 }
 export const rulesOf = s => ({ presets: s.presetIds || [], allergies: list(s.allergyTerms), bannedOther: list(s.bannedTerms), except: exceptionsOf(s.exceptions) });
+/** Foods the player banned by tapping Ban, as a set of ids. Custom foods keep their ids, so they stay banned. */
+export const bannedIdsOf = s => new Set((s?.bannedFoodIds || []).map(String).filter(Boolean));
 
-/** The one gate: returns { ok, blockedBy, unverified } for a food (or a name) against every rule that applies. */
+/** The one gate: returns { ok, blockedBy, unverified, bannedFood } for a food (or a name) against every rule that applies.
+ *  A food the player banned by id is blocked even when its name matches no banned word. Blocked foods stay loggable:
+ *  logging one counts as overate in the day score. */
 export function checkFood(food, settings, meal = null, date = null) {
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
   const item = typeof food === "string" ? { name: food } : food;
+  const bannedFood = !!item && bannedIdsOf(s).has(String(item.id || item.foodId || ""));
+  if (bannedFood) return { ok: false, blockedBy: "a food you banned", unverified: false, bannedFood: true };
   const r = ruleCheck(item, rulesOf(s), meal, activeMealRules(s.mealRules, date));
-  return { ok: !r.banned, blockedBy: r.banned ? describeReasons(r.reasons) : null, unverified: r.unverified };
+  return { ok: !r.banned, blockedBy: r.banned ? describeReasons(r.reasons) : null, unverified: r.unverified, bannedFood: false };
 }
 
 const words = SimpleDB.queryWords;
@@ -649,6 +656,7 @@ export function mergeFoodDiary(current, conv, { keepChanged = false } = {}) {
 export function migrateSettings(raw, imported = false) {
   const base = defaultNutritionSettings(), r = raw || {};
   const s = { ...base, ...r, manual: { ...base.manual, ...(r.manual || {}) }, trackers: { ...(r.trackers || base.trackers) } };
+  if (!Array.isArray(s.bannedFoodIds)) s.bannedFoodIds = [];
   if (r.pursue === undefined && (r.goal === "lose" || r.goal === "gain")) s.pursue = r.goal;
   if (r.targetMode === undefined && r.customKcal > 0 && !imported) { s.targetMode = "manual"; s.manual.kcal = r.customKcal; }
   delete s.goal; delete s.customKcal;

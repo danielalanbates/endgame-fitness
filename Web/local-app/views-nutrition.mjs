@@ -339,10 +339,12 @@ export function resolveFoodMeasure(food, { qty = 0, unit = "serving" } = {}) {
 const MACROS = [["kcal", "Calories", "Cal"], ["protein", "Protein g", "Pro"], ["fat", "Fat g", "Fat"], ["carbs", "Carbs g", "Carb"]];
 /** "Eggs, whole (1 large = 50 g)" without its serving note: the amount beside it already says that. */
 const plainName = name => String(name).replace(/ \([^)]*=[^)]*\)$/, "");
+/** Name of a banned food id for the Banned list: the catalog name, a custom food name, else the id. */
+const bannedName = id => { const d = state?.() || null; const f = d ? [...(d.customFoods || []), ...N.FOODS].find(x => String(x.id) === String(id)) : N.FOODS.find(x => String(x.id) === String(id)); return f ? plainName(f.name) : String(id); };
 const columns = s => (s?.tracking === "hidden" ? [] : s?.tracking === "simple" ? MACROS.slice(0, 2) : MACROS);
 const numCells = (v, s) => columns(s).map(([k]) => `<td class="n">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
 const tableHead = (first, s, amount = "Amount") => `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col">${first}</th><th scope="col" class="amt">${amount}</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
-const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span>${values?.junk || N.isJunkFood(N.entryFood(values)) ? ` <span class="nut-ds-badge ds-junk">Junk food</span>` : ""}<small>${amount}</small>${extra}</td><td class="amt">${amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`;
+const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => { const banned = !!values?.banned || (s && N.bannedIdsOf(s).has(String(values?.foodId || ""))); return `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span>${banned ? ` <span class="nut-ds-badge ds-junk">Banned</span>` : values?.junk || N.isJunkFood(N.entryFood(values)) ? ` <span class="nut-ds-badge ds-junk">Junk food</span>` : ""}<small>${amount}</small>${extra}</td><td class="amt">${amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`; };
 
 const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")} Swap</button>`;
 /** Today's food: one table for the whole day, a row group per meal, with meal subtotals, the day total and the target.
@@ -499,7 +501,7 @@ export function nutSheets(s) {
 /** The 0-100 score of one day's entries. An open day (`final: false`) loses points only for what cannot be undone. */
 function dayScore(d, entries, t, final) {
   const byId = new Map(allFoods(d).map(f => [String(f.id), f]));
-  return N.nutritionScoreDay(entries, t, id => byId.get(String(id)), { final });
+  return N.nutritionScoreDay(entries, t, id => byId.get(String(id)), { final, bannedIds: d.settings?.bannedFoodIds || [] });
 }
 const yesterday = () => engineDay(new Date(Date.now() - 864e5), ui.nutrition?.data.settings.dayStartHour || 0);
 /** The day's score in words: the number, what took points off, what is still to eat for a full score, and yesterday's final number. */
@@ -509,7 +511,8 @@ export function scoreText(d, t, entries) {
   const sc = dayScore(d, entries, t, false);
   const off = sc.deductions.map(x => `${x.points} off for ${x.reason}`).join(", ");
   const left = sc.toGo.slice(0, 3).map(x => (x.unit === "kcal" ? `${energy(x.amount, d.settings)} ${eu(d.settings)}` : `${x.amount} ${x.unit}`)).join(", ");
-  return { score: sc.score, lead: "Nutrition score so far", detail: `${off ? `${off}.` : "Nothing taken off."}${left ? ` Still to eat today for a full score: ${left}.` : ""}`, was };
+  const overate = sc.overate ? " Overate today: a banned food was logged or the day is over its calorie target." : "";
+  return { score: sc.score, lead: "Nutrition score so far", detail: `${off ? `${off}.` : "Nothing taken off."}${overate}${left ? ` Still to eat today for a full score: ${left}.` : ""}`, was };
 }
 function scoreLine(d, v, t, entries) {
   const x = scoreText(d, t, entries);
@@ -525,8 +528,10 @@ function todayCard(d, v, totals, entries) {
     return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${safetyOff ? "Numbers are off because of your health answers. You can still log what you eat." : "Numbers are hidden. You can still log what you eat."}</p></section>`;
   }
   if (!t) return `<section class="card nut-today"><h3>${I("plate")} Today</h3><p class="muted">${v?.missing?.length ? `Add your ${v.missing.join(", ")} to get daily targets.` : esc(v?.plan?.notes?.[0]?.text || "No calorie target right now. You can still log what you eat.")}</p>${scoreLine(d, v, null, entries)}</section>`;
+  const overate = dayScore(d, entries, t, false).overate;
   return `<section class="card nut-today"><h3>${I("plate")} Today${v.highDay ? ` <span class="chip">Higher day</span>` : ""}</h3>
   <div class="nut-hero-wrap">${nutRing(totals.kcal, t.kcal, s)}<div class="nut-macros">${bar("Protein (floor)", totals.protein, t.proteinG, "g", MACRO_COLORS.protein)}${s.tracking === "full" ? bar("Fat", totals.fat, t.fatG, "g", MACRO_COLORS.fat) + bar("Carbs", totals.carbs, t.carbsG, "g", MACRO_COLORS.carbs) : ""}</div></div>
+  ${overate ? `<p class="nut-miss">${I("warning")} Overate today: a food you banned was logged, or the day is over its calorie target.</p>` : ""}
   ${scoreLine(d, v, t, entries)}
   ${s.tracking === "full" && tr.fiber ? bar("Fiber", totals.fiber, t.fiberG, "g", MACRO_COLORS.fiber) : ""}${s.tracking === "full" ? Object.entries(LIMITS).map(([id, [label, field, cap, u]]) => tr[id] && !(id === "sodium" && v.safety?.allow?.sodiumCoaching === false) ? bar(`${label} (limit)`, totals[field], cap(t.kcal), u) : "").join("") : ""}${s.tracking === "full" && tr.alcohol ? `<p class="caption">Alcohol today: ${Math.round(totals.alcohol)} g</p>` : ""}${tr.water && t.waterMl ? `<p class="caption">${volume((d.daily?.[today()] || {}).waterMl || 0, s)} of ${volume(t.waterMl, s)} today. ${esc(waterWhy(waterContextFor(trainingContext().weekdays, v.kind, today())))}</p>` : ""}</section>`;
 }
@@ -567,6 +572,9 @@ function searchResults(d, s = d.settings, edMode = false) {
     const mergedNote = food.mergedCount > 1 ? ` · ${food.mergedCount} merged` : "";
     const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="Dataset source${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
     const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Made at a restaurant or bought at a store: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
+    const isBanned = check.bannedFood || N.bannedIdsOf(s).has(idKey);
+    const bannedTag = isBanned ? ` <span class="nut-ds-badge ds-junk" title="You banned this food: logging it counts as overate, ${N.BANNED_POINTS} points off for each serving">Banned</span>` : "";
+    const banBtn = isBanned ? `<button class="btn link sm" data-act="nutUnban" data-id="${esc(idKey)}" aria-label="Unban ${esc(food.name)}">Unban</button>` : `<button class="btn link sm" data-act="nutBan" data-id="${esc(idKey)}" aria-label="Ban ${esc(food.name)}">Ban</button>`;
     const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
     const portionOpts = opts.filter(o => o.value.startsWith("p:"));
     const qtyCtl = edMode
@@ -574,12 +582,12 @@ function searchResults(d, s = d.settings, edMode = false) {
       : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
     const logLabel = edMode ? (resolved.unitValue.startsWith("p:") ? resolved.label : "") : resolved.label;
     const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(logLabel)}" aria-label="Log ${logLabel ? esc(logLabel) + " of " : ""}${esc(food.name)}" title="Log ${logLabel ? esc(logLabel) : esc(food.name)}">${I("plus")}</button>`;
-    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag} ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
+    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}<div>${banBtn}</div></td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
   const blockedIntro = !hits.length && blocked.length ? `<p class="caption">No allowed matches under your dietary rules — ${blocked.length} matching ${blocked.length === 1 ? "food is" : "foods are"} blocked:</p>` : "";
   const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now. <button class="btn link sm" data-act="nutSearch">Retry</button></p>` : `<p class="caption">No food found. Add it as a custom food below.</p>`;
-  return `${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}</p>`).join("")}${emptyState}`;
+  return `${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}${check.bannedFood ? ` <button class="btn link sm" data-act="nutUnban" data-id="${esc(String(food.id))}">Unban</button>` : ""}</p>`).join("")}${emptyState}`;
 }
 
 export function nutritionView() {
@@ -871,6 +879,7 @@ const SHEET_BODY = {
     return `<fieldset class="field rules"><legend>Allergies</legend>${presets("allergen")}</fieldset>
     ${textField("Other allergies", "allergyTerms", s.allergyTerms, "kiwi, buckwheat")}
     ${textField("Foods you don't eat", "bannedTerms", s.bannedTerms, "canned tuna, olives")}
+    ${(s.bannedFoodIds || []).length ? `<fieldset class="field rules"><legend>Banned foods (${s.bannedFoodIds.length})</legend><p class="caption">You banned these by tapping Ban. Logging one counts as overate: ${N.BANNED_POINTS} points off for each serving.</p>${s.bannedFoodIds.map(id => `<p class="row-between"><span>${esc(bannedName(String(id)))}</span><button class="btn sm" data-act="nutUnban" data-id="${esc(String(id))}">Unban</button></p>`).join("")}</fieldset>` : ""}
     <p class="caption safety-note">${I("warning")} Always read the label. This checks food names, not ingredients or cross-contamination.</p>
     ${group("diet", "Diet, faith and medical", `${[["diet", "Diet"], ["faith", "Faith"], ["medical", "Medical"]].map(([kind, label]) => `<fieldset class="field rules"><legend>${label}</legend>${presets(kind)}</fieldset>`).join("")}`)}
     ${group("rules", "Rules for one meal", `
@@ -1049,7 +1058,7 @@ Object.assign(actions, {
       }));
       const combined = consolidateFoods([...own, ...simple]).slice(0, 25);
       ui.nutritionFound = combined;
-      ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food.name, s) }));
+      ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food, s) }));
       render();
     };
     if (!ui.nutritionQuery) { ui.nutritionLoading = false; ui.nutritionLoadFailed = false; return run(); }
@@ -1067,12 +1076,27 @@ Object.assign(actions, {
     ui.nutritionLoadFailed = false;
     run();
   },
+  nutBan(el) {
+    const d = state(), id = String(el.dataset.id || "");
+    if (!id) return;
+    const ids = new Set((d.settings.bannedFoodIds || []).map(String));
+    ids.add(id); d.settings.bannedFoodIds = [...ids];
+    ui.nutritionSearch = (ui.nutritionSearch || []).map(r => ({ food: r.food, check: N.checkFood(r.food, d.settings) }));
+    commit(); note("Banned. Logging it will count as overate."); render();
+  },
+  nutUnban(el) {
+    const d = state(), id = String(el.dataset.id || "");
+    d.settings.bannedFoodIds = (d.settings.bannedFoodIds || []).filter(x => String(x) !== id);
+    ui.nutritionSearch = (ui.nutritionSearch || []).map(r => ({ food: r.food, check: N.checkFood(r.food, d.settings) }));
+    commit(); note("Unbanned."); render();
+  },
   nutLog(el) {
     const d = state(), food = [...(ui.nutritionFound || []), ...allFoods(d)].find(f => String(f.id) === el.dataset.id);
     if (!food) return;
     const meal = val("nutMeal") || N.defaultMeal();
-    const check = N.checkFood(food.name, d.settings, meal, today());
-    if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
+    const check = N.checkFood(food, d.settings, meal, today());
+    if (!check.ok && check.bannedFood) { /* banned foods stay loggable: they count as overate */ }
+    else if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
     const over = ui.nutritionRowQty?.[String(food.id)];
     const fallback = resolveFoodMeasure(food, over || { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" });
     const grams = Number(el.dataset.g) || fallback.grams;
@@ -1080,7 +1104,7 @@ Object.assign(actions, {
     const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
-    (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}) });
+    (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(check.bannedFood ? { banned: true } : {}) });
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
@@ -1114,9 +1138,9 @@ Object.assign(actions, {
   nutLogSaved(el) {
     const d = state(), m = d.savedMeals[Number(el.dataset.i)], meal = val("nutMeal") || N.defaultMeal();
     if (!m) return;
-    const ok = m.items.filter(e => !d.settings.strictRules || N.checkFood(e.name, d.settings, meal, today()).ok);
+    const ok = m.items.filter(e => { const c = N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()); return !d.settings.strictRules || c.ok || c.bannedFood; });
     const v = dietToday(), before = dietEnd(d, v);
-    (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal })));
+    (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) })));
     commit(); note(`${m.name} logged to ${meal}${ok.length < m.items.length ? `; ${m.items.length - ok.length} blocked by your rules` : ""}.${setbackNote(d, v, before)}`); render();
   },
   nutDropSaved(el) { state().savedMeals.splice(Number(el.dataset.i), 1); commit(); render(); },

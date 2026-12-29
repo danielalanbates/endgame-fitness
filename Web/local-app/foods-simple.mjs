@@ -38,6 +38,7 @@ const BASICS = [
   ["pancakes", "Pancakes, homemade (plain)", 227, 6.4, 9.7, 28, 1, 5, 2.1, 440, "1 pancake", 40, ["pancakes", "pancake", "homemade pancakes", "waffle", "waffles", "french toast"]],
   ["banana", "Banana", 89, 1.1, 0.3, 23, 2.6, 12, 0.1, 1, "1 medium banana", 118, ["banana", "bananas"]],
   ["apple", "Apple", 52, 0.3, 0.2, 13.8, 2.4, 10.4, 0, 1, "1 medium apple", 182, ["apple", "apples"]],
+  ["pumpkin-pie", "Pumpkin pie, homemade", 240, 4, 10, 34, 2, 18, 4, 250, "1 slice", 120, ["pumpkin pie", "homemade pumpkin pie"]],
   ["orange", "Orange", 47, 0.9, 0.1, 11.8, 2.4, 9.4, 0, 0, "1 medium orange", 131, ["orange", "oranges", "clementine", "mandarin", "tangerine", "grapefruit"]],
   ["blueberries", "Blueberries", 57, 0.7, 0.3, 14.5, 2.4, 10, 0.1, 1, "1 cup", 148, ["blueberries", "blueberry"]],
   ["fruit", "Fruit, fresh (mixed)", 60, 0.8, 0.2, 15, 2, 11, 0, 1, "1 cup", 150, ["fruit", "fresh fruit", "fruit salad", "grapes", "strawberries", "strawberry", "watermelon", "pineapple", "mango", "peach", "pear", "berries", "raspberries", "melon", "cherries"]],
@@ -102,7 +103,8 @@ const TWINS = [
   ["cereal", "Cereal, sugary", 380, 5, 3, 87, 3, 38, 0.8, 480, "1 cup", 40, ["sugary cereal", "frosted flakes", "froot loops", "lucky charms", "cinnamon toast crunch", "cocoa puffs", "captain crunch", "reeses puffs", "honey nut cheerios", "fruity pebbles", "cereal"]],
   ["pancakes", "Pancakes with syrup, restaurant", 280, 5, 9, 45, 1, 20, 3.5, 500, "3 pancakes with syrup", 230, ["pancakes with syrup", "ihop", "dennys", "waffles with syrup", "waffle house", "french toast sticks", "mcgriddle", "hotcakes", "eggo", "pancakes"]],
   ["banana", "Banana bread", 326, 4.3, 10.5, 54.6, 1.1, 30, 2.2, 300, "1 slice", 60, ["banana bread", "banana muffin", "banana nut bread", "banana cake"]],
-  ["apple", "Apple pie", 300, 2.6, 14, 42, 2, 17, 7, 130, "1 slice", 120, ["apple pie", "mcdonalds apple pie", "apple fritter", "apple turnover", "caramel apple", "apple crisp", "pie", "pumpkin pie", "cherry pie"]],
+  ["apple", "Apple pie", 300, 2.6, 14, 42, 2, 17, 7, 130, "1 slice", 120, ["apple pie", "mcdonalds apple pie", "apple fritter", "apple turnover", "caramel apple", "apple crisp", "pie", "cherry pie"]],
+  ["pumpkin-pie", "Pumpkin pie, store-bought", 300, 3, 14, 42, 1.5, 24, 6, 300, "1 slice", 120, ["pumpkin pie", "store pumpkin pie", "costco pumpkin pie", "libbys pumpkin pie"]],
   ["orange", "Orange juice or juice drink, store-bought", 47, 0.5, 0.1, 11, 0.2, 9.5, 0, 5, "1 glass", 240, ["orange juice", "oj", "juice", "apple juice", "fruit juice", "lemonade", "sunny d", "fruit punch", "capri sun", "kool aid", "juice box", "cranberry juice", "grape juice"]],
   ["blueberries", "Muffin, store-bought (blueberry)", 377, 5, 17, 51, 1.3, 29, 3, 340, "1 muffin", 110, ["blueberry muffin", "muffin", "muffins", "bakery muffin", "costco muffin", "chocolate chip muffin", "store muffins"]],
   ["fruit", "Fruit snacks or sweetened dried fruit", 340, 3, 0.5, 81, 0, 52, 0, 90, "1 pouch", 25, ["fruit snacks", "gummies", "gummy bears", "welchs fruit snacks", "fruit roll up", "fruit by the foot", "fruit leather", "craisins", "dried cranberries", "dried mango"]],
@@ -236,33 +238,43 @@ export function partHit(food, q, phrases = foodPhrases(food)) {
 export const entryFood = (e, lookup) => (typeof lookup === "function" ? lookup(e?.foodId) : lookup?.get?.(e?.foodId)) || SIMPLE_BY_ID.get(e?.foodId) || BY_NAME.get(String(e?.name || "").toLowerCase()) || null;
 /** Points one junk-food serving costs, and the most junk food can cost in a day. */
 export const JUNK_POINTS = 8, JUNK_CAP = 40, MACRO_CAP = 45;
+/** Points one banned-food serving costs, and the most banned food can cost in a day. Banned is always overate. */
+export const BANNED_POINTS = 12, BANNED_CAP = 36;
 /**
  * The daily nutrition score, 0-100. A day starts at 100.
  *  - Junk food: 8 points a serving, up to 40. A serving is the food's labeled serving, or 100 g.
+ *  - Banned food: 12 points a serving, up to 36. Logging a food you banned counts as overate.
  *  - Targets: missing the day's protein, fat, carbs, calories, fiber or sugar limit costs up to 45 more.
- *  - Without targets only junk food and heavy sugar count.
- * While a day is still open (`final: false`) only what cannot be undone is scored: junk food and going over. What is
- * still short (protein, calories, fiber, a macro under its target) is returned in `toGo` and costs points once the day
- * is over. `lookup` resolves a food id to its food; an entry may also carry `junk: true` itself.
- * Returns { score, deductions: [{ points, reason, kind }], junkServings, toGo: [{ reason, amount, unit }] }.
+ *  - Without targets only junk food, banned food and heavy sugar count.
+ * While a day is still open (`final: false`) only what cannot be undone is scored: junk food, banned food and going
+ * over. What is still short (protein, calories, fiber, a macro under its target) is returned in `toGo` and costs
+ * points once the day is over. `lookup` resolves a food id to its food; an entry may also carry `junk: true` itself.
+ * `bannedIds` is the player's banned food ids (entries with a matching foodId count even without a lookup).
+ * Returns { score, deductions: [{ points, reason, kind }], junkServings, bannedServings, overate, toGo: [{ reason, amount, unit }] }.
+ * `overate` is true when a banned food was logged or the day is over its calorie target.
  */
-export function nutritionScoreDay(entries, targets, lookup, { final = true } = {}) {
+export function nutritionScoreDay(entries, targets, lookup, { final = true, bannedIds = [] } = {}) {
   const deductions = [], toGo = [];
   const servingGrams = f => {
     const p = f?.portions?.[0];
     const g = Number(p?.grams ?? (Array.isArray(p) ? p[1] : NaN));
     return g > 0 ? g : 100;
   };
-  let junkServings = 0;
+  const banned = new Set((bannedIds || []).map(String).filter(Boolean));
+  let junkServings = 0, bannedServings = 0;
   const totals = { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0, sugar: 0 };
   for (const e of entries || []) {
     const grams = Number(e?.grams) || 0;
     for (const k in totals) totals[k] += Number(e?.[k]) || 0;
     const food = entryFood(e, lookup);
-    if (e?.junk || isJunkFood(food)) junkServings += grams / servingGrams(food);
+    const isBanned = !!e?.banned || banned.has(String(e?.foodId || "")) || banned.has(String(food?.id || ""));
+    if (isBanned) bannedServings += grams / servingGrams(food);
+    else if (e?.junk || isJunkFood(food)) junkServings += grams / servingGrams(food);
   }
   junkServings = Math.round(junkServings * 10) / 10;
+  bannedServings = Math.round(bannedServings * 10) / 10;
   if (junkServings > 0) deductions.push({ points: Math.min(JUNK_CAP, Math.max(1, Math.round(junkServings * JUNK_POINTS))), kind: "junk", reason: `${junkServings} junk-food serving${junkServings === 1 ? "" : "s"}` });
+  if (bannedServings > 0) deductions.push({ points: Math.min(BANNED_CAP, Math.max(1, Math.round(bannedServings * BANNED_POINTS))), kind: "banned", reason: `${bannedServings} banned-food serving${bannedServings === 1 ? "" : "s"}` });
   const t = targets || {};
   const macro = [], short = (points, reason, amount, unit) => { if (final) macro.push({ points, reason, kind: "short" }); else toGo.push({ reason, amount: Math.round(amount), unit }); };
   if (t.kcal > 0) {
@@ -289,7 +301,8 @@ export function nutritionScoreDay(entries, targets, lookup, { final = true } = {
     macro.push({ points: Math.min(10, Math.round((totals.sugar - 60) / 6)), reason: "high sugar", kind: "over" });
   }
   const live = [...deductions, ...macro].filter(d => d.points > 0);
-  return { score: Math.max(0, Math.min(100, 100 - live.reduce((s, d) => s + d.points, 0))), deductions: live, junkServings, toGo };
+  const overate = bannedServings > 0 || live.some(d => d.kind === "over" && d.reason === "over calorie target");
+  return { score: Math.max(0, Math.min(100, 100 - live.reduce((s, d) => s + d.points, 0))), deductions: live, junkServings, bannedServings, overate, toGo };
 }
 
 /** Row layout for diet-food-search's generic table. Phrases keep their edges ("a|b|c") so a search reads them one at a time. */
