@@ -484,7 +484,7 @@ export function correctedQuery(query) {
 export const STAPLE_NAMES = {
   'yoghurt': 'yogurt', 'porridge': 'oatmeal', 'oat meal': 'oatmeal',
   'turkey mince': 'turkey', 'beef mince': 'ground beef',
-  'crisps': 'chips', 'biscuits': 'cookies', 'biscuit': 'cookies',
+  'crisps': 'chips',
   'carob powder': 'carob flour', 'cacao powder': 'cocoa powder', 'raw cacao powder': 'cocoa powder',
   'almond meal': 'flour almond', 'polenta': 'cornmeal',
   'garbanzo beans': 'chickpeas', 'garbanzos': 'chickpeas',
@@ -697,10 +697,10 @@ function genericCore(q, limit, strictOnly = false) {
     const bonus = bigNameBonus(big.foods[j][big.nameAt], big.words[j], q);
     s += bonus;
     if (!asked && big.words[j].some((w) => DRY_FORM.has(w))) s -= DRY_COST;
-    // 2: its whole name is the query, or it is an everyday food that holds every word whole ("peas" for "Green peas,
+    // 3: its whole name is the query; 2: an everyday food that holds every word whole ("peas" for "Green peas,
     // cooked"); 1: its name leads with the query ("Quinoa, puffed"); 0: the rest.
     const everyday = rank && q.every((w) => big.words[j].some((x) => sameWord(x, w)));
-    wide.push([s, j, bonus === 8 || everyday ? 2 : bonus > 0 ? 1 : 0]);
+    wide.push([s, j, bonus === 8 ? 3 : everyday ? 2 : bonus > 0 ? 1 : 0]);
   }
   for (const list of Object.values(tiers)) list.sort(byScore);
   wide.sort(byScore);
@@ -708,7 +708,7 @@ function genericCore(q, limit, strictOnly = false) {
   const whole = exact.length + lead.length + alias.length + qual.length;
   if (whole || wide.length) {
     const wideFood = ([, j]) => toBigFood(big.foods[j], big.fields);
-    const squarely = wide.filter((x) => x[2] === 2).slice(0, BIG_LEAD);
+    const squarely = [...wide.filter((x) => x[2] === 3), ...wide.filter((x) => x[2] === 2)].slice(0, BIG_LEAD);
     const led = wide.filter((x) => x[2] === 1).slice(0, BIG_LEAD);
     const placed = new Set([...squarely, ...led].map((x) => x[1]));
     const rest = wide.filter((x) => !placed.has(x[1])).slice(0, Math.max(0, limit - whole - placed.size));

@@ -655,6 +655,8 @@ export function dayPlan(program, dayIndex, week, { hold = null, short = null } =
       const half = Math.max(3, Math.round(avg / 2));
       return { name: `Warm-up: Practice Set of ${pm[1]} (1 easy set of ${half} reps)`, kind: "warmup", sets: 1, repMin: half, repMax: half, minutes: 1 };
     }
+    const drill = it.kind === "warmup" && bandDrill(it.name);
+    if (drill) return { name: it.name, kind: "warmup", sets: 1, repMin: drill.reps, repMax: drill.reps, minutes: it.minutes || 1, rir: 5, tracking: "weighted", baseName: drill.base, implement: "band" };
     const plan = planFor(PG.itemLine(it), "3x8-12");
     if (it.kind === "lift") { const imp = itemImplement(it, program); Object.assign(plan, { name: displayName(it.name, imp), baseName: it.name, implement: imp }); }
     if (it.kind === "lift") {
@@ -1006,6 +1008,7 @@ function intensifierSets(ex, program, pos, opts) {
     ...Array.from({ length: minis }, () => ({ reps: miniReps, weight: w, rir: 0, completed: false }))];
   return { sets: rows, note: `${first} reps, rest 20 seconds, then ${minis} short set${minis > 1 ? "s" : ""} of ${miniReps} with 20 seconds between.` };
 }
+const bandNote = rir => `A band tension to start with. Use a lighter band if you can't reach the reps, a heavier one if you have more than ${rir} rep${rir === 1 ? "" : "s"} left. Log the tension printed on the band you use.`;
 function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, weighins = null, bwMemory = null, unit = "lb", now = Date.now(), implement = null } = {}) {
   if (ex.kind === "metcon") return metconSets(ex);
   if (ex.protocol === "myo" || ex.protocol === "restpause") return intensifierSets(ex, program, pos, { sessions, profile, unit, now, implement });
@@ -1030,15 +1033,17 @@ function prescribeSetsRaw(ex, program, pos, { sessions = [], profile = null, wei
         const st = rows[0]; const e1 = st.weightLb > 0 && rx.targetRPE ? st.weightLb / Math.max(0.3, loadAt(1, st.reps, rx.targetRPE)) : 0;
         if (e1 > 0) rows = rows.map(r => ({ ...r, weightLb: roundToLoadable(loadAt(e1, r.reps, 10 - rir), unit, implement || "barbell") }));
       }
-      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || 0, rir, completed: false })), note: rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
+      // A band lift logged before tension was asked for has reps but no number: it starts from the estimate like a new one.
+      const tension = isBandLoaded(ex.baseName || ex.name, implement) && !rows.some(r => r.weightLb > 0) ? estimateLoad(ex.baseName || ex.name, profile, program.answers, reps, rir, unit, implement) : 0;
+      return { sets: rows.map(r => ({ reps: r.reps, weight: r.weightLb || tension || 0, rir, completed: false })), note: tension ? bandNote(rir) : rx.reason, ...(rx.wave ? { wave: rx.wave } : {}) };
     }
   }
   const base = ex.baseName || ex.name, seed = LOAD_SEEDS[base];
   const seeded = !seed || !implement || seed[2] === implement || (seed[2] === "barbell" && implement === "machine") ? seedLoad(base, profile, reps, rir, unit) : null; // a barbell seed doesn't fit a dumbbell choice
   if (seeded) return blank(seeded, "Starting weight from your 5-rep max.");
   const est = estimateLoad(base, profile, program?.answers, reps, rir, unit, implement);
+  if (est && isBandLoaded(base, implement)) return blank(est, bandNote(rir));
   if (est) return blank(est, "An estimate to start with. Adjust it after the first set.");
-  if (isBandLoaded(base, implement)) return blank(0, `Pick a band you could do ${rir} more rep${rir === 1 ? "" : "s"} with: lighter if you can't reach the reps, heavier if they feel easy. Log the band's tension if it's printed on it.`);
   if (isBoxSquatMove({ ...ex, baseName: base, implement })) return blank(0, `Use the box height to adjust depth. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   if (isBodyweightSquat({ ...ex, baseName: base, implement })) return blank(0, `Use the incline angle to adjust difficulty. Stop with about ${rir} rep${rir === 1 ? "" : "s"} left.`);
   if (isBodyweightMove(base, ex.tracking)) {
@@ -1127,6 +1132,50 @@ export function isBandLoaded(name, implement = null) {
   const cat = SP.CATALOG.find(m => m.name === n);
   return cat ? cat.gear.length > 0 && cat.gear.every(g => g === "band") : /\bband(s|ed)?\b/i.test(n);
 }
+/** A band move inside another line of the workout: "Warm-up: Band Pull-Aparts (15)", "Warm-up: Practice Set of Band Rows (...)", "Rehab: Band Row". */
+const BAND_LINE = /^(?:warm-?up|rehab)\s*:\s*(?:practice set of\s+)?/i;
+const NOT_A_BAND = /\b(?:it|iliotibial)[\s-]+band\b/i; // the IT band is a part of the leg
+/**
+ * True when a band is what this workout item is loaded with, so its number is the band's tension: a band lift, a band drill
+ * in a warm-up, the practice set of a band lift, a band rehab move, an exercise filed under bands in the library. A band that
+ * helps you up is not (its tension comes off your bodyweight: setup.mjs).
+ */
+export function bandIsLoad(e, equipment = null) {
+  const n = String(e?.baseName || e?.name || "").replace(BAND_LINE, "");
+  if (!n || /(^|[^a-z])assisted\b/i.test(n) || NOT_A_BAND.test(n)) return false;
+  if (e.implement) return e.implement === "band";
+  if (equipment) return equipment === "bands";
+  return /\bband(s|ed)?\b/i.test(n);
+}
+/** A band drill in a warm-up, with the reps its name asks for: "Warm-up: Band Pull-Aparts (15)" is 15 reps against a band. */
+export function bandDrill(name) {
+  const m = /^warm-?up\s*:\s*(band\b[^()]*?)\s*\((\d+)\b[^)]*\)\s*$/i.exec(String(name || ""));
+  return m && !/practice set|ramp-up/i.test(m[1]) ? { base: m[1].trim(), reps: Number(m[2]) } : null;
+}
+/** [movement, share of the bench press e1RM]. Tension a band move starts at; first match wins. The small joint drills come
+ *  first so "Band External Rotation" is never read as a press or a row. */
+const BAND_RULES = [
+  [/pull-?apart|rotation|ankle|turn-?out|side steps?|lateral walk|monster walk|clamshell|dislocat|pass-?through/, 0.07],
+  [/lateral raise|front raise|face pull|rear delt|reverse fl|pallof|\bfl(y|ye|yes|ies)\b|y-t-w/, 0.1],
+  [/curl|pushdown|push-down|tricep|extension|kickback/, 0.18],
+  [/pulldown|pull-down|\brows?\b/, 0.33],
+  [/good morning|pull-?through|hip thrust|glute bridge|abduction|adduction/, 0.3],
+  [/squat|deadlift|press|push-?up|chest|lunge/, 0.35],
+];
+const BAND_DEFAULT = 0.15, BAND_EASY = 0.6; // any other band move; a warm-up, a practice set or a rehab move against the same rule
+/**
+ * The band tension to start a move at, in lb, before the player has logged one (Daniel, 2026-12-29: "i need a weight for
+ * all band movements, even warmups"). Sized from the player's pressing strength, kept light for warm-ups and rehab, then
+ * brought to a band they ticked (the next one down, never above), or to 5 lb / 2.5 kg steps when none are ticked. Never 0.
+ */
+export function bandTension(name, profile, answers, { reps = 10, rir = 2, unit = "lb", easy = false } = {}) {
+  const n = String(name || "").replace(BAND_LINE, "").toLowerCase();
+  const frac = (BAND_RULES.find(r => r[0].test(n)) || [null, BAND_DEFAULT])[1];
+  const raw = loadAt(e1RM(fiveRMFor("bench", profile, answers), 5) * frac, Math.max(1, reps), 10 - Math.max(0, Math.min(5, rir ?? 2))) * (easy ? BAND_EASY : 1);
+  const owned = ownedList("band", answers);
+  if (owned?.length) return snapToOwned(Math.max(raw, 0.01), "band", answers, unit);
+  return roundToLoadable(Math.max(raw, 1), unit, "band");
+}
 /** True for exercises where your own bodyweight is the load (rows on straps, rings or a bar, push-ups, pull-ups...). A lift named "Weighted ..." is not. */
 export function isBodyweightMove(name, tracking = null) {
   if (/^weighted\b/i.test(String(name))) return false;
@@ -1141,8 +1190,9 @@ export function isBodyweightMove(name, tracking = null) {
 export function estimateLoad(name, profile, answers, reps = 8, rir = 2, unit = "lb", implement = null) {
   if (/^skill:/i.test(String(name))) return null; // skill drills are bodyweight practice (gymnastics.mjs)
   if (name === BOX_LIFT) { const back = estimateLoad(BACK_LIFT, profile, answers, reps, rir, unit, "barbell"); return back == null ? null : roundToLoadable(back * BOX_FACTOR, unit, "barbell"); }
+  if (isBandLoaded(name, implement)) return bandTension(name, profile, answers, { reps, rir, unit });
   const cat = SP.CATALOG.find(m => m.name === name);
-  if (cat && !cat.gear.some(g => WEIGHT_GEAR.has(g))) return null; // the catalog lists no gear that holds weight (straps, bar hang, bands, floor): nothing to load
+  if (cat && !cat.gear.some(g => WEIGHT_GEAR.has(g))) return null; // the catalog lists no gear that holds weight (straps, bar hang, floor): nothing to load
   const seed = LOAD_SEEDS[name];
   let anchor, frac, imp;
   if (seed) [anchor, frac, imp] = seed;

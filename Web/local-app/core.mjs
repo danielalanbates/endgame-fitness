@@ -209,6 +209,10 @@ export function noticeTone(text) {
 }
 /** The small mark at the start of a message: a tick, or a warning sign. */
 const noticeMark = tone => `<i class="notice-ic" aria-hidden="true">${icon(tone === "warn" ? "warning" : "check", { size: 14 })}</i>`;
+/** How long a message stays up: long enough to read. Five seconds at least, a third of a second more for each word past
+ *  the first eight, fourteen seconds at most. Anything that matters longer than that also stays on the page. */
+export const noticeMs = text => { const words = String(text || "").trim().split(/\s+/).filter(Boolean).length; return Math.min(14000, 5000 + Math.max(0, words - 8) * 330); };
+const noticeOff = el => { clearTimeout(noticeTimer); undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); delete el.dataset.act; };
 export function note(text) {
   const el = globalThis.document?.getElementById("notice");
   undoFn = null;
@@ -219,8 +223,9 @@ export function note(text) {
   if (msg) el.insertAdjacentHTML?.("afterbegin", noticeMark(tone));
   el.classList.toggle("warn", tone === "warn");
   el.classList.toggle("show", !!text);
+  if (el.dataset) { if (text) el.dataset.act = "noticeClose"; else delete el.dataset.act; } // a tap puts the message away
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { el.textContent = ""; el.classList.remove("show"); }, 5000);
+  noticeTimer = setTimeout(() => noticeOff(el), noticeMs(msg));
 }
 /**
  * A message with an Undo button (GUI idea 21, 8.15.0): deleting a set, removing or skipping an exercise can be taken back
@@ -235,6 +240,7 @@ export function noteUndo(text, undo) {
   el.replaceChildren(span, btn);
   el.insertAdjacentHTML?.("afterbegin", noticeMark("ok"));
   el.classList.remove("warn"); el.classList.add("show", "has-undo");
+  if (el.dataset) delete el.dataset.act; // only the Undo button acts here: a stray tap must not throw the undo away
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => { undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); }, 6000);
 }
@@ -274,6 +280,9 @@ Object.assign(actions, {
   },
 });
 actions.undoLast = () => { runUndo(); };
+actions.noticeClose = () => { const el = globalThis.document?.getElementById("notice"); if (el) noticeOff(el); };
+/** Open a page at its top: a workout that just started, a page just switched to. */
+export const toTop = () => { try { globalThis.document?.getElementById("content")?.scrollTo?.(0, 0); globalThis.window?.scrollTo?.(0, 0); } catch {} };
 let renderFn = () => {};
 const afterRenderHooks = [];
 export const setRender = fn => { renderFn = fn; };
@@ -341,7 +350,8 @@ export function makeExercise(nameOrPlan) {
   const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
   // Skill drills are bodyweight practice: reps plus an optional added weight, never a barbell estimate.
-  const tracking = plan.seconds != null ? "timed" : /^(Skill|Rehab):/.test(plan.name) ? "bodyweight" : inferTracking(plan.name, entry);
+  // A plan can say how it is logged (a band drill in a warm-up is reps against a band, not a timed block).
+  const tracking = plan.seconds != null ? "timed" : plan.tracking || (/^(Skill|Rehab):/.test(plan.name) ? "bodyweight" : inferTracking(plan.name, entry));
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     kind: plan.kind ?? null,

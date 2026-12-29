@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconizeHtml } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, syncPainLog, onAfterRender, noteUndo, bannerOff, bannerDismiss } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, syncPainLog, onAfterRender, noteUndo, bannerOff, bannerDismiss, toTop } from "./core.mjs";
 import * as SA from "./scroll-anchor.mjs"; // picking RPE keeps the row where it was on screen (scroll-anchor.mjs)
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -464,7 +464,7 @@ export function startScheduled(w) {
     }
     applyDay(t, { built: true }); // the day's one adjustment, then the ramp-up sets to the loads it left
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
-    if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
+    if (CKV.askAbout(w)) CKV.askBefore(); else { render(); toTop(); } // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps. Either way the workout opens at its top
     if (left.dropped.length) note(`Left out what you already did today: ${left.dropped.join(", ")}`);
   };
   if (t.active) {
@@ -595,7 +595,8 @@ function effortCell(s, ei, si, next, mini = false, rir = false, stretch = false,
 function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const last = X.lastPerformance(e.key, T().sessions, undefined, { repMin: e.targetRepMin, repMax: e.targetRepMax })?.sets || [];
   const timed = e.tracking === "timed", rated = EF.isRated(e), assisted = SU.isAssisted(e), isWarm = /^(warm-?up|skill:)/i.test(e.name);
-  const rehab = RH.isRehab(e.name), noLoad = rehab && !timed && !RH.usesWeight(e.name), shown = rehab ? e.name.slice(RH.PREFIX.length) : e.name; // rehab sets: reps or time, then Done
+  const bandResisted = !assisted && !timed && PM.bandIsLoad(e, e.exerciseID ? ui.libraryById.get(e.exerciseID)?.equipment : null); // bands as the load: the number is tension, not bar weight
+  const rehab = RH.isRehab(e.name), noLoad = rehab && !timed && !bandResisted && !RH.usesWeight(e.name), shown = rehab ? e.name.slice(RH.PREFIX.length) : e.name; // rehab sets: reps or time, then Done; a band move also logs its tension
   const stretch = rehab || e.kind === "mobility" || e.kind === "stability" || e.kind === "balance"; // stretches and holds finish with Done, never a rating — but pain still logs from below
   if (e.closed) {
     const n = e.sets.filter(x => x.completed).length;
@@ -628,7 +629,6 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint chip-assist">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
   const coachTone = note => /\b(pain|sore|headache|migraine|skipped today|clinician|stop)\b/i.test(note || "") ? "coach-pain" : /\b(adjusted|held working|eased|lighter|deload|heaviest|light day|strategic)\b/i.test(note || "") ? "coach-adj" : "coach-tip";
   const plates = !timed && !assisted && e.sets.at(-1)?.weight > 0 && onBarbell(e) ? plateHint(e.sets.at(-1).weight) : "";
-  const bandResisted = !assisted && e.implement === "band"; // bands as the load: the number is tension, not bar weight
   const tensionWord = `${u} tension`;
   // An angle column only where the angle changes the exercise: how steep the body is or how the bench is set (body-angle.mjs, 8.11.0).
   // A bodyweight move loaded with a weight lets the weight do that job, as since 7.93.8; bench work keeps its bench angle.
@@ -666,8 +666,17 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
       ${!condensed ? plates : ""}
       <div class="ex-foot"><button class="btn sm" data-act="addSet" data-ei="${ei}">+ Add Set</button><button class="btn sm pain-btn" data-act="logPain" data-ei="${ei}" aria-label="Log pain on ${esc(e.name)}">${I("bandage")} Log pain</button><button class="btn sm ex-done${e.sets.length > 0 && e.sets.every(s => s.completed) ? " ready" : ""}" data-act="foldEx" data-ei="${ei}" ${e.sets.length > 0 && e.sets.every(s => s.completed) ? "" : "disabled"} title="Fold this exercise away">Done</button>${condensed ? plates : ""}</div></section>`;
 }
+/** Every band move carries a tension: the one logged last time, else a light starting figure (program-model.mjs bandTension). Warm-ups, practice sets and rehab moves included. */
+function withTension(ex, sets) {
+  const t = T(), reps = ex.targetRepMin || sets.find(x => x.reps > 0)?.reps || 10, known = sets.find(x => x.weight > 0)?.weight;
+  const easy = ex.kind === "warmup" || ex.kind === "rehab" || /^(warm-?up|rehab)\s*:/i.test(ex.name);
+  const w = known || PM.bandTension(ex.baseName || ex.name, t.profile, t.customProgram?.answers || t.programming, { reps, rir: ex.targetRir ?? 2, unit: unit(), easy });
+  if (!known && !easy) ex.coachNote ||= "A band tension to start with. Adjust it after the first set and log the tension printed on the band you use.";
+  return sets.map(x => ({ ...x, weight: x.weight || w, reps: x.reps || reps }));
+}
 /** Fill empty weights with a best estimate from the profile (no history yet). Reps default to 8 with 2 in reserve. */
 function withEstimates(ex, sets) {
+  if (ex.tracking !== "timed" && !SU.isAssisted(ex) && PM.bandIsLoad(ex, ex.exerciseID ? ui.libraryById.get(ex.exerciseID)?.equipment : null)) return withTension(ex, sets);
   if (ex.tracking !== "weighted" || sets.some(x => x.weight > 0) || ["warmup", "mobility", "power", "stability", "rehab"].includes(ex.kind) || /^warm-?up/i.test(ex.name)) return sets;
   const t = T(), eq = ex.exerciseID ? ui.libraryById.get(ex.exerciseID)?.equipment : null;
   const imp = { barbell: "barbell", "e-z curl bar": "barbell", dumbbell: "dumbbell", kettlebells: "kettlebell", cable: "cable", machine: "machine", bands: "band", "body only": "bodyweight" }[eq] || null;

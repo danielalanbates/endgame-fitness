@@ -2,7 +2,7 @@
 // Program page and the Progress card.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
-import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, bannerOff, bannerDismiss } from "./core.mjs";
+import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, bannerOff, bannerDismiss, toTop } from "./core.mjs";
 import * as CK from "./checkins.mjs";
 
 /** Asked unless the player turned it off in Settings. */
@@ -15,11 +15,11 @@ export const askAbout = w => !(w && !Number.isInteger(w.dayIndex) && ["Recovery 
  * at the next workout start (checkins.mjs dayCheckin).
  */
 export function askBefore() {
-  if (!checkinsOn()) return render();
+  if (!checkinsOn()) { render(); return toTop(); }
   const today = CK.dayCheckin(T());
-  if (!today) return openSheet("preCheck", { d: {} });
+  if (!today) { openSheet("preCheck", { d: {} }); return toTop(); } // the workout behind the questions opens at its top
   if (today.pre) return usePre(today.pre, { reused: true });
-  render();
+  render(); toTop();
 }
 /** Put the answers on the open workout: a low readiness trims planned loads a little and asks for a rep in reserve.
  *  Conditions (7.65.0) alter the day by tier: mild trims further and caps intensity, moderate skips the hard work so
@@ -35,7 +35,9 @@ function usePre(pre, { reused = false } = {}) {
   // workout's feel, a skipped day) and the open lifts are prescribed again with it (views-train.mjs applyDay).
   const summary = actions.applyDay?.() || advice?.text || "";
   if (advice && advice.factor < 1) a.pre.trim = advice.factor;
-  persist(); render();
+  // What the check-in said stays at the top of the workout (activeNote): the pop-up is gone in seconds.
+  if (summary) a.preNote = summary; else delete a.preNote;
+  persist(); render(); toTop();
   if (advice && (advice.mode || advice.factor < 1 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) note(reused ? `Using your check-in from earlier today. ${summary}` : summary);
   else if (advice && !reused) note(summary || advice.text);
 }
@@ -112,14 +114,14 @@ Object.assign(actions, {
     render();
   },
   ckPreSkip() {
-    const t = T(); closeSheet();
+    const t = T(); closeSheet(); toTop();
     if (t) { t.dayCheckin = CK.rememberDay(null); persist(); } // skipped: asked again at the next workout until exercises are done (8.12.0)
   },
   ckPreSave() {
     const t = T(), pre = CK.normalizePre(ui.sheet?.d);
     closeSheet();
     t.dayCheckin = CK.rememberDay(pre); persist(); // later workouts today reuse these answers (or skip, when none were given)
-    usePre(pre);
+    usePre(pre); toTop();
   },
   ckPostSkip() { const a = T().active; if (a) a.postSkipped = true; closeSheet(); actions.finishWorkoutNow(); },
   ckPostSave() {
@@ -133,7 +135,11 @@ Object.assign(actions, {
 /** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
 export function activeNote(a) {
   // Workouts started before the day had one note keep their separate lines.
-  if (a?.dayNote != null) return a.dayNote ? `<p class="caption checkin-note" role="note">${I("compass")} ${esc(a.dayNote)}</p>` : "";
+  if (a?.dayNote != null) {
+    const text = a.dayNote || a.preNote || "";
+    if (!text || bannerOff(T(), "dayNote", `${a.id}:${text}`)) return "";
+    return `<div class="checkin-note" role="note">${I("compass")}<p>${esc(text)}</p>${bannerDismiss("dayNote", `${a.id}:${text}`, `<span class="sr-only">Dismiss</span>${I("close")}`, "x")}</div>`;
+  }
   const adv = a?.pre ? CK.adviceFor(a.pre) : null;
   return `${a?.away ? `<p class="caption checkin-note" role="note">${I("hand")} ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">${I("chat")} ${esc(a.feedback.text)}</p>` : ""}${a?.skipTrim?.text ? `<p class="caption checkin-note" role="note">${I("flame")} ${esc(a.skipTrim.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">${I("compass")} ${esc(adv.text)}</p>` : ""}`;
 }

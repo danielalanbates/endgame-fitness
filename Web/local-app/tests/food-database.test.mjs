@@ -125,6 +125,48 @@ test("order: the basics a query names, then the big table, then basics matched b
   }
 });
 
+test("a plain word finds the plain food: whole names lead, plurals match, a stem is not a prefix", () => {
+  withBig();
+  assert.equal(first("olives").name, "Olives", "the food named so leads the oil that holds the word");
+  assert.match(first("peanuts").name, /^Peanuts/, "peanuts before peanut butter");
+  assert.equal(first("nachos").name, "Nachos", "a word in another food's qualifier does not lead (processed cheese, nacho)");
+  assert.equal(first("egg").id, "eggs", "singular finds the plural basic, ahead of its fast-food twin");
+  assert.equal(first("eggs").id, "eggs");
+  assert.equal(first("blueberry").id, "blueberries", "berry and berries are one word");
+  assert.equal(first("strawberry").name, "Strawberries");
+  assert.match(first("roasted potatoes").name, /^Potato, roasted/, "potato and potatoes are one word");
+  assert.ok(names("peas", 8).every(n => /\bpeas?\b/i.test(n) || /vegetables/i.test(n)), `peas finds peas, not peach, pear or peanut: ${names("peas", 8).join(" | ")}`);
+  assert.ok(!names("frozen peas", 8).some(n => /peach/i.test(n)));
+  assert.match(first("bbq chicken").name, /barbecue chicken/i, "bbq reads as barbecue");
+  assert.equal(first("oreos").id, "cookies-junk", "a brand the basics know leads rows that only mention it");
+  assert.equal(first("lays").id, "popcorn-junk");
+  assert.match(first("quinoa").name, /^Quinoa/, "the food itself leads the basic it was once filed under");
+  assert.deepEqual(ids("fettuccine", 2).sort(), ["pasta", "pasta-junk"], "a word inside a longer phrase still answers when nothing else does");
+});
+
+test("the drink leads its powder, and a list of part matches is not led by a fast-food twin", () => {
+  withBig();
+  assert.ok(names("lemonade", 3).every(n => !/concentrate|powder/i.test(n)), `lemonade is the drink first: ${names("lemonade", 3).join(" | ")}`);
+  assert.ok(names("protein powder", 3).every(n => /powder/i.test(n)), "a powder asked for by name is not pushed down");
+  const part = S.searchFull("chicken tikka masala", 25);
+  assert.equal(part.partial, true);
+  assert.equal(part.foods[0].junk, false, `part matches start with a plain food: ${part.foods[0].name}`);
+});
+
+test("an unknown brand is not rewritten into another food; a slip of the keys still is", () => {
+  withBig();
+  for (const q of ["huel", "bang", "swerve", "zoodles", "nigiri", "barbacoa"]) {
+    const r = S.searchFull(q, 25);
+    assert.equal(r.corrected, null, `"${q}" is not read as another word`);
+  }
+  for (const [typed, read] of [["bananna", "banana"], ["brocoli", "broccoli"], ["chiken wings", "chicken wings"], ["mlik", "milk"], ["yogert", "yogurt"], ["avacado", "avocado"]]) {
+    assert.equal(S.searchFull(typed, 25).corrected, read, `"${typed}" reads as "${read}"`);
+  }
+  assert.equal(S.fixSpelling(["larabar"], new Map([["malabar", 3]])), null, "a slip keeps the first letter");
+  assert.equal(S.fixSpelling(["huel"], new Map([["heel", 3]])), null, "a four-letter word is only fixed when two letters are swapped");
+  assert.deepEqual(S.fixSpelling(["mlik"], new Map([["milk", 3]])), ["milk"]);
+});
+
 test("a query no food holds whole gives part matches, flagged, and a misspelling is said out loud", () => {
   withBig();
   const part = S.searchFull("bagel with cream cheese and lox", 25);

@@ -1803,3 +1803,14 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .nut-prompt .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nut-medical small { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
 .nut-medical a { color: var(--accent-text); }
+/* What today's check-in changed: it stays at the top of the open workout, with a way to put it away. */
+.checkin-note { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0 12px; padding: 10px 6px 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); color: var(--text); font-size: .92rem; line-height: 1.4; }
+.checkin-note > svg.ico { flex: none; margin-top: 2px; color: var(--muted); }
+.checkin-note > p { flex: 1; min-width: 0; margin: 0; }
+.checkin-note > .x { flex: none; margin: -8px -2px -8px 0; color: var(--muted); } .checkin-note > .x .ico { color: inherit; }
+p.checkin-note { padding-right: 12px; }
+/* A message can be tapped away before its time is up. */
+#notice.show { pointer-events: auto; cursor: pointer; }
+/* The page behind an open sheet stays where it is: a swipe that reaches the end of the sheet does not move it. */
+html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
+.sheet-wrap, .alert-wrap, .sheet, .alert { overscroll-behavior: contain; }

@@ -54,12 +54,27 @@ foods were left) and everyday searches such as "quinoa", "plant protein" and "hu
 
 `SEARCH_FOODS` is basics plus pantry; `SIMPLE_BY_ID` resolves both by id.
 
-**Order of results** (`genericCore` in `diet-food-search.mjs`), with the big table loaded:
+**Order of results** (`genericCore` and `basicTier` in `diet-food-search.mjs`), with the big table loaded:
 
-1. Basics and pantry foods the query names (the first two phrases of a food are its name).
-2. The first three matches of the big table.
-3. Basics matched only by an alias, and only when the whole query is that alias ("rum and coke" answers that phrase, not "coke").
-4. The rest of the big table.
+1. Basics and pantry foods the query names outright ("eggs" is "Eggs, whole"; "whole milk" is "Milk, whole").
+2. Big-table foods whose whole name is the query ("olives" is "Olives", ahead of olive oil), then its everyday foods that
+   hold every word ("peas" is "Green peas, cooked"). At most three.
+3. Basics whose name holds the words ("chicken" finds "Chicken breast, cooked").
+4. Up to three big-table foods whose name leads with the query ("Quinoa, puffed").
+5. Basics the whole query is another name for ("oreos", "kfc"), then basics that hold the words only in a qualifier
+   ("nacho" of "Cheese, processed (American, nacho)").
+6. The rest of the big table. A dry or undiluted form the query did not ask for (powder, concentrate, mix, dry) ranks
+   under the food as eaten.
+
+A basic that holds the words only inside a longer phrase ("fettuccine" of "fettuccine alfredo") answers when nothing else
+does. A junk twin still reads before its own basic unless the query is the basic's name (`junkFirst`); a list of part
+matches is left in its own order.
+
+**Words.** `sameWord` (`foods-simple.mjs`) treats singular and plural as one word, including -es and -y/-ies, and "bbq"
+as "barbecue". A typed word matches a name word it starts, or its singular or plural: "peas" does not find "peach".
+The spell-fixer (`fixSpelling`) only changes a word to one with the same first letter, and a four-letter word only when
+two letters were swapped; brand and dish words nobody should "fix" are listed in `EXTRA_WORDS`. A brand the tables lack
+finds nothing; it is never read as another food.
 
 A query no food holds whole returns part matches, each flagged `partial`; the page says so. A misspelling that was read
 another way comes back in `corrected`; the page says that too. The player's own foods always lead (`nutSearch` in
