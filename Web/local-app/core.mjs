@@ -212,7 +212,7 @@ const noticeMark = tone => `<i class="notice-ic" aria-hidden="true">${icon(tone 
 /** How long a message stays up: long enough to read. Five seconds at least, a third of a second more for each word past
  *  the first eight, fourteen seconds at most. Anything that matters longer than that also stays on the page. */
 export const noticeMs = text => { const words = String(text || "").trim().split(/\s+/).filter(Boolean).length; return Math.min(14000, 5000 + Math.max(0, words - 8) * 330); };
-const noticeOff = el => { clearTimeout(noticeTimer); undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); delete el.dataset.act; };
+const noticeOff = el => { clearTimeout(noticeTimer); undoFn = null; el.textContent = ""; el.classList.remove("show", "has-undo"); if (el.dataset) delete el.dataset.act; };
 export function note(text) {
   const el = globalThis.document?.getElementById("notice");
   undoFn = null;
