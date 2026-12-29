@@ -1228,6 +1228,8 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-table .food span { overflow-wrap: anywhere; }
 .nut-table tr.meal th, .nut-table tr.meal td { padding-top: 10px; font-weight: 800; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .nut-table tr.meal th { padding-left: 8px; }
+.meal-pick { background: none; border: 0; padding: 0; font: inherit; font-weight: inherit; color: inherit; cursor: pointer; text-align: left; }
+.meal-pick:active { opacity: 0.6; }
 .nut-table tr.empty td { color: var(--muted); font-size: .82rem; padding-left: 8px; }
 .nut-table .none { color: var(--muted); font-weight: 400; }
 .nut-table tfoot th, .nut-table tfoot td { padding-top: 8px; font-weight: 800; }
