@@ -275,6 +275,7 @@ export function toFood(row, fields) {
     dataset: tier.id, datasetLabel: tier.label,
     junk: fields.includes('junk') ? !!get('junk') : rawId.endsWith('-junk'),
     basicId: fields.includes('basicId') ? get('basicId') || null : rawId.endsWith('-junk') ? rawId.slice(0, -5) : null,
+    ...(fields.includes('pureFiber') && get('pureFiber') ? { pureFiber: true } : {}),
   };
 }
 

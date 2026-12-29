@@ -188,7 +188,7 @@ test("focus muscles train before other muscles' compounds; mini-sets match the r
   const p = PG.generateProgram(a);
   let saw = false;
   for (const d of p.days) {
-    const lifts = d.items.filter(i => i.kind === "lift" && !i.superset);
+    const lifts = SP.pairGroups(d.items.filter(i => i.kind === "lift")).flat();
     const curl = lifts.findIndex(i => /curl/i.test(i.name) && (i.muscles?.Biceps || 0) >= 1);
     const back = lifts.findIndex(i => (i.muscles?.Back || 0) >= 1 && SP.isCompound(i.pattern));
     if (curl >= 0 && back >= 0) { saw = true; assert.ok(curl < back, `${d.label}: curls before back compounds`); }

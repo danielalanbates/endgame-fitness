@@ -680,6 +680,14 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   }
   ess.sort((a, b) => a - b);
   pats = [...ess.map(i => pats[i]), ...pats.filter((_, i) => !ess.includes(i))];
+  // Called-out focus muscles keep their slots: their isolation patterns fill before other isolation,
+  // so a short day cuts something else instead of the very muscles the player asked to grow.
+  const focus = new Set(ctx.config?.focusAreas || []);
+  if (focus.size) {
+    const isoGroup = { biceps: "Biceps", triceps: "Triceps", calf: "Calves", lateral: "Shoulders", rearDelt: "Shoulders", chestIso: "Chest", quadIso: "Quads", hamIso: "Hamstrings", glute: "Glutes" };
+    const head = pats.slice(0, ess.length), tail = pats.slice(ess.length);
+    pats = [...head, ...tail.filter(p => focus.has(isoGroup[p])), ...tail.filter(p => !focus.has(isoGroup[p]))];
+  }
   let items = [];
   const present = new Set();
   pats.forEach((p, k) => {
@@ -695,8 +703,8 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
     const it = makeItem(m, sets, intensity, ctx);
     it.sets = Math.min(it.sets, topSets(it, ctx));
     it.essential = k < ess.length && region(m.pattern) != null;
-    if (over.length) it.over = over;
-    if (m.pattern !== p) it.standIn = true;
+    // A stand-in marker needs its reason beside it: a fallback with nothing picked over says nothing, so it carries no trail at all.
+    if (over.length) { it.over = over; if (m.pattern !== p) it.standIn = true; }
     items.push(it);
   });
   // A lift that was picked and then left out is no longer in the week: its joints get their days back (joints.mjs).

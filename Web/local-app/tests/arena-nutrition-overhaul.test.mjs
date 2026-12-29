@@ -89,7 +89,7 @@ test("meal planning is available to users who skipped or poorly filled out the q
   // 1. Skipped / poorly filled setup questionnaire (missing age, weight, height)
   setupPlayer({ age: 0, weight: 0, height: 0, assumed: ["age", "weight", "height"], diary: { health: null } });
   let html = V.nutritionView();
-  assert.match(html, /data-act="nutPlan"/, "Build today's plan button is shown even when profile stats are missing");
+  assert.match(html, /data-act="nutPlanGuide"/, "Build today's plan button is shown even when profile stats are missing");
   actions.nutPlan();
   assert.ok(ui.nutritionPlan.length >= 6, `starter meal structure built (${ui.nutritionPlan.length} items)`);
   html = V.nutritionView();
@@ -111,7 +111,7 @@ test("meal planning is available to users who skipped or poorly filled out the q
     },
   });
   assert.equal(V.dietToday().safety.mode, "edSafe");
-  assert.match(V.nutritionView(), /data-act="nutPlan"/, "meal structure button available in ED-safe mode");
+  assert.match(V.nutritionView(), /data-act="nutPlanGuide"/, "meal structure button available in ED-safe mode");
   actions.nutPlan();
   assert.ok(ui.nutritionPlan.length >= 6, "ED-safe mode builds a nourishing meal structure");
   const edHtml = V.nutritionView(), edTxt = text(edHtml);

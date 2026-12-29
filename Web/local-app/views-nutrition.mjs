@@ -519,7 +519,20 @@ function nutSwapSheet(sh) {
 export function nutSheets(s) {
   if (s?.name === "nutGoal") return nutGoalSheet();
   if (s?.name === "nutSwap") return nutSwapSheet(s);
+  if (s?.name === "nutPlanGuide") return nutPlanGuideSheet();
   return "";
+}
+/** Three questions before the plan is built: which meals, familiar foods first, eating style. The sheet writes nothing
+ *  until Build: planning stays a choice, and logging each row (or the whole day) stays a second choice after that. */
+function nutPlanGuideSheet() {
+  const d = state(), s = d.settings, meals = N.mealNames(s), logged = new Set((d.log[today()] || []).map(e => e.meal));
+  const hasHistory = Object.values(d.log || {}).some(rows => (rows || []).length);
+  return `<div class="sheet-wrap"><div class="sheet small form nut-sheet"><header><h2>Build today's plan</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  <p class="caption">Three quick choices, then your plan is built. Nothing is logged until you tap it.</p>
+  <div class="field"><span>Meals to fill in</span>${meals.map(m => `<label class="check"><input type="checkbox" name="pgMeal" value="${esc(m)}"${logged.has(m) ? "" : " checked"}${logged.has(m) ? " disabled" : ""}>${esc(m)}${logged.has(m) ? " (already logged)" : ""}</label>`).join("")}</div>
+  ${hasHistory ? `<label class="check"><input type="checkbox" name="pgFav" checked>Start from foods I already eat</label>` : ""}
+  <div class="field"><span>Eating style</span><div class="chips" role="radiogroup" aria-label="Eating style">${DIET_STYLES.map((x, i) => `<label class="chip${s.dietStyle === x.id ? " on" : ""}"><input type="radio" name="pgStyle" value="${esc(x.id)}"${s.dietStyle === x.id ? " checked" : ""}>${esc(x.label)}</label>`).join("")}</div></div>
+  <footer class="row-end"><button class="btn primary" data-act="nutPlanGuided">Build my plan</button></footer></div></div>`;
 }
 
 /** The 0-100 score of one day's entries. An open day (`final: false`) loses points only for what cannot be undone. */
@@ -674,7 +687,7 @@ export function nutritionView() {
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
   ${d.savedMeals.length ? `<div class="nut-saved"><h4>Saved meals</h4>${d.savedMeals.map((m, i) => `<span class="nut-chip"><button class="btn sm" data-act="nutLogSaved" data-i="${i}">${esc(m.name)}</button><button class="nut-act" data-act="nutDropSaved" data-i="${i}" aria-label="Delete saved meal ${esc(m.name)}">${I("close")}</button></span>`).join("")}</div>` : ""}</section>
   <section class="card nut-day"><h3>${I("plate")} Meals today</h3>${missLine(d, s, v)}${mealsTable(entries, targets, sEff, copyFrom, edMode)}</section>
-  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${planIntro}<button class="btn primary" data-act="nutPlan">Build today's plan</button>${plan.length ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets: planTargets, settings: sEff }) : null, { hideGrams: hideNums, foods: planFoods(d) })}${targets ? planGap(plan, entries, targets, sEff) : ""}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
+  <section class="card nut-plan"><h3>${I("calendar")} Meal plan</h3>${planIntro}<button class="btn primary" data-act="nutPlanGuide">Build today's plan</button>${plan.length ? `${planTable(plan, sEff, T().settings?.deepCoaching ? m => foodWhy(m, { rows: plan, targets: planTargets, settings: sEff }) : null, { hideGrams: hideNums, foods: planFoods(d) })}${targets ? planGap(plan, entries, targets, sEff) : ""}<div class="row-end"><button class="btn sm primary" data-act="nutLogDay">Log the whole day</button></div>` : ""}</section>
   </div></div>
   <p class="caption">${s.medicalDisclaimerDismissed ? "" : "Always read the label for allergies. "}Food values: USDA FoodData Central and Endgame's own table of everyday foods.</p></div>`;
 }
@@ -1036,6 +1049,22 @@ export const toCsv = rows => rows.map(r => r.map(csvCell).join(",")).join("\n");
 
 const dayOf = d => ((d.daily ||= {})[today()] ||= {});
 const rebuild = why => { ui.nutritionPlan = []; render(); thinking("Rebuilding your nutrition plan", { steps: [why, "Setting your targets", "Lining up your training weeks"] }); };
+/** Typing a quantity re-renders its row, which would drop the caret mid-word: focus and caret stay where the player typed. */
+const keepTyping = input => {
+  const start = typeof input.selectionStart === "number" ? input.selectionStart : null, end = typeof input.selectionEnd === "number" ? input.selectionEnd : start;
+  const change = input.getAttribute && input.getAttribute("data-change"), id = input.dataset?.id, name = input.name;
+  render();
+  const doc = globalThis.document;
+  if (!doc) return;
+  let el = null;
+  try {
+    if (change && id) el = doc.querySelector(`[data-change="${CSS.escape(change)}"][data-id="${CSS.escape(id)}"]`);
+    else if (name) el = doc.querySelector(`[name="${CSS.escape(name)}"]`);
+  } catch { el = null; }
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (start != null && el.setSelectionRange) { try { el.setSelectionRange(start, end ?? start); } catch { /* number inputs take focus only */ } }
+};
 
 Object.assign(actions, {
   nutOpen() { ui.tab = "nutrition"; render(); },
@@ -1074,7 +1103,14 @@ Object.assign(actions, {
     s.aims = list; aimsChanged();
   },
   nutGoalPick(el) {
-    state().settings.pursue = el.dataset.v || "auto";
+    const d = state(), v = el.dataset.v || "auto";
+    d.settings.pursue = v;
+    // An explicit cut, gain or recomposition beats the two-week maintenance measure: the player overrode it on purpose.
+    if ((v === "lose" || v === "gain" || v === "recomp") && dietToday()?.block?.kind === "baseline" && !d.settings.skipBaseline) {
+      d.settings.skipBaseline = true;
+    }
+    // ...and beats hand-typed maintenance targets: a clinician's numbers stay, yours follow the new goal.
+    if (v !== "auto" && d.settings.targetMode === "manual" && !d.settings.manualClinician) d.settings.targetMode = "auto";
     ui.nutritionPlan = [];
     commit(); closeSheet(); note("Nutrition goal updated.");
   },
@@ -1101,6 +1137,7 @@ Object.assign(actions, {
         dataset: f.dataset, datasetLabel: f.datasetLabel,
         mergedCount: f.mergedCount || 1, mergedSources: f.mergedSources || [f.datasetLabel],
         junk: !!f.junk, basicId: f.basicId || null, ...(f.partial ? { partial: true } : {}),
+        ...(f.pureFiber ? { pureFiber: true } : {}),
         fiber: 0, ...f.per100, portions: f.portions,
       }));
       const combined = consolidateFoods([...own, ...tables]).slice(0, 25);
@@ -1214,11 +1251,36 @@ Object.assign(actions, {
     d.customFoods.push({ id: "custom-" + Date.now(), name, kcal, protein, fat, carbs, fiber: 0, ...(serving > 0 ? { portions: [{ label: "1 serving", grams: serving }] } : {}) });
     commit(); note(`${name} added.`); render();
   },
+  /** Guided meal plan: which meals to fill, familiar foods first, eating style. Nothing is logged until the player taps it. */
+  nutPlanGuide() { openSheet("nutPlanGuide"); },
+  nutPlanBack() { openSheet("nutGoal"); },
+  nutPlanGuided() {
+    const d = state(), doc = globalThis.document;
+    const meals = doc ? [...doc.querySelectorAll('input[name="pgMeal"]:checked')].map(e => e.value) : null;
+    const fav = doc ? !!doc.querySelector('input[name="pgFav"]')?.checked : true;
+    const style = doc ? doc.querySelector('input[name="pgStyle"]:checked')?.value : null;
+    if (style) d.settings.dietStyle = style;
+    // Familiar foods first: the foods this player actually logs, most-logged first.
+    let preferIds = [];
+    if (fav) {
+      const count = {};
+      for (const rows of Object.values(d.log || {})) for (const e of rows || []) if (e.foodId) count[e.foodId] = (count[e.foodId] || 0) + 1;
+      preferIds = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id]) => id);
+    }
+    ui.planGuideChoices = { meals, preferIds };
+    commit(); closeSheet();
+    actions.nutPlan();
+  },
   nutPlan() {
     const d = state(), v = dietToday(), hideNums = numbersOff(d, v) || isEdSafe(v);
     const spec = N.resolveMealPlanTargets(hideNums ? null : goalsOf(v), d.settings);
-    ui.nutritionPlan = N.planDay(spec.targets, d.settings, planFoods(d), d.log[today()] || [], { structureOnly: hideNums || !spec.personalized });
-    if (!ui.nutritionPlan.length) {
+    const g = ui.planGuideChoices || {};
+    const opts = { structureOnly: hideNums || !spec.personalized };
+    if (g.meals) opts.onlyMeals = g.meals;
+    if (g.preferIds?.length) opts.preferIds = g.preferIds;
+    ui.nutritionPlan = N.planDay(spec.targets, d.settings, planFoods(d), d.log[today()] || [], opts);
+    if (!ui.nutritionPlan.length && (ui.planGuideChoices || {}).meals?.length === 0) note("No meals chosen: tick at least one meal to fill in.");
+    else if (!ui.nutritionPlan.length) {
       const b = N.planBlockers(d.settings, [...N.FOODS, ...d.customFoods]);
       note(b.blocked ? `No allowed foods to plan from: ${b.blocked} of ${b.total} foods blocked${b.top.length ? ` — biggest blockers: ${b.top.map(([t, c]) => `${t} (${c})`).join(", ")}` : ""}. Loosen a rule in Settings → Nutrition.` : "All meals for today are already logged, or loosen a food rule in Settings → Nutrition.");
     }
@@ -1388,12 +1450,12 @@ Object.assign(actions, {
 /** Display-only settings: changing these never rebuilds targets or the plan. */
 const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures", "medicalDisclaimerDismissed", "healthPromptDismissed", "clinicianPromptDismissed", "checkinSkipWeek"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-  /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
+    /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
   nutGrams(input) {
     ui.nutritionGrams = Math.max(0, Math.min(10000, Number(input.value) || 0));
     ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal;
     ui.nutritionRowQty = {};
-    render();
+    keepTyping(input);
   },
   /** The top unit selector: converts concrete units cleanly and refreshes every search result. */
   nutUnit(select) {
@@ -1404,7 +1466,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     if (converted != null) ui.nutritionGrams = converted;
     else if (next === "serving" || Number(ui.nutritionGrams) >= 50) ui.nutritionGrams = 0;
     ui.nutritionRowQty = {};
-    render();
+    keepTyping(select);
   },
   /** Per-row quantity edit inside search results. */
   nutRowAmt(input) {
@@ -1413,7 +1475,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const curRow = ui.nutritionRowQty?.[id] || (food ? resolveFoodMeasure(food, { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" }) : { unitValue: "g" });
     const qty = Math.max(0.1, Math.min(10000, Number(input.value) || 0));
     ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: curRow.unitValue || curRow.unit || "g" } };
-    render();
+    keepTyping(input);
   },
   /** Per-row unit selector inside search results: switches units cleanly without wildly scaling servings. */
   nutRowUnit(select) {
@@ -1425,7 +1487,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const converted = convertUnitAmount(prevQty, prev, next);
     const qty = converted != null ? converted : (next === "g" || next === "ml" ? 100 : 1);
     ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: next } };
-    render();
+    keepTyping(select);
   },
   nutSteps(input) { dayOf(state()).steps = Math.max(0, Number(input.value) || 0); commit(); },
   /** Every nutrition control saves itself on change: no save button. Keeps the open settings group open. */

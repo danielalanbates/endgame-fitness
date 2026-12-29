@@ -174,7 +174,9 @@ export function onSmartKey(e, doc = globalThis.document) {
   }
 
   const search = [...doc.querySelectorAll("input[data-results]")].find(i => doc.getElementById(i.dataset.results)?.contains(t));
-  if (search) { // on a result
+  // ...but not when typing in the row's own quantity box or unit picker: those live inside the results too, and
+  // stealing their keystrokes (Backspace included) is what kept kicking the player back to the search box.
+  if (search && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { // on a result
     const rows = resultButtons(doc, search.dataset.results), i = rows.indexOf(t);
     if (e.key === "ArrowDown") { rows[Math.min(rows.length - 1, i + 1)]?.focus(); return done(); }
     if (e.key === "ArrowUp") { (i > 0 ? rows[i - 1] : search).focus(); return done(); }
