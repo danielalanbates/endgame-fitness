@@ -612,12 +612,11 @@ function searchResults(d, s = d.settings, edMode = false) {
     const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Junk food: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
     const isBanned = check.bannedFood || N.bannedIdsOf(s).has(idKey);
     const bannedTag = isBanned ? ` <span class="nut-ds-badge ds-junk" title="You banned this food: logging it counts as overate, ${N.BANNED_POINTS} points off for each serving">Banned</span>` : "";
-    const banBtn = isBanned ? `<button class="btn link sm nut-row-ban" data-act="nutUnban" data-id="${esc(idKey)}" aria-label="Unban ${esc(food.name)}">Unban</button>` : `<button class="btn link sm nut-row-ban" data-act="nutBan" data-id="${esc(idKey)}" aria-label="Ban ${esc(food.name)}">Ban</button>`;
     const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
     const portionOpts = opts.filter(o => o.value.startsWith("p:"));
     const qtyCtl = edMode
-      ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${banBtn}</div>` : `<div class="nut-row-qty">${banBtn}</div>`)
-      : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}${banBtn}</div>`;
+      ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : `<div class="nut-row-qty"></div>`)
+      : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
     const logLabel = edMode ? (resolved.unitValue.startsWith("p:") ? resolved.label : "") : resolved.label;
     const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(logLabel)}" aria-label="Log ${logLabel ? esc(logLabel) + " of " : ""}${esc(food.name)}" title="Log ${logLabel ? esc(logLabel) : esc(food.name)}">${I("plus")}</button>`;
     return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
@@ -632,7 +631,7 @@ function searchResults(d, s = d.settings, edMode = false) {
   // The basics answer at once; the full list follows on a first search, and says so when it cannot load.
   const fullList = !hits.length && !blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading the full food list…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Only the everyday basics are showing: the full food list did not load. ${retry}</p>` : "";
   const emptyState = hits.length || blocked.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now, and the everyday basics have no "${asked}". ${retry}</p>` : `<p class="caption">No food matches "${asked}". Add it as your own food below.</p>`;
-  return `${readAs}${partOnly}${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${fullList}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}${check.bannedFood ? ` <button class="btn link sm" data-act="nutUnban" data-id="${esc(String(food.id))}">Unban</button>` : ""}</p>`).join("")}${emptyState}`;
+  return `${readAs}${partOnly}${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>` : ""}${fullList}${blockedIntro}${blocked.map(({ food, check }) => `<p class="caption blocked">${I("warning")} ${esc(food.name)}: blocked, ${esc(check.blockedBy)}${check.bannedFood ? " Change it in Settings → Nutrition." : ""}</p>`).join("")}${emptyState}`;
 }
 
 export function nutritionView() {
@@ -667,8 +666,6 @@ export function nutritionView() {
     : !planSpec.personalized
       ? `<p class="caption">Balanced everyday meal structure. Add your ${(v?.missing?.length ? v.missing : ["age", "height", "weight"]).join(", ")} any time to tailor portion sizes to your body.</p>`
       : "";
-  const topUnit = ui.nutritionUnit || "serving";
-  const topPlaceholder = topUnit === "serving" ? "1 serving" : (topUnit === "g" || topUnit === "ml" ? "100" : "1");
   const curTab = ui.tab || "nutrition";
   if (ui.nutTipVisit !== curTab) { ui.nutTipVisit = curTab; ui.nutTipIdx = (Number.isInteger(ui.nutTipIdx) ? ui.nutTipIdx + 1 : Math.floor(Math.random() * 100)); }
   const tip = pickNutritionTip(d, v, ui.nutTipIdx);
@@ -681,7 +678,7 @@ export function nutritionView() {
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken wings, oreos, turkey sandwich…">${edMode ? "" : `<span class="inline nut-top-qty"><input name="nutGrams" type="number" inputmode="decimal" value="${ui.nutritionGrams || ""}" min="0.1" max="10000" step="any" placeholder="${topPlaceholder}" data-change="nutGrams" aria-label="Amount. Leave empty for default"><select name="nutUnit" data-change="nutUnit" aria-label="Unit of measure">${NUT_UNITS.map(u => `<option value="${u.id}"${u.id === topUnit ? " selected" : ""}>${esc(u.label)}</option>`).join("")}</select></span>`}<select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken wings, oreos, turkey sandwich…"><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
   <div id="foodResults">${searchResults(d, sEff, edMode)}</div>
   <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
@@ -924,7 +921,7 @@ const SHEET_BODY = {
     return `<fieldset class="field rules"><legend>Allergies</legend>${presets("allergen")}</fieldset>
     ${textField("Other allergies", "allergyTerms", s.allergyTerms, "kiwi, buckwheat")}
     ${textField("Foods you don't eat", "bannedTerms", s.bannedTerms, "canned tuna, olives")}
-    ${(s.bannedFoodIds || []).length ? `<fieldset class="field rules"><legend>Banned foods (${s.bannedFoodIds.length})</legend><p class="caption">You banned these by tapping Ban. Logging one counts as overate: ${N.BANNED_POINTS} points off for each serving.</p>${s.bannedFoodIds.map(id => `<p class="row-between"><span>${esc(bannedName(String(id)))}</span><button class="btn sm" data-act="nutUnban" data-id="${esc(String(id))}">Unban</button></p>`).join("")}</fieldset>` : ""}
+    <fieldset class="field rules"><legend>Banned foods${(s.bannedFoodIds || []).length ? ` (${s.bannedFoodIds.length})` : ""}</legend><p class="caption">Foods that don't work with your body. Logging one counts as overate: ${N.BANNED_POINTS} points off for each serving.</p>${(s.bannedFoodIds || []).map(id => `<p class="row-between"><span>${esc(bannedName(String(id)))}</span><button class="btn sm" data-act="nutUnban" data-id="${esc(String(id))}">Unban</button></p>`).join("")}<span class="inline"><input name="nutBanQuery" value="${esc(ui.banQuery || "")}" placeholder="Food to avoid entirely" aria-label="Food to ban"><button class="btn sm" data-act="nutBanFind">Find</button></span>${(ui.banCandidates || []).map(f => `<p class="row-between"><span>${esc(f.name)}</span><button class="btn sm" data-act="nutBan" data-id="${esc(String(f.id))}">Ban</button></p>`).join("")}</fieldset>
     <p class="caption safety-note">${I("warning")} Always read the label. This checks food names, not ingredients or cross-contamination.</p>
     ${group("diet", "Diet, faith and medical", `${[["diet", "Diet"], ["faith", "Faith"], ["medical", "Medical"]].map(([kind, label]) => `<fieldset class="field rules"><legend>${label}</legend>${presets(kind)}</fieldset>`).join("")}`)}
     ${group("rules", "Rules for one meal", `
@@ -1160,6 +1157,21 @@ Object.assign(actions, {
     ui.nutritionLoading = false;
     ui.nutritionLoadFailed = false;
     run();
+  },
+  nutBanFind() {
+    const d = state(), q = val("nutBanQuery").trim();
+    ui.banQuery = q;
+    // The same universe the Nutrition search answers: the user's own foods plus the basics and the big table.
+    const banned = new Set((d.settings.bannedFoodIds || []).map(String));
+    const mine = q ? N.searchFoods(q, d.settings, d.customFoods).map(r => ({ id: r.food.id, name: r.food.name })) : [];
+    if (q) loadGeneric();
+    const generic = q ? searchFull(q, 12).foods.filter(f => !f.partial).map(f => ({ id: f.id, name: f.name })) : [];
+    const seen = new Set(), found = [];
+    for (const f of [...mine, ...generic]) if (!seen.has(String(f.id)) && !banned.has(String(f.id))) { seen.add(String(f.id)); found.push(f); }
+    ui.banCandidates = found.slice(0, 6);
+    if (!ui.banCandidates.length && q) note(`No food matches "${q.slice(0, 60)}".`);
+    else commit();
+    render();
   },
   nutBan(el) {
     const d = state(), id = String(el.dataset.id || "");
@@ -1450,24 +1462,6 @@ Object.assign(actions, {
 /** Display-only settings: changing these never rebuilds targets or the plan. */
 const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures", "medicalDisclaimerDismissed", "healthPromptDismissed", "clinicianPromptDismissed", "checkinSkipWeek"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
-    /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
-  nutGrams(input) {
-    ui.nutritionGrams = Math.max(0, Math.min(10000, Number(input.value) || 0));
-    ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal;
-    ui.nutritionRowQty = {};
-    keepTyping(input);
-  },
-  /** The top unit selector: converts concrete units cleanly and refreshes every search result. */
-  nutUnit(select) {
-    const prev = ui.nutritionUnit || "serving", next = select.value || "serving";
-    ui.nutritionUnit = next;
-    ui.nutritionMeal = val("nutMeal") || ui.nutritionMeal;
-    const converted = convertUnitAmount(ui.nutritionGrams, prev, next);
-    if (converted != null) ui.nutritionGrams = converted;
-    else if (next === "serving" || Number(ui.nutritionGrams) >= 50) ui.nutritionGrams = 0;
-    ui.nutritionRowQty = {};
-    keepTyping(select);
-  },
   /** Per-row quantity edit inside search results. */
   nutRowAmt(input) {
     const id = input.dataset.id; if (!id) return;

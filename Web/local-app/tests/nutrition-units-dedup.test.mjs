@@ -110,15 +110,19 @@ test("food unit options and conversions cover top and per-row units accurately",
   assert.equal(convertUnitAmount(2, "serving", "oz"), null);
 });
 
-test("views-nutrition renders top unit selector, single per-row unit picker, and dataset badge", () => {
+test("views-nutrition renders no top serving box, one unit picker per row, and dataset badge", () => {
   const v = src("views-nutrition.mjs");
-  assert.match(v, /name="nutUnit" data-change="nutUnit"/);
+  assert.doesNotMatch(v, /name="nutGrams"|name="nutUnit"|nut-top-qty/, "the serving box beside search is gone: each row carries its own");
   assert.match(v, /class="nut-row-qty"/);
   assert.match(v, /data-change="nutRowAmt"/);
   assert.match(v, /data-change="nutRowUnit"/);
   assert.match(v, /nut-ds-badge/);
   assert.match(v, /consolidateFoods\(\[\.\.\.own, \.\.\.tables\]\)/, "the player's own foods merge with the basics and the big table");
   assert.doesNotMatch(v, /nut-table">\$\{tableHead\("Search result"/, "search results use a dedicated single-control row layout");
+  assert.doesNotMatch(v, /nut-row-ban/, "no Ban/Unban buttons on search rows: banning lives in Settings");
+  assert.doesNotMatch(v, /blocked, \$\{esc\(check\.blockedBy\)\}\$\{check\.bannedFood \? ` <button/, "blocked lines point at Settings instead of an inline Unban");
+  assert.match(v, /data-act="nutBanFind"/, "banning starts from Settings: find the food there");
+  assert.match(v, /name="nutBanQuery"/, "Settings has a food-to-ban finder");
   assert.match(v, /Loading food database/);
   assert.match(v, /Could not load the food database/);
   assert.match(v, /Food values: USDA FoodData Central and Endgame's own table of everyday foods\./, "the page says where its food values come from");

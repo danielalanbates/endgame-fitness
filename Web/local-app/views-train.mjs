@@ -1132,8 +1132,10 @@ Object.assign(actions, {
   deleteSet(el) {
     const [a, e] = exSet(el), ei = Number(el.dataset.ei), before = structuredClone(e);
     CAL.dropPlannedSet(e, Number(el.dataset.si)); e.edited = true; // taking a set off re-plans the lift (calendar.mjs): it is not owed later
+    // The last set is gone: the exercise is done, so the card folds away instead of lingering half-empty.
+    if (!e.sets.length) e.closed = true;
     persist(); render();
-    noteUndo("Set deleted.", () => putBack(a, ei, before, true));
+    noteUndo(e.sets.length ? "Set deleted." : "Exercise done.", () => putBack(a, ei, before, true));
     autoFinishCheck();
   },
   addSet(el) {
