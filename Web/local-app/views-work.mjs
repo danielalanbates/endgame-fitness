@@ -50,7 +50,7 @@ function tick() {
   if (!hit) { a.workTimer = null; stopClock(); persist(); return render(); } // the exercise was removed, or the workout ended
   if (w.spec.sets.length && w.spec.sets.every(i => !hit.e.sets[i] || hit.e.sets[i].completed)) { a.workTimer = null; stopClock(); persist(); return render(); } // ticked by hand
   const plan = WT.buildPlan(w.spec), ms = Math.min(clockMs(w), plan.totalMs), over = ms >= plan.totalMs;
-  let cues = WT.cuesBetween(plan, w.lastMs, ms);
+  let cues = WT.cuesBetween(plan, w.lastMs, ms, hit.e?.movements?.map(m => m.name).filter(Boolean) || []);
   if (ms - w.lastMs > 2000) cues = cues.filter(c => ms - c.at <= 1500); // the phone slept: only beeps that are still fresh
   w.lastMs = ms;
   if (cues.length) ring(cues[cues.length - 1].cue);

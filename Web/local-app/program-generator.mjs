@@ -178,7 +178,7 @@ export const GEAR_ITEMS = [
   ["bench", "Adjustable bench", "🪑", "Free weights"], ["rack", "Squat rack / power cage", "🏗️", "Free weights"], ["landmine", "Landmine", "📐", "Free weights"],
   ["cable", "Cable machine", "🔗", "Machines & stations"], ["machine", "Machines (leg press, chest press, belt squat, trap bar…)", "⚙️", "Machines & stations"],
   ["pullupBar", "Pull-up bar / dip station", "🧗", "Machines & stations"], ["suspension", "Suspension trainer (TRX, rings)", "🪢", "Machines & stations"], ["sled", "Sled", "🛷", "Machines & stations"],
-  ["band", "Resistance bands", "➰", "Balls & small gear"], ["medicineBall", "Medicine ball", "🏐", "Balls & small gear"], ["slamBall", "Slam ball", "⚫", "Balls & small gear"],
+  ["bandHandle", "Resistance bands (with handles)", "➰", "Balls & small gear"], ["bandLoop", "Loop bands (pull-up assist)", "⭕", "Balls & small gear"], ["medicineBall", "Medicine ball", "🏐", "Balls & small gear"], ["slamBall", "Slam ball", "⚫", "Balls & small gear"],
   ["stabilityBall", "Stability ball", "🔵", "Balls & small gear"], ["abWheel", "Ab wheel", "🛞", "Balls & small gear"], ["plyoBox", "Plyo box / step", "📦", "Balls & small gear"],
   ["gripTrainer", "Squeeze grips / grip trainer", "✊", "Balls & small gear"], ["foamRoller", "Foam roller", "🧻", "Balls & small gear"], ["jumpRope", "Jump rope", "🪢", "Balls & small gear"],
   ["treadmill", "Treadmill", "🏃", "Cardio machines"], ["bike", "Exercise bike", "🚴", "Cardio machines"], ["rower", "Rowing machine", "🚣", "Cardio machines"],
@@ -209,7 +209,9 @@ export const defaultWeights = (gear, unit = "lb", equipment = "Full Gym") => {
 export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 /** The ticked equipment. Lists saved before the bench and rack counted never had them ticked by a quick setup, so they are taken as there. */
 export function gearList(a) {
-  const own = [...new Set((Array.isArray(a?.gear) ? a.gear : []).filter(g => GEAR_IDS.includes(g)))];
+  const ticked = Array.isArray(a?.gear) ? a.gear : [];
+  const expanded = ticked.includes("band") && !ticked.includes("bandHandle") && !ticked.includes("bandLoop") ? [...ticked, "bandHandle", "bandLoop"] : ticked;
+  const own = [...new Set(expanded.filter(g => GEAR_IDS.includes(g)))];
   if (!own.length || a.gearExact) return own;
   const add = own.includes("barbell") ? ["bench", "rack"] : own.includes("dumbbell") && a.equipment !== "Minimal" ? ["bench"] : [];
   return GEAR_IDS.filter(g => own.includes(g) || add.includes(g));
@@ -756,7 +758,7 @@ function plannerConfig(a, w, extra = {}) {
     // Joint care: longevity ranked in the top 3, age 55+, or any injury → tighter weekly repeat limits (joints.mjs).
     romAreas: ROM_AREAS.map(([id]) => id).filter(id => a.rom?.[id] === "fail"),
     jointCare: (a.priorityPercents ? w.longevity >= 0.14 : a.priorities.indexOf("longevity") <= 2) || a.age >= 55 || a.injuries.length > 0,
-    strengthFirst: a.priorities[0] === "strength", ...goalConfig(a), ...extra }; // 0.14: longevity ranked #3 counts
+    strengthFirst: a.priorities[0] === "strength", focusAreas: [...(a.focusAreas || [])], ...goalConfig(a), ...extra }; // 0.14: longevity ranked #3 counts
 }
 /**
  * Metcon finishers and mains (kind "metcon"): hard conditioning with bodyweight staples, scored against
@@ -885,6 +887,17 @@ function intensifyAccessories(program, a) {
     Object.assign(t, kind === "myo"
       ? { protocol: "myo", activation: hi, miniSets: minis, miniReps: hi >= 10 ? 5 : 3 }
       : { protocol: "restpause", activation: hi, miniSets: minis, miniReps: Math.max(3, Math.round(hi / 2)) });
+  }
+}
+/** Mini-sets never outnumber the rows: one row is the activation set, the rest are the minis. The time
+ *  fit trims sets after intensifyAccessories counts them, so recount here (the plan preview, the workout rows
+ *  and the set note all read the same numbers). */
+export function normalizeIntensifiers(program) {
+  for (const d of program?.days || []) for (const it of d.items || []) {
+    if ((it.protocol !== "myo" && it.protocol !== "restpause") || it.kind !== "lift") continue;
+    const cap = it.protocol === "restpause" ? 2 : 3, minis = Math.max(1, Math.min(cap, (it.sets || 3) - 1));
+    it.miniSets = minis;
+    if (it.protocol === "restpause") it.miniReps = Math.max(3, Math.round((it.activation ?? 10) / 2));
   }
 }
 /** Muscle-first days with three free isolation moves group the last three into a giant set (shared superset
@@ -1185,6 +1198,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   for (const d of program.days) fit(d);
   consolidate(program); // the time fit may have left a lift on one set
   for (const d of program.days) if (SP.settlePairs(d.items)) fit(d); // a lift that lost its partner rests in full again, which takes minutes
+  normalizeIntensifiers(program); // the time fit may have trimmed a set after the mini-sets were counted: the note must match the rows
   program.meso = buildMesocycle(a, w);
   // With one or two sets of everything there are no sets to halve: the lighter week is lighter weights, and it says so.
   const setsIn = list => list.reduce((n, d) => n + d.items.reduce((m, it) => m + (it.kind === "lift" ? it.sets : 0), 0), 0), rest = program.meso.phases.find(p => p.name === "Deload");
@@ -1261,7 +1275,11 @@ function auditView(program) {
  * a warm-up that builds up to a lift the session really has.
  */
 export function tidyDays(days, ctx) {
-  const PREP = /^((?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) )(.+?)( \(.*)?$/, rank = it => (["core", "carry"].includes(it.pattern) ? 2 : SP.isCompound(it.pattern) ? 0 : 1);
+  // A called-out focus muscle trains first, while it is fresh (priority principle); otherwise big lifts before
+  // small ones. Core and carries still close the day.
+  const focus = new Set(Array.isArray(ctx?.config?.focusAreas) ? ctx.config.focusAreas : []);
+  const hitsFocus = it => Object.entries(it.muscles || {}).some(([g, v]) => (v || 0) >= 1 && focus.has(g)); // a primary mover, not an assist
+  const PREP = /^((?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) )(.+?)( \(.*)?$/, rank = it => (["core", "carry"].includes(it.pattern) ? 3 : hitsFocus(it) ? 0 : SP.isCompound(it.pattern) ? 1 : 2);
   for (const d of days) {
     const at = d.items.map((it, i) => (it.kind === "lift" && !it.superset ? i : -1)).filter(i => i >= 0), sorted = at.map(i => d.items[i]).sort((a, b) => rank(a) - rank(b));
     at.forEach((i, k) => { d.items[i] = sorted[k]; });

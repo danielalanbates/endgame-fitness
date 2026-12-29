@@ -169,7 +169,7 @@ export const LEGACY = {
   "\u{1F3DF}":"trophy", "\u{1F30A}":"wave", "\u{1F6F6}":"row", "\u{1F93C}":"versus", "\u{1F97E}":"mountain", "\u{1F392}":"walk", "\u{1F3D4}":"mountain",
   "\u{26F7}":"ski", "\u{1F3C4}":"wave", "\u{1FA91}":"bench", "\u{1F9D3}":"person", "\u{1F692}":"shield", "\u{1F693}":"shield", "\u{1FA96}":"shield",
   "\u{1F343}":"leaf", "\u{1F407}":"bolt", "\u{1F422}":"shield", "\u{1F43E}":"paw", "\u{1F514}":"kettlebell", "\u{1F3D7}":"rack", "\u{1F4D0}":"barbell",
-  "\u{1F517}":"chain", "\u{1F6F7}":"box", "\u{27B0}":"band", "\u{26AB}":"ball", "\u{1F535}":"ball", "\u{1F6DE}":"wheel", "\u{1F4E6}":"box",
+  "\u{1F517}":"chain", "\u{1F6F7}":"box", "\u{27B0}":"band", "\u{2B55}":"band", "\u{26AB}":"ball", "\u{1F535}":"ball", "\u{1F6DE}":"wheel", "\u{1F4E6}":"box",
   "\u{270A}":"hand", "\u{1F9FB}":"rest", "\u{1F300}":"repeat", "\u{1FA9C}":"stairs", "\u{1FAC0}":"heart", "\u{1FAA2}":"rope", "\u{1F9F1}":"bars",
   "\u{1F9B5}":"leg", "\u{1FA79}":"bandage", "\u{1F9E3}":"shield", "\u{1F9BA}":"shield", "\u{1F9B6}":"walk", "\u{1F64B}":"hand", "\u{1F9C2}":"hand",
   "\u{1F45F}":"shoe", "\u{1F9FD}":"rest", "\u{1F62E}":"battery1", "\u{1F912}":"medical", "\u{1F975}":"flame", "\u{1F9F3}":"luggage",

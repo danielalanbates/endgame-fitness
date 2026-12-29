@@ -33,20 +33,21 @@ test("iPhone and iPad are told apart from a Mac", () => {
   assert.equal(NV.isIOS({ userAgent: "Mozilla/5.0 (Linux; Android 15) Chrome/131 Mobile" }), false);
 });
 
-test("timer alerts: the wording says when the rest ends and what comes next", () => {
-  const endsAt = new Date(2026, 11, 18, 19, 32, 15).getTime();
-  const t = NV.alertText({ endsAt, title: "Rest", done: "Rest over: set 3 of 4" }, "en-US");
-  assert.match(t.running.title, /^Rest ends at 7:32:15/);
+test("timer alerts: one heads-up at 10 seconds left, never a 'timer running' note", () => {
+  const t = NV.alertText({ title: "Rest", done: "Rest over: set 3 of 4" });
+  assert.equal(t.tenLeft.title, "Rest: 10 seconds left");
+  assert.ok(!("running" in t), "no running note");
   assert.equal(t.over.title, "Rest over: set 3 of 4");
   assert.match(t.over.body, /back to your workout/);
-  assert.equal(NV.alertText({ endsAt }).over.title, "Rest is over. Next set.", "a sensible default");
+  assert.equal(NV.alertText({}).over.title, "Rest is over. Next set.", "a sensible default");
 });
 
-test("timer alerts: no 'ends at' note for a rest that is about to end; an ended timer rings nothing", () => {
-  assert.deepEqual(NV.alertPlan(10_000 + 60_000, 10_000), { showRunning: true, ringInMs: 60_000, expired: false });
-  assert.deepEqual(NV.alertPlan(10_000 + 2_000, 10_000), { showRunning: false, ringInMs: 2_000, expired: false });
+test("timer alerts: notify 10 s before the end, at the end when 10 s or less are left, never for an ended timer", () => {
+  assert.deepEqual(NV.alertPlan(10_000 + 60_000, 10_000), { notifyInMs: 50_000, atEnd: false, expired: false });
+  assert.deepEqual(NV.alertPlan(10_000 + 10_000, 10_000), { notifyInMs: 0, atEnd: true, expired: false });
+  assert.deepEqual(NV.alertPlan(10_000 + 2_000, 10_000), { notifyInMs: 0, atEnd: true, expired: false });
   assert.equal(NV.alertPlan(5_000, 10_000).expired, true);
-  assert.equal(NV.alertPlan(5_000, 10_000).ringInMs, 0);
+  assert.equal(NV.alertPlan(5_000, 10_000).notifyInMs, 0);
 });
 
 test("timer alerts need the switch and the phone's permission; scheduling and cancelling keep one alert per timer", () => {

@@ -247,8 +247,8 @@ function ownedBandsInLb(answers, unit = "lb") {
 
 function hasBandGear(answers, gear) {
   if (ownedBandsInLb(answers).length) return true;
-  if (Array.isArray(gear) && gear.includes("band")) return true;
-  if (Array.isArray(answers?.gear) && answers.gear.includes("band")) return true;
+  if (Array.isArray(gear) && (gear.includes("bandLoop") || gear.includes("band"))) return true;
+  if (Array.isArray(answers?.gear) && (answers.gear.includes("bandLoop") || answers.gear.includes("band"))) return true;
   return answers?.equipment === "Home Gym" || answers?.equipment === "Minimal";
 }
 

@@ -148,9 +148,10 @@ test("the drink leads its powder, and a list of part matches is not led by a fas
   withBig();
   assert.ok(names("lemonade", 3).every(n => !/concentrate|powder/i.test(n)), `lemonade is the drink first: ${names("lemonade", 3).join(" | ")}`);
   assert.ok(names("protein powder", 3).every(n => /powder/i.test(n)), "a powder asked for by name is not pushed down");
-  const part = S.searchFull("chicken tikka masala", 25);
-  assert.equal(part.partial, true);
-  assert.equal(part.foods[0].junk, false, `part matches start with a plain food: ${part.foods[0].name}`);
+  const tikka = S.searchFull("chicken tikka masala", 25);
+  assert.equal(tikka.partial, false);
+  assert.equal(tikka.foods[0].id, "chicken-tikka-masala", "the dish itself answers");
+  assert.equal(tikka.foods[0].junk, true, "restaurant-made, so it counts in the day score");
 });
 
 test("an unknown brand is not rewritten into another food; a slip of the keys still is", () => {

@@ -77,6 +77,7 @@ export function onboardingGoalStep(o) {
 export function onboardingNeedsAnything(o) {
   const goal = GL.normalizePursuitGoal(o.pursuit);
   if (!goal) return true;
+  if (!o.yearsAnswered) return true;
   const n = GL.goalNeeds(goal.id, goal.level);
   return n.lifts.length + n.skills.length > 0;
 }
@@ -94,7 +95,10 @@ export function onboardingNeedsStep(o, experienceOptions) {
     <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline.</p>`;
   }
   const g = GL.goalById(goal.id), lvl = GL.levelById(goal.level);
+  const expCards = `<p><b>How long have you trained consistently?</b></p>
+    <div class="cards2">${experienceOptions.map(([v, yrs, years, i], k) => `<button class="goal ${o.trainingYears === yrs && o.yearsAnswered ? "on" : ""}" style="--c:${["var(--green)", "var(--blue)", "var(--purple)", "var(--orange)", "var(--red)"][k]}" data-act="obExperience" data-v="${yrs}"><span>${i}</span><b>${years}</b><small>training</small></button>`).join("")}</div>`;
   return `<h2>${I("pin")} Details for your goal</h2><p class="muted">${esc(g.icon)} <b>${esc(g.name)} · ${esc(lvl.name)}</b> measures these.</p>
+  ${expCards}
   ${lifts.length ? `<p><b>What weight can you lift for 5 reps?</b> <small class="muted">Optional</small></p>${fields}
   <p class="hint">${I("bulb")} Not sure? Leave any empty: your first session of that lift sets the baseline, and the goal measures it from what you log.</p>` : ""}
   ${skills.length ? `<h3 class="gear-group">Bodyweight skills: tick what you can do</h3>${skillChips(skills, o.skills || [], "obSkill")}

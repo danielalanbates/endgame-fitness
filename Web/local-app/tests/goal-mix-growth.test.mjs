@@ -182,3 +182,19 @@ test("the custom mix reads as one line: the shares, then the add-on styles", asy
   assert.equal(mixText(a), "Build muscle 100%, Metcons, Olympic lifts");
   assert.equal(mixText(PG.normalizeAnswers({ priorityMode: "custom", priorities: ["muscle", "longevity"], priorityPercents: { muscle: 60, longevity: 40 } })), "Build muscle 60%, Longevity & healthspan 40%");
 });
+
+test("focus muscles train before other muscles' compounds; mini-sets match the rows", () => {
+  const a = { ...PG.defaultAnswers(), priorities: ["muscle"], equipment: "Full Gym", daysPerWeek: 4, trainingYears: 3, focusAreas: ["Biceps", "Triceps", "Calves"] };
+  const p = PG.generateProgram(a);
+  let saw = false;
+  for (const d of p.days) {
+    const lifts = d.items.filter(i => i.kind === "lift" && !i.superset);
+    const curl = lifts.findIndex(i => /curl/i.test(i.name) && (i.muscles?.Biceps || 0) >= 1);
+    const back = lifts.findIndex(i => (i.muscles?.Back || 0) >= 1 && SP.isCompound(i.pattern));
+    if (curl >= 0 && back >= 0) { saw = true; assert.ok(curl < back, `${d.label}: curls before back compounds`); }
+    for (const it of d.items) if (it.protocol && it.kind === "lift") {
+      assert.equal(it.miniSets, Math.max(1, Math.min(it.protocol === "restpause" ? 2 : 3, it.sets - 1)), `${d.label} ${it.name}: ${it.sets} rows means ${it.miniSets} minis`);
+    }
+  }
+  assert.ok(saw, "a day with both curls and back compounds exists");
+});

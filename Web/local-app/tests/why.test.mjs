@@ -65,8 +65,8 @@ test("the reasons show only when In-depth coaching is switched on in Settings, a
   assert.equal(train.match(/\$\{deepCoaching\(\) \? whyLine\(whyText\(e, /g)?.length, 2, "above each exercise card in a running workout, the one-line warm-up cards included");
   assert.match(train, /\$\{deep \? whyLine\(whyText\(p, e\.w\.dayIndex, idx, /, "above each movement in the day's plan");
   assert.match(train, /\$\{deep \? whyLine\(\{ \.\.\.whyText\(p, e\.w\.dayIndex, wi\), fit: "" \}\) : ""\}/, "above each warm-up drill, with the reason for the warm-up once at the top");
-  assert.match(train, /WHY\.coachingFor\(ex, /, "the three lines come from coachingFor");
-  assert.match(train, /const WHY_LABEL = \{ fit: "Why for you", tempo: "How to move" \};/);
+  assert.match(train, /coachingFor\(ex,/, "the lines come from coachingFor");
+  assert.match(train, /"fit", "why"/, "the card carries why-for-you and why, never the tempo sentence (the speed chip says it)");
   assert.match(food, /T\(\)\.settings\?\.deepCoaching \? m => foodWhy\(m, /, "above each food in the meal plan");
   assert.match(food, /<tr class="why-row"><td colspan="\$\{columns\(settings\)\.length \+ 3\}"><span class="why-line">/, "on a row of its own, the width of the table");
   assert.match(src("../../../scripts/build-web.mjs"), /"why\.mjs"/); assert.match(src("../sw.js"), /'why\.mjs'/);

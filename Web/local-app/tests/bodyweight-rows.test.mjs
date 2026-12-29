@@ -9,7 +9,7 @@ import * as SP from "../smart-planner.mjs";
 import { inferTracking } from "../plan-text.mjs";
 
 const profile = { benchPress5RM: 185, squat5RM: 225, deadlift5RM: 275 };
-const answers = { ...PG.defaultAnswers(), gear: ["barbell", "dumbbell", "bodyweight", "suspension", "band", "pullupBar"] };
+const answers = { ...PG.defaultAnswers(), gear: ["barbell", "dumbbell", "bodyweight", "suspension", "bandHandle", "bandLoop", "pullupBar"] };
 const load = (name, implement = null) => PM.estimateLoad(name, profile, answers, 10, 2, "lb", implement);
 const WEIGHT_GEAR = ["barbell", "dumbbell", "kettlebell", "machine", "cable"];
 
@@ -20,10 +20,17 @@ test("suspension, ring, TRX and inverted rows get no starting weight", () => {
   }
 });
 
-test("no catalog exercise without weight-holding gear is ever given a weight", () => {
+test("no catalog exercise without weight-holding gear is ever given a barbell-style weight", () => {
+  const BAND_GEAR = ["bandHandle", "bandLoop", "band"];
   const bare = SP.CATALOG.filter(m => !m.gear.some(g => WEIGHT_GEAR.includes(g)));
   assert.ok(bare.some(m => m.name === "Suspension Rows") && bare.some(m => m.name === "Band Rows"), "the sweep covers the exercises that were wrongly loaded");
-  for (const m of bare) assert.equal(load(m.name), null, `${m.name} (${m.gear.join("+")}) should have no load`);
+  for (const m of bare) {
+    if (PM.isBandLoaded(m.name)) {
+      assert.ok(load(m.name) > 0, `${m.name} opens with a band tension to adjust`);
+    } else {
+      assert.equal(load(m.name), null, `${m.name} (${m.gear.join("+")}) should have no load`);
+    }
+  } // assistance (Band-Assisted Pull-ups) stays bodyweight: the band helps you up, it is not the load
 });
 
 test("a programmed suspension row has every set at no added weight", () => {

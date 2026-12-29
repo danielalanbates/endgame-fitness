@@ -72,7 +72,7 @@ export const CATALOG = [
   M({ name: "One-Arm Dumbbell Rows", pattern: "hPull", gear: ["dumbbell", "kettlebell"], muscles: {"Back": 1, "Biceps": 0.5} }),
   M({ name: "Seated Cable Rows", pattern: "hPull", gear: ["cable"], muscles: {"Back": 1, "Biceps": 0.5}, longevity: 1 }),
   M({ name: "Inverted Rows", pattern: "hPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 0.5} }),
-  M({ name: "Band Rows", pattern: "hPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Band Rows", pattern: "hPull", gear: ["bandHandle"], muscles: {"Back": 1, "Biceps": 0.5} }),
   M({ name: "Doorframe Rows", pattern: "hPull", gear: ["bodyweight"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15" }),
   M({ name: "Towel Rows", pattern: "hPull", gear: ["bodyweight"], muscles: {"Back": 1, "Biceps": 0.5}, reps: "10-15" }),
   // Vertical pull
@@ -83,15 +83,15 @@ export const CATALOG = [
   M({ name: "Chin-ups", skill: "pullUp", pattern: "vPull", gear: ["pullupBar"], muscles: {"Back": 1, "Biceps": 1}, beginner: false, flags: ["Shoulder"], reps: "5-10", longevity: -1 }),
   M({ name: "Assisted Pull-ups", pattern: "vPull", gear: ["machine"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], longevity: 1, longevityOnly: true }),
   // Needs a bar and a band; ranks with the band moves, so a gym's lat pulldown or assisted machine comes first.
-  M({ name: "Band-Assisted Pull-ups", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], reps: "5-8" }),
-  M({ name: "Band Lat Pulldowns", pattern: "vPull", gear: ["band"], muscles: {"Back": 1, "Biceps": 0.5} }),
+  M({ name: "Band-Assisted Pull-ups", pattern: "vPull", gear: ["bandLoop"], muscles: {"Back": 1, "Biceps": 0.5}, flags: ["Shoulder"], reps: "5-8" }),
+  M({ name: "Band Lat Pulldowns", pattern: "vPull", gear: ["bandHandle"], muscles: {"Back": 1, "Biceps": 0.5} }),
   M({ name: "Prone Lat Pulls", pattern: "vPull", gear: ["bodyweight"], muscles: {"Back": 1}, reps: "12-15" }),
   // Core / carry
   M({ name: "Toes-to-Bar", skillOnly: true, skill: "t2b", pattern: "core", gear: ["pullupBar"], muscles: {"Core": 1}, beginner: false, reps: "6-10" }),
   M({ name: "L-Sit Hold", skillOnly: true, skill: "lsit", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, beginner: false, flags: ["Wrist"], reps: "20s" }),
   M({ name: "Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "40s" }),
   M({ name: "Dead Bug", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
-  M({ name: "Pallof Press", pattern: "core", gear: ["band", "cable"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
+  M({ name: "Pallof Press", pattern: "core", gear: ["bandHandle", "cable"], muscles: {"Core": 1}, reps: "10", longevity: 1 }),
   M({ name: "Hanging Knee Raises", pattern: "core", gear: ["pullupBar"], muscles: {"Core": 1}, reps: "10-12", longevity: -1 }),
   M({ name: "Side Plank", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "30s", longevity: 1 }),
   M({ name: "Bird Dog", pattern: "core", gear: ["bodyweight"], muscles: {"Core": 1}, reps: "8", longevity: 1, longevityOnly: true }),
@@ -109,22 +109,25 @@ export const CATALOG = [
   M({ name: "Single-Leg Calf Raises", pattern: "calf", gear: ["bodyweight"], muscles: {"Calves": 1}, reps: "12-15", flags: ["Ankle"] }),
   // Arms
   M({ name: "Barbell Curls", pattern: "biceps", gear: ["barbell"], muscles: {"Biceps": 1} }),
+  M({ name: "Reverse Curls", pattern: "biceps", gear: ["barbell", "dumbbell"], muscles: {"Biceps": 0.75}, reps: "10-15" }),
   M({ name: "Dumbbell Curls", pattern: "biceps", gear: ["dumbbell"], muscles: {"Biceps": 1} }),
   M({ name: "Hammer Curls", pattern: "biceps", gear: ["dumbbell"], muscles: {"Biceps": 1} }),
   M({ name: "Cable Curls", pattern: "biceps", gear: ["cable"], muscles: {"Biceps": 1} }),
-  M({ name: "Band Curls", pattern: "biceps", gear: ["band"], muscles: {"Biceps": 1} }),
+  M({ name: "Band Curls", pattern: "biceps", gear: ["bandHandle"], muscles: {"Biceps": 1} }),
   M({ name: "Cable Pushdowns", pattern: "triceps", gear: ["cable"], muscles: {"Triceps": 1}, longevity: 1 }),
   M({ name: "Overhead Dumbbell Extensions", pattern: "triceps", gear: ["dumbbell"], muscles: {"Triceps": 1} }),
   M({ name: "Skull Crushers", pattern: "triceps", gear: ["barbell", "dumbbell"], muscles: {"Triceps": 1}, longevity: -1 }),
-  M({ name: "Band Pushdowns", pattern: "triceps", gear: ["band"], muscles: {"Triceps": 1} }),
+  M({ name: "Band Pushdowns", pattern: "triceps", gear: ["bandHandle"], muscles: {"Triceps": 1} }),
   M({ name: "Diamond Push-ups", pattern: "triceps", gear: ["bodyweight"], muscles: {"Triceps": 1, "Chest": 0.5}, reps: "8-15" }),
   // Shoulders
   M({ name: "Lateral Raises", pattern: "lateral", gear: ["dumbbell"], muscles: {"Shoulders": 1} }),
   M({ name: "Cable Lateral Raises", pattern: "lateral", gear: ["cable"], muscles: {"Shoulders": 1} }),
-  M({ name: "Band Lateral Raises", pattern: "lateral", gear: ["band"], muscles: {"Shoulders": 1} }),
+  M({ name: "Band Lateral Raises", pattern: "lateral", gear: ["bandHandle"], muscles: {"Shoulders": 1} }),
   M({ name: "Prone Y-T-W Raises", pattern: "lateral", gear: ["bodyweight"], muscles: {"Shoulders": 1, "Back": 0.25}, reps: "10" }),
+  M({ name: "Dumbbell Shrugs", pattern: "rearDelt", gear: ["dumbbell"], muscles: {"Shoulders": 1}, reps: "10-15" }),
+  M({ name: "Barbell Shrugs", pattern: "rearDelt", gear: ["barbell"], muscles: {"Shoulders": 1}, reps: "10-15" }),
   M({ name: "Face Pulls", pattern: "rearDelt", gear: ["cable"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
-  M({ name: "Band Face Pulls", pattern: "rearDelt", gear: ["band"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
+  M({ name: "Band Face Pulls", pattern: "rearDelt", gear: ["bandHandle"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
   M({ name: "Rear Delt Flyes", pattern: "rearDelt", gear: ["dumbbell"], muscles: {"Shoulders": 0.5, "Back": 0.5} }),
   M({ name: "Reverse Snow Angels", pattern: "rearDelt", gear: ["bodyweight"], muscles: {"Shoulders": 0.5, "Back": 0.5}, reps: "10-12" }),
   // Chest isolation
@@ -208,7 +211,7 @@ export const MOBILITY_POOL = [D("Cat-Cow", "2x10", [], null, ["tspine"]), D("Wor
   D("Ankle Rocks", "2x10", [], null, ["ankle"]), D("Couch Stretch", "2x45s", ["Knee"], null, ["hip"]), D("Child's Pose", "2x45s", [], null, ["tspine", "shoulder"]), D("Thread the Needle", "2x8", [], null, ["tspine", "shoulder"])];
 export const BALANCE_POOL = [D("Single-Leg Balance", "3x30s"), D("Tandem Stance", "3x30s"), D("Heel-to-Toe Walk", "3x10"),
   D("Single-Leg Clock Reaches", "2x6", ["Knee"]), D("Eyes-Closed Single-Leg Balance", "3x20s")];
-export const STABILITY_POOL = [D("Dead Bug", "3x10"), D("Bird Dog", "3x8"), D("Side Plank", "3x30s"), D("Glute Bridge Hold", "3x30s"), D("Pallof Press", "3x10", [], ["band", "cable"])];
+export const STABILITY_POOL = [D("Dead Bug", "3x10"), D("Bird Dog", "3x8"), D("Side Plank", "3x30s"), D("Glute Bridge Hold", "3x30s"), D("Pallof Press", "3x10", [], ["bandHandle", "cable"])];
 
 // ---------- Items / sessions ----------
 export function item(o) { return { kind: "lift", name: "", sets: 1, reps: "", minutes: 0, pattern: null, muscles: {}, perSet: 0, heavyLoad: false, aerobic: 0, gear: [], essential: false, superset: false, warmDrill: false, ...o }; }
@@ -228,8 +231,8 @@ export const sessionMinutes = s => s.items.reduce((a, it) => a + duration(it), 0
 export const setsOf = (s, g) => s.items.filter(it => it.kind === "lift" || it.kind === "stability").reduce((a, it) => a + (it.kind === "lift" ? it.sets * (it.muscles[g] || 0) : 0), 0);
 
 // ---------- Context (SmartPlanner.Ctx) ----------
-export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "cable", "machine", "pullupBar", "band", "bodyweight"],
-  "Home Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "pullupBar", "band", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "band", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
+export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "cable", "machine", "pullupBar", "bandHandle", "bandLoop", "bodyweight"],
+  "Home Gym": ["barbell", "dumbbell", "kettlebell", "bench", "rack", "pullupBar", "bandHandle", "bandLoop", "bodyweight"], Minimal: ["dumbbell", "kettlebell", "bandHandle", "bandLoop", "pullupBar", "bodyweight"], Bodyweight: ["bodyweight"] };
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
  *  (sort lower-risk variations first without filtering), extraFlags (name → injury flags for areas Swift has no tags for). */
@@ -364,7 +367,7 @@ export function gearRank(m, ctx) {
   const g = usableGear(m, ctx.gear);
   if (g.some(x => x === "barbell" || x === "machine")) return 0;
   if (g.some(x => ["dumbbell", "kettlebell", "cable", "pullupBar", "landmine", "suspension", "medicineBall", "slamBall"].includes(x))) return 1;
-  return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
+  return g.some(x => ["bandHandle", "bandLoop", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
   // A sore area held out after logged pain is routed around exactly like an injury the player named: the slot goes to a lift
@@ -832,8 +835,8 @@ export const intervalMode = ctx => modalityFor(ctx, "intervals").name;
 // ---------- Warm-up ----------
 const W = (name, flags = [], gear = null) => ({ name, flags, gear });
 export const WARM_DRILLS = {
-  0: [W("Scapular Push-ups (10)"), W("Wall Slides (10)", ["Shoulder"]), W("Band Pull-Aparts (15)", [], ["band", "cable"]), W("Arm Circles (10 each way)")],
-  1: [W("Open-Book T-Spine Rotations (8 each side)"), W("Band Pull-Aparts (15)", [], ["band", "cable"]), W("Arm Circles (10 each way)"), W("Prone Swimmers (8)")],
+  0: [W("Scapular Push-ups (10)"), W("Wall Slides (10)", ["Shoulder"]), W("Band Pull-Aparts (15)", [], ["bandHandle", "cable"]), W("Arm Circles (10 each way)")],
+  1: [W("Open-Book T-Spine Rotations (8 each side)"), W("Band Pull-Aparts (15)", [], ["bandHandle", "cable"]), W("Arm Circles (10 each way)"), W("Prone Swimmers (8)")],
   2: [W("Leg Swings (10 each leg)"), W("Knee-to-Wall Ankle Rocks (10 each side)"), W("Spiderman Lunge with Reach (5 each side)", ["Knee"]), W("Slow Bodyweight Box Squats (8)")],
   3: [W("Hip Hinge Drill (10)"), W("Bodyweight Glute Bridges (12)"), W("Leg Swings (10 each leg)"), W("Inchworm Walkouts (5)", ["Low back"])],
   4: [W("Leg Swings (10 each leg)"), W("Walking Knee Hugs (8 each leg)"), W("Knee-to-Wall Ankle Rocks (10 each side)"), W("Build-up Efforts (3 x 20 s, getting faster)")],

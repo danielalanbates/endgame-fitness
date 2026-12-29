@@ -45,7 +45,7 @@ function tick() {
   const hit = findById(tb.id);
   if (!hit) { ui.tabata = null; return stopClock(); } // the workout was finished or the exercise removed
   const plan = planOf(hit.e), ms = clockMs(tb);
-  let cues = TT.cuesBetween(plan, tb.lastMs, ms);
+  let cues = TT.cuesBetween(plan, tb.lastMs, ms, movesOf(hit.e));
   if (ms - tb.lastMs > 2000) cues = cues.filter(c => ms - c.at <= 1500); // the phone slept: only beeps that are still fresh
   tb.lastMs = ms;
   if (cues.length) ring(cues[cues.length - 1].cue);

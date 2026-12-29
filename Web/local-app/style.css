@@ -928,6 +928,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .chip, .tag { background: var(--panel-3); color: var(--text); border-radius: 8px; font-weight: 600; letter-spacing: 0; }
 .chip svg.ico { --icon-tone: currentColor; }
 .chip.hint { background: rgb(var(--accent-rgb) / .13); color: var(--chip-text); }
+.chip-range { background: rgb(var(--scale-rgb) / .16); color: var(--text); }
 .chip .chip-x { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -6px -8px -6px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; vertical-align: middle; }
 .chip .chip-x:hover, .chip .chip-x:focus-visible { opacity: 1; background: rgb(var(--accent-rgb) / .18); }
 .chip .chip-x svg.ico { width: 14px; height: 14px; }
@@ -1092,7 +1093,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .coach-note p { margin: 0; line-height: 1.4; }
 .coach-more { margin-top: 6px; }
 .coach-more summary { cursor: pointer; color: var(--accent-text, var(--accent)); font-size: .86rem; font-weight: 600; }
-.coach-more ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.coach-more ul { margin: 6px 0 0; padding-left: 0; list-style: none; color: var(--muted); font-size: .88rem; line-height: 1.4; }
 .coach-more li + li { margin-top: 4px; }
 .why-line { display: block; margin: 0 0 3px; color: var(--muted); font-size: .8rem; font-weight: 400; line-height: 1.35; text-wrap: pretty; }
 .card.ex > .why-line { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

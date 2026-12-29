@@ -12,7 +12,9 @@ export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist"
 // What the pain felt like, when the player can tell. Optional: entries without it are "not sure". It picks the guidance shown, never a diagnosis.
 export const PAIN_KINDS = Object.freeze(["muscle", "joint", "bone", "nerve"]);
 // Muscle pain names the muscle it was in. The catalog's muscle names, so an entry can hold that muscle's other lifts back too.
-export const PAIN_MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+export const PAIN_MUSCLES = Object.freeze(["Chest", "Upper back", "Lower back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+// A logged muscle pain names a region; the program matches it to the Back group (backOf).
+export const backOf = m => (m === "Upper back" || m === "Lower back" || m === "Back" ? "Back" : m);
 /** How many days a muscle is held back after pain was logged in it: three for a twinge, a week for moderate, two weeks for severe. */
 export const musclePainDays = severity => (severity >= 7 ? 14 : severity >= 4 ? 7 : 3);
 /** Muscles with pain logged recently enough to still be held back, as of `now` (seconds). */

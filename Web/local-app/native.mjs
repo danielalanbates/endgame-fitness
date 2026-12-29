@@ -91,15 +91,15 @@ export function clockAt(ms, locale) {
   try { return new Date(ms).toLocaleTimeString(locale || [], { hour: "numeric", minute: "2-digit", second: "2-digit" }); }
   catch { return new Date(ms).toTimeString().slice(0, 8); }
 }
-/** The two notifications for a timer: the one shown when the app is hidden, and the one at the end. */
-export function alertText({ endsAt, title = "Rest", done = "Rest is over. Next set." } = {}, locale) {
-  return { running: { title: `${title} ends at ${clockAt(endsAt, locale)}`, body: "Endgame Fitness is timing it. Open the app to see the clock." },
+/** The one background notification for a timer: a heads-up at 10 seconds left (at the end when the timer is that short). No "timer running" note. */
+export function alertText({ title = "Rest", done = "Rest is over. Next set." } = {}) {
+  return { tenLeft: { title: `${title}: 10 seconds left`, body: "Get ready. Open the app to see the clock." },
     over: { title: done, body: "Tap to go back to your workout." } };
 }
-/** When to act for a timer hidden at `now`: show the "ends at" note only if more than 3 s are left, and ring at the end. */
+/** When to notify for a timer hidden at `now`: 10 s before the end, or at the end when 10 s or less are left. */
 export function alertPlan(endsAt, now = Date.now()) {
   const left = endsAt - now;
-  return { showRunning: left > 3000, ringInMs: Math.max(0, left), expired: left <= 0 };
+  return { notifyInMs: Math.max(0, left - 10_000), atEnd: left <= 10_000, expired: left <= 0 };
 }
 /** Whether background alerts can be used: the switch is on and the phone allowed notifications. */
 export function alertsAllowed(settings) {
@@ -138,9 +138,9 @@ function onHidden() {
   for (const [id, a] of alerts) {
     const plan = alertPlan(a.endsAt), text = alertText(a);
     if (plan.expired) continue;
-    if (plan.showRunning) notify(id, text.running, false);
     clearTimeout(a.timer);
-    a.timer = setTimeout(() => { if (g.document?.hidden && alerts.has(id)) notify(id, text.over, true); }, plan.ringInMs);
+    const note = plan.atEnd ? text.over : text.tenLeft;
+    a.timer = setTimeout(() => { if (g.document?.hidden && alerts.has(id)) notify(id, note, true); }, plan.notifyInMs);
   }
 }
 function onShown() { for (const [id, a] of alerts) { clearTimeout(a.timer); a.timer = null; closeNotes(id); } }
