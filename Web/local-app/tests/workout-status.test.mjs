@@ -97,7 +97,7 @@ test("the screens show three states and the start loads only what is left", () =
   assert.match(v, /Partly done · \$\{st\.done\} of \$\{st\.planned\} sets/, "the workout page names the count");
   assert.match(v, /Finish the Rest · \$\{plural\(st\.left, "set"\)\}/, "the button says how much is left");
   assert.match(v, /CAL\.restOf\(built, earlier\)/, "a second start today is the rest of the workout");
-  assert.match(v, /continues: before\.rootId/); assert.match(v, /a\.continues \? \{ continues: a\.continues \}/);
+  assert.match(v, /continues: stand\.rootId/); assert.match(v, /a\.continues \? \{ continues: a\.continues \}/);
   assert.match(v, /Saved as partly done\./, "the summary does not call it complete");
   assert.match(v, /WX\.exitChoices\(a, "finish"\)\.partly\) return openSheet\("endWorkout"/, "Finish asks before saving a workout with sets left");
   assert.match(src("views-programming.mjs"), /PM\.dayStatusThisWeek/);
