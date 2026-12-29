@@ -924,12 +924,14 @@ const SHEET_BODY = {
     const h = d.health || {}, conds = new Set(h.conditions || []), v = dietToday(), edMode = isEdSafe(v), need = v.safety?.needs?.statement || null, signed = !need && h.statement?.date ? h.statement : null;
     const edBanner = edMode ? `<div class="card soft nut-ed-safe"><b>No-numbers mode is on</b><p>${esc(MESSAGES.edSafe)}</p>${edHelpHtml()}</div>` : "";
     const review = need || signed ? `<fieldset class="field rules"><legend>Your clinician</legend>${toggle((need || signed.kind) === "advised" ? "A clinician advised me to lose weight" : "A clinician has reviewed my eating plan", `data-nut-clinician="${need || signed.kind}"`, !!signed)}<p class="caption">${signed ? `Recorded ${esc(shortDate(signed.date))}. ` : ""}Needed for a calorie cut. Lasts six months.</p></fieldset>` : "";
+    const open = !h.answeredAt || h.declined;   // not answered yet: the one-tap answer leads, since for most people nothing applies
     return `${edBanner}<p class="caption">Keeps your targets safe for you. Private, and not medical advice.</p>
+    ${open ? `<button class="btn primary" data-act="nutHealthNone">None of these apply</button><p class="caption">Or switch on any that do, then press Done.</p>` : ""}
     ${[["pregnant", "I am pregnant"], ["breastfeeding", "I am breastfeeding"], ["postnatal8w", "I gave birth in the last eight weeks"], ["edHistory", "I have had an eating disorder"], ["unwell", "I am unwell right now"]].map(([k, l]) => toggle(l, `data-nut-health="${k}"`, h[k])).join("")}
     <fieldset class="field rules"><legend>Conditions</legend>${CONDITIONS.map(c => toggle(c.label, `data-nut-condition value="${c.id}"`, conds.has(c.id))).join("")}</fieldset>
     <fieldset class="field rules"><legend>You and food</legend>${SCOFF_ITEMS.map((q, i) => toggle(q, `data-nut-scoff="${i}"`, h.scoff?.[i])).join("")}</fieldset>
     ${review}
-    ${h.answeredAt && !h.declined ? `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button><p class="caption">Done saves your answers as they stand. Close the sheet with the X to leave it unanswered.</p>`}`;
+    ${open ? `<p class="caption">Done saves your answers as they stand. Close the sheet with the X to leave it unanswered.</p>` : `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>`}`;
   },
   more({ d, s, metric }) {
     const waist = s.waistCm ? Math.round((metric ? s.waistCm : s.waistCm / 2.54) * 10) / 10 : "";
@@ -1041,12 +1043,12 @@ Object.assign(actions, {
   nutSheet(el) { ui.nutOpen = null; openSheet("nutSettings", { g: el.dataset.g }); },
   nutHealthOpen() { ui.nutOpen = null; openSheet("nutSettings", { g: "health" }); },
   /** "None of these apply": the health check counts as answered with nothing ticked. */
-  nutHealthNone() { const d = state(); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false }; ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); note("Health check saved."); closeSheet(); render(); },
+  nutHealthNone() { const d = state(); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false }; ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); note("Health check saved."); closeSheet(); },
   /** Done on the Health check: the switches as they stand are the answer. Reading the list and pressing Done with nothing on means none apply. */
   nutHealthDone() {
     const d = state(), h = d.health || {};
     if (!h.answeredAt || h.declined) { d.health = { ...h, answeredAt: new Date().toISOString(), declined: false }; ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); note("Health check saved."); }
-    closeSheet(); render();
+    closeSheet();
   },
   /** Put a standing prompt away for good. What it explained stays under "How this was worked out" and in Settings. */
   nutDismissPrompt(el) {

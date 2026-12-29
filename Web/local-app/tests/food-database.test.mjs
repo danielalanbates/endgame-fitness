@@ -117,6 +117,8 @@ test("order: the basics a query names, then the big table, then basics matched b
   assert.ok(!names("coke", 6).some(n => /cocktail/i.test(n)), "rum and coke does not answer coke");
   assert.equal(first("ham").name, "Ham", "a food whose whole name is the query leads its longer cousins");
   assert.equal(first("chicken breast").id, "chicken-breast", "the curated basic leads its USDA duplicates");
+  assert.deepEqual(ids("protein powder", 3), ["whey", "plant-protein", "casein-protein"], "the usual powder leads, the other two follow");
+  assert.ok(ids("apple juice", 3).every(id => id.startsWith("usda:")), "an alias that shares a word with another food's name does not lead (orange juice for apple juice)");
   for (const q of ["almond milk", "oat milk", "tofu", "lentils", "salmon", "avocado", "cottage cheese", "greek yogurt", "hummus", "tortilla", "oatmeal", "peanut butter", "sweet potato", "black beans"]) {
     const r = S.searchFull(q, 25);
     assert.ok(r.foods.length > 0 && !r.partial, `"${q}" finds whole matches`);

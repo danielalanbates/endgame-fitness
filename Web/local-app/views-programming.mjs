@@ -377,13 +377,6 @@ export function programView(title) {
   ${program.audit?.deficiencies?.length ? `<h4>Not covered this week</h4><p class="caption">More days, time or equipment closes these.</p><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details></section></div>`;
 }
 
-/** Settings card: a summary of the answers with a way into Build Your Program. */
-export function programmingCard() {
-  const t = T(), a = t.programming, p = t.customProgram;
-  return `<section class="card form"><h3>Program</h3>
-  ${a && p ? `<p>${a.pursuitGoal ? `Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)} · ` : a.priorityMode === "custom" ? "Your own priorities, most important first · " : ""}${(a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3)).map((id, i) => `${i + 1}. ${esc(label(id).label)}`).join(" · ")}</p><p class="caption">Age ${a.age} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""}${a.dailyMinutes > 0 ? ` · max ${a.dailyMinutes} min a day` : ""} · ${a.injuries.length ? esc(a.injuries.join(", ")) : "no injuries"}</p>` : `<p class="caption">Answer a few questions to get a program built around your priorities.</p>`}
-  <button class="btn" data-act="pfEdit">Build Your Program</button></section>`;
-}
 
 // ---------- Sheets ----------
 function builderSheet(s) {

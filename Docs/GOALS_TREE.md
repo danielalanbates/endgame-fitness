@@ -136,7 +136,7 @@ Existing players never see onboarding, so picking a goal on the Goals page opens
 pre-filled from the profile and answers: age, weight, height, the goal's lifts (`goalNeeds`), its skills, and stiff joints.
 `applyGoalSetup` (pure, `goals.mjs`) writes only what was given, in pounds and inches; the sheet then rebuilds with the
 mesocycle week kept. "Review my details" on the current-goal card reopens it. Schedule, equipment, injuries and the
-priority order stay in Build Your Program (Settings on a phone; also the Program tab).
+priority order stay in Build Your Program (the Program tab).
 
 ## Old goals (7.10.0) still work
 

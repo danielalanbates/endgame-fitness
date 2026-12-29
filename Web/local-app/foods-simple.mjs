@@ -26,7 +26,7 @@ const BASICS = [
   ["tofu", "Tofu, firm", 76, 8, 4.8, 2, 0.3, 0.5, 0.7, 10, null, 0, ["tofu", "firm tofu"]],
   ["lentils", "Lentils, cooked", 116, 9, 0.4, 20, 8, 2, 0.1, 5, null, 0, ["lentils", "lentil soup", "dal"]],
   ["black-beans", "Black beans, cooked", 132, 8.9, 0.5, 23.7, 8.7, 0.3, 0.1, 240, "1/2 cup", 86, ["black beans", "beans", "pinto beans", "kidney beans", "chickpeas", "garbanzo beans"]],
-  ["whey", "Whey protein", 387, 77, 3, 10, 0, 3, 1, 200, "1 scoop", 31, ["whey", "whey protein", "protein powder", "protein shake", "casein"]],
+  ["whey", "Whey protein powder", 387, 77, 3, 10, 0, 3, 1, 200, "1 scoop", 31, ["whey", "whey protein", "protein powder", "protein shake", "casein"]],
   ["potato", "Potato, baked", 93, 2.5, 0.1, 21.2, 2.2, 1.2, 0, 10, "1 medium potato", 173, ["potato", "potatoes", "baked potato", "mashed potatoes", "mashed potato", "boiled potatoes"]],
   ["sweet-potato", "Sweet potato, baked", 90, 2, 0.2, 20.7, 3.3, 6.5, 0.1, 35, "1 medium potato", 114, ["sweet potato", "sweet potatoes", "yam", "yams"]],
   ["rice-cooked", "Rice, cooked", 130, 2.7, 0.3, 28, 0.4, 0.1, 0.1, 5, "1 cup", 185, ["rice", "white rice", "cooked rice", "steamed rice", "brown rice", "wild rice", "quinoa"]],
@@ -212,8 +212,14 @@ export function foodPhrases(food) {
   const out = [wordsOf(plainNameOf(food)), wordsOf([food?.name, food?.brand].filter(Boolean).join(" ")), ...(food?.phrases || []).map(wordsOf)];
   return out.filter(p => p.length);
 }
-const same = (w, q) => w === q || w === `${q}s` || `${w}s` === q || w === `${q}es` || `${w}es` === q;
-/** Two words are the same word, singular or plural. */
+// Two spellings of one word, read as the first.
+const ALT_WORD = { bbq: "barbecue", barbeque: "barbecue" };
+const berry = (w, q) => w.length > 4 && w.endsWith("ies") && `${w.slice(0, -3)}y` === q; // "berries" is "berry"
+const same = (a, b) => {
+  const w = ALT_WORD[a] || a, q = ALT_WORD[b] || b;
+  return w === q || w === `${q}s` || `${w}s` === q || w === `${q}es` || `${w}es` === q || berry(w, q) || berry(q, w);
+};
+/** Two words are the same word: singular or plural ("potato", "potatoes"; "berry", "berries"), or two spellings of it. */
 export const sameWord = same;
 /**
  * How well one phrase answers the query words: every query word must be a word of this phrase (or start one). A phrase

@@ -28,7 +28,7 @@ import { checkinSheets } from "./views-checkin.mjs";
 import { painSheets } from "./views-pain.mjs";
 import { rehabSheets, setupChoice, setupStep, setupReady, newIntake } from "./views-rehab.mjs";
 import { communityView, communitySheets, handleDeepLinks, seenAsRow } from "./views-community.mjs";
-import { intensityStep, profileStep, programmingDefaults, applyAnswers, programmingCard, progSheets, programView, equipmentView } from "./views-programming.mjs";
+import { intensityStep, profileStep, programmingDefaults, applyAnswers, progSheets, programView, equipmentView } from "./views-programming.mjs";
 import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } from "./views-landing.mjs";
 import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
@@ -463,7 +463,6 @@ function settingsView() {
   <section class="card form"><h3>Equipment</h3><button class="row-btn" data-act="tab" data-tab="equipment">${I("barbell")}Where you train and what you have<em>Manage</em></button></section>
   <section class="card form"><h3>Workout Settings</h3>
   <p class="caption">Rest is set by your program: heavy compounds rest longer, supersets flow, easy work skips the timer.</p>
-  <label class="field">Weekly goal: ${plural(s.weeklyGoal, "workout")}${stepper("weeklyGoal", s.weeklyGoal, 1, 14)}</label>
   ${[["autoRest", "Rest timers during workouts"], ["xpPopups", "XP pop-ups and sparkles"], ["joySound", "Celebration sounds"], ["vibration", "Vibration (phones)"], ["restSound", "Timer sounds"], ["beepOnSilent", "Beep on silent (pauses your music)"], ["checkins", "Quick check-in before and after workouts"]].map(([k, l]) => `<label class="toggle"><span>${l}</span><input type="checkbox" name="${k}" ${(k === "checkins" || k === "joySound" || k === "restSound" ? s[k] !== false : s[k]) ? "checked" : ""} data-change="setting"></label>`).join("")}
   </section>
   <section class="card form"><h3>Coaching</h3><label class="toggle"><span>In-depth coaching</span><input type="checkbox" name="deepCoaching" ${s.deepCoaching ? "checked" : ""} data-change="setting"></label>
@@ -474,7 +473,6 @@ function settingsView() {
   <section class="card form"><h3>Your Data</h3><button class="btn" data-act="exportWorkouts">Export Workouts…</button><label class="btn">Import Workouts…<input type="file" accept="application/json,.json" hidden data-change="importWorkouts"></label></section>
   ${nutritionSettingsCard()}
   ${wearablesSettingsCard()}
-  ${programmingCard()}
   <section class="card form"><h3>About and support</h3><a class="btn" href="./terms.html">Terms of use</a>
   <a class="btn" href="./privacy.html">Privacy and data</a>
   <p class="caption">${NOT_A_PRO}</p>
@@ -886,7 +884,6 @@ function onChange(ev) {
   const el = ev.target;
   if (el.name === "units" && ui.stage === "app" && ui.tab === "settings") { G().units = el.value; persist(); render(); return; }
   if (el.name === "appTheme") { setTheme(el.value); render(); return; } // Appearance (7.56.0): Dark, Light or match the device
-  if (el.name === "weeklyGoal") { T().settings.weeklyGoal = Number(el.value); persist(); render(); return; }
   if (el.dataset.ob) { const o = ob(); if (el.dataset.ob === "units" && el.value !== o.units) convertBody(o, el.value === "metric"); o[el.dataset.ob] = el.type === "checkbox" ? el.checked : ["ft", "inch", "cm"].includes(el.dataset.ob) ? Number(el.value) : el.value; if (el.dataset.ob === "units" || el.type === "checkbox" || el.tagName === "SELECT") render(); return; }
   const fn = changes[el.dataset.change] || globalThis.__changes?.[el.dataset.change];
   if (fn) act(fn, el, ev).catch(e => note(e.message || String(e)));

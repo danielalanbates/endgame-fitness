@@ -1079,6 +1079,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .offline-bar b { font-weight: 700; }
 .offline-bar > span { flex: 1; min-width: 0; }
 .offline-bar .x { flex: none; margin: -10px -8px -10px 0; color: var(--muted); }
+.offline-bar .x .ico { color: inherit; }
 .phone-app .install-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 6px; border-radius: 12px; background: rgb(var(--accent-rgb) / .10); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .phone-app .install-row > .ico { flex: none; width: 28px; height: 28px; color: var(--accent-text); }
 .phone-app .install-row > span { flex: 1; min-width: 0; display: grid; gap: 2px; }

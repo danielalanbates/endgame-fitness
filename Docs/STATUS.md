@@ -3,7 +3,17 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://endgamefitness.app/ · Support: help@batesai.org
 
-Updated December 27, 2026.
+Updated December 29, 2026.
+
+## 2026-12-29: The full food table is back, and every standing message can be put away (8.47.0)
+
+- **Food search.** The 12,881-food USDA table (`foods-usda.json`) is restored beside Endgame's own basics. It was removed on 12-28, which left 130 foods. A new pantry list in `foods-simple.mjs` holds what USDA does not carry (plant, casein and collagen protein, ready-to-drink protein, creatine, psyllium husk, protein bars and more), so "plant protein" and "husk" find food. Order of results, the junk-food rules for the big table (`food-junk.mjs`), and how to add a food: `Docs/NUTRITION.md`, "Food tables and search". `scripts/food-probe.mjs` prints what any search returns.
+- **Search results on a phone** take two lines a food instead of a tall stack: the food and its amount across the card, its numbers under their headings.
+- **Health check.** Its prompt on the Nutrition page and on Home now has "None apply to me" and Dismiss. Done on the Health check sheet saves the answers as they stand (before, Done saved nothing, so the prompt came back). "None of these apply" leads the sheet. A record marked declined can be answered. A saved answer is no longer erased by a tab opened before it or by an empty account row.
+- **Every standing banner has a way out**: Program (goal overrides, limits, pain flags, lighter-week offer, coach flags, check-in notes, rehab offer), Home (pick a goal, confirm details, weekly check-in "Not this week", moved-site notice), Arena (fair scoring), Workouts (planned time off), the offline bar, and safety alerts in the nutrition goal card. Dismissing hides the message, never the limit behind it. `tests/dismissible-notices.test.mjs` fails on a new banner without one.
+- Not dismissible on purpose: the changed-terms agreement, the moderation notice, the goal countdown, and a workout in progress.
+- Checked: `npm test`; the built app driven in headless Chrome at phone size (search, log, Health check prompt and sheet, dismissals, offline search from the saved table).
+- Not checked: a real phone, Safari, real Google or Apple sign-in, sync between two signed-in devices.
 
 ## 2026-12-27: Private Shadow Rivals on Leaderboard with pixel-art dragon portraits (8.30.0)
 

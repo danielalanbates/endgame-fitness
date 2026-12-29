@@ -119,8 +119,9 @@ export function foodScore(food, query) {
  *  stays adjacent with the restaurant version first, so the picker sees both.
  *  An exact name ("whey protein") keeps the plain food first. */
 export function junkFirstRows(rows, toks = []) {
-  const q = (toks || []).join(" ");
-  const plainName = SimpleDB.plainNameOf;
+  const q = toks || [];
+  // The query is the food's plain name, singular or plural: "egg" names "Eggs, whole".
+  const named = f => { const w = SimpleDB.plainNameOf(f).split(" ").filter(Boolean); return w.length === q.length && w.every((x, k) => SimpleDB.sameWord(x, q[k])); };
   const out = [...(rows || [])];
   const at = new Map(out.map((r, i) => [r.food?.id, i]));
   for (let i = 0; i < out.length; i++) {
@@ -128,7 +129,7 @@ export function junkFirstRows(rows, toks = []) {
     if (!out[i].food?.junk || !bid || !at.has(bid)) continue;
     const b = at.get(bid);
     // The plain food keeps the lead only when the query is its name and not the twin's ("eggs"); a shared name ("pizza") leads with the twin.
-    if (b < i && (plainName(out[b].food) !== q || plainName(out[i].food) === q)) {
+    if (b < i && (!named(out[b].food) || named(out[i].food))) {
       const [row] = out.splice(i, 1);
       out.splice(b, 0, row);
       at.clear();

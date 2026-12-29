@@ -94,12 +94,11 @@ export function scoreName(nameWords, queryWords) {
       const w = nameWords[i];
       // A one-letter word ("m" of "M&M's") must be a whole word: "m" is not "mango".
       if (q.length === 1 && w !== q) continue;
-      if (!w.startsWith(q)) {
-        // plural/singular: "eggs" finds "egg", "berry" finds "berries"
-        const stem = q.length > 3 && q.endsWith('s') ? q.slice(0, -1) : null;
-        if (!(stem && w.startsWith(stem))) continue;
-      }
-      const exact = w === q || w === `${q}s` || `${w}s` === q ? 4 : 0;
+      // A word answers when the typed word starts it, or is its singular or plural: "eggs" finds "egg", "berry" finds
+      // "berries"; "peas" does not find "peach".
+      const whole = sameWord(w, q);
+      if (!whole && !w.startsWith(q)) continue;
+      const exact = whole ? 4 : 0;
       const position = Math.max(0, 6 - i * 2);
       best = Math.max(best, 10 + exact + position);
     }
@@ -408,12 +407,14 @@ export function editDistance(a, b, max = 2) {
 /**
  * Typo fixes for the query words: a word of four letters or more that starts
  * no word in `vocab` (Map word -> how often it appears) becomes the closest
- * known word, one edit away (two for words of seven letters or more); on a
- * tie the more common word wins. "bananna" -> "banana", "brocoli" -> "broccoli".
+ * known word with the same first letter, one edit away (two for words of seven
+ * letters or more); on a tie the more common word wins. "bananna" -> "banana",
+ * "brocoli" -> "broccoli".
  * Returns the fixed words, or null when nothing changed.
  */
 export function fixSpelling(queryWords, vocab) {
   let changed = false;
+  const letters = (x) => [...x].sort().join('');
   const out = queryWords.map((w) => {
     if (w.length < 4 || /\d/.test(w) || vocab.has(w)) return w;
     for (const v of vocab.keys()) if (v.startsWith(w)) return w;
@@ -422,7 +423,10 @@ export function fixSpelling(queryWords, vocab) {
     let bestD = max + 1;
     let bestN = -1;
     for (const [v, n] of vocab) {
-      if (v.length < 3) continue;
+      // A slip keeps the first letter ("larabar" is not "malabar"), and in a four-letter word it is two letters
+      // swapped ("mlik"): a short unknown word is more often a brand than a typo ("huel" is not "heel").
+      if (v.length < 3 || v[0] !== w[0]) continue;
+      if (w.length === 4 && (v.length !== 4 || letters(v) !== letters(w))) continue;
       const d = editDistance(w, v, max);
       if (d < bestD || (d === bestD && n > bestN)) { best = v; bestD = d; bestN = n; }
     }
@@ -439,7 +443,14 @@ const EXTRA_WORDS = ['latte', 'lattes', 'macchiato', 'cappuccino', 'frappuccino'
   'boba', 'kombucha', 'smoothie', 'acai', 'poke', 'burrito', 'quesadilla', 'starbucks', 'dunkin', 'chipotle', 'mcdonalds', 'subway',
   'chickfila', 'panera', 'costco', 'kirkland', 'trader', 'chobani', 'fairlife', 'clif', 'kind', 'quest', 'premier', 'oreo', 'oreos',
   'cheerios', 'doritos', 'cheetos', 'pringles', 'gatorade', 'celsius', 'monster', 'redbull', 'liquid', 'protein', 'shake', 'bowl',
-  'wings', 'wing', 'nuggets', 'nugget', 'fries', 'shakes', 'sub', 'subs', 'muffin', 'muffins', 'frosty', 'tots', 'tender', 'tenders', 'strips', 'sammich', 'sando'];
+  'wings', 'wing', 'nuggets', 'nugget', 'fries', 'shakes', 'sub', 'subs', 'muffin', 'muffins', 'frosty', 'tots', 'tender', 'tenders', 'strips', 'sammich', 'sando',
+  'jello', 'crisco', 'swerve', 'nigiri', 'sashimi', 'barbacoa', 'baileys', 'spaghettios', 'soylent', 'isopure', 'oatly', 'banza', 'barebells', 'truvia', 'talenti',
+  'morningstar', 'benefiber', 'allulose', 'erythritol', 'xylitol', 'seitan', 'shawarma', 'preworkout', 'multivitamin', 'larabar', 'zoodles', 'stevia', 'splenda',
+  'kodiak', 'chomps', 'siggi', 'siggis', 'fage', 'oikos', 'activia', 'yoplait', 'dannon', 'halo', 'enlightened', 'rebel', 'nespresso', 'keurig', 'prime', 'bodyarmor',
+  'powerade', 'pedialyte', 'liquid', 'ghost', 'alani', 'reign', 'rockstar', 'michelob', 'modelo', 'corona', 'truly', 'seltzer', 'soju', 'sake', 'kahlua', 'aperol',
+  'popeyes', 'wendys', 'arbys', 'chilis', 'culvers', 'zaxbys', 'wingstop', 'jollibee', 'qdoba', 'sweetgreen', 'cava', 'shake', 'shack', 'whataburger', 'raising', 'canes',
+  'birria', 'tikka', 'masala', 'vindaloo', 'korma', 'biryani', 'paneer', 'naan', 'gyro', 'tzatziki', 'kimchi', 'bulgogi', 'bibimbap', 'pho', 'banh', 'ramen', 'udon',
+  'soba', 'tempeh', 'edamame', 'miso', 'tahini', 'harissa', 'chimichurri', 'elote', 'pozole', 'tamale', 'tamales', 'empanada', 'empanadas', 'arepa', 'pupusa', 'churro'];
 
 let vocabCache = null;
 function tableVocab() {
@@ -499,8 +510,9 @@ export function preferTyped(typed, corrected, limit = 25) {
  *  version beside the plain one and picks whichever applies. An exact name
  *  ("whey protein") keeps the plain food first — the user already knows it. */
 export function junkFirst(foods, qwords = []) {
-  const q = (qwords || []).join(" ");
-  const plainName = plainNameOf;
+  const q = qwords || [];
+  // The query is the food's plain name, singular or plural: "egg" names "Eggs, whole".
+  const named = (f) => { const w = plainNameOf(f).split(" ").filter(Boolean); return w.length === q.length && w.every((x, k) => sameWord(x, q[k])); };
   const out = [...(foods || [])];
   const pos = () => { const m = new Map(); out.forEach((f, i) => { if (f?.id && !m.has(f.id)) m.set(f.id, i); }); return m; };
   let at = pos(), moved = true;
@@ -510,7 +522,7 @@ export function junkFirst(foods, qwords = []) {
       const f = out[i];
       if (!f?.junk || !f.basicId) continue;
       const b = at.get(f.basicId);
-      if (b != null && b < i && (plainName(out[b]) !== q || plainName(f) === q)) {
+      if (b != null && b < i && (!named(out[b]) || named(f))) {
         out.splice(i, 1);
         out.splice(b, 0, f);
         at = pos();
@@ -558,7 +570,9 @@ export function searchFull(query, limit = 25) {
   const qw = fixed ? queryTokens(fixed) : q; // the twin rule compares against the corrected words, not the typo
   const first = staple ? genericCore(queryTokens(staple), 6, true) : [];
   const seen = new Set(first.map((f) => f.id));
-  const foods = junkFirst(completePairs(consolidateFoods([...first, ...found.filter((f) => !seen.has(f.id))])), qw).slice(0, limit);
+  const paired = completePairs(consolidateFoods([...first, ...found.filter((f) => !seen.has(f.id))]));
+  // A list of part matches keeps its own order: no food there is the one the words name, so no twin leads it.
+  const foods = (paired.length && paired.every((f) => f.partial) ? paired : junkFirst(paired, qw)).slice(0, limit);
   const partial = foods.length > 0 && foods.every((f) => f.partial);
   return { foods, corrected: fixed && foods.some((f) => !f.partial) ? fixed : null, partial };
 }
@@ -569,8 +583,8 @@ export function searchGeneric(query, limit = 25) {
 
 // A food's first two phrases are its own names (foods-simple.mjs foodPhrases); the rest are what people call it.
 const NAME_PHRASES = 2;
-// How many foods of the big table lead before a basic that only an alias named: "quinoa" finds quinoa before the
-// rice it was filed under, and "kfc" still shows plain fried chicken right after the first KFC rows.
+// How many foods of the big table that lead with the query go ahead of a basic only an alias named: "quinoa" finds
+// quinoa before the rice it was filed under, and "kfc" still shows plain fried chicken right after the first KFC rows.
 const BIG_LEAD = 3;
 const PARTIAL_LIMIT = 12;
 /** The query is one of the food's aliases, word for word in any order: "kfc" and "apple juice" are; "banana" is not
@@ -609,13 +623,42 @@ function bigPartials(q) {
 }
 
 /**
- * Foods for the query words. Order: the basics the words name, the first few foods of the big table, the basics
- * only an alias named, then the rest of the big table. When nothing holds every word and `strictOnly` is off,
- * the foods that answer part of the query come back instead, each marked `partial`.
+ * How a basic answers the query:
+ *   exact  the query is its name ("eggs" for "Eggs, whole", "whole milk" for "Milk, whole")
+ *   lead   its name holds every word, at least one of them in the plain name ("chicken" for "Chicken breast, cooked")
+ *   alias  the query is one of the other things people call it, whole ("oreos", "kfc")
+ *   qual   the words sit only in the name's qualifier ("nacho" of "Cheese, processed (American, nacho)")
+ *   inner  the words sit inside a longer phrase ("fettuccine" of "fettuccine alfredo")
+ */
+function basicTier(food, phrases, q) {
+  const [plain = [], full = []] = phrases;
+  if (plain.length === q.length && plain.every((x, k) => sameWord(x, q[k]))) return 'exact';
+  const fullWords = full.filter((x) => !STOP_WORDS.has(x));
+  if (full.length > plain.length && fullWords.length === q.length && q.every((w) => fullWords.some((x) => sameWord(x, w)))) return 'exact';
+  const named = phraseScore(food, q, phrases.slice(0, NAME_PHRASES)) > 0;
+  if (named && q.some((w) => plain.some((x) => sameWord(x, w) || x.startsWith(w)))) return 'lead';
+  if (aliasWhole(phrases.slice(NAME_PHRASES), q)) return 'alias';
+  return named ? 'qual' : 'inner';
+}
+// Words that mark a dry or undiluted form. A row with one of them the query did not ask for ranks under the food as
+// eaten: "lemonade" is the drink before its frozen concentrate, "sweet tea" before the instant powder.
+const DRY_FORM = new Set(['powder', 'powdered', 'dry', 'mix', 'concentrate', 'concentrated', 'undiluted', 'dehydrated', 'unprepared', 'condensed', 'instant']);
+const DRY_COST = 6;
+
+/**
+ * Foods for the query words, best first:
+ *   1. the basics the query names outright;
+ *   2. foods of the big table whose whole name is the query, and its everyday foods that hold every word;
+ *   3. the basics whose name holds the words;
+ *   4. the first few foods of the big table that lead with the words;
+ *   5. the basics the query is another name for, then those with the words in a qualifier;
+ *   6. the rest of the big table.
+ * A basic that holds the words only inside a longer phrase answers when nothing else does. When nothing holds every
+ * word and `strictOnly` is off, the foods that answer part of the query come back instead, each marked `partial`.
  */
 function genericCore(q, limit, strictOnly = false) {
   const t = basics();
-  const named = [], alias = [], all = [], loose = [];
+  const tiers = { exact: [], lead: [], alias: [], qual: [], inner: [] }, all = [], loose = [];
   const nameAt = t.fields.indexOf('name');
   for (let i = 0; i < t.foods.length; i++) {
     const food = { name: t.foods[i][nameAt] }, phrases = t.phrases[i];
@@ -626,8 +669,7 @@ function genericCore(q, limit, strictOnly = false) {
       const rank = t.common >= 0 ? t.foods[i][t.common] : 0;
       if (rank) s += 8 + Math.min(rank, 1000) / 1000;
       all.push([s, i]);
-      if (phraseScore(food, q, phrases.slice(0, NAME_PHRASES)) > 0) named.push([s, i]);
-      else if (aliasWhole(phrases.slice(NAME_PHRASES), q)) alias.push([s, i]);
+      tiers[basicTier(food, phrases, q)].push([s, i]);
       continue;
     }
     if (strictOnly) continue;
@@ -643,6 +685,7 @@ function genericCore(q, limit, strictOnly = false) {
     return spreadLoose(loose).slice(0, PARTIAL_LIMIT).map((x) => ({ ...toFood(t.foods[x[1]], t.fields), partial: true }));
   }
   const wide = [];
+  const asked = q.some((w) => DRY_FORM.has(w));
   for (let j = 0; j < big.foods.length; j++) {
     let s = scoreName(big.words[j], q);
     if (!(s > 0)) continue;
@@ -651,15 +694,27 @@ function genericCore(q, limit, strictOnly = false) {
     if (rank) s += 8 + Math.min(rank, 1000) / 1000;
     // A slight preference for the better-measured datasets (SR Legacy > Foundation > survey).
     if (big.idAt >= 0) s += datasetTier(`usda:${big.foods[j][big.idAt]}`).rank * 0.4;
-    s += bigNameBonus(big.foods[j][big.nameAt], big.words[j], q);
-    wide.push([s, j]);
+    const bonus = bigNameBonus(big.foods[j][big.nameAt], big.words[j], q);
+    s += bonus;
+    if (!asked && big.words[j].some((w) => DRY_FORM.has(w))) s -= DRY_COST;
+    // 2: its whole name is the query, or it is an everyday food that holds every word whole ("peas" for "Green peas,
+    // cooked"); 1: its name leads with the query ("Quinoa, puffed"); 0: the rest.
+    const everyday = rank && q.every((w) => big.words[j].some((x) => sameWord(x, w)));
+    wide.push([s, j, bonus === 8 || everyday ? 2 : bonus > 0 ? 1 : 0]);
   }
-  named.sort(byScore); alias.sort(byScore); wide.sort(byScore);
-  if (named.length || alias.length || wide.length || strictOnly) {
+  for (const list of Object.values(tiers)) list.sort(byScore);
+  wide.sort(byScore);
+  const { exact, lead, alias, qual, inner } = tiers;
+  const whole = exact.length + lead.length + alias.length + qual.length;
+  if (whole || wide.length) {
     const wideFood = ([, j]) => toBigFood(big.foods[j], big.fields);
-    const room = Math.max(0, limit - named.length - alias.length);
-    return [...named.map(basic), ...wide.slice(0, BIG_LEAD).map(wideFood), ...alias.map(basic), ...wide.slice(BIG_LEAD, Math.max(BIG_LEAD, room)).map(wideFood)].slice(0, limit);
+    const squarely = wide.filter((x) => x[2] === 2).slice(0, BIG_LEAD);
+    const led = wide.filter((x) => x[2] === 1).slice(0, BIG_LEAD);
+    const placed = new Set([...squarely, ...led].map((x) => x[1]));
+    const rest = wide.filter((x) => !placed.has(x[1])).slice(0, Math.max(0, limit - whole - placed.size));
+    return [...exact.map(basic), ...squarely.map(wideFood), ...lead.map(basic), ...led.map(wideFood), ...alias.map(basic), ...qual.map(basic), ...rest.map(wideFood)].slice(0, limit);
   }
+  if (inner.length || strictOnly) return inner.slice(0, limit).map(basic);
   const parts = [...loose.map(([s, i, key]) => [s, toFood(t.foods[i], t.fields), key]), ...bigPartials(q)];
   return spreadLoose(parts).slice(0, PARTIAL_LIMIT).map((x) => ({ ...x[1], partial: true }));
 }
