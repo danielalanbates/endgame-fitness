@@ -28,7 +28,7 @@ const GOAL_BACK = { "Get Stronger": "strength", "Build Muscle": "muscle" };
 const EQUIP = { gym: "Full Gym", dumbbells: "Home Gym", bodyweight: "Bodyweight" };
 const EQUIP_BACK = { "Full Gym": "gym", "Home Gym": "dumbbells", Minimal: "dumbbells", Bodyweight: "bodyweight" };
 const EXP = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
-const YEARS = { Beginner: 0, Intermediate: 1, Advanced: 3, Expert: 6 };
+const YEARS = { Beginner: 0, Intermediate: 1, Advanced: 3, Veteran: 6, Expert: 6 };
 const PRIORITY_FOR_GOAL = { "Build Muscle": "muscle", "Get Stronger": "strength", "Lose Weight": "fatloss", "Improve Endurance": "conditioning",
   "Increase Flexibility": "mobility", Longevity: "longevity" };
 const num = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);

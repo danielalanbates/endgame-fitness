@@ -44,8 +44,15 @@ test("the set caps rise per mode and unknown reads as balanced", () => {
   assert.deepEqual(caps(undefined), [5, 3, 7], "no key reads as balanced");
   assert.deepEqual(caps("silly"), [5, 3, 7], "unknown reads as balanced");
   assert.deepEqual(caps("balanced"), [5, 3, 7]);
-  assert.deepEqual(caps("maxTime"), [6, 4, 8], "max time: a set per move and one more move");
-  assert.deepEqual(caps("allOut"), [7, 5, 8], "all-out: two sets per move and one more move");
+  assert.deepEqual(caps("maxTime"), [5, 3, 8], "max time: one more move, never more than five sets of a lift");
+  assert.deepEqual(caps("allOut"), [6, 4, 9], "all-out: a set per move and two more moves");
+  const starts = mode => SP.makeCtx({ experience: "Intermediate", intensity: mode }).compoundSets;
+  assert.deepEqual([starts("balanced"), starts("maxTime"), starts("allOut")], [3, 4, 4], "the big lifts start a set higher when the player asks for more");
+  for (const exp of ["Beginner", "Intermediate", "Advanced", "Veteran"]) for (const mode of ["minimum", "balanced", "maxTime", "allOut", "maxTraining"]) for (const age of [16, 30, 60]) {
+    const c = SP.makeCtx({ experience: exp, intensity: mode, age });
+    assert.ok(c.maxSets <= 6 && c.isoSets + 1 <= c.maxSets, `${exp} ${mode} ${age}: no lift over six sets, an isolation move never over a compound`);
+    assert.ok(c.isoSets >= 1 && c.maxSets >= 3, `${exp} ${mode} ${age}: caps leave room to train`);
+  }
 });
 
 test("the modes form a work ladder on long sessions: balanced <= max time <= all-out", () => {
@@ -76,7 +83,9 @@ test("maximum mode maxes the dials but keeps the player's constraints (7.80.0)",
   const sets = m => PG.generateProgram({ ...base, intensity: m }).days.flatMap(d => d.items).filter(i => i.kind === "lift").reduce((a, it) => a + (it.sets || 0), 0);
   assert.ok(sets("maxTraining") >= sets("allOut"), "maximum programs at least as much as all-out on the same answers");
   const caps = SP.makeCtx({ experience: "Intermediate", intensity: "maxTraining" });
-  assert.deepEqual([caps.maxSets, caps.isoSets, caps.maxExercises], [7, 5, 8], "maximum gets all-out set caps");
+  const allOut = SP.makeCtx({ experience: "Intermediate", intensity: "allOut" });
+  assert.deepEqual([caps.maxSets, caps.isoSets, caps.maxExercises], [allOut.maxSets, allOut.isoSets, allOut.maxExercises], "maximum gets all-out set caps");
+  assert.deepEqual([caps.maxSets, caps.isoSets, caps.maxExercises], [6, 4, 9]);
 });
 
 test("minimum and light validate; the low rungs form a ladder with balanced", () => {

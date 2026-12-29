@@ -158,6 +158,7 @@ export function applyGoalToAnswers(answers, goal) {
   if (a.priorityMode === "custom") {
     a.customPriorities = [...a.priorities];
     if (a.priorityPercents) a.customPriorityPercents = normalizePercents(a.priorityPercents, a.priorities);
+    a.yearsOwn = true; // with their own mix the builder asked how long they have lifted: that answer comes along (program-generator.mjs yearsOf)
   }
   a.priorityMode = "goal";
   a.priorityPercents = null;

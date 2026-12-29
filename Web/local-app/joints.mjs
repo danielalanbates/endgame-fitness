@@ -70,13 +70,19 @@ export const peakStress = m => Math.max(0, ...Object.values(jointProfile(m)));
  * Joint care (longevity ranked in the top 3, age 55+, or any injury) takes one more day off anything with peak ≥ 1.5.
  * Strength ranked #1 gives the main compound lifts one extra day (practice frequency), never past 3 and never under joint care.
  */
-export function weeklyLimit(m, { jointCare = false, strengthFirst = false } = {}) {
+export function weeklyLimit(m, { jointCare = false, strengthFirst = false, spare = 0 } = {}) {
   const pk = peakStress(m);
   let n = pk >= 2.5 ? 1 : pk >= 1.75 ? 2 : 3;
   if (jointCare && pk >= 1.5) n -= 1;
   if (strengthFirst && !jointCare && ["squat", "hinge", "hPush", "vPush"].includes(m.pattern)) n += 1;
-  return Math.max(1, Math.min(3, n));
+  return Math.min(3, Math.max(1, Math.min(3, n)) + spare);
 }
+/**
+ * The same limits with one more day for each lift: used only for a muscle left under its weekly minimum with no other lift
+ * the player can do. A second day of the one lift that fits beats a muscle trained once a week or not at all; the lift
+ * that takes the extra day is marked `again`, so the checks below count it as allowed.
+ */
+export const withSpare = use => (use ? { ...use, opts: { ...use.opts, spare: 1 } } : use);
 
 /** Isolation patterns that load one joint at end range: under joint care the whole PATTERN gets at most 2 days a week. */
 const ISO_JOINT = new Set(["lateral", "chestIso", "triceps", "biceps", "quadIso"]);
@@ -117,8 +123,9 @@ export function repeatBreaches(days, opts) {
     for (const n of new Set(lifts.map(it => it.name))) names.set(n, (names.get(n) || 0) + 1);
     for (const p of new Set(lifts.map(it => it.pattern))) pats.set(p, (pats.get(p) || 0) + 1);
   }
-  const any = new Map(days.flatMap(d => d.items.filter(it => it.kind === "lift" && it.pattern).map(it => [it.name, it])));
-  for (const [n, c] of names) { const lim = weeklyLimit(any.get(n), opts); if (c > lim) out.push({ name: n, days: c, limit: lim }); }
+  const all = days.flatMap(d => d.items.filter(it => it.kind === "lift" && it.pattern)), any = new Map(all.map(it => [it.name, it]));
+  const again = new Set(all.filter(it => it.again).map(it => it.name));
+  for (const [n, c] of names) { const lim = weeklyLimit(any.get(n), again.has(n) ? { ...opts, spare: 1 } : opts); if (c > lim) out.push({ name: n, days: c, limit: lim }); }
   for (const [p, c] of pats) { const lim = patternLimit(p, opts); if (c > lim) out.push({ pattern: p, days: c, limit: lim }); }
   return out;
 }

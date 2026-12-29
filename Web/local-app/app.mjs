@@ -234,7 +234,7 @@ function finishOnboarding({ skipped = false } = {}) {
   t.profile = { name: o.name.trim(), age: Number(o.age), weight, height, experienceLevel: experience, primaryGoals, availableEquipment: o.equipment,
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb", ...(o.assumed?.length ? { assumed: o.assumed } : {}) }; // assumed: numbers a skipped setup made up
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
-  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: PM.yearsFor(experience) }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
+  applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: goal || !Number.isFinite(o.trainingYears) ? PM.yearsFor(experience) : o.trainingYears, yearsOwn: !goal }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
   t.settings.terms = { v: TERMS_VERSION, at: Date.now() };
   if (o.injured?.area) PM.startRehab(t, o.injured.area, o.injured);
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers

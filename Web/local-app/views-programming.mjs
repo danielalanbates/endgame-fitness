@@ -34,6 +34,8 @@ export const INTENSITY_LABEL = { minimum: "Minimum", light: "Light", balanced: "
 const INTENSITY_OPTIONS = [["minimum", "Minimum — smallest dose that progresses"], ["light", "Light — easy and busy weeks"], ["balanced", "Balanced (recommended)"], ["maxTime", "Max time — fill every minute"], ["allOut", "All-out — hardest sessions"], ["maxTraining", "Maximum — fastest progress"]];
 /** Maximum takes over scheduling (up to 4 sessions a day, no daily cap), so those fields lock. The engine enforces the same values at build time. */
 export const intensityLocked = a => a?.intensity === "maxTraining";
+/** The lifting-years option the builder shows as picked: the years the program is really built for (program-generator.mjs yearsOf). */
+export const experienceShown = a => Math.max(...PM.EXPERIENCE_OPTIONS.map(o => o[1]).filter(y => y <= PG.yearsOf(a)), 0);
 /** Training intensity, first in Build Your Program: it decides how hard the engine pushes, and Maximum also takes over the schedule below. */
 export function intensityStep(a) {
   return `<h2>${I("flame")} Training intensity</h2>
@@ -48,8 +50,8 @@ export function profileStep(a, { all = false } = {}) {
   <label class="field">Sex${sel("sex", a.sex, PG.SEXES)}</label>
   <label class="field">Max heart rate (optional)<input name="maxHR" type="number" inputmode="numeric" min="120" max="220" value="${a.maxHR > 0 ? a.maxHR : ""}" placeholder="From a wearable test" data-change="pf" aria-label="Max heart rate"></label>
   <p class="caption">Sets your Zone 2 range. Leave empty if you don't know it.</p>
-  ${all ? (a.pursuitGoal ? `<p class="card soft caption"><b>Experience:</b> set by your goal level (${esc({ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.programLevel || a.pursuitGoal.level])}).</p>`
-    : `<label class="field">How long have you trained consistently?${sel("trainingYears", a.trainingYears, PM.EXPERIENCE_OPTIONS.map(o => [o[1], o[2]]))}</label>`) : ""}
+  ${all ? `<label class="field">How long have you lifted consistently?${sel("trainingYears", experienceShown(a), PM.EXPERIENCE_OPTIONS.map(o => [o[1], o[2]]))}</label>
+  <p class="caption">Sets how much work a session holds and how often a muscle is trained hard.${a.pursuitGoal ? ` Your goal level (${esc({ beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced", competitor: "Competitor" }[a.pursuitGoal.programLevel || a.pursuitGoal.level])}) counts as the least.` : ""}</p>` : ""}
   <p><b>How do you want to schedule training?</b></p>
   <div class="cards2 sched" role="radiogroup" aria-label="Schedule type">${[["weekly", "calendar", "Same days each week", "e.g. Mon, Wed, Fri"], ["rolling", "repeat", "Days on, days off", "e.g. 3 on, 1 off, whatever the weekday"]].map(([v, i, l, d]) => {
     const on = (a.scheduleMode === "rolling") === (v === "rolling");
@@ -346,7 +348,8 @@ export function programView(title) {
   return `<div class="page"><div class="page-head-art"><img class="page-art" src="./dragon-plan.webp?v=px831" alt="" width="54" height="64" loading="lazy" decoding="async">${title(`Program · ${INTENSITY_LABEL[a.intensity] || "Balanced"}`)}</div>
   <section class="card prog-head"><div class="row-between"><div><h2>${esc(t.programName || PM.PROGRAM_NAME)}</h2><small class="muted">${a.pursuitGoal ? `Built around your goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}, ${esc(GL.levelById(a.pursuitGoal.programLevel || a.pursuitGoal.level).name)}` : a.priorityMode === "custom" ? "Custom program" : "Built from your answers"} · ${esc(PM.scheduleText(a))}${a.sessionsPerDay > 1 ? ` · up to ${a.sessionsPerDay} sessions a day` : ""} · ${a.dailyMinutes > 0 ? `max ${a.dailyMinutes} min a day` : "no daily time limit"}${a.intensity && a.intensity !== "balanced" ? ` · Intensity: ${INTENSITY_LABEL[a.intensity] || a.intensity}` : ""}${(a.focusAreas || []).length ? ` · focus: ${a.focusAreas.map(id => PG.FOCUS_LABEL[id] || id).join(", ")}` : ""} · ${esc(a.equipment)}</small></div></div>
   ${a.priorityMode === "custom" && a.priorityPercents ? allocationBar(a.priorityPercents, { compact: true }) : ""}
-  <p class="prio">${a.pursuitGoal ? `<span class="chip">${I(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.styles || []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}</span>` : ""; }).join("")}</p>
+  <p class="prio">${a.pursuitGoal ? `<span class="chip">${I(GL.goalById(a.pursuitGoal.id).icon)} Goal: ${esc(GL.goalById(a.pursuitGoal.id).name)}</span><span class="caption"> sets the focus:</span> ` : ""}${a.priorityMode === "custom" ? `<span class="caption">${a.priorityPercents ? "Your priority mix: " : "Your priorities: "}</span>` : ""}${(a.priorityMode === "custom" && a.priorityPercents ? a.priorities.filter(id => a.priorityPercents[id] > 0) : (a.priorityMode === "custom" ? a.priorities : a.priorities.slice(0, 3))).map((id, i) => `<span class="chip"><span class="pct-dot-sm" style="background:${PRIO_COLOR[id]}" aria-hidden="true"></span>${a.priorityPercents && a.priorityMode === "custom" ? `${pIcon(id)} ${esc(label(id).label)} ${fmtPct(a.priorityPercents[id])}%` : `${i + 1}. ${pIcon(id)} ${esc(label(id).label)}`}</span>`).join("")}${(a.priorityMode === "custom" ? a.styles || [] : []).map(id => { const st = STYLES.find(x => x[0] === id); return st ? `<span class="chip">${I(st[2])} ${esc(st[1])}<button type="button" class="chip-x" data-act="progStyleOff" data-v="${id}" aria-label="Take ${esc(st[1])} out of my program" title="Take ${esc(st[1])} out of my program">${I("close")}</button></span>` : ""; }).join("")}</p>
+  ${a.priorityMode === "custom" && a.trackedGoal && GL.goalById(a.trackedGoal.id) ? `<p class="caption">Tracking ${esc(GL.goalById(a.trackedGoal.id).name)} for its benchmarks only: this program follows your own mix. <button class="btn link" data-act="goalPick" data-id="${a.trackedGoal.id}" data-level="${a.trackedGoal.level}">Build it for ${esc(GL.goalById(a.trackedGoal.id).name)}</button></p>` : ""}
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button>
   ${(a.sessionsPerDay ?? 1) <= 1 ? `<p class="caption">One session a day. <button class="btn link" data-act="pfEdit">Add a Second Session</button></p>` : ""}</section>
   ${goalBanners(a, program)}
@@ -581,6 +584,17 @@ Object.assign(actions, {
     note(continueMeso ? `Mesocycle reprogrammed (week ${PM.mesoPosition(t)?.week ?? 1} kept).` : "New mesocycle started at week 1.");
   },
   pfStyle(el) { const a = form(), v = el.dataset.v, on = a.styles || []; a.styles = on.includes(v) ? on.filter(x => x !== v) : [...on, v]; render(); },
+  /** The X on a training style chip of the Program page: the style leaves the mix and the program is rebuilt, mid-block. */
+  progStyleOff(el) {
+    const t = T(), a = PG.normalizeAnswers(t.programming || {}), st = STYLES.find(x => x[0] === el.dataset.v), before = t.customProgram;
+    if (!st || !(a.styles || []).includes(st[0])) return;
+    a.styles = a.styles.filter(x => x !== st[0]);
+    const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: true });
+    t.lastRebuild = { at: Date.now(), changes: PM.explainChanges(before, program) };
+    persist(); saveAnswersToAccount(); render();
+    thinking("Updating your program");
+    note(`${st[1]} taken out. Your program was rebuilt and the mesocycle continues.`);
+  },
   pfRebuild(el) {
     const t = T(), a = ui.sheet.a, before = t.customProgram, continueMeso = el?.dataset?.meso === "continue";
     const days = a.weekdays || [];
@@ -641,6 +655,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   pf(el) {
     const a = form(); a[el.name] = ["sex", "equipment", "peakDate", "maxHR", "sport", "intensity"].includes(el.name) ? el.value : Number(el.value);
     if (el.name === "intensity" && el.value === "maxTraining") { a.sessionsPerDay = 4; a.dailyMinutes = 0; }
+    if (el.name === "trainingYears") a.yearsOwn = true; // their own answer counts next to the goal's level (program-generator.mjs yearsOf)
     if (el.name === "dailyMinutes") { a.dailyMinutes = Number(el.value) > 0 ? Math.round(Number(el.value)) : 0; a.sessionLengthAuto = true; }
     if (el.name === "daysPerWeek" && (a.weekdays || []).length !== a.daysPerWeek) a.weekdays = [];
     render();

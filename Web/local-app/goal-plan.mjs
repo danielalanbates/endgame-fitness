@@ -16,6 +16,18 @@ import { DEFAULT_EVENTS } from "./strongman.mjs";
 
 const CARDIO_SESSION_MIN = 60; // minutes of cardio in a typical cardio session
 const MAX_CARDIO_SHARE = 0.7;
+/** A goal that is four-fifths lifting or more keeps cardio to one training day in six; the rest of its cardio minutes ride
+ *  along as extra sessions and finishers, never in place of a lifting day. */
+const LIFT_LED = 0.8, LIFT_LED_CARDIO = 1 / 6;
+const PRIORITY_KEYS = ["muscle", "strength", "longevity", "mobility", "fatloss", "conditioning", "sport"];
+/** The share of the training each priority gets under this goal ({ muscle: 0.85, ... }, summing to 1), or null when the goal
+ *  leaves that to the order of its priorities. */
+export function goalMix(goal) {
+  const mix = goal && goalById(goal.id)?.mix;
+  if (!mix) return null;
+  const sum = PRIORITY_KEYS.reduce((n, k) => n + (Number(mix[k]) || 0), 0);
+  return sum > 0 ? Object.fromEntries(PRIORITY_KEYS.map(k => [k, (Number(mix[k]) || 0) / sum])) : null;
+}
 /** The catalog's skill ids → the gymnastics ladder ids (gymnastics.mjs). */
 const SKILL_ID = { muscleup: "muscleUp", frontlever: "frontLever" };
 
@@ -50,7 +62,8 @@ export function goalPlan(goal) {
   // metcon benchmark leaves the share to the usual mix.
   const cardioSessions = Math.max(cardioMinutes / CARDIO_SESSION_MIN, metconSessions);
   const strengthSessions = Math.min(4, Math.max(2, Math.ceil(strengthItems / 2)));
-  const cardioShare = cardioSessions > 0 ? Math.min(MAX_CARDIO_SHARE, cardioSessions / (cardioSessions + strengthSessions)) : null;
+  const mix = goalMix(goal), liftLed = !!mix && mix.muscle + mix.strength >= LIFT_LED;
+  const cardioShare = cardioSessions > 0 ? Math.min(liftLed ? LIFT_LED_CARDIO : MAX_CARDIO_SHARE, cardioSessions / (cardioSessions + strengthSessions)) : null;
   return { goalId: goal.id, level, cardioMinutes, longestMinutes, metconSessions, mobilitySessions, idealDays, cardioShare,
     featured, lifts, skills, olympic, eventSessions, events, enduranceLed: cardioShare != null && cardioShare >= 0.5 };
 }

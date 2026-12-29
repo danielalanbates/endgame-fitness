@@ -269,7 +269,7 @@ test("plain-words reasons cover every answer, and a rebuild lists what changed",
 });
 
 // ---------- Generator quality (audit 2026-11-29) ----------
-const clashes = p => p.days.filter((d, i) => { const n = p.days[(i + 1) % p.days.length]; return p.days.length > 1 && SP.overlap(d.fatigue, n.fatigue) && (n.day - d.day + 7) % 7 === 1; }).length;
+const clashes = p => p.days.filter((d, i) => { const n = p.days[(i + 1) % p.days.length]; return p.days.length > 1 && PG.daysClash(d, n) && (n.day - d.day + 7) % 7 === 1; }).length;
 test("E2: no back-to-back hard days for the same region in any sweep case; muscle/strength-first 4-day weeks lift 4 days", () => {
   const bad = [];
   for (const top of PG.PRIORITY_IDS) for (const sec of PG.PRIORITY_IDS) if (sec !== top) for (const age of [25, 62]) for (const d of [4, 5, 6, 7]) for (const len of [45, 60, 90]) {

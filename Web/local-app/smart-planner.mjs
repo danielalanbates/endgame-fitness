@@ -152,6 +152,54 @@ export const CATALOG = [
 ];
 const ORDER = new Map(CATALOG.map((m, i) => [m.name, i]));
 
+// ---------- What a lift is like to do ----------
+// Two lifts of one pattern are not the same training. For building muscle the lifts that load a muscle while it is long, through a
+// full range, do the most per set; a swing, a throw or a held position does little, however hard it feels. The planner uses
+// this to choose between lifts of a pattern on a muscle-building day (ranked): it is never a safety rule, so injuries,
+// equipment, level and the weekly joint limits are all applied first.
+/** Loaded hardest where the muscle is long: a deep stretch under the weight. */
+const LONG = new Set(["Back Squats", "Front Squats", "Belt Squats", "Leg Press", "Goblet Squats", "Safety Bar Squats", "Pistol Squats",
+  "Romanian Deadlifts", "Dumbbell Romanian Deadlifts", "Back Extensions", "Single-Leg Hip Hinges",
+  "Bulgarian Split Squats", "Split Squats", "Walking Lunges", "Reverse Lunges",
+  "Dumbbell Bench Press", "Incline Dumbbell Press", "Neutral-Grip Dumbbell Press", "Ring Dips", "Weighted Dips", "Dumbbell Flyes", "Cable Flyes", "Pec Deck",
+  "Dumbbell Shoulder Press", "Cable Lateral Raises",
+  "One-Arm Dumbbell Rows", "Seated Cable Rows", "Weighted Pull-ups", "Pull-ups", "Chin-ups", "Lat Pulldowns", "Assisted Pull-ups",
+  "Overhead Dumbbell Extensions", "Skull Crushers", "Nordic Curls",
+  "Standing Calf Raises", "Stair Calf Raises", "Single-Leg Stair Calf Raises", "Stability Ball Rollouts", "Ab Wheel Rollouts", "Toes-to-Bar"]);
+/** Loaded hardest where the muscle is short, or through a small range. */
+const SHORT = new Set(["Barbell Hip Thrusts", "Hip Thrusts", "Glute Bridges", "Single-Leg Glute Bridges", "Dumbbell Calf Raises", "Single-Leg Calf Raises",
+  "Dead Bug", "Bird Dog", "Band Pushdowns", "Band Curls", "Band Lateral Raises", "Band Face Pulls", "Band Rows", "Band Lat Pulldowns", "Prone Lat Pulls", "Reverse Snow Angels", "Prone Y-T-W Raises"]);
+/** The range is cut short on purpose (a box, the floor). */
+const PARTIAL = new Set(["Barbell Box Squats", "Box Squats", "Dumbbell Floor Press", "Wall Push-ups"]);
+/** Thrown or swung: power and conditioning, not tension. */
+const BALLISTIC = new Set(["Kettlebell Swings", "Medicine Ball Slams"]);
+/** Costs the whole body far more than it gives any one muscle. */
+const TAXING = new Set(["Deadlifts", "Trap Bar Deadlifts"]);
+/** Held, not moved. */
+const HELD = new Set(["Wall Sits", "Plank", "Side Plank", "L-Sit Hold", "Pallof Press", "Farmer's Carry", "Suitcase Carry", "Grip Trainer Squeezes"]);
+/** { stretch: 0 | 1 | 2, partial, ballistic, held, taxing } for a catalog lift (a name the catalog does not list reads as an ordinary full-range lift). */
+export function liftTraits(name) {
+  return { stretch: LONG.has(name) ? 2 : SHORT.has(name) ? 0 : 1, partial: PARTIAL.has(name), ballistic: BALLISTIC.has(name), held: HELD.has(name), taxing: TAXING.has(name) };
+}
+/** How much muscle a set of this lift builds next to the other lifts of its pattern: higher is better; under 0 it is the wrong tool. */
+export function growthFit(name) {
+  const t = liftTraits(name);
+  return t.stretch - (t.partial ? 1.5 : 0) - (t.taxing ? 0.5 : 0) - (t.ballistic || t.held ? 3 : 0);
+}
+/** Is this a muscle-building pick? A hypertrophy day, or any ordinary lifting day of a program whose first aim is muscle. */
+const forGrowth = (ctx, intensity) => intensity === "hypertrophy" || (ctx.goal === "Build Muscle" && intensity !== "circuit" && intensity !== "endurance");
+/** A held position (its "reps" are seconds). */
+export const isHold = it => /\ds$/.test(String(it?.reps || ""));
+/**
+ * The most sets one lift takes in one session. Past it a lift only repeats its own fatigue, so the muscle's further sets go to a
+ * second exercise (program-generator.mjs fitVolume adds one). Trunk work stops at four, and a held position at three.
+ */
+export function topSets(it, ctx) {
+  const base = isCompound(it.pattern) ? ctx.maxSets : ctx.isoSets + 1;
+  if (isHold(it)) return Math.min(base, 3);
+  return it.pattern === "core" || it.pattern === "carry" ? Math.min(base, 4) : base;
+}
+
 const D = (name, scheme, flags = [], gear = null, areas = null) => ({ name, scheme, flags, gear, areas });
 export const ROM_AREAS = ["shoulder", "hip", "ankle", "tspine"];
 export const MOBILITY_POOL = [D("Cat-Cow", "2x10", [], null, ["tspine"]), D("World's Greatest Stretch", "2x30s", [], null, ["hip", "tspine"]), D("Hip Flexor Stretch", "2x45s", [], null, ["hip"]), D("Thoracic Rotations", "2x10", [], null, ["tspine"]),
@@ -184,6 +232,8 @@ export const GEAR = { "Full Gym": ["barbell", "dumbbell", "kettlebell", "bench",
 /** config: { goal, experience, equipment, injuries[], sessionLength, includeDeload, mesocycleWeeks }.
  *  Optional extensions (default to Swift behaviour): jointSafe (force joint-safe selection), preferLongevity
  *  (sort lower-risk variations first without filtering), extraFlags (name → injury flags for areas Swift has no tags for). */
+/** Lifts in one session by experience. "Expert" is the name saves made before 8.32 carry for six years or more. */
+export const MAX_EXERCISES = { Beginner: 5, Intermediate: 7, Advanced: 8, Veteran: 9, Expert: 9 };
 export function makeCtx(config) {
   const c = { goal: "General Fitness", experience: "Beginner", equipment: "Full Gym", injuries: [], sessionLength: 60, includeDeload: true, mesocycleWeeks: 6, ...config };
   const goal = c.goal, exp = c.experience, beginner = exp === "Beginner";
@@ -192,12 +242,15 @@ export function makeCtx(config) {
   // move, MRV volume targets and a harder RIR wave (program-generator.mjs). "minimum" (Daniel, 2026-12-20) takes
   // a set off per move for the smallest dose. Anything else is balanced.
   const intensity = ["minimum", "light", "balanced", "maxTime", "allOut", "maxTraining"].includes(c.intensity) ? c.intensity : "balanced";
-  const setBoost = intensity === "allOut" || intensity === "maxTraining" ? 2 : intensity === "maxTime" ? 1 : intensity === "minimum" ? -1 : 0;
-  const extraMove = intensity === "maxTime" || intensity === "allOut" || intensity === "maxTraining" ? 1 : 0;
-  // The most sets one lift gets in one session, whatever time is left over: past this a lift only repeats its fatigue.
-  // Six for most; seven when an experienced lifter asks for everything; one fewer under 18 and from 55.
+  // More work is first more exercises, then more sets of each: a muscle gains more from a second exercise than from a sixth and
+  // seventh set of the first. So the fuller modes add a set per move and one move (maxTime) or two (allOut, maxTraining).
+  const all = intensity === "allOut" || intensity === "maxTraining";
+  const setBoost = all || intensity === "maxTime" ? 1 : intensity === "minimum" ? -1 : 0;
+  const extraMove = all ? 2 : intensity === "maxTime" ? 1 : 0;
+  // The most sets one lift gets in one session, whatever time is left over.
+  // Five for most; six when an experienced lifter asks for everything; one fewer under 18 and from 55.
   const age = Number(c.age);
-  const liftCeiling = ((intensity === "allOut" || intensity === "maxTraining") && !beginner ? 7 : 6) - (age >= 55 || (age > 0 && age < 18) ? 1 : 0);
+  const liftCeiling = (all && !beginner ? 6 : 5) - (age >= 55 || (age > 0 && age < 18) ? 1 : 0);
   return {
     liftCeiling,
     // Under 18: loaded lifts never go under this many reps (program-generator.mjs ageTier). 0 = no floor of this kind.
@@ -217,10 +270,10 @@ export function makeCtx(config) {
     romAreas: Array.isArray(c.romAreas) ? [...c.romAreas] : [], // ROM screen fails steer mobility drills first
     maxHR: Number.isFinite(c.maxHR) && c.maxHR >= 120 && c.maxHR <= 220 ? Math.round(c.maxHR) : null, // tested max HR anchors zone 2 bands
     flagsFor: typeof c.flagsFor === "function" ? c.flagsFor : null, // web: name → injury areas (keyword rules) for drills and warm-ups
-    maxExercises: ({ Beginner: 5, Intermediate: 7, Advanced: 8, Expert: 9 }[exp] ?? 5) + extraMove,
+    maxExercises: (MAX_EXERCISES[exp] ?? 5) + extraMove,
     maxSets: Math.min(liftCeiling, (beginner ? 4 : 5) + setBoost),
     compoundSets: Math.min(liftCeiling, ({ Beginner: 2, Intermediate: 3 }[exp] ?? 4) + setBoost),
-    isoSets: Math.min(liftCeiling - 1, (beginner ? 2 : 3) + setBoost),
+    isoSets: Math.min(liftCeiling - 2, (beginner ? 2 : 3) + setBoost), // an isolation move tops out a set under a compound lift (topSets)
     weekUse: c.weekUse || null, // joints.mjs tracker shared across the week's builds (web generator)
     featured: new Set(Array.isArray(c.featured) ? c.featured : []), // goal-plan.mjs: the goal's own lifts, chosen first wherever gear and injuries allow
     cardioShare: Number.isFinite(c.cardioShare) ? c.cardioShare : null, // goal-plan.mjs: share of the week the goal gives to cardio
@@ -313,7 +366,9 @@ export function gearRank(m, ctx) {
   return g.some(x => ["band", "stabilityBall", "abWheel", "gripTrainer"].includes(x)) ? 2 : 3;
 }
 export function ranked(q, ctx, intensity, used) {
-  let c = CATALOG.filter(m => m.pattern === q && usableGear(m, ctx.gear).length && disjoint(flagsOf(m, ctx), ctx.injuries) && !ctx.avoid.includes(painKey(m.name)));
+  // A sore area held out after logged pain is routed around exactly like an injury the player named: the slot goes to a lift
+  // that does not load it, instead of losing its lift at the end of the build (program-generator.mjs clearHeld).
+  let c = CATALOG.filter(m => m.pattern === q && usableGear(m, ctx.gear).length && disjoint(flagsOf(m, ctx), heldOf(ctx)) && !ctx.avoid.includes(painKey(m.name)));
   c = ctx.jointSafe ? c.filter(m => m.longevity >= 0) : c.filter(m => !m.longevityOnly);
   if (ctx.beginner) c = c.filter(m => m.beginner);
   c = c.filter(m => !m.skill || (ctx.skills ? ctx.skills.includes(m.skill) : !m.skillOnly)); // gymnastics lifts need the skill ticked
@@ -344,6 +399,10 @@ export function ranked(q, ctx, intensity, used) {
     if (freeWeightExisted && best === 1 && !featuredApplied) return []; // tier 1 is band/small-gear work; bodyweight (tier 2) variety still stands
     c = c.filter(m => tierOf(m) === best);
   }
+  // Building muscle: of the lifts still standing, only those within a step of the best one for growth take a turn, so the
+  // rotation between days never reaches a swing, a hold or a shortened lift while a full-range lift is there to do.
+  const growth = forGrowth(ctx, intensity);
+  if (growth) { const top = Math.max(...c.map(m => growthFit(m.name))); c = c.filter(m => growthFit(m.name) >= top - 1); }
   const lon = ctx.jointSafe || ctx.preferLongevity;
   const care = !!ctx.weekUse?.opts?.jointCare, seen = m => ctx.weekUse?.names.get(m.name) || 0;
   return c.sort((a, b) => {
@@ -359,8 +418,18 @@ export function ranked(q, ctx, intensity, used) {
     if (care) { const pa = J.peakStress(a), pb = J.peakStress(b); if (Math.abs(pa - pb) >= 0.25) return pa - pb; }
     const ra = gearRank(a, ctx), rb = gearRank(b, ctx);
     if (ra !== rb) return ra - rb;
+    if (growth && growthFit(a.name) !== growthFit(b.name)) return growthFit(b.name) - growthFit(a.name);
     return ORDER.get(a.name) - ORDER.get(b.name);
   });
+}
+/**
+ * Building muscle, is this swing, hold or shortened lift surplus to the day? It is when a full-range lift already there trains
+ * the same main muscle: the sets are better spent on that lift. With nothing else for the muscle, it stays.
+ */
+export function surplus(m, items, ctx, intensity) {
+  if (!m || m.pattern === "core" || m.pattern === "carry" || !forGrowth(ctx, intensity) || growthFit(m.name) > -1) return false;
+  const main = Object.keys(m.muscles).filter(g => m.muscles[g] >= 1);
+  return items.some(it => it.kind === "lift" && it.name !== m.name && growthFit(it.name) > -1 && main.some(g => (it.muscles?.[g] || 0) >= 1));
 }
 export function pick(p, variant, ctx, intensity, used, present = new Set()) {
   const m = pickStrict(p, variant, ctx, intensity, used, present);
@@ -373,9 +442,15 @@ export function pick(p, variant, ctx, intensity, used, present = new Set()) {
 }
 function pickStrict(p, variant, ctx, intensity, used, present = new Set()) {
   const chain = [p, ...fallback(p).filter(x => !present.has(x))];
+  // Building muscle, a slot left with only a swing, a hold or a shortened lift first asks its stand-in patterns for a
+  // full-range lift (a second squat beats a wall sit). When they have none either, as can happen around an injury or with
+  // no equipment, the slot keeps what it had: some work for the muscle beats none. Trunk work always keeps what it has.
+  const growth = forGrowth(ctx, intensity) && p !== "core" && p !== "carry";
+  let poor = null;
   for (let qi = 0; qi < chain.length; qi++) {
     const c = ranked(chain[qi], ctx, intensity, used);
     if (!c.length) continue;
+    if (growth && growthFit(c[0].name) <= -1) { poor ??= c[0]; continue; }
     if (qi === 0 && intensity === "heavy" && !c.some(m => m.heavy) && gearRank(c[0], ctx) >= 2) {
       for (const f of chain.slice(1)) { const h = ranked(f, ctx, "heavy", used).find(m => m.heavy); if (h) return h; }
     }
@@ -384,9 +459,12 @@ function pickStrict(p, variant, ctx, intensity, used, present = new Set()) {
       const top = key(c[0]), best = c.filter(m => key(m) === top);
       return best[variant % Math.min(best.length, 3)];
     }
+    // Building muscle with the week's use known: the list is already in turn order (a lift not yet used this week first), so the
+    // best lift whose turn it is takes the slot. Counting the variant on top would skip it for the next one down.
+    if (ctx.weekUse && forGrowth(ctx, intensity)) return c[0];
     return c[variant % Math.min(c.length, 3)];
   }
-  return null;
+  return poor;
 }
 /**
  * The decision trail of one pick: the lifts for the same slot that the player's equipment allows and that would normally come
@@ -538,10 +616,10 @@ function pairedItems(items, budget, ctx) {
   // The main lifts alone still run long: single sets from the last lift back, then the last lift goes.
   for (let i = kept.length - 1; time(kept) > budget && i >= 0; i--) if (kept[i].sets > 1) kept[i].sets--;
   while (time(kept) > budget && kept.length > 1) { kept.pop(); pairUp(kept, true); }
-  const hurt = ctx.injuries.length || ctx.avoid.length, fill = ctx.intensity === "maxTime" || ctx.intensity === "allOut" || ctx.intensity === "maxTraining";
-  const top = it => (isCompound(it.pattern) ? ctx.maxSets : ctx.isoSets + 1);
+  const hurt = heldOf(ctx).length || ctx.avoid.length, fill = ctx.intensity === "maxTime" || ctx.intensity === "allOut" || ctx.intensity === "maxTraining";
+  const top = it => topSets(it, ctx);
   const caps = [it => want.get(it), it => Math.min(4, top(it))];
-  if (hurt || fill) caps.push(it => Math.min(ctx.liftCeiling, top(it) + (hurt ? 2 : 1)));
+  if (hurt || fill) caps.push(it => Math.min(ctx.liftCeiling, top(it) + (isHold(it) ? 0 : 1)));
   for (const cap of caps) {
     let grew = true;
     while (grew) {
@@ -603,7 +681,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   pats.forEach((p, k) => {
     if (items.length >= ctx.maxExercises && !ctx.paired) return; // a paired session tries every slot: its small moves come last and cost little
     const m = pick(p, variant, ctx, intensity, used, present);
-    if (!m) return;
+    if (!m || surplus(m, items, ctx, intensity)) return;
     if (m.pattern !== p && present.has(m.pattern)) return;
     const compound = isCompound(m.pattern);
     let sets = compound ? (intensity === "heavy" ? ctx.compoundSets : Math.min(3, ctx.compoundSets)) : ctx.isoSets;
@@ -611,6 +689,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
     const over = passedOver(p, m, ctx, intensity, used);
     used.add(m.name); present.add(m.pattern); J.record(m, ctx.weekUse);
     const it = makeItem(m, sets, intensity, ctx);
+    it.sets = Math.min(it.sets, topSets(it, ctx));
     it.essential = k < ess.length && region(m.pattern) != null;
     if (over.length) it.over = over;
     if (m.pattern !== p) it.standIn = true;
@@ -649,7 +728,7 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
       grew = false;
       for (const it of items) {
         if (isCompound(it.pattern) !== compoundPass) continue;
-        const cap = compoundPass ? ctx.maxSets : ctx.isoSets + 1;
+        const cap = topSets(it, ctx);
         const step = setCost(it);
         if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
       }
@@ -657,20 +736,20 @@ export function strengthItems(input, variant, intensity, budget, ctx, used) {
   }
   settle(items);
   // Backfill (Daniel, 2026-12-19): injuries and pain stops can empty whole patterns, leaving the session well
-  // under its time with the survivors already at their normal caps. Spend the gap where it is safe: up to two
-  // more sets per surviving lift — their weekly groups are under volume from the lost lifts anyway.
+  // under its time with the survivors already at their normal caps. Spend the gap where it is safe: one
+  // more set per surviving lift (their weekly groups are under volume from the lost lifts anyway), never past the lift ceiling.
   // Intensity (Daniel, 2026-12-19): maxTime and allOut spend the same leftover gap even when nothing hurts —
   // the base caps above are already raised for those modes, so one extra set per move is enough here.
   const fillMode = ctx.intensity === "maxTime" || ctx.intensity === "allOut" || ctx.intensity === "maxTraining";
-  if ((ctx.injuries.length || ctx.avoid.length || fillMode) && time() < budget - 3) {
-    const headroom = ctx.injuries.length || ctx.avoid.length ? 2 : 1;
+  if ((heldOf(ctx).length || ctx.avoid.length || fillMode) && time() < budget - 3) {
+    const headroom = 1;
     for (const compoundPass of [true, false]) {
       let grew = true;
       while (grew) {
         grew = false;
         for (const it of items) {
           if (isCompound(it.pattern) !== compoundPass) continue;
-          const cap = Math.min(ctx.liftCeiling, (compoundPass ? ctx.maxSets : ctx.isoSets + 1) + headroom);
+          const cap = Math.min(ctx.liftCeiling, topSets(it, ctx) + (isHold(it) ? 0 : headroom));
           const step = setCost(it);
           if (it.sets < cap && time() + step <= budget) { it.sets++; grew = true; }
         }
@@ -849,7 +928,7 @@ export function build(spec, ctx, avoid = new Set()) {
       // conditioner — an injured day should use the allotted time, not bank it. Pain stops count as injuries here.
       {
         const spent = items.reduce((a, it) => a + duration(it), 0);
-        const hurt = ctx.injuries.length + ctx.avoid.length > 0;
+        const hurt = heldOf(ctx).length + ctx.avoid.length > 0;
         const hasCardio = items.some(it => it.kind === "cardio" || it.kind === "intervals");
         if (hurt && !hasCardio && len - spent >= 10) {
           const z = Math.min(20, Math.floor((len - spent) / 5) * 5);
@@ -1020,9 +1099,13 @@ export function candidates(ctx, sl, blockDays) {
           templates.push(R(j => lu[j % 3]));
         } else templates.push(R(j => S("strength", j % 2 === 0 ? "upper" : "lower", i)));
       }
-      if (ctx.goal === "Build Muscle" && !ctx.beginner && pw >= 5) {
-        const ppl = ["push", "pull", "legs"], pul = ["push", "pull", "legs", "upper", "lower"];
-        templates.push(R(j => S("strength", ppl[j % 3], i)), R(j => S("strength", pul[j % 5], i)));
+      // Splits for a lifter past the first year. Which one a week uses is decided by how often each muscle is then trained and
+      // how long it rests in between (program-generator.mjs splitCost), so every sensible shape is offered here.
+      if (ctx.goal === "Build Muscle" && !ctx.beginner) {
+        const ppl = ["push", "pull", "legs"], pul = ["push", "pull", "legs", "upper", "lower"], ulf = ["upper", "lower", "fullBody"];
+        if (s === 3) templates.push(R(j => S("strength", ulf[j], i)));
+        if (s >= 3) templates.push(R(j => S("strength", ppl[j % 3], i)));
+        if (s >= 5) templates.push(R(j => S("strength", pul[j % 5], i)));
       }
       for (const t of templates) { out.push(fill(t, ["zone2", "recovery"])); if (n - s >= 2) out.push(fill(t, ["zone2", "mobility"])); }
     }

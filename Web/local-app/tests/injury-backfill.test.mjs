@@ -22,7 +22,9 @@ test("injured upper days grow survivors past normal caps and add a joint-safe co
   assert.ok(uppers.length > 0, "upper days exist");
   for (const d of uppers) {
     const lifts = d.items.filter(i => i.kind === "lift");
-    assert.ok(lifts.some(l => l.sets > 5), `${d.label}: a survivor grows past the intermediate compound cap (5)`);
+    const ctx = SP.makeCtx(p.config);
+    assert.ok(lifts.some(l => l.sets > SP.topSets(l, ctx)), `${d.label}: a survivor grows a set past its normal cap`);
+    assert.ok(lifts.every(l => l.sets <= ctx.liftCeiling), `${d.label}: no lift over the ceiling of ${ctx.liftCeiling} sets`);
     assert.ok(d.items.some(i => i.kind === "cardio"), `${d.label}: a conditioner tops the day up`);
     assert.ok(minutes(d) > 80, `${d.label}: uses the allotted time (${Math.round(minutes(d))} min)`);
     for (const it of d.items) for (const area of ["Shoulder", "Elbow"])
@@ -35,6 +37,6 @@ test("healthy days are untouched: normal caps, no strength-day conditioner", () 
   for (const d of upperDays(p)) {
     assert.ok(d.items.every(i => i.kind !== "cardio"), `${d.label}: no top-up conditioner when nothing is hurt`);
     for (const l of d.items.filter(i => i.kind === "lift"))
-      assert.ok(l.sets <= 6, `${l.name}: within normal caps`);
+      assert.ok(l.sets <= SP.topSets(l, SP.makeCtx(p.config)), `${l.name}: within normal caps`);
   }
 });
