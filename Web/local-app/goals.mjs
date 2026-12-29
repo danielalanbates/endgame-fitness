@@ -173,12 +173,15 @@ export function applyGoalToAnswers(answers, goal) {
 // "custom": the player ranks the priorities; the goal is parked (kept, not deleted) so switching back restores it.
 // A tracked goal (7.84.0) measures a custom program — benchmarks, levels, experience shaping — without
 // touching the player's own priority order.
-/** Answers tracking a goal for measurement while the player's own priorities keep ruling the program. */
+/** Answers tracking a goal for measurement while the player's own priorities keep ruling the program.
+ *  The tracked goal is also parked, so "Follow my goal" and the builder offer the goal just picked —
+ *  never a stale goal from before. */
 export function trackGoalInAnswers(answers, goal) {
   const a = setPriorityMode(answers || {}, "custom");
   const g = normalizePursuitGoal(goal);
   if (g?.id !== a.trackedGoal?.id) a.goalConfirmed = null; // a different goal: its answers are confirmed afresh
   a.trackedGoal = g;
+  a.parkedGoal = g;
   return normalizeAnswers(a);
 }
 /** Answers switched to "goal" or "custom" priority mode, keeping both the goal and the player's own ranking. */

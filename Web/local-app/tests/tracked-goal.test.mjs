@@ -53,3 +53,10 @@ test("switching goals refreshes an open builder draft, so the old goal cannot co
     ui.sheet = null;
   }
 });
+
+test("tracking a goal parks it too, so the builder offers the goal just picked", () => {
+  const a = GL.trackGoalInAnswers(PG.normalizeAnswers({ priorityMode: "goal", pursuitGoal: { id: "crossfit", level: "beginner" } }), { id: "bodybuilding", level: "beginner" });
+  assert.equal(a.trackedGoal?.id, "bodybuilding");
+  assert.equal(a.parkedGoal?.id, "bodybuilding", "the stale parked goal is replaced");
+  assert.equal(a.priorityMode, "custom", "tracking still leaves the mix in charge");
+});
