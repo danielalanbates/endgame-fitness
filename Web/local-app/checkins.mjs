@@ -272,6 +272,44 @@ export const combineTrims = list => {
   return t.length <= 1 ? (t[0] || null) : { factor: Math.min(...t.map(x => x.factor)), rirAdd: Math.max(...t.map(x => x.rirAdd)) };
 };
 
+/**
+ * Everything the player told the app before the first set, as one adjustment for the day: a break, how the last workout felt,
+ * a skipped day and today's check-in. Signals that ask for less never add up: the most cautious load and the most reps in
+ * reserve win. A push ("the last one felt easy") stands only when nothing asks for less, so a tired day never starts heavier.
+ * Returns { kind: "ease" | "push", factor, rirAdd, mode, advice, reasons, setAside } or null when the day is trained as planned.
+ */
+export function dayAdjust({ away = null, feedback = null, skipTrim = null, pre = null } = {}) {
+  const advice = pre ? adviceFor(pre) : null;
+  const tells = !!advice && (!!advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high");
+  const eases = [away && { ...away, why: "away" }, feedback?.factor < 1 && { ...feedback, why: "brutal" }, skipTrim && { ...skipTrim, why: "skip" },
+    tells && { factor: advice.factor ?? 1, rirAdd: advice.rirAdd || 0, why: "checkin" }].filter(Boolean);
+  const push = feedback?.factor > 1 ? feedback : null;
+  if (!eases.length) return push ? { kind: "push", factor: push.factor, rirAdd: push.rirAdd || 0, mode: null, advice: null, reasons: ["easy"], setAside: null } : null;
+  return { kind: "ease", factor: Math.min(...eases.map(e => e.factor ?? 1)), rirAdd: Math.max(...eases.map(e => e.rirAdd || 0)), mode: advice?.mode || null,
+    advice: tells ? advice : null, reasons: eases.map(e => e.why), setAside: push ? "easy" : null };
+}
+const WHY_EASED = { away: "back from a break", brutal: "the last workout felt brutal", skip: "a day was skipped" };
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * The one line at the top of the workout: why the day changed and what was changed, counted from what was really done to
+ * the lifts ({ skipped, stepped, trimmedSets, cardio }). A check-in for an illness keeps its own guidance in front.
+ */
+export function dayAdjustText(adj, did = {}) {
+  if (!adj) return "";
+  if (adj.kind === "push") return did.stepped || did.reps
+    ? "Last one felt easy: today's lifts start one step heavier or one rep longer, and each set can finish one rep closer to failure. Back off if form slips."
+    : "Last one felt easy: each set can finish one rep closer to failure today. Back off if form slips.";
+  const why = adj.reasons.map(r => (r === "checkin" ? (adj.advice?.score != null ? `readiness ${adj.advice.score}/100` : "today's check-in") : WHY_EASED[r]));
+  const bits = [];
+  if (did.skipped) bits.push(`${count(did.skipped, "item")} left out`);
+  if (did.stepped) bits.push(`${count(did.stepped, "lift")} one step lighter`);
+  if (did.trimmedSets) bits.push(`a set off ${count(did.trimmedSets, "lift")}`);
+  if (did.cardio) bits.push("cardio shortened");
+  bits.push("more reps in reserve on every set");
+  const lead = adj.mode && adj.advice?.text ? `${adj.advice.text} ` : "";
+  return `${lead}Eased for today (${why.join(", ")}): ${bits.join(", ")}.${adj.setAside ? " The step up from last time's easy workout waits for a better day." : ""}`;
+}
+
 const EFFORT_RANK = { easy: 1, right: 2, hard: 3, brutal: 4 };
 const withCheckin = sessions => (sessions || []).filter(s => s?.checkin && (s.checkin.pre || s.checkin.post)).sort((a, b) => new Date(b.date) - new Date(a.date));
 /** Averages over the last `days` days of check-ins, for the Progress card. */
@@ -294,16 +332,37 @@ export function summarize(sessions, { now = Date.now(), days = 28 } = {}) {
 }
 /** Newest check-in session id, so a deload offer is only shown once per rough streak. */
 export const deloadHead = sessions => withCheckin(sessions)[0]?.id || null;
-/** Early-deload trigger: the last three check-in workouts in a row went poorly —
- *  all rated hard/brutal, or all started run down (readiness under 50) — and none
- *  is older than the last automatic deload. Returns "hard"|"tired"|null. */
+/** How far a saved workout fell short of its plan: the share of its working sets that ended under the bottom of the lift's
+ *  rep range. null when there is too little to judge (fewer than four such sets). */
+export function shortfall(session) {
+  let sets = 0, short = 0;
+  for (const e of session?.exercises || []) {
+    const lo = Number(e.targetRepMin);
+    if (!(lo > 0) || e.ramp || e.skipped || e.kind === "warmup" || (e.kind && e.kind !== "lift")) continue;
+    for (const x of e.sets || []) { if (x.completed === false || !(Number(x.reps) > 0)) continue; sets++; if (Number(x.reps) < lo) short++; }
+  }
+  return sets >= 4 ? short / sets : null;
+}
+/** The share of sets under the rep range that marks a workout as one that went badly. */
+export const SHORT_WORKOUT = 0.4;
+/**
+ * Early-deload trigger: three workouts in a row went poorly, none older than the last automatic deload. What the player did
+ * counts as much as what they said: "missed" when each of the last three programmed workouts left two sets in five or more
+ * under the rep range; "hard" when the last three check-ins were all rated hard or brutal; "tired" when all three started
+ * run down (readiness under 50). Returns "missed" | "hard" | "tired" | null.
+ */
 export function deloadDue(sessions, since = 0) {
-  const list = withCheckin(sessions).filter(s => new Date(s.date).getTime() > since).slice(0, 3);
+  const after = s => new Date(s.date).getTime() > since;
+  const lifted = [...(sessions || [])].filter(s => Number.isInteger(s.dayIndex) && !s.deload && after(s)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
+  if (lifted.length === 3 && lifted.every(s => (shortfall(s) ?? 0) >= SHORT_WORKOUT)) return "missed";
+  const list = withCheckin(sessions).filter(after).slice(0, 3);
   if (list.length < 3) return null;
   if (list.every(s => ["hard", "brutal"].includes(s.checkin.post?.effort))) return "hard";
   if (list.every(s => (readiness(s.checkin.pre) ?? 100) < 50)) return "tired";
   return null;
 }
+/** Why the deload came early, in the player's words. */
+export const deloadWhy = reason => (reason === "missed" ? "Three workouts in a row fell short of the planned reps" : reason === "tired" ? "Three workouts in a row started run down" : "Three rough ones in a row");
 /** Plain-words notes for the Program page from the most recent check-ins. Each: { id, tone: "warn"|"info", text }. */
 export function flags(sessions) {
   const list = withCheckin(sessions), last = list.slice(0, 5), out = [];
@@ -636,7 +695,7 @@ export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = 
   const owned = e => (typeof ownedFor === "function" ? ownedFor(e.implement) : null);
   const ease = trim.factor < 1, push = trim.factor > 1;
   const heavyEase = trim.factor <= 0.88;
-  let trimmedSets = 0, trimmedCardio = 0, stepped = 0, held = 0;
+  let trimmedSets = 0, trimmedCardio = 0, stepped = 0, held = 0, reps = 0;
 
   for (const e of list) {
     if (e.skipped || e.ramp) continue;
@@ -684,19 +743,26 @@ export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = 
       if (e.targetRir != null) e.targetRir = Math.min(5, e.targetRir + Math.max(0, trim.rirAdd || 0));
       appendNote(e, moved ? "Eased back 1 step with extra RIR." : (comp ? "Held working weight; trimmed fatigue with extra RIR." : "Held working weight with extra RIR."));
     } else if (push) {
-      let moved = false;
+      let moved = false, longer = false;
       for (const s of e.sets || []) {
         if (s.completed) continue;
         if (s.weight > 0 && comp) {
           const next = stepOwnedWeight(s.weight, 1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
           if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
         } else if (s.reps > 0) {
-          s.reps += 1;
+          // One more rep while the set is inside the lift's rep range; at the top of it the weight goes up instead.
+          const cap = Number(e.targetRepMax) || 0;
+          if (!cap || s.reps < cap) { s.reps += 1; longer = true; }
+          else if (s.weight > 0) {
+            const next = stepOwnedWeight(s.weight, 1, { implement: e.implement, ownedWeights: owned(e), weightsUnit, unit, roundFallback });
+            if (Math.abs(next - s.weight) > 0.01) { s.weight = next; moved = true; }
+          }
         }
       }
       if (moved) stepped++;
+      if (longer) reps++;
       if (e.targetRir != null) e.targetRir = Math.max(Math.min(rirFloor, e.targetRir), e.targetRir + (trim.rirAdd || 0));
     }
   }
-  return { trimmedSets, trimmedCardio, stepped, held };
+  return { trimmedSets, trimmedCardio, stepped, held, reps };
 }

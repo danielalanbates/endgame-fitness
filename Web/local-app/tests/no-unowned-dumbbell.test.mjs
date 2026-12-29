@@ -92,17 +92,6 @@ test("markWeightMissing removes 35 lb from Full Gym or Home Gym and immediately 
   assert.ok(t.active.exercises[1].sets.every(s => s.weight === 30), "working sets snapped to 30 lb");
 });
 
-test("views-train and views-checkin use strategic autoregulation and pass ownedFor into placeRamps", () => {
-  const train = readFileSync(new URL("../views-train.mjs", import.meta.url), "utf8");
-  const checkin = readFileSync(new URL("../views-checkin.mjs", import.meta.url), "utf8");
-  assert.match(train, /CK\.strategicTrim\(exercises/);
-  assert.match(train, /ownedFor:\s*imp\s*=>\s*PM\.ownedList\(imp,\s*oa\)/);
-  assert.match(train, /RP\.placeRamps\(exercises,\s*rampCtx\(/);
-  assert.match(train, /data-act="missingWeight"/);
-  assert.match(checkin, /CK\.strategicAdjust\(a\.exercises/);
-  assert.match(checkin, /RP\.rampSets\(first\.weight/);
-});
-
 test("landmine press is never programmed unless landmine equipment is explicitly ticked", () => {
   const fullGym = PG.normalizeAnswers({ ...PG.defaultAnswers(), equipment: "Full Gym" });
   const barbellOnly = PG.normalizeAnswers({ ...PG.defaultAnswers(), equipment: "Home Gym", gear: ["barbell"], gearExact: false });

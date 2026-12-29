@@ -9,9 +9,16 @@
 
 /** Moves done as fast as possible: Olympic lifts and their pulls, jumps, throws, swings, slams, sprints. */
 const EXPLOSIVE = /snatch|clean|jerk|push press|high pull|swing|slam|throw|toss|jump|bound|\bhops?\b|sprint|plyo|clap/i;
-const DEAD_STOP = /deadlift/i, BOX = /box squat/i;
+// A deadlift that starts from the floor resets there. Romanian, stiff-legged and single-leg versions never touch down: their
+// pause is the stretch at the bottom, under tension.
+const DEAD_STOP = /^(?!.*(romanian|stiff|single-leg|rdl)).*deadlift/i, BOX = /box squat/i;
 /** Lifts whose hardest point is the squeeze at the end of the lift, so the pause goes there, not at the stretch. */
-const SQUEEZE = /row|pulldown|pull-?ups?|chin-?ups?|curl|hip thrust|glute bridge|leg extension|lateral raise|front raise|rear delt|kickback|face pull|shrug|pull-apart|reverse fl|pushdown/i;
+// Where a paused rep stops. Muscle grows most from tension while it is long, so the pause sits in the stretch wherever the
+// weight still pulls there. The lifts below have no load in the stretch (gravity or the lever takes it away), so they pause
+// in the squeeze instead.
+const SQUEEZE = /hip thrust|glute bridge|leg extension|lateral raise|front raise|rear delt|kickback|face pull|shrug|pull-apart|reverse fl|pushdown/i;
+// The stretch is at the top of the movement for these (arms long overhead), not the bottom.
+const STRETCH_TOP = /pulldown|lat pull/i;
 /** Warm-up drills that are easy cardio, with no reps to pace. */
 const WARM_CARDIO = /Easy Cardio|Pulse Raise|Easy Build|Easy Walk|Build-up Efforts|Jump Rope/i;
 /** True for a name that is done as fast as possible (Olympic lifts and their pulls, jumps, throws, swings). */
@@ -48,10 +55,15 @@ const coreOnly = it => {
  * `pause`: whether reps are paused (ex.pause, or program-model.mjs pauseFor for a planned movement).
  * Returns "" for cardio, where there are no reps to pace.
  */
-/** Where the pause belongs for a lift: "top" for squeeze-focused pulls/raises/isolations, "bottom" otherwise. */
+/** Where the pause belongs for a lift: "top" for a squeeze or a stretch that sits at the top, "bottom" otherwise. */
 export function pausePosition(name) {
-  return SQUEEZE.test(String(name || "")) ? "top" : "bottom";
+  const n = String(name || "");
+  return SQUEEZE.test(n) || STRETCH_TOP.test(n) ? "top" : "bottom";
 }
+/** The pause in words: "at the bottom", "at the top", or "with your arms long" for a row, which has neither. */
+export const pauseWhere = name => (/\brows?\b/i.test(String(name || "")) && pauseKind(name) === "stretch" ? "with your arms long" : `at the ${pausePosition(name)}`);
+/** What the pause is for: "squeeze" (the muscle short and working hardest) or "stretch" (the muscle long under the weight). */
+export const pauseKind = name => (SQUEEZE.test(String(name || "")) ? "squeeze" : "stretch");
 export function tempoLine(it, { pause = false } = {}) {
   if (!it || CARDIO_KINDS.has(it.kind)) return "";
   if (it.kind === "metcon" || it.protocol === "amrap" || it.protocol === "emom") {
@@ -79,8 +91,8 @@ export function tempoLine(it, { pause = false } = {}) {
     return "Pause at the bottom: sit fully on the box, staying tight, then stand up fast. The pause kills your bounce off the box, so every rep starts dead and the legs do the work instead of momentum. If you start dropping onto the box or rocking off it, stop the set.";
   }
   if (pause) {
-    const pos = pausePosition(name);
-    return `Pause at the ${pos} of every rep, staying tight, then carry on. Lower under control. If the pause slips only on the last rep or two, finish the set; if it slips earlier, stop and take about 10% off the next set.`;
+    const at = pauseWhere(name), where = pauseKind(name) === "squeeze" ? `Pause ${at} of every rep and squeeze` : `Pause ${at}${at.startsWith("at") ? " of" : " on"} every rep, in the stretch, with the weight still pulling on the muscle`;
+    return `${where}, staying tight, then carry on. Lower under control. If the pause slips only on the last rep or two, finish the set; if it slips earlier, stop and take about 10% off the next set.`;
   }
   if (coreOnly(it) || speed === "slow") {
     return "No pause. Move slowly, about two seconds each way, keeping your back still. If you can't stay that slow or your back starts to arch, stop the set.";

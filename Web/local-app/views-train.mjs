@@ -306,6 +306,100 @@ function shortSheet(s) {
     ${rows}<footer class="row-end"><button class="btn" data-act="closeSheet">Keep Full Workout</button></footer></div></div>`;
 }
 
+/** One planned item of today's workout with today's numbers: the lift's sets, loads and reps from the program and the
+ *  player's history (program-model.mjs prescribeSets), or the planned sets of anything else. */
+function buildPlanned(p, t, program, pos) {
+  const ex = makeExercise(p);
+  const lastSets = X.lastPerformance(ex.key, t.sessions, undefined, { repMin: p.repMin ?? ex.targetRepMin, repMax: p.repMax ?? ex.targetRepMax })?.sets || [];
+  if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
+  ex.planned = true;
+  if (program && (p.kind === "lift" || p.kind === "metcon")) {
+    Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null, protocol: p.protocol, movements: p.movements, rounds: p.rounds, minutes: p.minutes });
+    if (p.superset) ex.superset = p.superset; // a superset label or true: no rest between the partners (rest-timer.mjs)
+    const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, weighins: t.weighins, bwMemory: t.bodyweightMemory, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+    ex.sets = rx.sets; ex.coachNote = rx.note;
+    if (rx.restDelta > 0) ex.restSec = Math.min(240, (ex.restSec || 90) + rx.restDelta);
+    if (rx.rirDelta > 0) ex.targetRir = Math.min(5, (ex.targetRir ?? 2) + rx.rirDelta);
+    ex.sets.forEach((x, i) => { if (x.angle == null) x.angle = (lastSets[i] || lastSets[lastSets.length - 1])?.angle ?? null; }); // the logged angle sticks
+  } else {
+    if (p.rir != null) ex.targetRir = p.rir;
+    ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
+  }
+  if (p.kind === "cardio" || p.kind === "intervals" || p.kind === "metcon") ex.effort = EF.prescribedRpe(ex);
+  EF.syncSetEffort(ex); // every uncompleted set starts at the movement's prescribed RIR/RPE
+  if (p.why) ex.coachNote = p.why; // why this activity was chosen for you, and how to do it
+  ex.sets0 = ex.sets.length; // the sets planned, kept so "partly done" can be told from "done" (calendar.mjs)
+  SU.applySetup(ex, t.setupMemory, setupCtx(ex)); // box height, help on assisted lifts, the note from last time (setup.mjs)
+  return ex;
+}
+/** What a workout's numbers were made from: new prescription rules, a new program model or a rebuilt program make them stale. */
+const rxStamp = t => `${PM.RX_VERSION}|${PM.MODEL_VERSION}|${t.programStamp || 0}`;
+/** Nobody has worked on this item yet: no set ticked, no number typed, no set added, not skipped by hand. */
+const untouched = e => e.planned && !e.ramp && !e.autoRamp && !e.edited && !(e.sets || []).some(x => x.completed || x.tweaked) && (!e.skipped || e.skipReason === "conditions");
+/**
+ * The numbers of the workout in progress, made again from everything known right now. Every planned item nobody has worked
+ * on yet gets today's prescription from the current program, then the day's one adjustment goes on top (checkins.mjs
+ * dayAdjust: a break, the last workout's feel, a skipped day and today's check-in, combined) and the ramp-up sets follow
+ * the loads that leaves. Sets already ticked, numbers the player typed and lifts they swapped are never changed.
+ * Runs when a workout starts (`built`: the items are fresh already), when the check-in is answered, and when a workout
+ * made under older prescription rules or an older program is opened again. Returns the note for the top of the workout.
+ */
+export function applyDay(t = T(), { built = false } = {}) {
+  const a = t.active, program = a && Number.isInteger(a.dayIndex) ? t.customProgram : null;
+  if (!a || !program) return null;
+  const pos = PM.mesoPosition(t), ans = program.answers || t.programming, w = { dayIndex: a.dayIndex, workoutType: a.programName };
+  const day = program.days?.[a.dayIndex], plan = !built && day && RL.sameWorkout(a.programName, day.label) ? plansFor(t, w, Date.now(), a.short ?? ST.pickFor(t, w)) : [];
+  const fresh = [];
+  for (const ex of a.exercises) {
+    if (!untouched(ex)) continue;
+    if (built) { fresh.push(ex); continue; }
+    const p = plan.find(x => x.name === ex.name);
+    if (!p) continue; // swapped in, or no longer in the program: it keeps its numbers
+    const nx = buildPlanned(p, t, program, pos), had = (ex.sets || []).length;
+    if (a.continues && had > 0 && nx.sets.length > had) nx.sets = nx.sets.slice(nx.sets.length - had); // the rest of a workout begun earlier today keeps its count
+    for (const k of Object.keys(ex)) if (k !== "id") delete ex[k];
+    Object.assign(ex, nx, { id: ex.id });
+    fresh.push(ex);
+  }
+  const adj = CK.dayAdjust({ away: a.away, feedback: a.feedback, skipTrim: a.skipTrim, pre: a.pre });
+  const opts = { ownedFor: imp => PM.ownedList(imp, ans), weightsUnit: ans?.weightsUnit || unit(), unit: unit(), roundFallback: roundToLoadable };
+  const memDays = PG.yearsOf(ans) >= 10 ? 4 : 3, mem = a.pre ? CK.recentlyHardMuscles(t.sessions, { days: memDays }) : []; // a muscle worked hard in the last days eases its lifts even on a fresh day
+  let did = {}, text = "";
+  if (adj && !(adj.kind === "ease" && adj.advice)) {
+    const r = CK.strategicTrim(fresh, adj, { ...opts, rirFloor: Number(t.programming?.age) >= 55 ? 2 : 1 });
+    did = { stepped: r.stepped, trimmedSets: r.trimmedSets, cardio: r.trimmedCardio, reps: r.reps };
+  }
+  if (a.pre && ((adj?.kind === "ease" && adj.advice) || mem.length)) {
+    const advice = adj?.kind === "ease" && adj.advice ? { ...adj.advice, factor: adj.factor, rirAdd: adj.rirAdd } : CK.adviceFor(a.pre);
+    const r = CK.strategicAdjust(fresh, a.pre, { ...opts, advice, flagsOf: n => PG.injuryFlags(n), sessions: t.sessions, recoveryDays: memDays });
+    if (adj?.kind === "ease" && adj.advice) did = { skipped: r.skipped.length, stepped: new Set(r.steppedDown).size, trimmedSets: new Set(r.trimmedSets).size, cardio: new Set(r.trimmedCardio).size };
+    else if (r.skipped.length || r.steppedDown.length || r.trimmedSets.length) text = r.summary;
+  }
+  for (const e of a.exercises) if (fresh.includes(e)) EF.syncSetEffort(e);
+  // Ramp-up sets lead to the loads the day ended up with. Ones already begun stay as they are.
+  if (built) RP.placeRamps(a.exercises, rampCtx(t, program));
+  a.exercises.forEach((e, i) => {
+    if (!e.ramp || (e.sets || []).some(x => x.completed)) return;
+    const lift = a.exercises[i + 1];
+    if (!lift || lift.skipped) { if (!e.skipped) { e.skipped = true; e.skipReason = "conditions"; e.closed = true; } return; }
+    if (e.skipped && e.skipReason === "conditions") { delete e.skipped; delete e.skipReason; delete e.closed; }
+    if (built || e.bodyweightRamp || !fresh.includes(lift)) return;
+    const first = (lift.sets || []).find(x => x.weight > 0), imp = lift.implement || RP.implementOf(lift);
+    if (!first) return;
+    const sets = RP.rampSets(first.weight, { unit: unit(), implement: imp, reps: lift.targetRepMin ?? 8, ownedWeights: opts.ownedFor(imp), weightsUnit: opts.weightsUnit });
+    if (sets.length) e.sets = sets.map(x => ({ reps: x.reps, weight: x.weight, rir: 5, completed: false }));
+  });
+  a.dayNote = adj ? CK.dayAdjustText(adj, did) : text;
+  a.rx = rxStamp(t);
+  return a.dayNote;
+}
+/** Opening a workout in progress that was made under older prescription rules or an older program gives its open lifts today's numbers. */
+export function refreshStaleDay(t = T()) {
+  const a = t.active;
+  if (!a || !Number.isInteger(a.dayIndex) || !t.customProgram || a.rx === rxStamp(t)) return false;
+  applyDay(t);
+  return true;
+}
 export function startScheduled(w) {
   const t = T();
   const go = () => {
@@ -318,30 +412,7 @@ export function startScheduled(w) {
     const earlier = w ? t.sessions.filter(s => !MC.isManual(s) && new Date(s.date).toDateString() === todayStr && RL.sameWorkout(s.programName, w.workoutType)
       && (!Number.isInteger(s.dayIndex) || !Number.isInteger(w.dayIndex) || s.dayIndex === w.dayIndex)) : [];
     const before = CAL.workStatus(earlier);
-    const built = left.plan.map(p => {
-      const ex = makeExercise(p);
-      const lastSets = X.lastPerformance(ex.key, t.sessions, undefined, { repMin: p.repMin ?? ex.targetRepMin, repMax: p.repMax ?? ex.targetRepMax })?.sets || [];
-      if (p.baseName) Object.assign(ex, { baseName: p.baseName, implement: p.implement });
-      ex.planned = true;
-      if (program && (p.kind === "lift" || p.kind === "metcon")) {
-        Object.assign(ex, { targetRir: p.rir ?? null, restSec: p.restSec ?? null, baseSets: p.baseSets ?? null, protocol: p.protocol, movements: p.movements, rounds: p.rounds, minutes: p.minutes });
-        if (p.superset) ex.superset = p.superset; // a superset label or true: no rest between the partners (rest-timer.mjs)
-        const rx = PM.prescribeSets(ex, program, pos, { sessions: t.sessions, profile: t.profile, weighins: t.weighins, bwMemory: t.bodyweightMemory, unit: unit(), pain: L.painRestrictions(store, cur().id) });
-        ex.sets = rx.sets; ex.coachNote = rx.note;
-        if (rx.restDelta > 0) ex.restSec = Math.min(240, (ex.restSec || 90) + rx.restDelta);
-        if (rx.rirDelta > 0) ex.targetRir = Math.min(5, (ex.targetRir ?? 2) + rx.rirDelta);
-        ex.sets.forEach((x, i) => { if (x.angle == null) x.angle = (lastSets[i] || lastSets[lastSets.length - 1])?.angle ?? null; }); // the logged angle sticks
-      } else {
-        if (p.rir != null) ex.targetRir = p.rir;
-        ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
-      }
-      if (p.kind === "cardio" || p.kind === "intervals" || p.kind === "metcon") ex.effort = EF.prescribedRpe(ex);
-      EF.syncSetEffort(ex); // every uncompleted set starts at the movement's prescribed RIR/RPE
-      if (p.why) ex.coachNote = p.why; // why this activity was chosen for you, and how to do it
-      ex.sets0 = ex.sets.length; // the sets planned, kept so "partly done" can be told from "done" (calendar.mjs)
-      SU.applySetup(ex, t.setupMemory, setupCtx(ex)); // box height, help on assisted lifts, the note from last time (setup.mjs)
-      return ex;
-    });
+    const built = left.plan.map(p => buildPlanned(p, t, program, pos));
     const picked = before?.status === CAL.STATUS.partly ? CAL.restOf(built, earlier) : null;
     const resumed = !!picked && picked.exercises.some(e => e.planned && !/^\s*(warm-?up|ramp-up)/i.test(e.name) && (e.sets.length || e.protocol === "amrap"));
     const savedDraft = resumed ? (t.partialDrafts?.[before.rootId] || [...earlier].reverse().find(s => s.partialDraft)?.partialDraft || null) : null;
@@ -359,28 +430,14 @@ export function startScheduled(w) {
     let fb = program && !savedDraft ? CK.nextAdvice(t.sessions, { used: t.feedbackUsed }) : null;
     const skipped = program && !savedDraft ? SR.takeSkipTrim(t) : null; // a skip for "too tired", "sick", "achy" or "too hard": lighter next time (skip-reasons.mjs)
     if (fb && (away || skipped) && fb.factor > 1) fb = null;
-    const startTrim = CK.combineTrims([away, fb, skipped]);
     if (fb) t.feedbackUsed = fb.id;
-    if (startTrim) {
-      const floor = Number(t.programming?.age) >= 55 ? 2 : 1;
-      const ownedAns = program?.answers || t.programming;
-      CK.strategicTrim(exercises, startTrim, {
-        ownedFor: imp => PM.ownedList(imp, ownedAns),
-        weightsUnit: ownedAns?.weightsUnit || unit(),
-        unit: unit(),
-        roundFallback: roundToLoadable,
-        rirFloor: floor,
-      });
-      for (const e of exercises) EF.syncSetEffort(e);
-    }
     for (const name of RP.missingRamps(exercises)) {
       const lift = exercises.find(x => x.name === name), r = makeExercise({ name: `Warm-up: Ramp-up Sets for ${name}`, sets: 3, repMin: 5, repMax: 5 });
       r.kind = "warmup"; r.autoRamp = true; exercises.splice(exercises.indexOf(lift), 0, r);
     }
-    RP.placeRamps(exercises, rampCtx(t, program));
     BW.rememberBodyweight(t);
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: before.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(startTrim ? { startTrim: { factor: startTrim.factor, rirAdd: startTrim.rirAdd } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
+      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: before.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
     // Pain stops and ticked injuries fold stale exercises away before the first set (pain-skip.mjs planStartSkips,
     // Daniel 2026-12-18): the chip already says they are out, so they render as skipped — no inputs — instead of
     // live inputs next to a "removed from your program" note. Every skip is undoable from the card.
@@ -392,6 +449,7 @@ export function startScheduled(w) {
         e.skipped = true; e.skipReason = s.reason; e.closed = true; e.autoSkip = true; // not counted as planned unless the skip is undone (calendar.mjs planCounts)
       }
     }
+    applyDay(t, { built: true }); // the day's one adjustment, then the ramp-up sets to the loads it left
     ui.workoutClosed = false; persist(); ui.tab = "workouts";
     if (CKV.askAbout(w)) CKV.askBefore(); else render(); // the quick check-in (views-checkin.mjs); skipped for Recovery and Steps
     if (left.dropped.length) note(`Left out what you already did today: ${left.dropped.join(", ")}`);
@@ -698,6 +756,18 @@ function scrollToNextBox(a, ei) {
 const resumeOpen = x => x && !x.skipped && x.kind !== "metcon" && (x.sets || []).some(s => !s.completed);
 /** Which exercise to show when coming back: the one last worked, or the first
  *  with sets still open when that one is finished. -1 when nothing is open. */
+/**
+ * The card the player last ticked a set on. It is saved with the workout (by exercise id, so added ramp-up cards do not shift
+ * it), which makes a reload land in the same place as a tab switch. A workout saved without it uses the last card with a
+ * ticked working set.
+ */
+export function workAtOf(a) {
+  if (!a) return null;
+  if (ui.workAt?.at === a.startedAt) return ui.workAt;
+  const list = a.exercises || [], saved = a.workAtId ? list.findIndex(e => e.id === a.workAtId) : -1;
+  const ei = saved >= 0 ? saved : list.findLastIndex(e => !e.ramp && e.kind !== "warmup" && (e.sets || []).some(x => x.completed));
+  return ei >= 0 ? { at: a.startedAt, ei } : null;
+}
 export function resumeIndex(exercises, workAt, startedAt) {
   if (workAt?.at === startedAt) {
     const at = RT.nextStop(exercises, workAt.ei);
@@ -711,7 +781,7 @@ export function resumeIndex(exercises, workAt, startedAt) {
 export function resumeScroll() {
   const a = T().active;
   if (!a || typeof document === "undefined") return;
-  const idx = resumeIndex(a.exercises, ui.workAt, a.startedAt);
+  const idx = resumeIndex(a.exercises, workAtOf(a), a.startedAt);
   if (idx < 0) return;
   const card = document.getElementById(`excard-${a.exercises[idx]?.id}`);
   if (!card) return;
@@ -720,7 +790,7 @@ export function resumeScroll() {
 /** The next box to tap: it follows the exercise last worked on, and otherwise is the first set not yet ticked in the
  *  first unfinished exercise (folded cards still count). */
 function nextTick(a) {
-  const at = ui.workAt?.at === a.startedAt ? RT.nextStop(a.exercises, ui.workAt.ei) : null;
+  const here = workAtOf(a), at = here ? RT.nextStop(a.exercises, here.ei) : null;
   if (at != null) { const si = a.exercises[at].sets.findIndex(s => !s.completed); if (si >= 0) return `${at}:${si}`; }
   for (let i = 0; i < a.exercises.length; i++) {
     const x = a.exercises[i]; if (x.skipped || x.kind === "metcon") continue;
@@ -827,6 +897,7 @@ function finishSession(a) {
     if (lr.program !== t.customProgram) { const keep = t.schedule.map(w => w.id); t.customProgram = lr.program; t.schedule = PG.toSchedule(lr.program).map((w, i) => ({ ...w, id: keep[i] || w.id })); }
   }
   t.active = null; ui.rest = null; NV.cancelAlert("rest"); // the finish celebration buzzes on its own (joy.mjs)
+  PM.refreshPainExpiry(t, Date.now()); // a lift just set aside as too hard: the program is built around it before the next workout shows
   const fatNotes = PM.refreshFatigue(t, Date.now());
   if (fatNotes.length) {
     res.learned = [...(res.learned || []), ...fatNotes];
@@ -970,7 +1041,10 @@ Object.assign(actions, {
     ui.sheet = null; ui.workoutClosed = false; persist(); render();
     if (dropped >= 0) note(dropped ? `Workout ended. ${plural(dropped, "logged set")} not saved.` : "Workout ended. Nothing was saved.");
   },
-  resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; render(); resumeScroll(); },
+  resumeWorkout() { ui.workoutClosed = false; ui.tab = "workouts"; if (refreshStaleDay()) persist(); render(); resumeScroll(); },
+  /** The check-in was answered, or something else the day's numbers are made from changed (views-checkin.mjs). */
+  applyDay() { return applyDay(); },
+  refreshStaleDay() { return refreshStaleDay(); },
   resumeCurrent() { ui.pendingStart = null; closeSheet(); ui.tab = "workouts"; render(); resumeScroll(); },
   discardAndStart() { T().active = null; const go = ui.pendingStart; ui.pendingStart = null; ui.sheet = null; go?.(); },
   /** Log every set that has data, then fold the exercise away. */
@@ -1021,7 +1095,7 @@ Object.assign(actions, {
       JOY.cheerSet({ el, ei: el.dataset.ei, si: el.dataset.si, gain, combo: a.combo, exerciseDone }); // +XP bubble, sparkles and notes (joy.mjs); plain text under "reduce motion"
       if (!el._quiet && !again) afterSetRest(a, Number(el.dataset.ei), !!T().settings.xpPopups && gain > 0); // changing a finished set's RIR or RPE leaves the running timers alone // a set with a pop-up that earns XP keeps the note quiet; a timed, warm-up or ramp set (no XP) still says why no timer started and what is next
     }
-    if (s.completed) ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; // the Next mark follows where the player is working
+    if (s.completed) { ui.workAt = { at: a.startedAt, ei: Number(el.dataset.ei) }; a.workAtId = a.exercises[Number(el.dataset.ei)]?.id ?? null; } // the Next mark follows where the player is working, across reloads too
     persist(); render();
     if (s.completed) {
       autoFinishCheck(); if (!el._stay) scrollToNextBox(a, Number(el.dataset.ei)); // an RPE pick keeps the page still
@@ -1037,6 +1111,7 @@ Object.assign(actions, {
   },
   addSet(el) {
     const e = T().active.exercises[Number(el.dataset.ei)], last = e.sets.at(-1), repBased = EF.isRirExercise(e);
+    e.edited = true; // the player's own set count: a refresh of the day leaves this lift alone (applyDay)
     const rxRir = e.targetRir != null ? e.targetRir : 2, rxRpe = EF.prescribedRpe(e);
     e.sets.push(last
       ? { reps: last.reps, weight: last.weight, durationSecs: last.durationSecs, rir: last.rir ?? (repBased ? rxRir : EF.rirFromRpe(rxRpe)), ...(!repBased && EF.isRated(e) ? { rpe: last.rpe ?? rxRpe } : {}), ...(last.angle != null ? { angle: last.angle } : {}), ...((last.boxIn ?? e.boxIn) > 0 ? { boxIn: last.boxIn ?? e.boxIn } : {}), ...(last.assistLb > 0 ? { assistLb: last.assistLb } : {}), completed: false }
@@ -1179,7 +1254,7 @@ Object.assign(actions, {
     // Three poor workouts in a row pull the deload week forward on their own (a peak date holds the plan instead).
     try {
       const r = PM.maybeAutoDeload(T());
-      if (r === "auto") { persist(); note("Three rough ones in a row — I pulled your deload week forward early: half the sets, easy loads. Push again next week."); }
+      if (r === "auto") { persist(); note(`${CK.deloadWhy(T().autoDeloadWhy)}, so your deload week comes early: half the sets, easy loads. Push again next week.`); }
       else if (r === "offer") persist();
     } catch { /* the saved workout still counts; the deload check retries next save */ }
   },

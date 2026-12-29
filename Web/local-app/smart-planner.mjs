@@ -138,6 +138,7 @@ export const CATALOG = [
   M({ name: "Single-Leg Glute Bridges", pattern: "glute", gear: ["bodyweight"], muscles: {"Glutes": 1, "Hamstrings": 0.5}, reps: "10-12" }),
   M({ name: "Leg Curls", pattern: "hamIso", gear: ["machine"], muscles: {"Hamstrings": 1} }),
   M({ name: "Sliding Leg Curls", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, reps: "6-10" }),
+  M({ name: "Hamstring Walkouts", skillOnly: true, skill: "ladder", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1, "Glutes": 0.5}, reps: "6-10" }),
   M({ name: "Nordic Curls", skill: "nordic", pattern: "hamIso", gear: ["bodyweight"], muscles: {"Hamstrings": 1}, beginner: false, reps: "4-6", longevity: -1 }),
   M({ name: "Leg Extensions", pattern: "quadIso", gear: ["machine"], muscles: {"Quads": 1}, flags: ["Knee"] }),
   M({ name: "Wall Sits", pattern: "quadIso", gear: ["bodyweight"], muscles: {"Quads": 1}, reps: "45s" }),

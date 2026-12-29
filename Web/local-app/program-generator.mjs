@@ -225,7 +225,7 @@ export const EXTRA_FLAGS = (() => {
     "Barbell Rows", "Suspension Rows", "One-Arm Dumbbell Rows", "Inverted Rows", "Band-Assisted Pull-ups", "Weighted Pull-ups", "Pull-ups", "Chin-ups", "Strict Muscle-ups", "Assisted Pull-ups",
     "Push-ups", "Incline Push-ups", "Archer Push-ups", "Diamond Push-ups", "Ring Dips", "Weighted Dips",
     "Plank", "Side Plank", "Pallof Press", "Stability Ball Rollouts", "Ab Wheel Rollouts", "L-Sit Hold", "Toes-to-Bar", "Hanging Knee Raises",
-    "Medicine Ball Slams", "Farmer's Carry", "Suitcase Carry", "Barbell Hip Thrusts", "Hip Thrusts", "Wall Sits", "Sliding Leg Curls", "Nordic Curls",
+    "Medicine Ball Slams", "Farmer's Carry", "Suitcase Carry", "Barbell Hip Thrusts", "Hip Thrusts", "Wall Sits", "Sliding Leg Curls", "Hamstring Walkouts", "Nordic Curls",
     "Standing Calf Raises", "Overhead Dumbbell Extensions", "Skull Crushers"];
   // Chest pain keeps out everything above a light effort: only supported isolation, gentle core and easy walks stay.
   // Anything not named here that is not easy walking, mobility or breathing is caught by the Chest keyword flags.
@@ -2028,7 +2028,7 @@ export function injuryFlags(name) {
  * a band or cable and light arm work stay.
  * Not medical advice.
  */
-const RIB_STAYS = new Set(["Leg Press", "Belt Squats", "Wall Sits", "Sliding Leg Curls", "Nordic Curls", "Standing Calf Raises", "Bodyweight Squats", "Box Squats", "Step-ups", "Split Squats", "Reverse Lunges", "Walking Lunges", "Bulgarian Split Squats", "Single-Leg Hip Hinges"]);
+const RIB_STAYS = new Set(["Leg Press", "Belt Squats", "Wall Sits", "Sliding Leg Curls", "Hamstring Walkouts", "Nordic Curls", "Standing Calf Raises", "Bodyweight Squats", "Box Squats", "Step-ups", "Split Squats", "Reverse Lunges", "Walking Lunges", "Bulgarian Split Squats", "Single-Leg Hip Hinges"]);
 const RIB_WORDS = /bench press|floor press|chest press|dumbbell press|incline.*press|pec deck|pull-?downs?|snow angels?|\bdips?\b|\bfl(y|yes|ies)\b|pull-?overs?|chest-supported|push-?ups?|rotations?\b|twists?\b|wood ?chops?|open-book|thread the needle|cat-cow|side bends?|world's greatest|prone/i;
 const loadsRibs = (name, flags) => (flags.has("Abdomen") && !RIB_STAYS.has(String(name))) || RIB_WORDS.test(String(name));
 /**
