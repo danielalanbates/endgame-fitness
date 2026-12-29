@@ -90,3 +90,44 @@ test("the PIN box hides until Lock with a PIN is ticked (GUI idea 41)", () => {
   assert.match(src("app.mjs"), /<label class="field pin-new">/);
   assert.match(src("style.css"), /\.toggle:has\(input\[name="usePin"\]:not\(:checked\)\) \+ \.pin-new \{ display: none; \}/);
 });
+
+const WED = new Date(2026, 11, 30, 9, 0); // a Wednesday
+const started = () => ({ ...base(), cycleStartDay: new Date(2026, 11, 21).getTime() }); // program running since Dec 21
+
+test("missed yesterday: a rest day names the missed workout with Do-it-today and Leave-skipped", () => {
+  const m = todayModel(started(), { now: TUE }); // Tuesday rest; Monday Upper A has nothing logged
+  assert.equal(m.kind, "rest");
+  assert.deepEqual(m.missed, { name: "Upper A" });
+  const h = draw(m, TUE);
+  assert.match(h, /Yesterday's Upper A was missed/);
+  assert.match(h, /data-act="missDoToday">Do it today<\//);
+  assert.match(h, /data-act="missSkipIt">Leave skipped<\//);
+});
+
+test("missed yesterday: nothing logged Monday is still a plain workout card on Wednesday", () => {
+  const t = started(); // Monday missed, but the card only replans yesterday (Tuesday was an off day)
+  const m = todayModel(t, { now: WED });
+  assert.equal(m.kind, "workout");
+  assert.equal(m.missed, undefined);
+});
+
+test("a skipped yesterday is acknowledged, not nagged", () => {
+  const t = started();
+  t.workoutSkips = [{ at: new Date(2026, 11, 28, 9).getTime(), label: "Upper A", reason: "busy", effects: [] }];
+  const m = todayModel(t, { now: TUE });
+  assert.equal(m.missed, undefined);
+  assert.doesNotMatch(draw(m, TUE), /was missed/);
+});
+
+test("planned time off is never a missed yesterday", () => {
+  const t = started();
+  t.timeOff = [{ from: new Date(2026, 11, 28).toISOString(), to: new Date(2026, 11, 28, 23, 59).getTime() }];
+  const m = todayModel(t, { now: TUE });
+  assert.equal(m.missed, undefined);
+});
+
+test("days-on/off cycles never nag: the cycle simply waits", () => {
+  const t = started(); t.scheduleMode = "rolling";
+  const m = todayModel(t, { now: TUE });
+  assert.equal(m.missed, undefined);
+});
