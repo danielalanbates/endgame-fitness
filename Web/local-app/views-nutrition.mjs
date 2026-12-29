@@ -9,7 +9,7 @@ import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
 import * as D from "./diet.mjs";
-import { adherenceEnd, dailyDeficit, daysText, setbackFromLog, DEFICIT_KINDS } from "./diet-adherence.mjs";
+import { adherenceEnd, dailyDeficit, daysText, setbackFromLog, trendEnd, DEFICIT_KINDS } from "./diet-adherence.mjs";
 import { AIMS, aimLabel, normalizeAims, normalizeThen } from "./diet-goals.mjs";
 import * as W from "./wearable.mjs";
 import * as NS from "./nutrition-sync.mjs";
@@ -451,7 +451,23 @@ function endDateLine(d, v) {
   const s = d.settings, todayOver = end.overDays.find(o => o.date === today());
   const added = end.setbackDays > 0 && !(todayOver && end.overDays.length === 1) ? `Days over your calorie target have added ${daysText(end.setbackDays)} to ${longDate(end.planned)}.` : "";
   const now = todayOver ? `Today is ${energy(todayOver.overKcal, s)} ${eu(s)} over target, which sets you back ${daysText(todayOver.days)}.` : "";
-  return `<div class="nut-end"><p class="nut-end-date">${I("calendar")} Ends ${esc(longDate(end.end))}</p><p class="caption">Based on 100% adherence: every day from here at your calorie target.</p>${added || now ? `<p class="caption">${esc([added, now].filter(Boolean).join(" "))}</p>` : ""}</div>`;
+  const trend = trendLine(d, v, end);
+  return `<div class="nut-end"><p class="nut-end-date">${I("calendar")} Ends ${esc(longDate(end.end))}</p><p class="caption">Based on 100% adherence: every day from here at your calorie target.</p>${added || now ? `<p class="caption">${esc([added, now].filter(Boolean).join(" "))}</p>` : ""}${trend ? `<p class="caption">${esc(trend)}</p>` : ""}</div>`;
+}
+/** A goal weight as the person reads weights: "82.5 kg" or "182 lb". */
+const weightText = kg => (unit() === "kg" ? `${Math.round(kg * 10) / 10} kg` : `${Math.round(kg * 2.20462)} lb`);
+/** When the weigh-in trend reaches the goal weight at its current pace (rule A10). Empty with no goal weight, or where weigh-ins or weight targets are off. */
+function trendLine(d, v, end) {
+  const goalKg = Number(d.settings.goalWeightKg) || 0;
+  if (!goalKg || v.safety?.allow?.weighIn === false || v.safety?.allow?.weightTargets === false) return "";
+  const t = trendEnd({ weights: allWeights(d), block: v.block, today: today(), goalKg });
+  if (!t || t.state === "reached") return "";
+  const goal = weightText(goalKg);
+  if (t.state === "early") return `From ${shortDate(t.from)}, your weigh-in trend will also give a date for ${goal}.`;
+  if (t.state === "few") return `Weigh in at least twice a week for three weeks to get a date for ${goal} from your trend.`;
+  if (t.state === "flat") return `Your weigh-in trend is not falling yet, so it cannot give a date for ${goal}.`;
+  if (t.state === "far") return `At your weigh-in trend's current pace, ${goal} is more than 8 weeks away.`;
+  return `If your weigh-in trend keeps its pace, you reach ${goal} on ${longDate(t.date)}.${t.date > end.end ? " That is after this block ends, so it would take another block." : t.date < end.end ? " The plan moves on when your trend gets there." : ""}`;
 }
 const UNSCREENED = /not answered the health questions|until you answer the health check/i;
 const GOAL_BLURBS = {

@@ -57,7 +57,21 @@ serving label on diary rows (entries would need to carry it), and per-serving cu
 | Hidden | Gain and maintenance blocks, diet-break and time-off weeks, safety pauses, hidden numbers, and any safety verdict with `dailyNumber` or `streaks` off |
 | Formula | Rule A9 in [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md) |
 
-Possible next: show the date on the Home "Fuel for your goal" card; for a cut with a goal weight, also show when the goal weight is reached at the planned pace (an A8-bounded forecast, so it would need the 8-week horizon); let the coach read the setback.
+Possible next: show the date on the Home "Fuel for your goal" card; let the coach read the setback.
+
+## Goal-weight date from the weigh-in trend (8.18.0)
+
+| Piece | Rule |
+|---|---|
+| Module | `diet-adherence.mjs` `trendEnd({ weights, block, today, goalKg })`, constants `TREND_END`; tests in `tests/diet-trend-end.test.mjs` |
+| Shown | Goal card, under the end date, loss and recomposition blocks with a goal weight: "If your weigh-in trend keeps its pace, you reach {goal} on {date}." |
+| Pace | Slope of the smoothed trend (`diet-trend.mjs` `weeklyRate`) from day 15 of the block, over at most the last 28 days. The trend lags real weight, so the date errs late rather than early |
+| Needs | Day 22 of the block or later; 2+ weigh-ins in each of the last three 7-day windows; newest within 7 days |
+| States | `early` (says the day a date comes), `few` (asks for two weigh-ins a week), `flat`, `far` (more than 8 weeks: no date, rule A8), `reached` (nothing shown; the block hands over), `date` |
+| Hidden | Safety verdict with `weighIn` or `weightTargets` off, no goal weight, and everywhere the 8.14.0 end date is hidden |
+| Formula | Rule A10 in [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md) |
+
+Possible next: a short "why" under the date (current trend and pace); use the planned pace instead of the observed one in the first 3 weeks; let Daniel choose a longer horizon if A8 is ever relaxed.
 
 ## Choosing the block
 
