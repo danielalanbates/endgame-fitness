@@ -84,6 +84,20 @@ test("edits and removals travel both ways; the newest wins", async () => {
   assert.equal(a.doc.settings.waterMl, 4000);
 });
 
+test("a deleted entry stays deleted across later sync rounds on both devices", async () => {
+  const DB = db(), who = await member(DB), a = device(DB, who), b = device(DB, who);
+  a.edit(d => { d.log["2026-12-19"] = [food("Oats"), food("Rice")]; });
+  await a.sync(); await b.sync();
+  b.edit(d => { d.log["2026-12-19"].splice(0, 1); }); // delete Oats on b
+  await b.sync(); // the delete goes up
+  await b.sync(); // the ~1 s-later round: pull, merge, push again — Oats must not come back
+  await a.sync();
+  assert.deepEqual(a.doc.log["2026-12-19"].map(x => x.name), ["Rice"]);
+  assert.deepEqual(b.doc.log["2026-12-19"].map(x => x.name), ["Rice"]);
+  await b.sync(); await a.sync();
+  assert.deepEqual(a.doc.log["2026-12-19"].map(x => x.name), ["Rice"], "still gone after another round");
+});
+
 test("food logged on two devices before either synced is all kept", async () => {
   const DB = db(), who = await member(DB);
   const a = device(DB, who, { ...blank(), log: { "2026-12-18": [food("Oats")] } });

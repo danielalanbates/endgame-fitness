@@ -26,6 +26,13 @@ import { thinking } from "./thinking.mjs";
 import { foodWhy } from "./why.mjs"; // In-depth coaching (Settings): the reason above each planned food
 
 const key = () => "endgamefitness.nutrition.v1." + (cur()?.id || "guest");
+/** The meal the player last logged to, kept while this tab visit lasts (a reload or a purged phone tab forgets nothing). */
+const lastMealKey = () => `endgamefitness.lastMeal.v1.${cur()?.id || "guest"}`;
+const readLastMeal = () => { try { return globalThis.localStorage?.getItem(lastMealKey()) || null; } catch { return null; } };
+const setMeal = m => { ui.nutritionMeal = m || null; try { const k = lastMealKey(); if (m) globalThis.localStorage?.setItem(k, m); else globalThis.localStorage?.removeItem(k); } catch { /* private mode */ } };
+/** Leaving the tab forgets the sticky meal: the next visit starts from the time of day again. */
+export function clearStickyMeal() { ui.nutritionMeal = null; try { globalThis.localStorage?.removeItem(lastMealKey()); } catch { /* private mode */ } }
+if (globalThis.document?.addEventListener && !globalThis.__efMealLeave) { globalThis.__efMealLeave = true; globalThis.document.addEventListener("visibilitychange", () => { if (globalThis.document.hidden) clearStickyMeal(); }); }
 const pad2 = n => String(n).padStart(2, "0");
 const dayKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 // Local day, and the hour a new day starts (late-night food counts toward the day before).
@@ -347,16 +354,68 @@ const bannedName = id => { const d = state?.() || null; const f = (d?.customFood
 const columns = s => (s?.tracking === "hidden" ? [] : s?.tracking === "simple" ? MACROS.slice(0, 2) : MACROS);
 const numCells = (v, s) => columns(s).map(([k]) => `<td class="n">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
 const tableHead = (first, s, amount = "Amount") => `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col">${first}</th><th scope="col" class="amt">${amount}</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
-const foodRow = (name, amount, values, s, action = "", cls = "", extra = "") => { const banned = !!values?.banned || (s && N.bannedIdsOf(s).has(String(values?.foodId || ""))); return `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span>${banned ? ` <span class="nut-ds-badge ds-junk">Banned</span>` : values?.junk || N.isJunkFood(N.entryFood(values)) ? ` <span class="nut-ds-badge ds-junk">Junk food</span>` : ""}<small>${amount}</small>${extra}</td><td class="amt">${amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`; };
+const foodRow = (name, amount, values, s, action = "", cls = "", extra = "", amtOverride = null) => { const banned = !!values?.banned || (s && N.bannedIdsOf(s).has(String(values?.foodId || ""))); return `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span>${banned ? ` <span class="nut-ds-badge ds-junk">Banned</span>` : values?.junk || N.isJunkFood(N.entryFood(values)) ? ` <span class="nut-ds-badge ds-junk">Junk food</span>` : ""}<small>${amount}</small>${extra}</td><td class="amt">${amtOverride ?? amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`; };
 
 const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")} Swap</button>`;
 /** Today's food: one table for the whole day, a row group per meal, with meal subtotals, the day total and the target.
  *  copyFrom ({ date, short, byMeal }) offers each meal's copy of that day, exactly as it was logged. */
+/** A logged row's amount, editable in place: its logged portion first, then the serving matched to a portion, else plain grams. */
+const logMeasure = (e, i, over) => {
+  const def = N.entryFood(e) || null;
+  if (def) {
+    if (over) return resolveFoodMeasure(def, over);
+    if (typeof e.portion === "string" && e.portion.startsWith("p:")) {
+      const p = def.portions?.[Number(e.portion.slice(2))];
+      if (p && p.grams > 0) return resolveFoodMeasure(def, { qty: Math.round(e.grams / p.grams * 100) / 100, unit: e.portion });
+    }
+    if (e.serving && def.portions) {
+      const pi = def.portions.findIndex(p => p.label === e.serving);
+      if (pi >= 0 && def.portions[pi].grams > 0) return resolveFoodMeasure(def, { qty: Math.round(e.grams / def.portions[pi].grams * 100) / 100, unit: "p:" + pi });
+    }
+    return resolveFoodMeasure(def, { qty: e.grams, unit: "g" });
+  }
+  if (over) return resolveFoodMeasure({ portions: [] }, over);
+  return { grams: e.grams, label: `${trimNum(e.grams)} g`, unitValue: "g", qtyValue: e.grams };
+};
+/** A search row's live inputs, read at tap time: tapping + does not reliably blur the box first, so the committed
+ *  row state can lag what the player typed. Null outside a browser page. */
+const liveRowMeasure = id => {
+  try {
+    const doc = globalThis.document;
+    if (!doc?.querySelector) return null;
+    const q = s => { try { return globalThis.CSS?.escape ? globalThis.CSS.escape(s) : String(s).replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, "\\$1"); } catch { return s; } };
+    const inp = doc.querySelector(`input[data-change="nutRowAmt"][data-id="${q(id)}"]`);
+    if (!inp) return null;
+    const sel = doc.querySelector(`select[data-change="nutRowUnit"][data-id="${q(id)}"]`);
+    return { qty: Number(inp.value) || 0, unit: sel?.value || "g" };
+  } catch { return null; }
+};
+/** A logged row's new measure, written through to the entry: exact grams, the serving label, and scaled macros. */
+function applyLogQty(i, qty, unit) {
+  const d = state(), log = d.log[today()] || [], e = log[i];
+  if (!e) return;
+  const def = N.entryFood(e) || null;
+  const r = resolveFoodMeasure(def || { portions: [] }, { qty, unit });
+  if (def) Object.assign(e, N.scaleFood(def, r.grams));
+  else if (e.grams > 0) { const k = r.grams / e.grams; for (const m of ["kcal", "proteinG", "fatG", "carbsG", "fiberG", "sugarG", "sodiumMg"]) if (typeof e[m] === "number") e[m] = Math.round(e[m] * k * 10) / 10; }
+  e.grams = r.grams;
+  e.serving = r.unitValue === "g" ? null : r.label;
+  if (r.unitValue.startsWith("p:")) e.portion = r.unitValue; else delete e.portion;
+  commit();
+}
+/** The inline quantity editor for a logged row (numbers visible only): its own amount and unit, changed in place. */
+const logQtyCtl = (e, i, def) => {
+  const over = ui.logRowQty?.[i], r = logMeasure(e, i, over);
+  const opts = def ? unitOptionsFor(def) : NUT_UNITS.filter(u => u.id !== "serving").map(u => ({ value: u.id, label: u.label }));
+  return `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(e.name)}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(r.qtyValue))}" data-id="log:${i}" data-change="nutLogQty" aria-label="Quantity for ${esc(e.name)}"><select data-id="log:${i}" data-change="nutLogUnit" aria-label="Unit for ${esc(e.name)}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === r.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>`;
+};
 export function mealsTable(entries, targets, settings = null, copyFrom = null, edMode = false) {
   const names = settings ? N.mealNames(settings) : N.MEALS, width = columns(settings).length + 3, foods = swapFoods(ui.nutrition?.data?.customFoods);
+  const editable = !edMode && columns(settings).length > 0;
   const groups = N.groupByMeal(entries, names).filter(g => g.name !== "Other" || g.entries.length);
-  const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(g.name)}${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="btn link sm" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${esc(copyFrom.short)}</button>` : ""}</th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map(() => `<td class="n none">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${
-    g.entries.map(e => foodRow(e.name, edMode ? edServingOnly(e) : N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${entries.indexOf(e)}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", entries.indexOf(e), e.name) : "")).join("")
+  const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2"><button class="meal-pick" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log food to ${esc(g.name)}">${esc(g.name)}</button>${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="btn link sm" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${copyFrom.short}</button>` : ""}${g.entries.length ? ` <button class="btn link sm" data-act="nutSaveMeal" data-meal="${esc(g.name)}" aria-label="Save ${esc(g.name)} as a custom meal" title="Save this meal to load again">Save</button>` : ""} <button class="btn link sm" data-act="nutLoadMeal" data-meal="${esc(g.name)}" aria-label="Load a saved meal into ${esc(g.name)}" title="Load a saved meal here">Load</button></th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map(() => `<td class="n none">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${
+    g.entries.map(e => { const i = entries.indexOf(e), def = N.entryFood(e) || null;
+      return foodRow(e.name, edMode ? edServingOnly(e) : N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${i}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", i, e.name) : "", editable ? logQtyCtl(e, i, def) : null); }).join("")
     || `<tr class="empty"><td colspan="${width}">Nothing logged yet.</td></tr>`}</tbody>`).join("");
   const goal = targets ? { kcal: targets.kcal, protein: targets.proteinG, fat: targets.fatG, carbs: targets.carbsG } : null;
   const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Day total</th>${numCells(N.dayTotals(entries), settings)}<td></td></tr>${goal ? `<tr class="target"><th scope="row" colspan="2">Target</th>${numCells(goal, settings)}<td></td></tr>` : ""}</tfoot>` : "";
@@ -519,8 +578,15 @@ function nutSwapSheet(sh) {
 export function nutSheets(s) {
   if (s?.name === "nutGoal") return nutGoalSheet();
   if (s?.name === "nutSwap") return nutSwapSheet(s);
+  if (s?.name === "nutLoadMeal") return nutLoadMealSheet(s);
   if (s?.name === "nutPlanGuide") return nutPlanGuideSheet();
   return "";
+}
+/** Load a saved custom meal into one of today's meals: each saved plate, logged as-is into that meal. */
+function nutLoadMealSheet(sh) {
+  const d = state(), meal = sh.meal, list = d.savedMeals || [];
+  return `<div class="sheet-wrap"><div class="sheet small nut-swaps"><header><h2>Load into ${esc(meal)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+  <div class="nut-swap-list">${list.map((m, i) => `<button class="row-btn" data-act="nutLogSavedMeal" data-i="${i}"><div><b>${esc(m.name)}</b><small>${esc((m.items || []).map(e => plainName(e.name)).join(", ").slice(0, 120))}</small></div></button>`).join("") || `<p class="muted">No saved meals yet. Log foods to ${esc(meal)}, then tap Save on its row.</p>`}</div></div>`;
 }
 /** Three questions before the plan is built: which meals, familiar foods first, eating style. The sheet writes nothing
  *  until Build: planning stays a choice, and logging each row (or the whole day) stays a second choice after that. */
@@ -597,7 +663,8 @@ function searchResults(d, s = d.settings, edMode = false) {
   const found = ui.nutritionSearch || [];
   const topUnit = ui.nutritionUnit || "serving", topQty = Number(ui.nutritionGrams) || 0;
   const hideGrams = edMode || s.tracking === "hidden";
-  const hits = found.filter(r => r.check.ok || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok).slice(0, 6) : [];
+  // A food the player banned logs with a warning instead of hiding behind a block: it keeps its row and its + button.
+  const hits = found.filter(r => r.check.ok || r.check.bannedFood || !s.strictRules).slice(0, 25), blocked = s.strictRules ? found.filter(r => !r.check.ok && !r.check.bannedFood).slice(0, 6) : [];
   if (!ui.nutritionQuery) return "";
   const rows = hits.map(({ food, check }) => {
     const idKey = String(food.id);
@@ -612,7 +679,7 @@ function searchResults(d, s = d.settings, edMode = false) {
     const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Junk food: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
     const isBanned = check.bannedFood || N.bannedIdsOf(s).has(idKey);
     const bannedTag = isBanned ? ` <span class="nut-ds-badge ds-junk" title="You banned this food: logging it counts as overate, ${N.BANNED_POINTS} points off for each serving">Banned</span>` : "";
-    const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
+    const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : check.bannedFood ? " (banned: logging counts as overate)" : ` (outside your rules: ${check.blockedBy})`;
     const portionOpts = opts.filter(o => o.value.startsWith("p:"));
     const qtyCtl = edMode
       ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : `<div class="nut-row-qty"></div>`)
@@ -648,6 +715,7 @@ export function nutritionView() {
   const sEff = hideNums ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = targets ? N.nextFoodHint(entries, targets, s, allFoods(d)) : null;
   const meals = N.mealNames(s), current = N.defaultMeal();
+  const lastMeal = readLastMeal(), stickyMeal = ui.nutritionMeal || (meals.includes(lastMeal) ? lastMeal : current); // the meal of the last log, until the tab is left
   // Yesterday, for per-meal copy: each meal copies exactly as it was logged.
   const ydt = new Date(today() + "T12:00:00"); ydt.setDate(ydt.getDate() - 1);
   const yKey = `${ydt.getFullYear()}-${String(ydt.getMonth() + 1).padStart(2, "0")}-${String(ydt.getDate()).padStart(2, "0")}`;
@@ -678,7 +746,7 @@ export function nutritionView() {
   ${hint ? `<section class="card coach-line"><span>${I("chat")}</span><p>${esc(hint.text)}</p></section>` : ""}
   </div><div class="nut-main">
   <section class="card form nut-log"><h3>Log food</h3>
-  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken wings, oreos, turkey sandwich…"><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === (ui.nutritionMeal || current) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
+  <div class="nut-search"><input name="nutQuery" type="search" value="${esc(ui.nutritionQuery || "")}" data-results="foodResults" data-enter="nutSearch" enterkeyhint="search" aria-label="Search foods" placeholder="Search foods: chicken wings, oreos, turkey sandwich…"><select name="nutMeal" aria-label="Meal">${meals.map(m => `<option ${m === stickyMeal ? "selected" : ""}>${esc(m)}</option>`).join("")}</select><button class="btn primary" data-act="nutSearch">Search</button></div>
   <div id="foodResults">${searchResults(d, sEff, edMode)}</div>
   <details><summary>Add your own food</summary><label class="field">Name<input name="cfName" maxlength="80"></label>${sEff.tracking === "hidden" ? "" : `<p class="caption">From the label, per 100 g</p><div class="nut-own">${[["cfKcal", "Calories"], ["cfProtein", "Protein g"], ["cfFat", "Fat g"], ["cfCarbs", "Carbs g"], ["cfServing", "One serving g"]].map(([n, l]) => `<label class="field">${l}<input name="${n}" type="number" inputmode="decimal" min="0" step="0.1"${n === "cfServing" ? ` placeholder="Optional"` : ""}></label>`).join("")}</div>`}<button class="btn" data-act="nutCustom">Add food</button></details>
   ${entries.length ? `<div class="nut-save"><span class="inline"><input name="nutSaveName" placeholder="Name this meal" aria-label="Name for a saved meal"><select name="nutSaveFrom" aria-label="Meal to save">${meals.filter(m => entries.some(e => e.meal === m)).map(m => `<option>${esc(m)}</option>`).join("")}</select><button class="btn sm" data-act="nutSaveMeal">Save meal</button></span></div>` : ""}
@@ -1114,12 +1182,12 @@ Object.assign(actions, {
   nutMealFocus(el) {
     const sel = document.querySelector('select[name="nutMeal"]');
     if (sel) sel.value = el.dataset.meal || sel.value;
-    ui.nutritionMeal = el.dataset.meal;
+    setMeal(el.dataset.meal);
     document.querySelector('input[name="nutQuery"]')?.focus();
   },
   async nutSearch() {
     ui.nutritionQuery = val("nutQuery").trim();
-    ui.nutritionMeal = val("nutMeal");
+    setMeal(val("nutMeal"));
     ui.nutritionGrams = Math.max(0, Math.min(10000, Number(val("nutGrams")) || 0));
     ui.nutritionUnit = val("nutUnit") || ui.nutritionUnit || "serving";
     ui.nutritionRowQty = {};
@@ -1195,27 +1263,31 @@ Object.assign(actions, {
     if (!food) return;
     const meal = val("nutMeal") || N.defaultMeal();
     const check = N.checkFood(food, d.settings, meal, today());
-    if (!check.ok && check.bannedFood) { /* banned foods stay loggable: they count as overate */ }
-    else if (!check.ok && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
-    const over = ui.nutritionRowQty?.[String(food.id)];
+    if (!check.ok && !check.bannedFood && d.settings.strictRules) return note(`Blocked: ${check.blockedBy}. It was not logged.`);
+    const bannedWarn = !check.ok && check.bannedFood; // banned foods log with a warning, never a block
+    // What the player typed wins over what the button was drawn with: read the row's live inputs first (tapping + does not
+    // reliably blur the box first), then the committed row state, then the render-time button data.
+    const live = liveRowMeasure(String(food.id));
+    if (live) ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [String(food.id)]: live };
+    const over = live || ui.nutritionRowQty?.[String(food.id)];
     const fallback = resolveFoodMeasure(food, over || { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" });
-    const grams = Number(el.dataset.g) || fallback.grams;
-    const serving = el.dataset.serving || (fallback.unitValue === "g" ? null : fallback.label);
+    const grams = over ? fallback.grams : (Number(el.dataset.g) || fallback.grams);
+    const serving = over ? (fallback.unitValue === "g" ? null : fallback.label) : (el.dataset.serving || (fallback.unitValue === "g" ? null : fallback.label));
     const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
-    ui.nutritionMeal = meal;
+    setMeal(meal);
     const dayLog = (d.log[today()] ||= []);
     const p = cur(), counts = !!(p && !check.bannedFood && N.isCleanPick(food) && !dayLog.some(e => e.meal === meal && e.planClean)); // one Clean Fuel step per meal, like plan logging; banned food never counts
     // A food of the big table is not in the player's own lists, so its serving size rides on the entry: junk and banned servings are counted from it.
     const servingG = (food.junk || check.bannedFood) && String(food.id).startsWith("usda:") ? Number(food.portions?.[0]?.grams) || 0 : 0;
-    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(servingG ? { servingG } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
+    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...(fallback.unitValue.startsWith("p:") ? { portion: fallback.unitValue } : {}), ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(servingG ? { servingG } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); }
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note(`${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (counts ? " Clean fuel, quest progress." : "") + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
+    commit(); note((bannedWarn ? "Warning: banned food. " : "") + `${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (counts ? " Clean fuel, quest progress." : "") + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [], m = plan[Number(el.dataset.i)];
@@ -1232,11 +1304,12 @@ Object.assign(actions, {
     else note(`${m.name} logged.${back}`);
     render();
   },
-  nutRemove(el) { state().log[today()]?.splice(Number(el.dataset.i), 1); commit(); render(); },
-  nutSaveMeal() {
-    const d = state(), from = val("nutSaveFrom"), items = (d.log[today()] || []).filter(e => e.meal === from).map(({ planClean, meal, ...e }) => e);
+  /** Removing a food re-plans the rest of the day around what's left, and slides later rows' pending amounts down: they are keyed by row, so a delete above must not move them onto the wrong food. */
+  nutRemove(el) { const d = state(), idx = Number(el.dataset.i); d.log[today()]?.splice(idx, 1); if (ui.logRowQty) { const next = {}; for (const [k, v] of Object.entries(ui.logRowQty)) { const n = Number(k); if (!Number.isInteger(n)) continue; if (n < idx) next[n] = v; else if (n > idx) next[n - 1] = v; } ui.logRowQty = next; } commit(); const v = dietToday(), targets = goalsOf(v); if (targets && ui.nutritionPlan?.length) ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []); render(); },
+  nutSaveMeal(el) {
+    const d = state(), from = el?.dataset?.meal || val("nutSaveFrom"), items = (d.log[today()] || []).filter(e => e.meal === from).map(({ planClean, meal, ...e }) => e);
     if (!items.length) return note("Log food to a meal first.");
-    const name = val("nutSaveName").trim() || `${from} ${shortDate(today())}`;
+    const name = el?.dataset?.meal || val("nutSaveName").trim() || `${from} ${shortDate(today())}`;
     d.savedMeals = [...d.savedMeals.filter(m => m.name !== name), { name, items }];
     commit(); note(`${name} saved.`); render();
   },
@@ -1247,6 +1320,21 @@ Object.assign(actions, {
     const v = dietToday(), before = dietEnd(d, v);
     (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) })));
     commit(); note(`${m.name} logged to ${meal}${ok.length < m.items.length ? `; ${m.items.length - ok.length} blocked by your rules` : ""}.${setbackNote(d, v, before)}`); render();
+  },
+  nutLoadMeal(el) {
+    const meal = el?.dataset?.meal;
+    if (!(state().savedMeals || []).length) return note(`No saved meals yet. Log foods to ${meal || "a meal"}, then tap Save on its row.`);
+    openSheet("nutLoadMeal", { meal });
+  },
+  /** A saved custom meal, logged as-is into the meal its Load button sits on. */
+  nutLogSavedMeal(el) {
+    const d = state(), sh = ui.sheet, meal = sh?.meal, m = (d.savedMeals || [])[Number(el.dataset.i)];
+    if (!m || !meal) return;
+    const ok = m.items.filter(e => { const c = N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()); return !d.settings.strictRules || c.ok || c.bannedFood; });
+    const v = dietToday(), before = dietEnd(d, v);
+    (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) })));
+    setMeal(meal);
+    commit(); closeSheet(); note(`${m.name} logged to ${meal}${ok.length < m.items.length ? `; ${m.items.length - ok.length} blocked by your rules` : ""}.${setbackNote(d, v, before)}`); render();
   },
   nutDropSaved(el) { state().savedMeals.splice(Number(el.dataset.i), 1); commit(); render(); },
   nutDropFood(el) { ui.nutOpen = "data"; state().customFoods.splice(Number(el.dataset.i), 1); commit(); render(); },
@@ -1471,16 +1559,53 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: curRow.unitValue || curRow.unit || "g" } };
     keepTyping(input);
   },
-  /** Per-row unit selector inside search results: switches units cleanly without wildly scaling servings. */
+  /** Per-row unit selector inside search results: the amount converts through grams, so 1 tbsp becomes ~its grams, not 100 g. */
   nutRowUnit(select) {
     const id = select.dataset.id; if (!id) return;
     const next = select.value || "g";
     const food = (ui.nutritionFound || []).find(f => String(f.id) === id) || allFoods(state()).find(f => String(f.id) === id);
     const curRow = ui.nutritionRowQty?.[id] || (food ? resolveFoodMeasure(food, { qty: ui.nutritionGrams, unit: ui.nutritionUnit || "serving" }) : { unitValue: "g", qtyValue: 1 });
     const prev = curRow.unitValue || curRow.unit || "g", prevQty = Number(curRow.qtyValue ?? curRow.qty) || 0;
-    const converted = convertUnitAmount(prevQty, prev, next);
-    const qty = converted != null ? converted : (next === "g" || next === "ml" ? 100 : 1);
+    let qty;
+    if (food && next !== "serving") {
+      const gramsNow = resolveFoodMeasure(food, { qty: prevQty, unit: prev }).grams;
+      const per = next.startsWith("p:") ? Number(food.portions?.[Number(next.slice(2))]?.grams) || 0 : (UNIT_BY_ID[next]?.grams || 0);
+      qty = per > 0 ? Math.max(0.1, Math.round(gramsNow / per * 100) / 100) : (next === "g" || next === "ml" ? 100 : 1);
+    } else {
+      const converted = convertUnitAmount(prevQty, prev, next);
+      qty = converted != null ? converted : 1;
+    }
     ui.nutritionRowQty = { ...(ui.nutritionRowQty || {}), [id]: { qty, unit: next } };
+    keepTyping(select);
+  },
+  /** A logged row's quantity box: edits the entry in place, macros follow. */
+  nutLogQty(input) {
+    const i = Number(String(input.dataset.id || "").replace(/^log:/, ""));
+    if (!Number.isInteger(i)) return;
+    const e = (state().log[today()] || [])[i]; if (!e) return;
+    const cur = logMeasure(e, i, ui.logRowQty?.[i]);
+    const qty = Math.max(0.1, Math.min(10000, Number(input.value) || 0));
+    ui.logRowQty = { ...(ui.logRowQty || {}), [i]: { qty, unit: cur.unitValue } };
+    applyLogQty(i, qty, cur.unitValue);
+    keepTyping(input);
+  },
+  /** A logged row's unit selector: converts through grams, so the entry keeps ~its size. */
+  nutLogUnit(select) {
+    const i = Number(String(select.dataset.id || "").replace(/^log:/, ""));
+    if (!Number.isInteger(i)) return;
+    const e = (state().log[today()] || [])[i]; if (!e) return;
+    const next = select.value || "g";
+    const def = N.entryFood(e) || null;
+    const cur = logMeasure(e, i, ui.logRowQty?.[i]);
+    const prevQty = Number(cur.qtyValue) || 0;
+    let qty;
+    if (next !== "serving") {
+      const gramsNow = resolveFoodMeasure(def || { portions: [] }, { qty: prevQty, unit: cur.unitValue }).grams;
+      const per = next.startsWith("p:") && def ? Number(def.portions?.[Number(next.slice(2))]?.grams) || 0 : (UNIT_BY_ID[next]?.grams || 0);
+      qty = per > 0 ? Math.max(0.1, Math.round(gramsNow / per * 100) / 100) : 1;
+    } else qty = 1;
+    ui.logRowQty = { ...(ui.logRowQty || {}), [i]: { qty, unit: next } };
+    applyLogQty(i, qty, next);
     keepTyping(select);
   },
   nutSteps(input) { dayOf(state()).steps = Math.max(0, Number(input.value) || 0); commit(); },

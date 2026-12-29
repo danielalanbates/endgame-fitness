@@ -4,6 +4,7 @@
 import { icon as I } from "./icons.mjs";
 import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, bannerOff, bannerDismiss, toTop } from "./core.mjs";
 import * as CK from "./checkins.mjs";
+import { setsOpen } from "./workout-exit.mjs";
 
 /** Asked unless the player turned it off in Settings. */
 export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
@@ -69,8 +70,8 @@ export function checkinSheets(s) {
     <footer class="row-end"><button class="btn" data-act="ckPreSkip">Skip</button><button class="btn primary" data-act="ckPreSave">Start</button></footer></div></div>`;
   }
   if (s.name === "postCheck") {
-    const d = s.d;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="closeSheet" aria-label="Back to the workout">${I("close")}</button></header>
+    const d = s.d, nothingLeft = setsOpen(T().active) === 0;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>How did that go?</h2><button class="x" data-act="ckPostBack" aria-label="${nothingLeft ? "Finish without answering" : "Back to the workout"}">${I("close")}</button></header>
     <p class="caption">All optional.</p>
     <p><b>Any pain?</b></p>${chips("pain", CK.PAIN, d.pain, "Pain")}${d.pain === "mild" || d.pain === "sharp" ? areaChips(d) : ""}
     ${d.pain === "sharp" ? `<p class="caption safety-note">${I("warning")} Sharp pain means stop. Log it in the exercise's menu (the three dots), and see a clinician if it doesn't settle.</p>` : ""}
@@ -124,6 +125,9 @@ Object.assign(actions, {
     usePre(pre); toTop();
   },
   ckPostSkip() { const a = T().active; if (a) a.postSkipped = true; closeSheet(); actions.finishWorkoutNow(); },
+  /** Closing the after-workout questions: with nothing left open it finishes the workout (closing it used to leave
+   *  the workout in progress forever, so Home kept saying to finish it); otherwise it goes back to the workout. */
+  ckPostBack() { const a = T().active; if (!a) return closeSheet(); if (setsOpen(a) === 0) { a.postSkipped = true; closeSheet(); actions.finishWorkoutNow(); } else closeSheet(); },
   ckPostSave() {
     const a = T().active, d = { ...(ui.sheet?.d || {}), note: val("ckNote") };
     closeSheet();

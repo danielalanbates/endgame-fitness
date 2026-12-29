@@ -5,6 +5,17 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 29, 2026.
 
+## 2026-12-29: Logged amounts edit in place, banned foods log with a warning, Finish sticks (8.50.0)
+
+- **Logged rows edit in place**: every food in Meals today carries its own quantity box and unit picker; the amount converts through grams when the unit changes, macros follow, and deleting a row slides later rows' pending amounts down with them.
+- **Typed amount wins on +**: tapping + logs exactly what the row's box holds, even when the box was never blurred; the entry remembers its portion so the editor reopens in servings.
+- **The meal sticks**: logging keeps the meal select on that meal across reloads until the tab is left; tapping a meal's name sets the meal too (this was the Dinner-taps-landing-in-Lunch bug: the row name did nothing).
+- **Save/Load on each meal row**: Save stores that meal under its name; Load opens a sheet of saved meals and logs one into that row's meal.
+- **Banned foods log with a warning**: they keep their search row and + button with an inline "(banned: logging counts as overate)" warning instead of a blocked line; logging notes "Warning: banned food" and the entry wears the Banned badge. Allergy and preset blocks still block.
+- **Closing the after-workout questions finishes when nothing is left**: the x used to abandon the finish and leave the workout in progress forever (Home kept asking to finish it); now it finishes if every set is done or skipped, and goes back to the workout otherwise.
+- **Delete stays deleted**: the removed food also leaves the day plan, and a regression test pins delete-then-sync across rounds on both devices.
+- Checked: 1491 tests pass (1348 client incl. 9 new nutrition-log-qty, 2 new finish-flow, 1 new sync case; 143 server), headless Chrome at phone size (15 checks: typed-+, unit conversion, logged edit, meal stickiness/row-tap/save/load, banned flow, no page errors). Not checked: real phone, Safari, signed-in sync.
+
 ## 2026-12-29: Quieter search, bans in Settings, last set finishes the exercise (8.49.0)
 
 - **No serving box beside search**: the top amount/unit controls are gone; every result row carries its own quantity and unit picker.
