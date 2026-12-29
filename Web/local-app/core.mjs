@@ -255,6 +255,24 @@ export function stripFades({ scrollLeft = 0, scrollWidth = 0, clientWidth = 0 } 
 }
 
 export const actions = {};
+
+// ---------- Standing banners a player can put away ----------
+// A banner that stays up until something changes gets a Dismiss button. Dismissing hides that message, not what it is about:
+// the mark stores what the banner said (a short hash), so a new problem under the same heading shows again. Kept on the
+// device with the training data (t.bannersOff), like the other "not now" marks.
+const saidMark = said => { const s = String(said ?? ""); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+/** True when the player dismissed the banner `key` while it said `said`. */
+export const bannerOff = (t, key, said = "") => !!t?.bannersOff && t.bannersOff[key] === saidMark(said);
+/** The Dismiss button for the banner `key`, saying `said` right now. */
+export const bannerDismiss = (key, said = "", label = "Dismiss", cls = "btn") => `<button class="${cls}" data-act="bannerDismiss" data-k="${esc(key)}" data-v="${saidMark(said)}">${label}</button>`;
+Object.assign(actions, {
+  bannerDismiss(el) {
+    const t = T(), k = el.dataset.k;
+    if (!k) return;
+    t.bannersOff = { ...(t.bannersOff || {}), [k]: String(el.dataset.v || "") };
+    persist(); render();
+  },
+});
 actions.undoLast = () => { runUndo(); };
 let renderFn = () => {};
 const afterRenderHooks = [];

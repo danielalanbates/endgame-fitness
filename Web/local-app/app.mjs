@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades, bannerOff, bannerDismiss } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -130,7 +130,7 @@ export function signInUrl(provider = "google") {
   if (provider !== "google") return "";
   return `https://batesai.org/api/auth/oauth/google?return_to=${back}&web_handoff=${location.hostname}`;
 }
-const movedBanner = () => isNewHost() ? "" : `<section class="card banner"><div><b>Train on endgamefitness.app</b><small>Sign in with Google at <a href="https://endgamefitness.app/">endgamefitness.app</a> to pick up where you left off.</small></div></section>`;
+const movedBanner = () => isNewHost() || bannerOff(T(), "moved") ? "" : `<section class="card banner"><div><b>Train on endgamefitness.app</b><small>Sign in with Google at <a href="https://endgamefitness.app/">endgamefitness.app</a> to pick up where you left off.</small></div><div class="row-end">${bannerDismiss("moved")}</div></section>`;
 function signIn() {
   const err = new URLSearchParams(location.search).get("auth_error") || (ui.signinError ? "1" : "");
   // The home page for people without an account (views-landing.mjs, 7.87.0).
@@ -484,9 +484,9 @@ function settingsView() {
 }
 // ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
 function offlineBar() {
-  if (ui.online) return "";
+  if (ui.online || ui.offlineBarOff) return "";
   const waiting = ui.user && syncPending();
-  return `<div class="offline-bar" role="status">${I("wifiOff")}<span><b>Offline.</b> ${waiting ? "Your workouts are saved on this device and sync to your account when you're back online." : "Everything still works and saves on this device."}</span></div>`;
+  return `<div class="offline-bar" role="status">${I("wifiOff")}<span><b>Offline.</b> ${waiting ? "Your workouts are saved on this device and sync to your account when you're back online." : "Everything still works and saves on this device."}</span><button class="x" data-act="offlineBarOff" aria-label="Dismiss">${I("close")}</button></div>`;
 }
 function alertsLine(s) {
   const perm = NV.alertPermission();
@@ -735,6 +735,7 @@ Object.assign(actions, {
   },
   dismissSetup() { delete T().setupSkipped; persist(); render(); },
   dismissSaveHint() { store.saveHintDismissed = true; persist(); render(); },
+  offlineBarOff() { ui.offlineBarOff = true; render(); },
   obNext() {
     const o = ob(); if (!canContinue(o)) return;
     const id = stepIds(o)[o.step];
@@ -1049,7 +1050,7 @@ function boot() {
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
   document.addEventListener("toggle", keepMenuOnScreen, true); // <details> menus (the ⋯ buttons): never open off the screen
   addEventListener("online", () => { ui.online = true; render(); retryPendingSync(true); syncFood(); }); // sync what was logged offline (7.58.0)
-  addEventListener("offline", () => { ui.online = false; render(); });
+  addEventListener("offline", () => { ui.online = false; ui.offlineBarOff = false; render(); }); // each time the connection drops, the bar says so once
   NV.useSettings(() => safeT()?.settings); // background timer alerts follow Settings (native.mjs)
   NV.onInstallChange(() => { if (ui.tab === "settings") render(); }); // the Install button appears once the browser offers it
   addEventListener("hashchange", handleDeepLinks);

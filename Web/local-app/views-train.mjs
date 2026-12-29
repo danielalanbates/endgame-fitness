@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconizeHtml } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, syncPainLog, onAfterRender, noteUndo } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, syncPainLog, onAfterRender, noteUndo, bannerOff, bannerDismiss } from "./core.mjs";
 import * as SA from "./scroll-anchor.mjs"; // picking RPE keeps the row where it was on screen (scroll-anchor.mjs)
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -213,7 +213,7 @@ export function workoutsView() {
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top"><div class="page-head-art"><img class="page-art" src="./dragon-train.webp?v=px831" alt="" width="74" height="64" loading="lazy" decoding="async">${title("Workout")}</div><button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout" aria-label="Layout: ${condensed ? "condensed" : "detailed"}">${I(condensed ? "list" : "menu")}<span class="wk-lay"> ${condensed ? "Condensed" : "Detailed"}</span></button></div>
   ${t.active ? `<div class="banner"><div><b>Workout in progress</b><small>${esc(t.active.name)} · ${plural(live, "set")} done</small></div><div class="banner-btns"><button class="btn" data-act="endWorkoutAsk">End</button><button class="btn primary" data-act="resumeWorkout">Resume</button></div></div>` : ""}
   ${missedCard}
-  ${(() => { const off = PM.timeOffAt(t, Date.now()); return off && !t.active ? `<div class="banner"><div><b>Planned time off · ${esc(off.label)}</b><small>You marked this ahead of time. Training through is fine, and the plan waits either way.</small></div></div>` : ""; })()}
+  ${(() => { const off = PM.timeOffAt(t, Date.now()); return off && !t.active && !bannerOff(t, "timeOff", `${off.id}:${off.from}:${off.to}`) ? `<div class="banner"><div><b>Planned time off · ${esc(off.label)}</b><small>You marked this ahead of time. Training through is fine, and the plan waits either way.</small></div><div class="row-end">${bannerDismiss("timeOff", `${off.id}:${off.from}:${off.to}`, "Dismiss", "btn sm")}</div></div>` : ""; })()}
   ${credit && page?.entries.some(e => covered(e.w)) ? creditCard(credit) : ""}
   ${VRH.rehabTodayCard(t, today ? plansFor(t, today, Date.now()).map(p => p.name) : [])}
   ${!today && t.schedule.length ? `<section class="card"><div class="row-between"><div><b>${I("battery1")} Rest day</b><small class="rest-target">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${restNext}</small></div><button class="btn sm primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>` : ""}

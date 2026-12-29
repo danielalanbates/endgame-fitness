@@ -72,6 +72,7 @@ export const defaultNutritionSettings = () => ({
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
   energyUnit: "kcal", volumeUnit: "floz", sleepTargetHours: 8, medicalDisclaimerDismissed: false,
+  healthPromptDismissed: false, clinicianPromptDismissed: false, checkinSkipWeek: "", // standing prompts the player put away
 });
 
 const list = text => String(text || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);

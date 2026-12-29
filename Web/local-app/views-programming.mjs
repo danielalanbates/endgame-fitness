@@ -6,7 +6,7 @@
 import { icon as I, iconName } from "./icons.mjs";
 import { STYLES } from "./goal-plan.mjs";
 import { thinking, STEPS } from "./thinking.mjs";
-import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit, plural, val } from "./core.mjs";
+import { saveAnswersToAccount, syncSocialProfile, ui, persist, T, esc, note, actions, render, openSheet, closeSheet, unit, plural, val, bannerOff, bannerDismiss } from "./core.mjs";
 import * as PR from "./pain-rules.mjs";
 import * as PH from "./pain-hold.mjs";
 import * as PG from "./program-generator.mjs";
@@ -323,14 +323,17 @@ const parseDay = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "
 /** Banners for a program built around a goal: preferences the goal overrode, and what safety limits keep out of it. */
 const injuryWord = area => (area === "Head" ? "Head pain" : `${area} injury`);
 const CAUSE = { injury: area => (area === "Head" ? "your head pain" : `your ${String(area).toLowerCase()} injury`), pain: () => "a movement you marked as painful", equipment: () => "your equipment" };
-function goalBanners(a, program) {
+function goalBanners(a, program, t = T()) {
   if (!a.pursuitGoal) return "";
   const g = GL.goalById(a.pursuitGoal.id), lvl = a.pursuitGoal.level, prev = GL.LEVEL_IDS[GL.LEVEL_IDS.indexOf(lvl) - 1];
   const step = prev ? `<button class="btn" data-act="goalStepDown">Step down to ${esc(GL.levelById(prev).name)}</button>` : "";
   const change = `<button class="btn" data-act="goalChange">Pick a different goal</button>`;
-  const over = program.overrides || [], lim = program.limits || [];
-  return `${over.length ? `<section class="card banner goal-override"><div><b>${I("target")} Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>Step down a level to get your own settings back.</small></div><div class="row-end">${step}${change}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>${I("warning")} ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : injuryWord(l.area))} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Your injuries and equipment come first.</small></div><div class="row-end">${step}${change}</div></section>` : ""}`;
+  const goalKey = `${a.pursuitGoal.id}:${lvl}`;
+  const overSaid = `${goalKey}|${(program.overrides || []).map(o => o.text).join("|")}`, limSaid = `${goalKey}|${(program.limits || []).map(l => `${l.cause}:${l.area || ""}:${l.items.join(",")}`).join("|")}`;
+  const over = bannerOff(t, "goalOverride", overSaid) ? [] : program.overrides || [], lim = bannerOff(t, "goalLimits", limSaid) ? [] : program.limits || [];
+  return `${over.length ? `<section class="card banner goal-override"><div><b>${I("target")} Your goal overrode ${over.length === 1 ? "a setting" : `${over.length} settings`}</b><ul>${over.map(o => `<li>${esc(o.text)}</li>`).join("")}</ul><small>Step down a level to get your own settings back.</small></div><div class="row-end">${step}${change}${bannerDismiss("goalOverride", overSaid)}</div></section>` : ""}${lim.length ? `<section class="card banner goal-limits"><div><b>${I("warning")} ${lim.some(l => l.cause === "injury") ? "Your injuries are" : "Your limits are"} preventing proper programming for ${esc(g.name)}</b><ul>${lim.map(l => `<li>${esc(l.cause === "equipment" ? "Missing equipment" : l.cause === "pain" ? "Pain you logged" : injuryWord(l.area))} keeps out: ${esc(l.items.join(", "))}.</li>`).join("")}</ul><small>Your injuries and equipment come first.</small></div><div class="row-end">${step}${change}${bannerDismiss("goalLimits", limSaid)}</div></section>` : ""}`;
 }
+const coachKey = f => `coach:${f.kind}:${f.lift || f.areas?.[0] || ""}`;
 export function programView(title) {
   const t = T(), program = t.customProgram;
   if (!program) {
@@ -342,6 +345,7 @@ export function programView(title) {
   const todayName = todaysWorkout(t)?.dayOfWeek?.split(" · ")[0] ?? null;
   const prev = t.previousProgram, changes = t.lastRebuild?.changes;
   const fatigue = !pos?.deload ? PM.fatigueFlagged(t) : [];
+  const fatigueSaid = `${pos?.cycle ?? ""}:${week}|${fatigue.join("|")}`; // "Not now" lasts the week: next week it may ask again
   // Lifts in this program that the pain log has flagged to stop (your program swaps them out when pain is logged).
   const nowSec = Math.floor(Date.now() / 1000), hold = PH.holdInputs(t, nowSec * 1000); // hold length by goal level (pain-hold.mjs)
   const stopKeys = new Set(PR.avoidKeys(PR.restrictionsByKey(hold.pain, nowSec, { holdDays: hold.holdDays })));
@@ -353,15 +357,15 @@ export function programView(title) {
   ${a.priorityMode === "custom" && a.trackedGoal && GL.goalById(a.trackedGoal.id) ? `<p class="caption">Tracking ${esc(GL.goalById(a.trackedGoal.id).name)} for its benchmarks only: this program follows your own mix. <button class="btn link" data-act="goalPick" data-id="${a.trackedGoal.id}" data-level="${a.trackedGoal.level}">Build it for ${esc(GL.goalById(a.trackedGoal.id).name)}</button></p>` : ""}
   <button class="btn primary wide" data-act="pfEdit">Build Your Program</button>
   ${(a.sessionsPerDay ?? 1) <= 1 ? `<p class="caption">One session a day. <button class="btn link" data-act="pfEdit">Add a Second Session</button></p>` : ""}</section>
-  ${goalBanners(a, program)}
+  ${goalBanners(a, program, t)}
   ${checkinBanners(t)}
-  ${stoppedNames.length ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button></div></section>` : ""}
-  ${fatigue.length ? `<section class="card banner"><div><b>Time for a lighter week?</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue.</small></div><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button></section>` : ""}
+  ${stoppedNames.length && !bannerOff(t, "painStop", stoppedNames.join("|")) ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button>${bannerDismiss("painStop", stoppedNames.join("|"))}</div></section>` : ""}
+  ${fatigue.length && !bannerOff(t, "fatigue", fatigueSaid) ? `<section class="card banner"><div><b>Time for a lighter week?</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue.</small></div><div class="row-end"><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button>${bannerDismiss("fatigue", fatigueSaid, "Not now", "btn sm")}</div></section>` : ""}
   ${t.deloadOffer && !t.deloadOffer.dismissed && !pos?.deload && a.peakDate ? `<section class="card banner"><div><b>Deload due — peak date holds the plan</b><small>${esc(CK.deloadWhy(t.deloadOffer.reason))}, so a deload week is due, but training through toward ${esc(a.peakDate)} keeps the peak. Your call either way.</small></div><div class="row-end"><button class="btn sm primary" data-act="deloadAnyway">Take Deload Anyway</button><button class="btn sm" data-act="keepPeakPlan">Stick to Peak Plan</button></div></section>` : ""}
   ${timeOffSection(t)}
-  ${PM.coachFlags(t, program).map(f => f.kind === "pain"
-    ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button></div></section>`
-    : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button></div></section>`).join("")}
+  ${PM.coachFlags(t, program).map(f => bannerOff(t, coachKey(f), f.text) ? "" : f.kind === "pain"
+    ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button>${bannerDismiss(coachKey(f), f.text)}</div></section>`
+    : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button>${bannerDismiss(coachKey(f), f.text)}</div></section>`).join("")}
   ${rehabSection()}
   ${t.programmingReview === "pending" ? `<section class="card banner review-card"><div><b>Check your answers</b><small>Make sure your priorities, experience and injuries are right.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Review</button><button class="btn" data-act="dismissReview">Dismiss</button></div></section>` : ""}
   ${changes?.length ? `<section class="card changes"><div class="row-between"><details><summary>${plural(changes.length, "update")} to your program</summary><ul>${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul></details><button class="btn sm" data-act="dismissChanges">Done</button></div></section>` : ""}

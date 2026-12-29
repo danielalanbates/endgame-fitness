@@ -2,7 +2,7 @@
 // Program page and the Progress card.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
-import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val } from "./core.mjs";
+import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, bannerOff, bannerDismiss } from "./core.mjs";
 import * as CK from "./checkins.mjs";
 
 /** Asked unless the player turned it off in Settings. */
@@ -144,7 +144,7 @@ export function checkinBlock(session) {
 }
 /** Notes on the Program page from the latest check-ins. */
 export function checkinBanners(t) {
-  return CK.flags(t.sessions).slice(0, 2).map(f => `<section class="card banner checkin-flag"><div><b>${I("compass")} ${f.tone === "warn" ? "From your check-ins" : "From your check-ins: room to push"}</b><small>${esc(f.text)}</small></div></section>`).join("");
+  return CK.flags(t.sessions).filter(f => !bannerOff(t, `checkin:${f.tone}`, f.text)).slice(0, 2).map(f => `<section class="card banner checkin-flag"><div><b>${I("compass")} ${f.tone === "warn" ? "From your check-ins" : "From your check-ins: room to push"}</b><small>${esc(f.text)}</small></div><div class="row-end">${bannerDismiss(`checkin:${f.tone}`, f.text)}</div></section>`).join("");
 }
 const BARS = "▁▂▃▄▅▆▇█";
 /** Progress tab card: how the player has been feeling over the last 4 weeks. */

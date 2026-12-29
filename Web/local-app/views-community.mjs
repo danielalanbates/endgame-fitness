@@ -3,7 +3,7 @@
 import { icon, icon as I } from "./icons.mjs";
 // Group emblems (7.56.0): picked from the app's own icons, stored by name. Older groups that saved an emoji still draw the matching icon.
 const GROUP_EMBLEMS = [["castle", "Castle"], ["shield", "Shield"], ["crown", "Crown"], ["flame", "Flame"], ["swords", "Swords"], ["trophy", "Trophy"], ["bolt", "Bolt"], ["mountain", "Mountain"]];
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile, saveSoon } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile, saveSoon, bannerOff, bannerDismiss } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { KUDOS } from "./social.mjs";
@@ -77,7 +77,7 @@ function leaderboardPane() {
   const needBw = r?.entries?.some(e => e.me && e.scores?.normalized === false) && T().profile?.weight > 0;
   const who = scope === "friends" ? "you and your accepted friends" : scope === "group" ? "group members" : "the top trainers on Endgame";
   return `${shadows}<section class="card">${scopeBar}<div class="seg">${BOARD.map(([v, l]) => `<label><input type="radio" name="lbOnlineMetric" value="${v}" ${v === metric ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
-  ${needBw ? `<div class="banner"><div><b>Fair scoring</b><small>Sync your bodyweight (${fmtWeight(T().profile.weight, unit())}) so relative volume normalizes accurately.</small></div><button class="btn sm primary" data-act="syncSocialBody">Sync now</button></div>` : ""}
+  ${needBw && !bannerOff(T(), "fairScoring", T().profile.weight) ? `<div class="banner"><div><b>Fair scoring</b><small>Sync your bodyweight (${fmtWeight(T().profile.weight, unit())}) so relative volume normalizes accurately.</small></div><div class="row-end"><button class="btn sm primary" data-act="syncSocialBody">Sync now</button>${bannerDismiss("fairScoring", T().profile.weight, "Not now", "btn sm")}</div></div>` : ""}
   ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGroup === false ? `<p class="muted">You're not in an online group yet. Join or start one in Group.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}${e.scores?.prs ? ` <small class="tag">${I("trophy")} ${e.scores.prs}</small>` : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : `<p class="muted">No one on this board yet.</p>`}
   <p class="caption">This week's ${who}, from BatesAI accounts. ${SYNC_NOTE}</p></section>`;
 }

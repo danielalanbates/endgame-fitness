@@ -6,7 +6,7 @@
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
 import { thinking, STEPS } from "./thinking.mjs";
-import { saveAnswersToAccount, ui, persist, T, G, esc, note, actions, render, unit, val, openSheet, closeSheet } from "./core.mjs";
+import { saveAnswersToAccount, ui, persist, T, G, esc, note, actions, render, unit, val, openSheet, closeSheet, bannerOff, bannerDismiss } from "./core.mjs";
 import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
@@ -104,14 +104,15 @@ export function onboardingNeedsStep(o, experienceOptions) {
 // ---------- Dashboard / Goals page: pick a goal, then finish what it needs ----------
 /** A goal whose answers the player hasn't confirmed yet (just picked): the sheet opens pre-filled from what we have. */
 export const needsConfirm = t => { const a = PG.normalizeAnswers(t.programming || {}); return !!a.pursuitGoal && a.goalConfirmed !== a.pursuitGoal.id; };
-function confirmCard(t) {
-  const g = GL.goalById(currentGoal(t).id);
-  return `<section class="card banner goal-confirm"><div><b>${I("check")} Confirm your details for ${esc(g.name)}</b><small>We filled in your earlier answers. Check them and confirm so the program fits you.</small></div><button class="btn primary sm" data-act="goalSetupOpen">Review and confirm</button></section>`;
+function confirmCard(t, dismissable) {
+  const goal = currentGoal(t), g = GL.goalById(goal.id), said = `${goal.id}:${goal.level}`;
+  if (dismissable && bannerOff(t, "goalConfirm", said)) return "";
+  return `<section class="card banner goal-confirm"><div><b>${I("check")} Confirm your details for ${esc(g.name)}</b><small>We filled in your earlier answers. Check them and confirm so the program fits you.</small></div><div class="row-end"><button class="btn primary sm" data-act="goalSetupOpen">Review and confirm</button>${dismissable ? bannerDismiss("goalConfirm", said, "Not now", "btn sm") : ""}</div></section>`;
 }
 function needsCard(t, { dismissable }) {
   const goal = currentGoal(t);
   if (!goal) return "";
-  if (needsConfirm(t)) return confirmCard(t);
+  if (needsConfirm(t)) return confirmCard(t, dismissable);
   const answers = PG.normalizeAnswers(t.programming || {});
   const m = GL.missingForGoal(goal, { profile: t.profile, answers, sessions: t.sessions });
   if (!m.any || (dismissable && t.needsDismissed === `${goal.id}:${goal.level}`)) return "";
@@ -130,7 +131,8 @@ export function goalPromptCard() {
   const t = T();
   if (currentGoal(t)) return needsCard(t, { dismissable: true });
   if (PG.normalizeAnswers(t.programming || {}).priorityMode === "custom") return ""; // they chose their own priorities over a goal
-  return `<section class="card banner goal-prompt"><div><b>${I("target")} Pick your goal</b><small>Your goal comes first: it shapes your program and what we track. Running, strength, CrossFit, hiking, sport and more, each at four levels.</small></div><button class="btn primary" data-act="tab" data-tab="goals">Pick a goal</button></section>`;
+  if (bannerOff(t, "pickGoal")) return "";                                             // "Not now": the Goals tab is still there
+  return `<section class="card banner goal-prompt"><div><b>${I("target")} Pick your goal</b><small>Your goal comes first: it shapes your program and what we track. Running, strength, CrossFit, hiking, sport and more, each at four levels.</small></div><div class="row-end"><button class="btn primary" data-act="tab" data-tab="goals">Pick a goal</button>${bannerDismiss("pickGoal", "", "Not now")}</div></section>`;
 }
 
 // ---------- Actions ----------

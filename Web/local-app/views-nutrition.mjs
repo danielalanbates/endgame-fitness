@@ -4,7 +4,7 @@
 // Data is stored on the device (localStorage, per player) and, when signed in, kept in that account (nutrition-sync.mjs).
 // Signing in is optional.
 import { icon as I } from "./icons.mjs";
-import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, saveSoon, now, api, openSheet, closeSheet } from "./core.mjs";
+import { ui, T, G, cur, esc, actions, render, note, val, unit, store, persist, saveSoon, now, api, openSheet, closeSheet, bannerOff, bannerDismiss } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as N from "./nutrition.mjs";
 import { swapFoods, swapOptions, swapRow, foodOf, roleOf, canSwap, ROLES } from "./food-swaps.mjs";
@@ -50,6 +50,8 @@ const writeDoc = (k, d) => { try { globalThis.localStorage?.setItem(k, JSON.stri
 export function saveNutrition(d) {
   let prev = null;
   try { prev = JSON.parse(globalThis.localStorage?.getItem(key()) || "null"); } catch {}
+  // A tab opened before the health check was answered still holds the old record: it must not write that back over the answer.
+  if (prev?.health?.answeredAt && String(prev.health.answeredAt) > String(d.health?.answeredAt || "")) d.health = prev.health;
   writeDoc(key(), NS.stamp(prev, d, Date.now()));
   if (NS.pending(d).length) queueSync();
 }
@@ -393,6 +395,8 @@ export const MACRO_COLORS = Object.freeze({ protein: "var(--blue)", fat: "var(--
 // Food tables list all sugar, fruit and milk included, so the line is the 90 g per 2,000 kcal used on food labels (EU 1169/2011), not the added-sugar limit.
 const LIMITS = { sugar: ["Sugar", "sugar", kcal => kcal * 0.18 / 4, "g"], satFat: ["Saturated fat", "satFat", kcal => kcal * 0.1 / 9, "g"], sodium: ["Sodium", "sodiumMg", () => 2300, "mg"] };
 
+/** Standing prompts a player can put away for good (nutDismissPrompt). Each is a nutrition setting, so it follows the account. */
+const PROMPT_KEYS = ["healthPromptDismissed", "clinicianPromptDismissed"];
 /** Dismissible medical & wellness disclaimer banner on the Nutrition page. Once dismissed, it never renders on the Nutrition page again. */
 function medicalDisclaimerBanner(d, v) {
   if (d.settings.medicalDisclaimerDismissed) return "";
@@ -424,11 +428,14 @@ function goalCard(d, v) {
     : v.held ? "At your size, strength training builds muscle without extra calories, so your target stays at what you burn."
     : slow && !off ? "The lowest safe target is close to what you burn, so your weight will move slowly. More daily steps help more than eating less." : "";
   const rate = pace >= 0.1 && !slow ? ` · ${v.kind} about ${pace}% a week` : "";
-  const urgent = off ? [] : [...new Set((v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message))];
-  const screen = !!v.safety.needs?.screen, seen = new Set(urgent); // each fact once: the health check has its own line below
+  const alerts = off ? [] : [...new Set((v.monitors || []).filter(m => m.action === "pause" || m.action === "edSafe").map(m => m.message))];
+  const urgent = alerts.filter(m => !bannerOff(T(), "nutMonitor", m)), putAway = alerts.filter(m => !urgent.includes(m)); // a dismissed alert moves into the list below
+  // The health check prompt has its own line below, until the player dismisses it: then the same fact stays in the list under
+  // "How this was worked out", so a careful target is never left unexplained.
+  const screen = !!v.safety.needs?.screen && !s.healthPromptDismissed, review = !v.safety.needs?.screen && !!v.safety.needs?.statement && !s.clinicianPromptDismissed, seen = new Set(urgent);
   const also = v.aims || { aims: [], notes: [], tensions: [] };
   const facts = [...rec.why, ...also.tensions.slice(1).map(x => x.text), ...also.notes.map(x => x.text), ...(off ? [] : [`You burn about ${energy(v.tdee.kcal, s)} ${eu(s)} a day, ${v.tdee.source === "formula" ? "estimated from your body figures. Two or three weeks of logging makes it more accurate" : `measured from your food and weight over ${v.tdee.loggedDays} logged days`}.`]),
-    ...(v.safety.reasons || []).filter(r => !(screen && r.code === "unscreened")).map(r => r.message), ...(off ? [] : (v.plan.notes || []).filter(n => !(screen && UNSCREENED.test(n.text))).map(n => n.text))]
+    ...putAway, ...(v.safety.reasons || []).filter(r => !(screen && r.code === "unscreened")).map(r => r.message), ...(off ? [] : (v.plan.notes || []).filter(n => !(screen && UNSCREENED.test(n.text))).map(n => n.text))]
     .filter(x => x && !seen.has(x) && seen.add(x));
   const marks = v.markers.list.filter(m => !facts.some(f => f.includes(`${m.label} ${m.value}`))); // a figure already in the text is not listed again
   const endLine = endDateLine(d, v);
@@ -436,11 +443,11 @@ function goalCard(d, v) {
   <p class="nut-headline">${esc(title)}</p>
   ${endLine ? `<p class="caption">Week ${v.weeksIn} of ${b.weeks}${rate}${auto ? "" : " · your choice"}</p>${endLine}` : `<p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>`}
   ${also.aims.length ? `<p class="caption">Also: ${esc(also.aims.map(aimLabel).join(", "))}</p>` : ""}
-  ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<p>${esc(m)}</p>`).join("")}${also.tensions[0] ? `<p>${esc(also.tensions[0].text)}</p>` : ""}
+  ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<div class="nut-prompt" role="note"><p>${esc(m)}</p><span class="inline">${bannerDismiss("nutMonitor", m, "Dismiss", "btn link sm")}</span></div>`).join("")}${also.tensions[0] ? `<p>${esc(also.tensions[0].text)}</p>` : ""}
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
   <ol class="nut-road">${v.roadmap.map(r => `<li class="${r.now ? "now" : ""}"><b>${esc(r.name)}</b><span>${r.weeks ? `${r.weeks} wk` : "ongoing"}</span><small>${r.now ? "now" : `from ${shortDate(r.start)}`}</small></li>`).join("")}</ol>
   ${base ? `<button class="btn sm" data-act="nutSkipBaseline">Skip and start now</button>` : ""}
-  ${screen ? `<p class="caption">Your targets stay extra careful until you answer the health check.</p><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button>` : v.safety.needs?.statement ? `<button class="btn sm" data-act="nutHealthOpen">Record a clinician's review</button>` : ""}
+  ${screen ? `<div class="nut-prompt" role="note"><p class="caption">Your targets stay extra careful until you answer the health check.</p><span class="inline"><button class="btn sm" data-act="nutHealthOpen">Answer the health check</button><button class="btn sm" data-act="nutHealthNone">None apply to me</button><button class="btn link sm" data-act="nutDismissPrompt" data-k="healthPromptDismissed">Dismiss</button></span></div>` : review ? `<div class="nut-prompt" role="note"><span class="inline"><button class="btn sm" data-act="nutHealthOpen">Record a clinician's review</button><button class="btn link sm" data-act="nutDismissPrompt" data-k="clinicianPromptDismissed">Dismiss</button></span></div>` : ""}
   <details><summary>How this was worked out</summary><ul class="nut-why">${facts.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
   ${!off && marks.length ? `<dl class="nut-markers">${marks.map(m => `<div><dt>${esc(m.label)}</dt><dd>${esc(m.value)}<small>${esc(m.note)}</small></dd></div>`).join("")}</dl>` : ""}
   ${!off && bodyCheckinsAllowed(v) && (v.markers.source === "bmi" || v.markers.source === "none") ? `<div class="nut-measure"><p class="caption">A waist measurement makes this more accurate.</p><button class="btn sm" data-act="nutWaistOpen">Open weekly check-in</button></div>` : ""}</details></section>`;
@@ -588,19 +595,19 @@ function searchResults(d, s = d.settings, edMode = false) {
     // One plain word for where the numbers come from: the three USDA datasets all read "USDA".
     const dsLabel = ["sr", "foundation", "survey"].includes(dsId) ? "USDA" : dsId === "curated" ? "Basics" : food.datasetLabel || datasetTier(food).label;
     const mergedNote = food.mergedCount > 1 ? ` · ${food.mergedCount} merged` : "";
-    const badge = `<span class="nut-ds-badge ds-${esc(dsId)}" title="${dsLabel === "USDA" ? "Values from USDA FoodData Central" : dsLabel === "Basics" ? "Endgame's own table of everyday foods" : "Where these values come from"}${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
+    const badge = `<span class="nut-ds-badge ds-${dsLabel === "USDA" ? "usda" : esc(dsId)}" title="${dsLabel === "USDA" ? "Values from USDA FoodData Central" : dsLabel === "Basics" ? "Endgame's own table of everyday foods" : "Where these values come from"}${food.mergedSources?.length > 1 ? `: ${esc(food.mergedSources.join(", "))}` : ""}">${esc(dsLabel)}${esc(mergedNote)}</span>`;
     const junkTag = food.junk ? ` <span class="nut-ds-badge ds-junk" title="Junk food: ${N.JUNK_POINTS} points off the day's score for each serving">Junk food</span>` : "";
     const isBanned = check.bannedFood || N.bannedIdsOf(s).has(idKey);
     const bannedTag = isBanned ? ` <span class="nut-ds-badge ds-junk" title="You banned this food: logging it counts as overate, ${N.BANNED_POINTS} points off for each serving">Banned</span>` : "";
-    const banBtn = isBanned ? `<button class="btn link sm" data-act="nutUnban" data-id="${esc(idKey)}" aria-label="Unban ${esc(food.name)}">Unban</button>` : `<button class="btn link sm" data-act="nutBan" data-id="${esc(idKey)}" aria-label="Ban ${esc(food.name)}">Ban</button>`;
+    const banBtn = isBanned ? `<button class="btn link sm nut-row-ban" data-act="nutUnban" data-id="${esc(idKey)}" aria-label="Unban ${esc(food.name)}">Unban</button>` : `<button class="btn link sm nut-row-ban" data-act="nutBan" data-id="${esc(idKey)}" aria-label="Ban ${esc(food.name)}">Ban</button>`;
     const flag = check.ok ? (check.unverified ? " (label not checked)" : "") : ` (outside your rules: ${check.blockedBy})`;
     const portionOpts = opts.filter(o => o.value.startsWith("p:"));
     const qtyCtl = edMode
-      ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>` : "")
-      : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
+      ? (portionOpts.length ? `<div class="nut-row-qty" role="group" aria-label="Serving for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Serving for ${esc(plainName(food.name))}">${portionOpts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${banBtn}</div>` : `<div class="nut-row-qty">${banBtn}</div>`)
+      : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}${banBtn}</div>`;
     const logLabel = edMode ? (resolved.unitValue.startsWith("p:") ? resolved.label : "") : resolved.label;
     const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(logLabel)}" aria-label="Log ${logLabel ? esc(logLabel) + " of " : ""}${esc(food.name)}" title="Log ${logLabel ? esc(logLabel) : esc(food.name)}">${I("plus")}</button>`;
-    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}<div>${banBtn}</div></td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
+    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
   const blockedIntro = !hits.length && blocked.length ? `<p class="caption">No allowed matches under your dietary rules — ${blocked.length} matching ${blocked.length === 1 ? "food is" : "foods are"} blocked:</p>` : "";
@@ -738,11 +745,11 @@ export function weeklyCheckinCard() {
   if (v.safety?.allow?.bodyPhoto === false) {
     // The usual reason is a Health check that was never answered: the app cannot tell what is safe yet.
     // Say so and open it, instead of hiding the check-in with no explanation.
-    if (!d.health?.answeredAt) return `<section class="card form nut-checkin-week"><h3>${I("camera")} Weekly check-in</h3><p class="caption">One waist measurement or photo check-in a week feeds your body-fat estimate. First, answer the 30-second Health check so the app knows what is safe for you.</p><button class="btn sm primary" data-act="nutHealthOpen">Answer the Health check</button></section>`;
+    if (!d.health?.answeredAt && !d.settings.healthPromptDismissed) return `<section class="card form nut-checkin-week"><h3>${I("camera")} Weekly check-in</h3><p class="caption">One waist measurement or photo check-in a week feeds your body-fat estimate. First, answer the 30-second Health check so the app knows what is safe for you.</p><span class="inline"><button class="btn sm primary" data-act="nutHealthOpen">Answer the Health check</button><button class="btn sm" data-act="nutHealthNone">None apply to me</button><button class="btn link sm" data-act="nutDismissPrompt" data-k="healthPromptDismissed">Dismiss</button></span></section>`;
     return "";
   }
   const st = photoPromptState(d);
-  if (!st.due) return "";
+  if (!st.due || d.settings.checkinSkipWeek === st.weekStart) return ""; // "Not this week" puts the card away until next Sunday
   const p = ui.nutPhoto || {}, est = photoEstimate(), sex = nutritionProfile().sex, metric = unit() === "kg";
   const rows = DB.bodyRows(d);
   const last = [...rows].reverse().find(r => Number.isFinite(r.photoWhtr));
@@ -751,7 +758,7 @@ export function weeklyCheckinCard() {
   const range = est && !est.error && (sex === "male" || sex === "female") ? DB.bodyFatRange(est.whtr, sex, "photo") : null;
   return `<section class="card form nut-photo nut-checkin-week"><h3>${I("camera")} Weekly check-in</h3>
   <p class="caption">Measure your waist or take a photo once a week to keep your body-fat estimate current.</p>
-  <span class="inline"><input name="homeWaist" type="number" step="0.5" min="40" max="250" aria-label="Waist in ${metric ? "centimeters" : "inches"}" placeholder="Waist (${metric ? "cm" : "in"})"> <button class="btn sm primary" data-act="homeWaist">Save waist</button></span>
+  <span class="inline"><input name="homeWaist" type="number" step="0.5" min="40" max="250" aria-label="Waist in ${metric ? "centimeters" : "inches"}" placeholder="Waist (${metric ? "cm" : "in"})"> <button class="btn sm primary" data-act="homeWaist">Save waist</button><button class="btn link sm" data-act="nutCheckinSkip" data-w="${esc(st.weekStart)}">Not this week</button></span>
   ${st.photoDue ? `<p class="caption"><b>Or a photo check-in${last ? ` (last ${last.date})` : ""}.</b> <b>Your photos are never saved or uploaded.</b></p>
   <p class="caption"><b>Front:</b> face the camera from about 6 feet, camera at chest height, midriff bare, whole body in frame, arms slightly out. <b>Side:</b> turn 90° in the same spot, arms and stomach relaxed.</p>
   <div class="nut-photos">${photoSide(p, "front", "Front")}${photoSide(p, "side", "Side")}</div>
@@ -844,7 +851,7 @@ const NUT_ROWS = [
     const words = String(`${s.allergyTerms || ""},${s.bannedTerms || ""}`).split(",").map(x => x.trim()).filter(Boolean);
     return listed([...N.RULE_PRESETS.filter(p => s.presetIds.includes(p.id)).map(p => p.label), ...words, ...s.mealRules.map(r => r.term)]) || "None";
   }],
-  ["health", "Health check", ({ d }) => d.health?.answeredAt ? "Answered" : "Not answered"],
+  ["health", "Health check", ({ d }) => d.health?.answeredAt && !d.health.declined ? "Answered" : "Not answered"],
   ["more", "More options", () => ""],
 ];
 
@@ -922,7 +929,7 @@ const SHEET_BODY = {
     <fieldset class="field rules"><legend>Conditions</legend>${CONDITIONS.map(c => toggle(c.label, `data-nut-condition value="${c.id}"`, conds.has(c.id))).join("")}</fieldset>
     <fieldset class="field rules"><legend>You and food</legend>${SCOFF_ITEMS.map((q, i) => toggle(q, `data-nut-scoff="${i}"`, h.scoff?.[i])).join("")}</fieldset>
     ${review}
-    ${h.answeredAt ? `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button>`}`;
+    ${h.answeredAt && !h.declined ? `<p class="caption">Answered ${esc(new Date(h.answeredAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}.</p>` : `<button class="btn primary" data-act="nutHealthNone">None of these apply</button><p class="caption">Done saves your answers as they stand. Close the sheet with the X to leave it unanswered.</p>`}`;
   },
   more({ d, s, metric }) {
     const waist = s.waistCm ? Math.round((metric ? s.waistCm : s.waistCm / 2.54) * 10) / 10 : "";
@@ -957,7 +964,7 @@ export function nutritionSheets(sheet) {
   const d = state(), title = NUT_ROWS.find(([id]) => id === sheet.g)[1];
   return `<div class="sheet-wrap"><div class="sheet small form nut-sheet"><header><h2>${title}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
   ${SHEET_BODY[sheet.g]({ d, s: d.settings, metric: unit() === "kg" })}
-  <footer class="row-end"><button class="btn primary" data-act="closeSheet">Done</button></footer></div></div>`;
+  <footer class="row-end"><button class="btn primary" data-act="${sheet.g === "health" ? "nutHealthDone" : "closeSheet"}">Done</button></footer></div></div>`;
 }
 
 /**
@@ -1034,7 +1041,21 @@ Object.assign(actions, {
   nutSheet(el) { ui.nutOpen = null; openSheet("nutSettings", { g: el.dataset.g }); },
   nutHealthOpen() { ui.nutOpen = null; openSheet("nutSettings", { g: "health" }); },
   /** "None of these apply": the health check counts as answered with nothing ticked. */
-  nutHealthNone() { const d = state(); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false }; commit(); note("Health check saved."); closeSheet(); },
+  nutHealthNone() { const d = state(); d.health = { ...(d.health || {}), answeredAt: new Date().toISOString(), declined: false }; ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); note("Health check saved."); closeSheet(); render(); },
+  /** Done on the Health check: the switches as they stand are the answer. Reading the list and pressing Done with nothing on means none apply. */
+  nutHealthDone() {
+    const d = state(), h = d.health || {};
+    if (!h.answeredAt || h.declined) { d.health = { ...h, answeredAt: new Date().toISOString(), declined: false }; ui.nutritionPlan = []; ui.nutritionAuto = null; commit(); note("Health check saved."); }
+    closeSheet(); render();
+  },
+  /** Put a standing prompt away for good. What it explained stays under "How this was worked out" and in Settings. */
+  nutDismissPrompt(el) {
+    const k = el.dataset.k;
+    if (!PROMPT_KEYS.includes(k)) return;
+    state().settings[k] = true; commit(); render();
+  },
+  /** "Not this week" on the Home weekly check-in: the card comes back next Sunday. */
+  nutCheckinSkip(el) { const d = state(); d.settings.checkinSkipWeek = String(el.dataset.w || photoPromptState(d).weekStart); commit(); render(); },
   nutGoalOpen() { openSheet("nutGoal"); },
   nutAimAdd(el) {
     const s = state().settings, id = el.dataset.v;
@@ -1363,7 +1384,7 @@ Object.assign(actions, {
 });
 
 /** Display-only settings: changing these never rebuilds targets or the plan. */
-const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures", "medicalDisclaimerDismissed"]);
+const NUT_DISPLAY_KEYS = new Set(["tracking", "weighDisplay", "weighEvery", "energyUnit", "volumeUnit", "sleepTargetHours", "why", "measures", "medicalDisclaimerDismissed", "healthPromptDismissed", "clinicianPromptDismissed", "checkinSkipWeek"]);
 globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   /** The top amount box: updates every result (unless individually overridden) and shows what one tap logs. */
   nutGrams(input) {
