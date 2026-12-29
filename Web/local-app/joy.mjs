@@ -135,11 +135,11 @@ function celebrateSheet() {
     const recs = s.res?.records?.length || 0; // a new personal record gets its own gold shower and a bright run of notes after the fanfare
     if (recs) { if (soundOn()) play(C.toneFor("record")); confetti(28, "gold"); }
     say(`Workout complete. ${xp} XP earned.${recs ? ` ${recs === 1 ? "A new personal record" : `${recs} new personal records`}.` : ""}`);
-  } else if (s.name === "levelup" || s.name === "goalLevelUp") {
+  } else if (s.name === "levelup" || s.name === "goalLevelUp" || s.name === "goalAchieved") {
     s.joyed = true;
     if (soundOn()) play(C.toneFor("level"));
     buzz([80, 50, 80, 50, 80, 50, 240]); confetti(64);
-    say(s.name === "levelup" ? `Level up! You reached level ${s.level}.` : "Level up!");
+    say(s.name === "levelup" ? `Level up! You reached level ${s.level}.` : s.name === "goalAchieved" ? "Goal achieved! Pick what is next." : "Level up!");
   }
 }
 onAfterRender(safely(() => { safely(bumpXpCounter)(); safely(celebrateSheet)(); }));

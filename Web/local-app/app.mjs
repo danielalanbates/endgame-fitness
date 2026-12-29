@@ -38,7 +38,7 @@ import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
 import * as FL from "./fatigue-limiters.mjs";
 import * as JOY from "./joy.mjs";
-import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalProgressCheck } from "./views-goal-setup.mjs";
+import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalAchievedSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
 
@@ -296,6 +296,7 @@ function sheets() {
   if (s.name === "managePlayers") return managePlayers();
   if (s.name === "goalSetup") return goalSetupSheet(s);
   if (s.name === "goalLevelUp") return goalLevelUpSheet(s);
+  if (s.name === "goalAchieved") return goalAchievedSheet(s);
   if (s.name === "shortcuts") return shortcutsSheet();
   return progSheets(s) || nutritionSheets(s) || trainSheets(s) || checkinSheets(s) || painSheets(s) || rehabSheets(s) || nutSheets(s) || communitySheets(s) || "";
 }
