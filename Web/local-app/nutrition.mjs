@@ -45,6 +45,8 @@ export const SIMPLE_BY_ID = SimpleDB.SIMPLE_BY_ID;
 export const isJunkFood = SimpleDB.isJunkFood;
 export const basicOf = SimpleDB.basicOf;
 export const nutritionScoreDay = SimpleDB.nutritionScoreDay;
+export const entryFood = SimpleDB.entryFood;
+export const JUNK_POINTS = SimpleDB.JUNK_POINTS;
 
 /** Dietary rule presets: allergens, diets, faith and medical lists. A match blocks the food. */
 export const RULE_PRESETS = PRESETS.map(p => ({ id: p.id, label: p.label, kind: p.kind }));
@@ -90,44 +92,34 @@ export function checkFood(food, settings, meal = null, date = null) {
   return { ok: !r.banned, blockedBy: r.banned ? describeReasons(r.reasons) : null, unverified: r.unverified };
 }
 
-const words = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-/** Token-based relevance for a food against the query. Null when a query word matches nothing.
- *  Ranks like Portion Daily did: an exact-phrase hit beats words in order, which beat scattered words,
- *  and a whole-word hit beats a mid-word one; shorter names win ties. */
+const words = SimpleDB.queryWords;
 /** The query names this food outright ("whey protein", "turkey sandwich"): it wins over every phrase match, twin included. */
-export const exactNameHit = (food, toks) => String(food?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim() === toks.join(" ");
+export const exactNameHit = (food, toks) => SimpleDB.plainNameOf(food) === toks.join(" ");
+/**
+ * Relevance of a food for the query, or null when it does not answer it. A food answers when one of its names (its own
+ * name, with its brand, or one of its common phrases) holds every query word; the phrase the query names in full ranks
+ * first (foods-simple.mjs phraseScore). Shorter names win ties.
+ */
 export function foodScore(food, query) {
-  const hay = words([food?.name, food?.brand, ...(food?.phrases || [])].filter(Boolean).join(" "));
   const toks = words(query);
-  if (!toks.length || !hay.length) return null;
-  const joined = hay.join(" ");
-  let score = 0;
-  if (exactNameHit(food, toks)) score += 500;
-  if (joined.includes(toks.join(" "))) score += 100;
-  let order = -1, inOrder = true;
-  for (const t of toks) {
-    const i = hay.findIndex(w => w === t || w.startsWith(t) || w.includes(t));
-    if (i < 0) return null;
-    if (i <= order) inOrder = false;
-    else order = i;
-    score += hay[i] === t ? 10 : hay[i].startsWith(t) ? 5 : 2;
-  }
-  if (inOrder) score += 25;
-  return score - hay.join(" ").length / 1000;
+  if (!toks.length) return null;
+  const score = SimpleDB.phraseScore(food, toks);
+  return score > 0 ? score - String(food?.name || "").length / 1000 : null;
 }
 /** A junk twin reads before its own basic ("chicken wing", "oreos"): the pair
  *  stays adjacent with the restaurant version first, so the picker sees both.
  *  An exact name ("whey protein") keeps the plain food first. */
 export function junkFirstRows(rows, toks = []) {
   const q = (toks || []).join(" ");
-  const plainName = f => String(f?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
+  const plainName = SimpleDB.plainNameOf;
   const out = [...(rows || [])];
   const at = new Map(out.map((r, i) => [r.food?.id, i]));
   for (let i = 0; i < out.length; i++) {
     const bid = out[i].food?.basicId;
     if (!out[i].food?.junk || !bid || !at.has(bid)) continue;
     const b = at.get(bid);
-    if (b < i && plainName(out[b].food) !== q) {
+    // The plain food keeps the lead only when the query is its name and not the twin's ("eggs"); a shared name ("pizza") leads with the twin.
+    if (b < i && (plainName(out[b].food) !== q || plainName(out[i].food) === q)) {
       const [row] = out.splice(i, 1);
       out.splice(b, 0, row);
       at.clear();
@@ -136,13 +128,19 @@ export function junkFirstRows(rows, toks = []) {
   }
   return out;
 }
-/** Foods matching every query word, best first (was: one contiguous substring, so "kirkland protein
- *  bar" missed "Protein Bar, Kirkland Signature"). Same { food, check } rows as before, plus score.
- *  A matched twin drags its basic along ("oreos" also shows plain cookies), junk first. */
+/** Foods that answer the query, best first, as { food, check, score } rows. A matched junk-food version brings its
+ *  basic along ("oreos" also shows plain cookies), junk-food version first. */
 export const searchFoods = (query, settings, foods = FOODS) => {
   const toks = words(query);
-  const hits = foods.map(f => ({ food: f, check: checkFood(f, settings), score: foodScore(f, query) }))
+  let hits = foods.map(f => ({ food: f, check: checkFood(f, settings), score: foodScore(f, query) }))
     .filter(r => r.score != null).sort((a, b) => b.score - a.score);
+  // Nothing answers the whole query ("bagel with cream cheese"): offer the foods that answer its parts, one per part first.
+  if (!hits.length && toks.length > 1) {
+    const parts = foods.map(f => ({ food: f, part: SimpleDB.partHit(f, toks) })).filter(r => r.part).sort((a, b) => b.part.score - a.part.score);
+    const seen = new Set(), first = [], rest = [];
+    for (const r of parts) (seen.has(r.part.key) ? rest : (seen.add(r.part.key), first)).push(r);
+    hits = [...first, ...rest].slice(0, 12).map(r => ({ food: r.food, check: checkFood(r.food, settings), score: r.part.score - 1000 }));
+  }
   const have = new Set(hits.map(r => r.food.id));
   for (const r of [...hits]) {
     const b = r.food?.basicId;

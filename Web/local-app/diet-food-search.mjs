@@ -6,7 +6,7 @@
 //   • the user's own foods (custom foods, favorites, recipes, recents).
 // Packaged foods come from the network (core/api.js). The pure functions
 // (tokenize, scoreName, toFood, datasetTier, consolidateFoods, searchRows) are unit-tested under Node.
-import { simpleTable } from './foods-simple.mjs';
+import { simpleTable, foodPhrases, phraseScore, partHit, plainNameOf } from './foods-simple.mjs';
 
 let table = null;      // { fields, foods: [...rows], names: [lower-cased names] }
 let loading = null;
@@ -265,7 +265,8 @@ export function toFood(row, fields) {
     id, name: get('name'), brand: '', source: 'simple', per100, portions,
     liquid: false, ingredients: '', categories: '', common: !!get('common'),
     dataset: tier.id, datasetLabel: tier.label,
-    junk: rawId.endsWith('-junk'), basicId: rawId.endsWith('-junk') ? rawId.slice(0, -5) : null,
+    junk: fields.includes('junk') ? !!get('junk') : rawId.endsWith('-junk'),
+    basicId: fields.includes('basicId') ? get('basicId') || null : rawId.endsWith('-junk') ? rawId.slice(0, -5) : null,
   };
 }
 
@@ -295,13 +296,15 @@ export function searchRows(rows, query, limit = 25) {
   return out.slice(0, limit).map((x) => x[1]);
 }
 
-/** Build the simplified table once, in memory: names plus every common phrase ("oreos" finds junk cookies). */
+/** Build the simplified table once, in memory: each food with its names and common phrases, kept one phrase at a time. */
 function buildTable() {
   const data = simpleTable();
   const nameAt = data.fields.indexOf('name'), phrasesAt = data.fields.indexOf('phrases');
+  const phrasesOf = (row) => String(row[phrasesAt] || '').split('|').filter(Boolean);
   table = {
     fields: data.fields, foods: data.foods,
-    words: data.foods.map((row) => tokenize(`${row[nameAt]} ${row[phrasesAt] || ''}`)),
+    words: data.foods.map((row) => tokenize(`${row[nameAt]} ${phrasesOf(row).join(' ')}`)),
+    phrases: data.foods.map((row) => foodPhrases({ name: row[nameAt], phrases: phrasesOf(row) })),
     common: data.fields.indexOf('common'),
   };
   return true;
@@ -402,12 +405,9 @@ export function correctedQuery(query) {
 // then the words as typed.
 export const STAPLE_NAMES = {
   'yoghurt': 'yogurt', 'porridge': 'oatmeal', 'oat meal': 'oatmeal',
-  'ground turkey': 'turkey', 'turkey mince': 'turkey', 'beef mince': 'ground beef',
-  'chicken thighs': 'chicken', 'chicken drumsticks': 'chicken wings',
-  'fries': 'french fries', 'chips': 'french fries', 'crisps': 'potato chips',
-  'biscuits': 'cookies', 'biscuit': 'cookies', 'ice cream': 'milkshake',
-  'shake': 'milkshake', 'burger': 'hamburger', 'cheeseburger': 'hamburger',
-};   // whole-query shortcuts, resolved against the simplified table
+  'turkey mince': 'turkey', 'beef mince': 'ground beef',
+  'crisps': 'chips', 'biscuits': 'cookies', 'biscuit': 'cookies',
+};   // whole-query shortcuts for another word for the same food, resolved against the simplified table
 
 export function stapleName(query) {
   return STAPLE_NAMES[tokenize(query).join(' ')] || null;
@@ -426,7 +426,7 @@ export function preferTyped(typed, corrected, limit = 25) {
  *  ("whey protein") keeps the plain food first — the user already knows it. */
 export function junkFirst(foods, qwords = []) {
   const q = (qwords || []).join(" ");
-  const plainName = f => String(f?.name || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
+  const plainName = plainNameOf;
   const out = [...(foods || [])];
   const pos = () => { const m = new Map(); out.forEach((f, i) => { if (f?.id && !m.has(f.id)) m.set(f.id, i); }); return m; };
   let at = pos(), moved = true;
@@ -436,7 +436,7 @@ export function junkFirst(foods, qwords = []) {
       const f = out[i];
       if (!f?.junk || !f.basicId) continue;
       const b = at.get(f.basicId);
-      if (b != null && b < i && plainName(out[b]) !== q) {
+      if (b != null && b < i && (plainName(out[b]) !== q || plainName(f) === q)) {
         out.splice(i, 1);
         out.splice(b, 0, f);
         at = pos();
@@ -483,35 +483,25 @@ export function searchGeneric(query, limit = 25) {
 function genericCore(q, limit, strictOnly = false) {
   const hits = [];
   const loose = [];
-  // In a partial match, a rare word ("carob") says more than a common one ("powder"):
-  // each query word is weighted by how few foods contain it.
-  const df = q.length < 2 || strictOnly ? null : q.map(() => 0);
-  if (df) for (const words of table.words) q.forEach((w, k) => { if (scoreName(words, [w]) > 0) df[k] += 1; });
-  const N = table.foods.length;
   const idAt = table.fields.indexOf('id');
   const nameAt = table.fields.indexOf('name');
-  const plainName = i => String(table.foods[i][nameAt] || "").toLowerCase().replace(/\(.*?\)/g, "").trim().replace(/,.*$/, "").trim();
   for (let i = 0; i < table.foods.length; i++) {
-    let s = scoreName(table.words[i], q);
-    if (s > 0 && plainName(i) === q.join(' ')) s += 500; // the query names this food: it beats every phrase match
+    const food = { name: table.foods[i][nameAt] };
+    // A food answers when one of its names or phrases holds every query word (foods-simple.mjs phraseScore).
+    let s = phraseScore(food, q, table.phrases[i]);
     const strict = s > 0;
-    const m = strict || !df ? null : looseMatch(table.words[i], q);
+    const m = strict || strictOnly ? null : partHit(food, q, table.phrases[i]);
     if (!strict && !m) continue;
-    if (m) {
-      s = m.score;
-      q.forEach((w, k) => { if (m.key.split(' ').includes(w)) s += 6 * Math.log10(N / Math.max(1, df[k])); });
-    }
-    // Everyday foods first; among them, the more basic form (a higher rank in
-    // the curation list) wins a tie: "eggs" -> whole egg before egg white.
+    if (m) s = m.score;
+    // Between two foods the query names equally, the plain one leads; junkFirst then places a twin beside its basic.
     const rank = table.common >= 0 ? table.foods[i][table.common] : 0;
     if (rank) s += 8 + Math.min(rank, 1000) / 1000;
-    // Slight preference for higher-quality datasets (SR Legacy > Foundation > FNDDS Survey).
     if (idAt >= 0) s += datasetTier(`usda:${table.foods[i][idAt]}`).rank * 0.4;
     if (strict) hits.push([s, i]); else loose.push([s, i, m.key]);
   }
   hits.sort((a, b) => b[0] - a[0]);
-  // Strict matches first; looser ones fill in when there are few ("avocado toast").
-  const out = hits.length >= 3 || strictOnly ? hits : [...hits, ...spreadLoose(loose)];
+  // Foods that answer the whole query; only when there are none, the foods that answer its parts ("avocado toast").
+  const out = hits.length || strictOnly ? hits : spreadLoose(loose);
   return out.slice(0, limit).map(([, i]) => toFood(table.foods[i], table.fields));
 }
 
