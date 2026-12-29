@@ -33,8 +33,8 @@ test("idea 5: Home opens with a small greeting line, not the big title", () => {
 });
 
 test("idea 7: the Workouts page has one name everywhere", () => {
-  assert.match(app, /\["workouts", "Workouts", "Workouts", "dumbbell"/);
-  assert.match(train, /title\("Workouts"\)/);
+  assert.match(app, /\["workouts", "Workout", "Workout", "dumbbell"/);
+  assert.match(train, /title\("Workout"\)/);
 });
 
 test("idea 8: the sub-tab strip fades at an edge with more pages past it", () => {

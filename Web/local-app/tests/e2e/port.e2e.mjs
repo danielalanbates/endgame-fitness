@@ -32,7 +32,7 @@ const sidebarSize = (w, h) => w >= 900 && h >= 560;
 const PHONE_GROUPS = { dashboard: "home", workouts: "train", programs: "train", progress: "train", goals: "train", equipment: "settings", coach: "train", tools: "train", nutrition: "nutrition",
   quests: "community", achievements: "community", community: "community", settings: "settings" };
 // The Program tab (one generated program + its mesocycle) replaces the Mac Programs and Mesocycle tabs (decision 2026-11-29).
-const TABS = [["dashboard", "Home", "Home"], ["workouts", "Workouts", "Workouts"], ["programs", "Program"], ["nutrition", "Nutrition"], ["goals", "Goals"],
+const TABS = [["dashboard", "Home", "Home"], ["workouts", "Workout", "Workout"], ["programs", "Program"], ["nutrition", "Nutrition"], ["goals", "Goals"],
   ["coach", "Coach"], ["community", "Arena"], ["quests", "Trials"], ["achievements", "Achievements"], ["progress", "Progress"], ["tools", "Tools"], ["settings", "Settings"]];
 const TITLES = { dashboard: /Welcome back|Dashboard/, workouts: /^Workouts$/, /* an active workout shows its own name instead */ programs: /^Program$/, equipment: /^Equipment$/, quests: /^Trials$/, achievements: /^Achievements$/, progress: /^Progress$/, goals: /^Goals$/,
   tools: /^Fitness Tools$/, coach: /^Coach$/, community: null, settings: /^Settings$/ };

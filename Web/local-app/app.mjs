@@ -50,7 +50,7 @@ export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights
 const SIDE_SUB = {};
 // [id, label, phone label, icon name from icons.mjs, colour]. Forge (7.56.0): one accent for every section; icons are the app's own drawings.
 export const TABS = [
-  ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workouts", "Workouts", "dumbbell", "var(--accent)"],
+  ["dashboard", "Home", "Home", "dashboard", "var(--accent)"], ["workouts", "Workout", "Workout", "dumbbell", "var(--accent)"],
   ["programs", "Program", "Program", "program", "var(--accent)"], ["nutrition", "Nutrition", "Nutrition", "plate", "var(--accent)"], ["goals", "Goals", "Goals", "trophy", "var(--accent)"],
   ["coach", "Coach", "Coach", "chat", "var(--accent)"], ["community", "Arena", "Arena", "arena", "var(--accent)"],
   ["quests", "Trials", "Trials", "target", "var(--accent)"], ["achievements", "Achievements", "Achievements", "medal", "var(--accent)"], ["progress", "Progress", "Progress", "chart", "var(--accent)"],
