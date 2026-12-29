@@ -57,6 +57,13 @@ export function planCounts(exercises) {
   }
   return sets > 0 ? { sets, done } : null;
 }
+/** A set the player takes off mid-workout (a headache set, one with no time for) shrinks today's plan with it:
+ *  the workout can still finish; the set is not owed forever. Returns the removed set. */
+export function dropPlannedSet(ex, si) {
+  const gone = (ex?.sets || []).splice(si, 1)[0];
+  if (ex && Number.isFinite(ex.sets0)) ex.sets0 = Math.max(0, (ex.sets || []).length);
+  return gone;
+}
 /** "done" or "partly" for one finished workout. */
 export const sessionStatus = s => { const f = sessionFill(s); return f.planned > 0 && f.done < f.planned ? STATUS.partly : STATUS.done; };
 

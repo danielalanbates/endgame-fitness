@@ -1131,7 +1131,8 @@ Object.assign(actions, {
   usePrev(el) { const [, e, s] = exSet(el); const p = X.lastPerformance(e.key, T().sessions, undefined, { repMin: e.targetRepMin, repMax: e.targetRepMax })?.sets[Number(el.dataset.si)]; if (p) Object.assign(s, { reps: p.reps, weight: p.weight, durationSecs: p.durationSecs }, p.boxIn > 0 ? { boxIn: p.boxIn } : {}, p.angle != null ? { angle: p.angle } : {}, p.assistLb > 0 ? { assistLb: p.assistLb } : {}, p.distanceM > 0 ? { distanceM: p.distanceM } : {}, p.steps > 0 ? { steps: p.steps } : {}, p.calories > 0 ? { calories: p.calories } : {}, p.avgHr > 0 ? { avgHr: p.avgHr } : {}); persist(); render(); },
   deleteSet(el) {
     const [a, e] = exSet(el), ei = Number(el.dataset.ei), before = structuredClone(e);
-    e.sets.splice(Number(el.dataset.si), 1); persist(); render();
+    CAL.dropPlannedSet(e, Number(el.dataset.si)); e.edited = true; // taking a set off re-plans the lift (calendar.mjs): it is not owed later
+    persist(); render();
     noteUndo("Set deleted.", () => putBack(a, ei, before, true));
     autoFinishCheck();
   },
