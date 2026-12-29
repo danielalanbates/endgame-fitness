@@ -311,11 +311,28 @@ export function goalProgressCheck() {
       advanced = true;
     }
   }
-  if (!celebrate && !advanced) return;
+  // The whole goal is done (top level, every benchmark met): celebrate once, advise rest, suggest what is next.
+  let achieved = null;
+  if (!celebrate) {
+    const done = GL.goalAchieved(g, { profile: t.profile, sessions: t.sessions, answers: a });
+    if (done && t.goalCelebrated !== g.id) { t.goalCelebrated = g.id; achieved = { goalId: g.id, next: GL.nextGoals(g.id) }; }
+  }
+  if (!celebrate && !advanced && !achieved) return;
   persist(); saveAnswersToAccount();
-  if (celebrate && !ui.sheet) openSheet("goalLevelUp", { ...celebrate, pending: !!a[key].programLevel, pos: PM.mesoPosition(T()) });
+  if (achieved && !ui.sheet) openSheet("goalAchieved", achieved);
+  else if (celebrate && !ui.sheet) openSheet("goalLevelUp", { ...celebrate, pending: !!a[key].programLevel, pos: PM.mesoPosition(T()) });
   else if (advanced) note(`New mesocycle: your program stepped up to ${LEVEL_NAME(a[key].level)}.`);
   else render();
+}
+export function goalAchievedSheet(s) {
+  const g = GL.goalById(s.goalId);
+  if (!g) return "";
+  const lvl = GL.levelById(GL.LEVEL_IDS[0]);
+  return `<div class="alert-wrap"><div class="alert levelup"><small>${I("trophy")} GOAL ACHIEVED</small><div class="lv word">${esc(g.name)}</div>
+  <p>You met every ${esc(GL.levelById(GL.LEVEL_IDS[GL.LEVEL_IDS.length - 1]).name)} benchmark. Take an easy week first: light sessions, walks, sleep — the next goal starts fresh when this mesocycle ends.</p>
+  <p class="caption">Your program keeps this week's plan until you pick what is next.</p>
+  ${(s.next || []).map(n => `<button class="row-btn" data-act="goalPick" data-id="${esc(n.id)}" data-level="${lvl.id}"><div><b>${esc(n.icon)} ${esc(n.name)}</b><small>${esc(n.blurb)}</small></div></button>`).join("")}
+  <button class="btn" data-act="goalAchievedBrowse">Browse all goals</button> <button class="btn primary" data-act="goalAchievedRest">Rest first</button></div></div>`;
 }
 export function goalLevelUpSheet(s) {
   const g = GL.goalById(s.goalId);
@@ -327,5 +344,7 @@ export function goalLevelUpSheet(s) {
 }
 Object.assign(actions, {
   goalLevelUpDone() { closeSheet(); actions.tab?.({ dataset: { tab: "goals" } }); },
+  goalAchievedBrowse() { closeSheet(); actions.tab?.({ dataset: { tab: "goals" } }); },
+  goalAchievedRest() { closeSheet(); note("Rest week it is: keep sessions light, walk, sleep. Your program keeps this week until you pick the next goal."); },
   goalProgressCheck() { goalProgressCheck(); },
 });

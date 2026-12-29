@@ -408,6 +408,22 @@ export function earnedLevel(goal, { profile, sessions, answers, now = Date.now()
   }
   return level === g.level ? null : level;
 }
+/** The whole goal is done: the top level is reached and every scored benchmark there is met. */
+export function goalAchieved(goal, { profile, sessions, answers, now = Date.now() } = {}) {
+  const g = normalizePursuitGoal(goal);
+  if (!g || g.level !== LEVEL_IDS[LEVEL_IDS.length - 1]) return false;
+  const a = assessGoal(g.id, { level: g.level, profile, sessions, answers: { ...(answers || {}), pursuitGoal: g }, now, goalTimeSecs: g.goalTimeSecs ?? null });
+  return !!a?.scored.length && a.scored.every(b => b.status === "met");
+}
+/** Next-goal suggestions after an achieved goal: siblings in the same branch first, then nearby goals, never itself. */
+export function nextGoals(goalId, n = 3) {
+  const path = pathTo(goalId), parent = path.length > 1 ? path[path.length - 2] : null;
+  const sibs = (parent ? parent.children : GOAL_TREE).filter(x => x.id !== goalId);
+  const leaves = list => list.flatMap(x => (x.children ? leaves(x.children) : [x]));
+  const out = leaves(sibs);
+  if (out.length < n) for (const g of PURSUIT_GOALS) if (g.id !== goalId && !out.some(o => o.id === g.id) && out.length < n) out.push(g);
+  return out.slice(0, n);
+}
 /** Full assessment for a goal at a level: { goal, level, benchmarks (all, measured), scored (those that count
  *  toward progress and milestones — pace is shown but can't be measured, so it never blocks "Ready to peak"),
  *  progress (0–1 over measured scored benchmarks), milestones }. */
