@@ -155,14 +155,17 @@ const EXTRAS = [
 
 // The pantry: supplements and everyday items the big table does not carry, so a search for them finds a food. They are
 // searched like the basics but are never planned into a meal. Label values, per 100 g.
-// [id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk 0|1]
+// [id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk 0|1, pureFiber 0|1]
+// pureFiber: almost all its carbs are unfermentable fiber, so its calories count as protein*4 + fat*9 + non-fiber
+// carbs*4 (fiber itself counts ~0) instead of the label-style figure. Psyllium husk is the case: 1 tbsp is ~2
+// metabolizable calories, not 17.
 const PANTRY = [
   ["plant-protein", "Plant protein powder", 383, 70, 7, 10, 4, 1, 1.5, 900, "1 scoop", 33, ["plant protein", "plant protein powder", "plant based protein", "plant based protein powder", "vegan protein", "vegan protein powder", "pea protein", "pea protein powder", "rice protein", "vegan protein shake", "plant protein shake"], 0],
   ["casein-protein", "Casein protein powder", 365, 80, 1.5, 8, 1, 3, 1, 250, "1 scoop", 33, ["casein", "casein protein", "casein powder", "micellar casein", "night protein"], 0],
   ["protein-shake-rtd", "Protein shake, ready to drink", 50, 9, 0.9, 1.5, 0.3, 0.6, 0.3, 110, "1 bottle (11 fl oz)", 340, ["protein shake", "ready to drink protein shake", "premier protein", "fairlife protein shake", "core power", "muscle milk", "bottled protein shake", "protein drink", "orgain", "owyn", "orgain protein shake", "owyn protein shake"], 0],
   ["collagen-peptides", "Collagen peptides", 360, 90, 0, 0, 0, 0, 0, 300, "1 scoop", 10, ["collagen", "collagen peptides", "collagen powder", "collagen protein", "vital proteins"], 0],
   ["creatine", "Creatine monohydrate", 0, 0, 0, 0, 0, 0, 0, 0, "1 scoop", 5, ["creatine", "creatine monohydrate", "creatine powder"], 0],
-  ["psyllium-husk", "Psyllium husk", 190, 2, 0.6, 85, 83, 0, 0.1, 10, "1 tbsp", 9, ["psyllium husk", "psyllium", "husk", "psyllium husk powder", "psyllium fiber", "fiber supplement", "fiber powder", "metamucil"], 0],
+  ["psyllium-husk", "Psyllium husk", 190, 2, 0.6, 85, 83, 0, 0.1, 10, "1 tbsp", 9, ["psyllium husk", "psyllium", "husk", "psyllium husk powder", "psyllium fiber", "fiber supplement", "fiber powder", "metamucil"], 0, 1],
   ["kirkland-protein-bar", "Protein bar, Kirkland Signature", 317, 35, 11.7, 26.7, 16.7, 3.3, 4.2, 300, "1 bar", 60, ["kirkland protein bar", "kirkland bar", "costco protein bar", "kirkland signature protein bar"], 1],
   ["quest-protein-bar", "Protein bar, Quest", 317, 33.3, 11.7, 30, 21.7, 1.7, 4.2, 420, "1 bar", 60, ["quest protein bar", "quest bar"], 1],
   ["coconut-milk-canned", "Coconut milk, canned (full-fat)", 197, 2, 21.3, 2.8, 0, 2.8, 18.9, 13, "1/4 cup", 60, ["coconut milk", "canned coconut milk", "full fat coconut milk"], 0],
@@ -211,8 +214,8 @@ function junkOnly([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, so
 
 export const SIMPLE_BASICS = BASICS.map(basicFood);
 const byId = new Map(SIMPLE_BASICS.map(f => [f.id, f]));
-function pantryFood([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk]) {
-  return { id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portions: portionsOf(portionLabel, portionGrams), phrases, junk: !!junk, basicId: null, pantry: true };
+function pantryFood([id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portionLabel, portionGrams, phrases, junk, pureFiber]) {
+  return { id, name, kcal, protein, fat, carbs, fiber, sugar, satFat, sodiumMg, portions: portionsOf(portionLabel, portionGrams), phrases, junk: !!junk, basicId: null, pantry: true, ...(pureFiber ? { pureFiber: true } : {}) };
 }
 /** The foods a meal plan is built from: the basics, their junk-food versions and the junk food with no plain version. */
 export const SIMPLE_FOODS = [...SIMPLE_BASICS, ...TWINS.map(junkTwin), ...EXTRAS.map(junkOnly)];
@@ -379,11 +382,11 @@ export function nutritionScoreDay(entries, targets, lookup, { final = true, bann
 }
 
 /** Row layout for diet-food-search's generic table. Phrases keep their edges ("a|b|c") so a search reads them one at a time. */
-export const SIMPLE_FIELDS = ["id", "name", "kcal", "protein", "fat", "carbs", "fiber", "sugar", "satFat", "sodiumMg", "alcohol", "portions", "common", "phrases", "junk", "basicId"];
+export const SIMPLE_FIELDS = ["id", "name", "kcal", "protein", "fat", "carbs", "fiber", "sugar", "satFat", "sodiumMg", "alcohol", "portions", "common", "phrases", "junk", "basicId", "pureFiber"];
 export function simpleTable() {
   return {
     fields: SIMPLE_FIELDS,
     foods: SEARCH_FOODS.map(f => [f.id, f.name, f.kcal, f.protein, f.fat, f.carbs, f.fiber ?? 0, f.sugar ?? 0, f.satFat ?? 0, f.sodiumMg ?? 0, f.alcohol ?? null,
-      (f.portions || []).map(p => [p.label, p.grams]), f.junk ? 0 : 1, (f.phrases || []).join("|"), f.junk ? 1 : 0, f.basicId || null]),
+      (f.portions || []).map(p => [p.label, p.grams]), f.junk ? 0 : 1, (f.phrases || []).join("|"), f.junk ? 1 : 0, f.basicId || null, f.pureFiber ? 1 : 0]),
   };
 }

@@ -90,6 +90,8 @@ export function countdownModel(t, { now = new Date(), mesoPos = null, dietGoal =
     const endMs = mesoPos.weekStartMs + (mesoPos.total - mesoPos.week + 1) * 7 * DAY_MS - DAY_MS;
     const endKey = dayKey(new Date(endMs));
     const days = Math.max(0, diffDays(today, endKey));
+    // A concrete pursuit goal ends at the block's end; a custom mix just keeps building, so the countdown names the block, not the goal.
+    const concrete = !!(goalName && (ans?.pursuitGoal || ans?.trackedGoal));
     const label = goalName ? `${goalName}` : defaultGoalLabel(t, null);
     return {
       source: "meso",
@@ -97,6 +99,7 @@ export function countdownModel(t, { now = new Date(), mesoPos = null, dietGoal =
       date: endKey,
       dateLabel: formatTarget(endKey),
       goal: label,
+      custom: !concrete,
       note: `Training block week ${mesoPos.week} of ${mesoPos.total}${mesoPos.deload ? " (lighter week)" : ""}.`,
       cta: goalName && (ans?.pursuitGoal || ans?.trackedGoal) ? { label: "View Goal", tab: "goals" } : { label: "View Program", tab: "program" },
       line: pumpLine(days),
@@ -111,7 +114,9 @@ export function endgameCardHtml(m, standing = null) {
   if (!m) return "";
   const heading = m.days === 0
     ? `Endgame day: ${m.goal}`
-    : `${m.days} day${m.days === 1 ? "" : "s"} until your goal of ${m.goal}`;
+    : m.custom
+      ? `${m.days} day${m.days === 1 ? "" : "s"} left in this training block for ${m.goal}`
+      : `${m.days} day${m.days === 1 ? "" : "s"} until your goal of ${m.goal}`;
   const detail = [m.dateLabel ? `Target: ${m.dateLabel}` : "", m.note || ""].filter(Boolean).join(" · ");
   const rank = standing && Number.isFinite(standing.topPct)
     ? `<span class="chip hint endgame-rank">${I("trophy", { cls: "ico-sm" })} Top ${standing.topPct}% of ${esc(standing.goalLabel)} athletes</span>`

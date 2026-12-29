@@ -47,7 +47,12 @@ test("mesocycle fallback works for any scheduled player and handles endgame day"
   assert.equal(m.source, "meso");
   assert.equal(m.days, 36);
   assert.match(m.note, /week 1 of 6/);
-  assert.match(endgameCardHtml(m), /36 days until your goal of building muscle/);
+  assert.ok(m.custom, "a custom mix without a pursuit goal counts down the block, not the goal");
+  assert.match(endgameCardHtml(m), /36 days left in this training block for building muscle/);
+
+  const concrete = countdownModel({ programming: { priorities: ["muscle"], pursuitGoal: { id: "bodybuilding" } } }, { now: NOW, goalName: "Bodybuilding", mesoPos: { week: 1, total: 6, weekStartMs: mon, deload: false } });
+  assert.equal(concrete.custom, false);
+  assert.match(endgameCardHtml(concrete), /36 days until your goal of Bodybuilding/);
 
   const todayEnd = countdownModel({ programming: { peakDate: "2026-12-26" } }, { now: NOW, goalName: "Marathon" });
   assert.equal(todayEnd.days, 0);

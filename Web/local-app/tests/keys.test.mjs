@@ -85,6 +85,17 @@ test("Enter saves the form being typed in, and only that", () => {
   }
 });
 
+test("typing in a result row's own quantity box stays there (Backspace edits the amount, not the search)", () => {
+  const p = page();
+  const qty = { tagName: "INPUT", type: "number", matches: () => false, dataset: {}, focus() { p.focused.push("qty"); } };
+  p.input.focus = () => p.focused.push(p.input);
+  // the row's quantity box lives inside the results list, beside the Log buttons
+  const doc = { getElementById: () => ({ querySelectorAll: () => [], contains: t => t === qty || p.rows.includes(t) }), querySelectorAll: () => [p.input], querySelector: () => null };
+  const key = k => onSmartKey({ key: k, target: qty, preventDefault() {}, stopPropagation() {} }, doc);
+  key("5"); key("Backspace");
+  assert.deepEqual(p.focused, [], "no keystroke yanks focus back to the search box");
+});
+
 test("a control is found again after a redraw by what marks it", () => {
   const el = attrs => ({ tagName: "INPUT", type: "text", getAttribute: a => attrs[a] ?? null });
   assert.equal(focusSelector(el({ "data-change": "setReps", "data-ei": "1", "data-si": "2" })), 'input[data-change="setReps"][data-ei="1"][data-si="2"]');

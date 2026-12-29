@@ -201,10 +201,15 @@ export function qtyText(row, settings) {
   return s ? `${s} (${g} g)` : `${g} g`;
 }
 
-/** Scale a per-100 g food to a gram amount. */
+/** Scale a per-100 g food to a gram amount. A pure-fiber food (psyllium husk) counts metabolizable energy only —
+ *  protein and fat at Atwater values, non-fiber carbs at 4, fiber itself at ~0 — because unfermented fiber is not
+ *  food energy for the body, whatever the label-style carb figure says. */
 export const scaleFood = (food, grams) => {
   const k = (Number(grams) || 0) / 100;
-  const out = { kcal: Math.round(food.kcal * k), protein: Math.round(food.protein * k), fat: Math.round(food.fat * k), carbs: Math.round(food.carbs * k), fiber: Math.round((food.fiber || 0) * k) };
+  const kcal = food?.pureFiber
+    ? (food.protein * 4 + food.fat * 9 + Math.max(0, food.carbs - (food.fiber || 0)) * 4) * k
+    : food.kcal * k;
+  const out = { kcal: Math.round(kcal), protein: Math.round(food.protein * k), fat: Math.round(food.fat * k), carbs: Math.round(food.carbs * k), fiber: Math.round((food.fiber || 0) * k) };
   for (const x of EXTRAS) if (food[x] > 0) out[x] = Math.round(food[x] * k * 10) / 10;
   return out;
 };
@@ -359,15 +364,17 @@ export function friendlyPortion(row, foods = FOODS) {
 
 /** One day built to the targets: each meal gets a protein, a carb and a fat, plus up to three more foods while it is still off its share.
  *  What one meal misses is carried to the next. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
-export function planDay(targets, settings, foods = FOODS, logged = [], { structureOnly = false } = {}) {
+export function planDay(targets, settings, foods = FOODS, logged = [], { structureOnly = false, onlyMeals = null, preferIds = [] } = {}) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
+  if (onlyMeals && !onlyMeals.length) return [];
   const s = { ...defaultNutritionSettings(), ...(settings || {}) };
   const allowed = foods.filter(f => checkFood(f, settings).ok && !f.junk);
   const meals = Math.max(1, s.mealsPerDay), lowCarb = s.dietStyle === "keto" || s.dietStyle === "lowCarb", plans = [], used = {};
-  // Meals already eaten stay as logged: the rest of the day is planned from what is left.
+  // Meals already eaten stay as logged: the rest of the day is planned from what is left. A guided plan may also
+  // leave chosen meals out (onlyMeals): the player handles those themselves.
   const eaten = new Set((logged || []).map(e => e.meal));
   const nameOf = m => String(s.mealNames?.[m] || "").trim() || mealName(m + 1);
-  const open = Array.from({ length: meals }, (_, m) => m).filter(m => !eaten.has(nameOf(m)));
+  const open = Array.from({ length: meals }, (_, m) => m).filter(m => !eaten.has(nameOf(m)) && (!onlyMeals || onlyMeals.includes(nameOf(m))));
   if (!open.length) return [];
   const openShare = open.length / meals;
   const left = dayTotals(logged), rem = structureOnly
@@ -377,10 +384,15 @@ export function planDay(targets, settings, foods = FOODS, logged = [], { structu
         fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
       };
   if (!(rem.kcal > 0 && rem.protein > 0)) return [];
+  // Foods the player already eats come first when asked (preferIds): familiar foods before the defaults, same role fit.
+  const prefer = (preferIds || []).map(id => allowed.find(f => f.id === id)).filter(Boolean);
   const listFor = (role, kind) => {
     const ids = [...(role === "carbs" && lowCarb ? LOW_CARB_PICKS : []), ...PLAN_PICKS[role][kind]];
     const listed = ids.map(id => allowed.find(f => f.id === id)).filter(f => f && !(role === "protein" && lowCarb && f.carbs * 4 > f.kcal * 0.3));
-    return listed.length ? listed : allowed.filter(FITS[role]);
+    const base = listed.length ? listed : allowed.filter(FITS[role]);
+    if (!prefer.length) return base;
+    const first = prefer.filter(f => FITS[role](f) && !(role === "protein" && lowCarb && f.carbs * 4 > f.kcal * 0.3) && !base.includes(f));
+    return [...first, ...base];
   };
   open.forEach((m, at) => {
     const usual = mealName(m + 1), name = nameOf(m), kind = usual === "Breakfast" ? "breakfast" : usual === "Lunch" || usual === "Dinner" ? "main" : "snack";

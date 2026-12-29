@@ -1180,6 +1180,7 @@ function buildProgram(a, w, calibration, zone2, { reclaim: useDay = false, force
   });
   addNeutralWristPush(days, a);
   ensureFrequency(days, a, cfg);
+  ensureRearDelt(days, a, cfg);
   const targets = timeScaled(lapTargets(volumeTargets(a, w, calibration, fatigue), a), days, a.sessionLength);
   const zFull = zone2Minutes(a, w, zone2?.delta || 0);
   const program = { version: 2, source: "generated", answers: a, weights: w, primaryGoal: cfg.goal, experience: cfg.experience, tier: tier.id, targets, dayLimits: dayLimits(a), days, config: stored, calibration: calibration || null, zone2: zone2?.delta ? { minutes: zFull, meanEffort: zone2.meanEffort, sessions: zone2.sessions } : null };
@@ -1278,10 +1279,14 @@ export function tidyDays(days, ctx) {
   // A called-out focus muscle trains first, while it is fresh (priority principle); otherwise big lifts before
   // small ones. Core and carries still close the day.
   const focus = new Set(Array.isArray(ctx?.config?.focusAreas) ? ctx.config.focusAreas : []);
-  const hitsFocus = it => Object.entries(it.muscles || {}).some(([g, v]) => (v || 0) >= 1 && focus.has(g)); // a primary mover, not an assist
+  const hitsFocus = it => { const top = Object.entries(it.muscles || {}).sort((a, b) => b[1] - a[1])[0]; return !!top && (top[1] || 0) >= 0.5 && focus.has(top[0]); }; // serves a focus muscle most, even a curl variant
   const PREP = /^((?:Warm-up: )?(?:Ramp-up Sets for|Practice Set of) )(.+?)( \(.*)?$/, rank = it => (["core", "carry"].includes(it.pattern) ? 3 : hitsFocus(it) ? 0 : SP.isCompound(it.pattern) ? 1 : 2);
   for (const d of days) {
-    const at = d.items.map((it, i) => (it.kind === "lift" && !it.superset ? i : -1)).filter(i => i >= 0), sorted = at.map(i => d.items[i]).sort((a, b) => rank(a) - rank(b));
+    // Pairs stay together: groups sort by their most important member, so a focus lift's superset still trains first.
+    const at = d.items.map((it, i) => (it.kind === "lift" ? i : -1)).filter(i => i >= 0);
+    const groups = SP.pairGroups(at.map(i => d.items[i]));
+    groups.sort((a, b) => Math.min(...a.map(rank)) - Math.min(...b.map(rank)));
+    const sorted = groups.flat();
     at.forEach((i, k) => { d.items[i] = sorted[k]; });
     const seen = new Map();
     d.items = d.items.filter(it => {
@@ -1386,6 +1391,32 @@ function ensureFrequency(days, a, cfg) {
       day.items.splice(at + 1, 0, it);
     }
   }
+}
+/** Traps and rear delts get one direct slot a week: the rear-delt pattern sits last in upper-day templates,
+ *  so short days cut it every time and a hypertrophy week can end up with no direct trap work at all.
+ *  One shrug or face-pull joins the upper-body day with the most room, making space the same way ensureFrequency does. */
+function ensureRearDelt(days, a, cfg) {
+  const lifting = days.filter(d => d.kind === "strength" || d.kind === "mixed");
+  if (lifting.length < 3) return;
+  if (lifting.some(d => d.items.some(it => it.kind === "lift" && it.pattern === "rearDelt"))) return;
+  const UPPER = new Set(["hPush", "hPull", "vPush", "vPull", "lateral", "chestIso", "biceps", "triceps"]);
+  const upperDays = lifting.filter(d => d.items.some(it => it.kind === "lift" && UPPER.has(it.pattern)));
+  const day = (upperDays.length ? upperDays : lifting).sort((x, y) => minutesOf(x) - minutesOf(y))[0];
+  if (!day) return;
+  const ctx = SP.makeCtx(cfg), len = a.sessionLength, SLACK = slackOf(a);
+  const used = new Set(day.items.map(it => it.name));
+  ctx.weekUse = J.useFrom(lifting, jointOpts(cfg), day);
+  const m = SP.pick("rearDelt", 1, ctx, day.intensity || "general", used);
+  if (!m) return;
+  const it = SP.makeItem(m, 2, day.intensity || "general", ctx);
+  for (let k = 0; k < 6 && minutesOf(day) + SP.duration(it) > len + SLACK; k++) {
+    const big = day.items.filter(x => x.kind === "lift" && !x.essential && x.sets > 2).sort((x, y) => y.sets - x.sets)[0];
+    if (!big) break;
+    big.sets--;
+  }
+  if (minutesOf(day) + SP.duration(it) > len + SLACK) return; // genuinely no room: leave the day alone
+  const at = day.items.map(x => x.kind === "lift").lastIndexOf(true);
+  day.items.splice(at + 1, 0, it);
 }
 function bumpReps(r, n) {
   const m = /^(\d+)-(\d+)$/.exec(r);
