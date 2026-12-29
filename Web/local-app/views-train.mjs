@@ -1228,6 +1228,7 @@ Object.assign(actions, {
   openPicker() { openSheet("picker", { q: "", muscle: "", equipment: "" }); },
   pickExercise(el) {
     const t = T(), entry = ui.libraryById.get(el.dataset.id);
+    if (entry && !CK.headSafeMove(entry.name, activePre())) return note("Hidden today for your headache or migraine. Pick something upright and easy, or rest.");
     const ex = makeExercise(entry ? { name: entry.name, exerciseID: entry.id } : ui.sheet.q.trim());
     ex.sets = withEstimates(ex, X.plannedSets(ex, t.sessions));
     t.active.exercises.push(ex);
@@ -1433,12 +1434,21 @@ function moveOpts(e, mi) {
   if (variants.length) return variants;
   return MS.moveOptions(e.movements[mi].name, { gear: p?.config ? PM.ownedGear(p) : null, injuries: p?.answers?.injuries || [], flagsOf: n => PG.injuryFlags(n), exclude: e.movements.map(m => m.name), library: ui.library || [] }).filter(n => CK.headSafeMove(n, pre));
 }
+/** Add-exercise results with today's headache/migraine trigger moves held out (headSafeMove), like the swap sheet. */
+export function pickerVisible(library, q, pre) {
+  const all = P.searchByName(library, q);
+  const shown = all.filter(e => CK.headSafeMove(e.name, pre));
+  return { shown, hidden: all.length - shown.length };
+}
 function pickerList() {
-  const s = ui.sheet;
-  const all = P.searchByName(ui.library.filter(e => (!s.muscle || e.primary.includes(s.muscle)) && (!s.equipment || (e.equipment || "other") === s.equipment)), s.q);
-  return `${s.q.trim() ? `<button class="row-btn" data-act="pickExercise" data-id="">Add “${esc(s.q.trim())}” as a custom exercise</button>` : ""}
-  ${all.slice(0, 60).map(e => `<button class="row-btn" data-act="pickExercise" data-id="${esc(e.id)}"><span>${esc(e.name)}</span><small>${esc(e.primary.join(", "))} · ${esc(e.equipment || "other")}</small></button>`).join("")}
-  <p class="caption">Showing ${Math.min(60, all.length)} of ${all.length}. Search or filter to narrow it down.</p>`;
+  const s = ui.sheet, pre = activePre(), headMsg = CK.headacheBlockedReason(pre);
+  const matches = ui.library.filter(e => (!s.muscle || e.primary.includes(s.muscle)) && (!s.equipment || (e.equipment || "other") === s.equipment));
+  // A headache or migraine hides its trigger moves here, like the swap sheet does (headSafeMove).
+  const { shown, hidden } = pickerVisible(matches, s.q, pre);
+  return `${headMsg ? `<p class="card soft caption">${I("warning", { size: 14 })} ${esc(headMsg)}</p>` : ""}
+  ${s.q.trim() ? `<button class="row-btn" data-act="pickExercise" data-id="">Add “${esc(s.q.trim())}” as a custom exercise</button>` : ""}
+  ${shown.slice(0, 60).map(e => `<button class="row-btn" data-act="pickExercise" data-id="${esc(e.id)}"><span>${esc(e.name)}</span><small>${esc(e.primary.join(", "))} · ${esc(e.equipment || "other")}</small></button>`).join("")}
+  <p class="caption">Showing ${Math.min(60, shown.length)} of ${shown.length}${hidden ? ` (${hidden} hidden for today's headache or migraine)` : ""}. Search or filter to narrow it down.</p>`;
 }
 
 // ================= Progress =================
