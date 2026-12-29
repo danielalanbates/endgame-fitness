@@ -332,6 +332,15 @@ function buildPlanned(p, t, program, pos) {
   SU.applySetup(ex, t.setupMemory, setupCtx(ex)); // box height, help on assisted lifts, the note from last time (setup.mjs)
   return ex;
 }
+/** Today's saved parts of one planned workout: the sessions "Finish the Rest" continues. */
+const partsToday = (t, name, dayIndex) => {
+  const today = new Date().toDateString();
+  return t.sessions.filter(s => !MC.isManual(s) && new Date(s.date).toDateString() === today && RL.sameWorkout(s.programName, name)
+    && (!Number.isInteger(s.dayIndex) || !Number.isInteger(dayIndex) || s.dayIndex === dayIndex));
+};
+/** The player as they stood before `parts` were trained. The rest of a workout begun earlier today is prescribed from
+ *  here: its first part is the same workout, not a past one to progress from. */
+const standingBefore = (t, parts) => (parts.length ? { ...t, sessions: t.sessions.filter(s => !parts.includes(s)) } : t);
 /** What a workout's numbers were made from: new prescription rules, a new program model or a rebuilt program make them stale. */
 const rxStamp = t => `${PM.RX_VERSION}|${PM.MODEL_VERSION}|${t.programStamp || 0}`;
 /** Nobody has worked on this item yet: no set ticked, no number typed, no set added, not skipped by hand. */
@@ -349,13 +358,14 @@ export function applyDay(t = T(), { built = false } = {}) {
   if (!a || !program) return null;
   const pos = PM.mesoPosition(t), ans = program.answers || t.programming, w = { dayIndex: a.dayIndex, workoutType: a.programName };
   const day = program.days?.[a.dayIndex], plan = !built && day && RL.sameWorkout(a.programName, day.label) ? plansFor(t, w, Date.now(), a.short ?? ST.pickFor(t, w)) : [];
+  const from = a.continues ? standingBefore(t, partsToday(t, a.programName, a.dayIndex)) : t;
   const fresh = [];
   for (const ex of a.exercises) {
     if (!untouched(ex)) continue;
     if (built) { fresh.push(ex); continue; }
     const p = plan.find(x => x.name === ex.name);
     if (!p) continue; // swapped in, or no longer in the program: it keeps its numbers
-    const nx = buildPlanned(p, t, program, pos), had = (ex.sets || []).length;
+    const nx = buildPlanned(p, from, program, pos), had = (ex.sets || []).length;
     if (a.continues && had > 0 && nx.sets.length > had) nx.sets = nx.sets.slice(nx.sets.length - had); // the rest of a workout begun earlier today keeps its count
     for (const k of Object.keys(ex)) if (k !== "id") delete ex[k];
     Object.assign(ex, nx, { id: ex.id });
@@ -413,14 +423,12 @@ export function startScheduled(w) {
     const done = w ? MC.todayCredit(t, creditCtx())?.entries.find(e => e.w === w || (Number.isInteger(w.dayIndex) && e.w.dayIndex === w.dayIndex)) : null; // the Program tab passes a copy of the entry
     const left = MC.remaining(plansFor(t, w), done);
     // Partly done earlier today: this start is the rest of it (calendar.mjs restOf), saved as part of that workout.
-    const todayStr = new Date().toDateString();
-    const earlier = w ? t.sessions.filter(s => !MC.isManual(s) && new Date(s.date).toDateString() === todayStr && RL.sameWorkout(s.programName, w.workoutType)
-      && (!Number.isInteger(s.dayIndex) || !Number.isInteger(w.dayIndex) || s.dayIndex === w.dayIndex)) : [];
-    const before = CAL.workStatus(earlier);
-    const built = left.plan.map(p => buildPlanned(p, t, program, pos));
-    const picked = before?.status === CAL.STATUS.partly ? CAL.restOf(built, earlier) : null;
+    const earlier = w ? partsToday(t, w.workoutType, w.dayIndex) : [];
+    const stand = CAL.workStatus(earlier), partly = stand?.status === CAL.STATUS.partly;
+    const built = left.plan.map(p => buildPlanned(p, partly ? standingBefore(t, earlier) : t, program, pos));
+    const picked = partly ? CAL.restOf(built, earlier) : null;
     const resumed = !!picked && picked.exercises.some(e => e.planned && !/^\s*(warm-?up|ramp-up)/i.test(e.name) && (e.sets.length || e.protocol === "amrap"));
-    const savedDraft = resumed ? (t.partialDrafts?.[before.rootId] || [...earlier].reverse().find(s => s.partialDraft)?.partialDraft || null) : null;
+    const savedDraft = resumed ? (t.partialDrafts?.[stand.rootId] || [...earlier].reverse().find(s => s.partialDraft)?.partialDraft || null) : null;
     if (resumed && savedDraft) CAL.applyPartialDraft(picked.exercises, savedDraft);
     const exercises = resumed ? picked.exercises : built;
     const earlierLogged = resumed ? earlier.flatMap(s => (s.exercises || []).map(e => ({
@@ -442,7 +450,7 @@ export function startScheduled(w) {
     }
     BW.rememberBodyweight(t);
     t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: before.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
+      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: stand.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
     // Pain stops and ticked injuries fold stale exercises away before the first set (pain-skip.mjs planStartSkips,
     // Daniel 2026-12-18): the chip already says they are out, so they render as skipped — no inputs — instead of
     // live inputs next to a "removed from your program" note. Every skip is undoable from the card.
