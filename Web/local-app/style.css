@@ -1729,6 +1729,9 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .nut-res-food > span:first-child { display: inline; font-weight: 600; overflow-wrap: anywhere; }
 .nut-ds-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: .68rem; font-weight: 700; letter-spacing: .02em; vertical-align: middle; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .nut-ds-badge.ds-custom, .nut-ds-badge.ds-recipe { color: var(--gold-text); border-color: color-mix(in srgb, var(--gold-mark) 40%, var(--line)); background: color-mix(in srgb, var(--gold-mark) 10%, var(--panel-2)); }
+.nut-ds-badge.ds-junk { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, var(--line)); background: color-mix(in srgb, var(--orange) 12%, var(--panel-2)); }
+.nut-score { margin: 10px 0 4px; line-height: 1.45; }
+.nut-score b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .nut-ds-badge.ds-sr { color: var(--scale-text); border-color: color-mix(in srgb, var(--scale) 40%, var(--line)); background: color-mix(in srgb, var(--scale) 10%, var(--panel-2)); }
 .nut-ds-badge.ds-foundation { color: var(--ice-text); border-color: color-mix(in srgb, var(--ice) 40%, var(--line)); background: color-mix(in srgb, var(--ice) 10%, var(--panel-2)); }
 .nut-row-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }

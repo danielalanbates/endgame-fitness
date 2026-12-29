@@ -169,7 +169,7 @@ test("simplified seeds exist and servings are the default amount", () => {
   assert.deepEqual(N.servingOf(bar), { label: "1 bar", grams: 60 });
   assert.equal(N.defaultAmount(bar), 60); // one tap logs one bar
   assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "milk-junk")), { label: "1 shake", grams: 300 });
-  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "cookies-junk")), { label: "1 cookie", grams: 30 });
+  assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "cookies-junk")), { label: "3 cookies", grams: 34 });
   assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "ground-beef-90-junk")), { label: "1 burger", grams: 210 });
   assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "potato-junk")), { label: "1 serving", grams: 117 });
   assert.deepEqual(N.servingOf(N.FOODS.find(f => f.id === "blueberries-junk")), { label: "1 muffin", grams: 110 });
@@ -198,7 +198,7 @@ test("7.93.1: a diary file import adds log rows and keeps your settings", () => 
 
 test("search ranks by relevance, junk twins read first, any word order", () => {
   assert.equal(N.searchFoods("whey protein", {})[0].food.id, "whey");
-  assert.equal(N.searchFoods("chocolate milk", {})[0].food.id, "milk-junk");
+  assert.equal(N.searchFoods("chocolate milk", {})[0].food.id, "chocolate-milk-junk");
   const wings = N.searchFoods("chicken wing", {}).map(r => r.food.id);
   assert.equal(wings[0], "chicken-wings-junk", "junk wings read before regular wings");
   assert.ok(wings.includes("chicken-wings"), "regular wings still offered");
@@ -218,7 +218,7 @@ test("misspellings still find food, and the spell-checker only fills after", asy
   const { searchFoods } = await import("../nutrition.mjs");
   const dfs = await import("../diet-food-search.mjs");
   assert.equal(await dfs.loadGeneric(), true);
-  assert.deepEqual(dfs.searchGeneric("chiken wings", 5).slice(0, 2).map(f => f.id), ["chicken-wings", "chicken-wings-junk"], "a typo'd exact name still finds the plain food first");
+  assert.deepEqual(dfs.searchGeneric("chiken wings", 5).slice(0, 2).map(f => f.id), ["chicken-wings-junk", "chicken-wings"], "a typo'd name still finds the pair, junk-food version first");
   assert.equal(dfs.searchGeneric("chicken wing", 5)[0].id, "chicken-wings-junk", "the common phrase leads with junk, plain right behind");
   assert.ok(dfs.searchGeneric("chicken wing", 5).some(f => f.id === "chicken-wings"), "regular wings ride along");
   assert.equal(dfs.searchGeneric("brocoli", 5)[0].id, "broccoli", "typo finds broccoli");
