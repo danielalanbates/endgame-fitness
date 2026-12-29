@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 29, 2026.
 
+## 2026-12-29: Honest fiber calories, a guided meal plan, and no more stuck maintenance (8.48.0)
+
+- **Pure-fiber foods count metabolizable energy** (`pureFiber` in `foods-simple.mjs`, honored in `nutrition.mjs scaleFood` and carried through the search index in `diet-food-search.mjs toFood` plus the Nutrition view's flattening): 1 tbsp psyllium husk logs ~2 cal while its 8 g fiber still counts toward the fiber goal, instead of 17 theoretical carb calories.
+- **The amount box keeps the caret**: typing or Backspace in a search row's quantity box no longer jumps focus to the search box (the results-list key handler in `keys.mjs` skipped INPUT/TEXTAREA/SELECT targets), and change-renders refocus the edited box (`keepTyping` in `views-nutrition.mjs`).
+- **Build today's plan is guided**: a sheet asks which meals to fill, whether to start from foods already eaten (`planDay onlyMeals/preferIds`), and the eating style, then builds. Nothing logs until tapped per row or via Log the whole day; the morning auto-fill stays an opt-in toggle.
+- **Home counts the block for custom goals** (`endgame-countdown.mjs custom`): "33 days left in this training block for building muscle" instead of "until your goal of…"; pursuit goals keep the goal wording.
+- **An explicit goal pick beats stuck maintenance**: picking lose/gain/recomp ends the two-week baseline measure and exits hand-typed targets (a clinician's numbers stay).
+- **Training trails stay honest**: a fallback pick with nothing picked over carries no stand-in marker (`smart-planner.mjs`).
+- Checked: 1333 client + 143 server tests, program sweep, headless Chrome at phone size (psyllium row, amount focus, guide sheet, plan build, no auto-log, no page errors). Not checked: real phone, Safari, signed-in sync.
+
 ## 2026-12-29: The full food table is back, and every standing message can be put away (8.47.0)
 
 - **Food search.** The 12,881-food USDA table (`foods-usda.json`) is restored beside Endgame's own basics. It was removed on 12-28, which left 130 foods. A new pantry list in `foods-simple.mjs` holds what USDA does not carry (plant, casein and collagen protein, ready-to-drink protein, creatine, psyllium husk, protein bars and more), so "plant protein" and "husk" find food. Order of results, the junk-food rules for the big table (`food-junk.mjs`), and how to add a food: `Docs/NUTRITION.md`, "Food tables and search". `scripts/food-probe.mjs` prints what any search returns.
