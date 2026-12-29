@@ -702,7 +702,7 @@ Object.assign(actions, {
   },
   deletePlayer(el) {
     const p = store.players.find(x => x.id === el.dataset.id);
-    if (!p || !confirm(`Delete ${p.name}?\n\nTheir progress, workout log and food diary are erased from this device.${ui.user && isLinked(p.id) ? " What is saved in your account stays there." : ""}`)) return;
+    if (!p || !confirm(`Delete ${p.name}?\n\nTheir progress, workout log and food diary are erased from this device.${ui.user && isLinked(p.id) ? " Their account copy stays in the cloud, but it will not come back to this device." : ""}`)) return;
     forgetPlayer(p.id); ui.sheet = null; route();
   },
   switchPlayer() { store.currentPlayerId = null; persist(); ui.sheet = null; route(); },
@@ -950,12 +950,17 @@ async function doCheckAuth() {
     // Returning user: restore onboarding answers from the account's cloud save instead of re-asking.
     const cloud = await loadCloud();
     const cloudPlayer = cloud?.state?.players?.[0];
-    const mapped = AS.mapLegacyPlayer(cloudPlayer);
+    AS.prunePlayerDeletes(store, AS.answersTime(cloudPlayer?.port));
+    // The linked player was deleted on this device: no relink, no restore — the account's copy of them stays gone here.
+    // (A newer cloud copy, saved from another device after the delete, still wins and drops the tombstone.)
+    const deletedHere = AS.pullBlockedByDelete(store, cloudPlayer) && store.membershipLinks[key] && !store.players.some(p => p.id === store.membershipLinks[key]);
+    if (deletedHere) { delete store.membershipLinks[key]; persist(); }
+    const mapped = !deletedHere && AS.mapLegacyPlayer(cloudPlayer);
     if (mapped && AS.applyMapped(store, id, mapped)) {
       const p = store.players.find(x => x.id === id);
       if (p && !L.validatePlayerName(store, mapped.name, id)) p.name = mapped.name;
       ui.cloudStatus = "answers restored from your account"; persist();
-    } else {
+    } else if (!deletedHere) {
       const merged = cloudPlayer ? AS.mergeCloudSessions(store, id, cloudPlayer) : { added: 0, updated: 0, deleted: 0, needsPush: false };
       relinkHistory();
       if (merged.added || merged.updated || merged.deleted || merged.progress) persist();
