@@ -1104,13 +1104,16 @@ Object.assign(actions, {
     const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
     const advice = targets ? N.fitAdvice(food, grams, d.log[today()] || [], targets, d.settings, meal) : null;
     ui.nutritionMeal = meal;
-    (d.log[today()] ||= []).push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(check.bannedFood ? { banned: true } : {}) });
+    const dayLog = (d.log[today()] ||= []);
+    const p = cur(), counts = !!(p && !check.bannedFood && N.isCleanPick(food) && !dayLog.some(e => e.meal === meal && e.planClean)); // one Clean Fuel step per meal, like plan logging; banned food never counts
+    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
+    if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); }
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note(`${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
+    commit(); note(`${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (counts ? " Clean fuel, quest progress." : "") + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [], m = plan[Number(el.dataset.i)];
