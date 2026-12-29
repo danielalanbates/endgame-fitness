@@ -11,6 +11,7 @@ import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actio
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
+import * as SR from "./skip-reasons.mjs";
 import * as PM from "./program-model.mjs";
 import * as CAL from "./calendar.mjs";
 import { WAIVER, TERMS_VERSION, NOT_A_PRO } from "./waiver.mjs";
@@ -745,6 +746,15 @@ Object.assign(actions, {
   avatarSave() { G().avatar = AV.evolved(ui.sheet.draft, G().level, G().totalVolume); persist(); openSheet("account"); note("Avatar saved."); },
   nextInsight() { ui.insightIdx = (ui.insightIdx || 0) + 1; render(); },
   startToday() { const w = todaysWorkout(T()); startScheduled(w || null); },
+  missDoToday() { const y = new Date(); y.setDate(y.getDate() - 1); y.setHours(12, 0, 0, 0); startScheduled(todaysWorkout(T(), y) || null); },
+  missSkipIt() {
+    const t = T(), y = new Date(); y.setDate(y.getDate() - 1); y.setHours(12, 0, 0, 0);
+    const w = todaysWorkout(t, y); if (!w) return;
+    const e = SR.skipEntry({ at: y.getTime(), label: w.workoutType, dayIndex: w.dayIndex ?? null, reason: "other", note: "Missed yesterday, left skipped" });
+    if (!e) return;
+    t.workoutSkips = [...(t.workoutSkips || []), e].slice(-SR.MAX_LOG);
+    persist(); saveAnswersToAccount(); render(); note(`Yesterday's ${w.workoutType} is marked skipped. Your next workout stays on its usual day.`);
+  },
   claimQuest(el) { const r = L.claimQuest(store, cur().id, el.dataset.id, now()); persist(); saveSoon(); if (T().settings.xpPopups && r.xp > 0) JOY.cheerSet({ el, gain: r.xp, counter: false }); else note(`+${r.xp} XP`); if (r.levelUp) openSheet("levelup", { level: r.levelUp }); else render(); },
   logPain(el) { const ei = Number(el.dataset.ei), e = T().active?.exercises?.[ei]; if (e) openSheet("logPain", { exercise: e.baseName || e.name, ei }); }, // from a workout: "during this exercise" is the default and the exercise (and later ones that load the joint) are skipped or swapped
   limitEx(el) { const ei = Number(el.dataset.ei); if (T().active?.exercises?.[ei]) openSheet("limitForm", { ei }); },

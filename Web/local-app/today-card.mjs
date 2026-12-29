@@ -36,7 +36,7 @@ export function todayModel(t, { now = new Date(), plan = w => (w?.exercises || [
   const w = P.todaysWorkout(t, now);
   if (!w) {
     const roll = RL.rollingState(t, +now);
-    return { kind: "rest", next: roll?.rest && roll.nextEntry ? { day: roll.next, name: roll.nextEntry.workoutType, from: roll.openFrom } : null };
+    return { kind: "rest", next: roll?.rest && roll.nextEntry ? { day: roll.next, name: roll.nextEntry.workoutType, from: roll.openFrom } : null, ...missedLine(t, now) };
   }
   const todayStr = new Date(now).toDateString();
   const mine = (t.sessions || []).filter(s => !recovery(s) && RL.matchesScheduledDay(s, w.workoutType, w.dayIndex, todayStr));
@@ -48,7 +48,18 @@ export function todayModel(t, { now = new Date(), plan = w => (w?.exercises || [
   if (st?.status === CAL.STATUS.done) return { ...base, kind: "done" };
   if (st?.status === CAL.STATUS.partly) return { ...base, kind: "partly", left: st.left };
   const skipped = !!SW.skippedTodayWorkout(t, +now);
-  return { ...base, kind: "workout", ...(skipped ? { skipped: true } : { canSkip: !!SW.skippable(t, +now) }) };
+  return { ...base, kind: "workout", ...(skipped ? { skipped: true } : { canSkip: !!SW.skippable(t, +now) }), ...missedLine(t, now) };
+}
+/** Yesterday's workout, when it was a training day with nothing logged: the Home replan. Weekly programs only
+ *  (days-on/off cycles simply wait), never for a day already skipped or on planned time off, never twice. */
+function missedLine(t, now) {
+  if (t?.scheduleMode === "rolling" || RL.rollingState(t, +now)) return {};
+  const y = new Date(now); y.setDate(y.getDate() - 1); y.setHours(12, 0, 0, 0);
+  const w = P.todaysWorkout(t, y);
+  if (!w) return {};
+  const st = CAL.dayStatuses(t, y.getTime(), y.getTime(), +now).get(CAL.dayKey(y.getTime()));
+  if (!st || st.status !== CAL.STATUS.missed || st.skipped) return {};
+  return { missed: { name: w.workoutType } };
 }
 
 const dateLine = now => new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
@@ -65,7 +76,7 @@ export function todayCardHtml(m, { now = new Date() } = {}) {
   }
   if (m.kind === "rest") {
     return `<section class="card today-card today-rest">${kicker}<h2 class="today-name">${I("battery1")} Rest day</h2>
-      <p class="today-meta">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${m.next ? ` Next up: Day ${m.next.day}, ${esc(m.next.name)}.` : ""}</p>
+      <p class="today-meta">${esc(RD.restDayTarget())} ${esc(RD.restDayWhy)}${m.next ? ` Next up: Day ${m.next.day}, ${esc(m.next.name)}.` : ""}</p>${missHtml(m)}
       <div class="today-actions"><button class="btn primary" data-act="startSteps">${esc(RD.restWalkButton())}</button></div></section>`;
   }
   const meta = [m.count ? plural(m.count, "exercise") : "", m.minutes ? `~${m.minutes} min` : ""].filter(Boolean).join(" · ");
@@ -78,6 +89,8 @@ export function todayCardHtml(m, { now = new Date() } = {}) {
   const start = m.kind === "partly" ? `Finish the Rest · ${plural(m.left, "set")}` : "Start Workout";
   const skipTag = m.skipped ? ` <span class="tag">Skipped today</span>` : "";
   const skipBtn = m.kind === "workout" && !m.skipped && m.canSkip !== false ? `<button class="btn" data-act="skipOpen">Skip</button>` : "";
-  return `<section class="card today-card">${kicker}<h2 class="today-name">${esc(m.name)}${skipTag}</h2>${meta ? `<div class="today-meta">${meta}</div>` : ""}${list}
+  return `<section class="card today-card">${kicker}<h2 class="today-name">${esc(m.name)}${skipTag}</h2>${meta ? `<div class="today-meta">${meta}</div>` : ""}${list}${missHtml(m)}
     <div class="today-actions"><button class="btn" data-act="tab" data-tab="workouts">See the Day</button>${skipBtn}<button class="btn primary today-start" data-act="startToday">${start}</button></div></section>`;
 }
+/** "Missed yesterday" replan: do the missed workout today, or leave it skipped so the plan moves on. */
+const missHtml = m => m?.missed ? `<p class="today-miss">Yesterday's ${esc(m.missed.name)} was missed. <button class="btn link sm" data-act="missDoToday">Do it today</button> <button class="btn link sm" data-act="missSkipIt">Leave skipped</button></p>` : "";
