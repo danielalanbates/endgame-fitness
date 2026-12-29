@@ -90,3 +90,12 @@ test("picking a goal exits hand-typed targets, keeps a clinician's", () => {
   core.actions.nutGoalPick({ dataset: { v: "lose" } });
   assert.equal(saved().settings.targetMode, "manual", "a clinician's numbers stay");
 });
+
+test("banning happens in Settings: find the food, ban it, unban it", () => {
+  setup();
+  core.actions.nutBan({ dataset: { id: "cola" } });
+  assert.deepEqual(saved().settings.bannedFoodIds, ["cola"]);
+  assert.equal(VN.dietToday()?.block && N.checkFood({ id: "cola", name: "Cola" }, saved().settings).bannedFood, true, "the banned food flags in checks");
+  core.actions.nutUnban({ dataset: { id: "cola" } });
+  assert.deepEqual(saved().settings.bannedFoodIds, [], "unbanned from the Settings list");
+});
