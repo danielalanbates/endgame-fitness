@@ -641,7 +641,12 @@ function paint() {
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
   // A redraw nobody asked for (a sync finished, a list loaded) keeps what is typed in fields that are only read on a button press.
   const typed = acting || ui.paintedStage !== ui.stage ? [] : typedFields(root);
-  keepPlace(root, ui.sheet?.name, () => { root.innerHTML = iconizeHtml(html); restoreTyped(root, typed); }); ui.paintedStage = ui.stage;
+  // The fixed bottom menu is rebuilt on every action; on mobile that flickers and can land it higher up for a frame.
+  // Its markup only changes with the tab, so an unchanged bar keeps its live node instead of a fresh one.
+  const oldBar = root.querySelector("nav.tabbar");
+  keepPlace(root, ui.sheet?.name, () => { root.innerHTML = iconizeHtml(html); restoreTyped(root, typed);
+    const cur = root.querySelector("nav.tabbar");
+    if (oldBar && cur && cur.outerHTML === oldBar.outerHTML) cur.replaceWith(oldBar); }); ui.paintedStage = ui.stage;
   { const t = safeT(); NV.keepScreenOn(ui.stage === "app" && !!t?.active && t.settings?.keepAwake !== false); } // screen stays on during a workout (7.58.0)
   if (ui.stage !== "start" && typeof window !== "undefined") window.__egfReady = true; // launch-guard.mjs: a real screen is up
   SCROLLERS.forEach((q, i) => { const el = document.querySelector(q); if (el && saved[i]) el.scrollTop = saved[i]; });
