@@ -933,6 +933,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-2); 
 .chip .chip-x svg.ico { width: 14px; height: 14px; }
 .chip.on { background: var(--text); color: var(--bg); }
 .tag.green { background: rgb(var(--scale-rgb) / .18); color: var(--scale-text); }
+.pain-sev .chip { min-width: 44px; padding: 8px 0; text-align: center; }
 .pain-today { border: 0; padding: 0; margin: 14px 0 4px; } .pain-today .check-row { min-height: 44px; } .pain-today legend { font-weight: 700; padding: 0; margin-bottom: 2px; }
 .tag.part, .wk-session .tag.part, .wk-idle .tag.part { background: var(--panel-3); color: var(--text); } .ico.ico-half .f { fill: var(--scale); } /* partly done: neutral tag, half a green disc */
 .t { border-radius: 6px; } .t.purple, .t.orange { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--chip-text); } .t.blue { background: rgb(var(--ice-rgb) / .16); }

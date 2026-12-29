@@ -1,7 +1,7 @@
 // views-train.mjs — Workouts (logger), Progress, Tools. The Program section lives in views-programming.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I, iconizeHtml } from "./icons.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, onAfterRender, noteUndo } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, makeExercise, libraryMatch, saveAnswersToAccount, syncSocialProfile, syncPainLog, onAfterRender, noteUndo } from "./core.mjs";
 import * as SA from "./scroll-anchor.mjs"; // picking RPE keeps the row where it was on screen (scroll-anchor.mjs)
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
@@ -363,17 +363,22 @@ export function applyDay(t = T(), { built = false } = {}) {
   }
   const adj = CK.dayAdjust({ away: a.away, feedback: a.feedback, skipTrim: a.skipTrim, pre: a.pre });
   const opts = { ownedFor: imp => PM.ownedList(imp, ans), weightsUnit: ans?.weightsUnit || unit(), unit: unit(), roundFallback: roundToLoadable };
-  const memDays = PG.yearsOf(ans) >= 10 ? 4 : 3, mem = a.pre ? CK.recentlyHardMuscles(t.sessions, { days: memDays }) : []; // a muscle worked hard in the last days eases its lifts even on a fresh day
+  // Muscles held back whatever the check-in says: pain logged in them in the last days, and ones still inside the
+  // recovery time the player's own check-ins showed (checkins.mjs learnedRecovery).
+  const painMuscles = PR.recentPainMuscles(t.pain, Math.floor(Date.now() / 1000));
+  const slow = a.pre?.sore === "none" ? [] : CK.recoveringMuscles(t.sessions);
   let did = {}, text = "";
   if (adj && !(adj.kind === "ease" && adj.advice)) {
     const r = CK.strategicTrim(fresh, adj, { ...opts, rirFloor: Number(t.programming?.age) >= 55 ? 2 : 1 });
     did = { stepped: r.stepped, trimmedSets: r.trimmedSets, cardio: r.trimmedCardio, reps: r.reps };
   }
-  if (a.pre && ((adj?.kind === "ease" && adj.advice) || mem.length)) {
-    const advice = adj?.kind === "ease" && adj.advice ? { ...adj.advice, factor: adj.factor, rirAdd: adj.rirAdd } : CK.adviceFor(a.pre);
-    const r = CK.strategicAdjust(fresh, a.pre, { ...opts, advice, flagsOf: n => PG.injuryFlags(n), sessions: t.sessions, recoveryDays: memDays });
-    if (adj?.kind === "ease" && adj.advice) did = { skipped: r.skipped.length, stepped: new Set(r.steppedDown).size, trimmedSets: new Set(r.trimmedSets).size, cardio: new Set(r.trimmedCardio).size };
-    else if (r.skipped.length || r.steppedDown.length || r.trimmedSets.length) text = r.summary;
+  if ((adj?.kind === "ease" && adj.advice) || painMuscles.length || slow.length) {
+    const byCheckin = adj?.kind === "ease" && !!adj.advice;
+    const advice = byCheckin ? { ...adj.advice, factor: adj.factor, rirAdd: adj.rirAdd } : null;
+    // Without a check-in reason only the muscle rules apply: the check-in's other answers were already found fine.
+    const r = CK.strategicAdjust(fresh, byCheckin ? a.pre : a.pre?.sore === "none" ? { sore: "none" } : null, { ...opts, advice, flagsOf: n => PG.injuryFlags(n), sessions: t.sessions, painMuscles });
+    if (byCheckin) did = { skipped: r.skipped.length, stepped: new Set(r.steppedDown).size, trimmedSets: new Set(r.trimmedSets).size, cardio: new Set(r.trimmedCardio).size };
+    else text = CK.muscleNote(r);
   }
   for (const e of a.exercises) if (fresh.includes(e)) EF.syncSetEffort(e);
   // Ramp-up sets lead to the loads the day ended up with. Ones already begun stay as they are.
@@ -389,7 +394,7 @@ export function applyDay(t = T(), { built = false } = {}) {
     const sets = RP.rampSets(first.weight, { unit: unit(), implement: imp, reps: lift.targetRepMin ?? 8, ownedWeights: opts.ownedFor(imp), weightsUnit: opts.weightsUnit });
     if (sets.length) e.sets = sets.map(x => ({ reps: x.reps, weight: x.weight, rir: 5, completed: false }));
   });
-  a.dayNote = adj ? CK.dayAdjustText(adj, did) : text;
+  a.dayNote = [adj ? CK.dayAdjustText(adj, did) : "", text].filter(Boolean).join(" ");
   a.rx = rxStamp(t);
   return a.dayNote;
 }
@@ -972,11 +977,11 @@ actions.painStopHere = ei => {
   return done ? `${e.name} stops here. The ${plural(done, "set")} you did stay logged.` : `${e.name} is skipped for today.`;
 };
 /** Pain logged from inside the workout on exercise `ei`, in `area`: stop it, and swap or skip what is still to come that loads the same joint (pain-skip.mjs). Returns the sentence to show. */
-actions.painInWorkout = (ei, area) => {
+actions.painInWorkout = (ei, area, muscle = null) => {
   const a = T().active; if (!a?.exercises[ei]) return "";
   const stressOf = (name, joint) => { const m = SP.CATALOG.find(x => x.name === name); return m ? JT.jointProfile(m)[joint] || 0 : 0; };
-  const plan = PS.planPainChanges(a.exercises, ei, area, { flagsOf: n => PG.injuryFlags(n), stressOf, swapsFor: e => activeSwaps(e) });
-  const before = a.exercises.map(e => e), words = PS.painNote(plan, before, area);
+  const plan = PS.planPainChanges(a.exercises, ei, area, { flagsOf: n => PG.injuryFlags(n), stressOf, swapsFor: e => activeSwaps(e), muscle, musclesOf: n => SP.musclesOf(n) });
+  const before = a.exercises.map(e => e), words = PS.painNote(plan, before, area, muscle);
   for (const c of plan) {
     const e = a.exercises[c.ei];
     if (c.action === "swap") swapInto(a, c.ei, c.to);
@@ -1545,6 +1550,30 @@ Object.assign(actions, {
 });
 
 // ================= Sheets =================
+/** The places the Log pain form offers for each kind of pain. Joint, bone and nerve pain name a pain area; muscle pain names a muscle. */
+const PAIN_JOINTS = ["Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle", "Neck", "Low back"];
+const PAIN_PLACES = { joint: PAIN_JOINTS, bone: [...PAIN_JOINTS, "Ribs", "Other"], nerve: ["Neck", "Low back", "Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle", "Other"] };
+const PAIN_PLACE_LABEL = { muscle: "Which muscle", joint: "Which joint", bone: "Where on the bone (the nearest joint)", nerve: "Where you feel it" };
+/**
+ * Everything the Log pain form holds, with what is picked to begin with: the kind first, then the places that kind can
+ * be in. What the player has not touched is guessed from the lift (a joint it loads, or the muscle it trains). The sheet
+ * shows this and Save stores it, so the two never disagree.
+ */
+export function painForm(s) {
+  const e = Number.isInteger(s.ei) ? T().active?.exercises?.[s.ei] : null, inWorkout = !!e;
+  const kind = PR.PAIN_KINDS.includes(s.kind) ? s.kind : "", lift = e ? e.baseName || e.name : s.exercise || "";
+  const places = kind === "muscle" ? [...PR.PAIN_MUSCLES] : PAIN_PLACES[kind] || [...PR.PAIN_AREAS];
+  // The area offered to begin with is a joint the lift loads. Never Chest: on a pressing lift that word means the muscle, and as a pain area it means pressure in the chest.
+  const jointGuess = inWorkout ? PG.injuryFlags(lift).find(a => a !== "Head" && a !== "Chest" && PR.PAIN_AREAS.includes(a)) || "" : "";
+  const muscleGuess = SP.musclesOf(lift)[0] || "";
+  const rawArea = kind === "muscle" ? "" : s.area ?? jointGuess, rawMuscle = kind === "muscle" ? s.muscle ?? muscleGuess : "";
+  const area = rawArea && places.includes(rawArea) ? rawArea : "", muscle = rawMuscle && places.includes(rawMuscle) ? rawMuscle : "";
+  const sev = Math.max(1, Math.min(10, Math.round(Number(s.sev)) || 3));
+  const setNo = s.set != null ? String(s.set) : inWorkout && e.sets.length ? String(Math.max(1, e.sets.filter(x => x.completed).length)) : "";
+  const today = PS.TODAY_CHOICES.includes(s.today) ? s.today : PS.todayDefault({ severity: sev, area, kind });
+  return { e, inWorkout, kind, places, placeLabel: PAIN_PLACE_LABEL[kind] || "Where", area, muscle, sev, setNo, today };
+}
+
 export function trainSheets(s) {
   const skip = SKV.skipSheets(s); if (skip) return skip;
   if (s.name === "tool") return toolSheet(s);
@@ -1585,36 +1614,34 @@ export function trainSheets(s) {
   if (s.name === "logPain") {
     const key = PR.painKey(String(s.exercise || "").trim().slice(0, 80)), r = L.painRestrictions(store, cur().id)[key]; // entries keep the first 80 characters of a name
     const mine = (T().pain || []).filter(x => x.key === key).sort((a, b) => b.at - a.at).slice(0, 8);
-    const e = Number.isInteger(s.ei) ? T().active?.exercises?.[s.ei] : null, inWorkout = !!e;
-    // The area offered to begin with is a joint the lift loads. Never Chest: on a pressing lift that word means the muscle, and as a pain area it means pressure in the chest.
-    const guess = inWorkout ? PG.injuryFlags(e.baseName || e.name).find(a => a !== "Head" && a !== "Chest" && PR.PAIN_AREAS.includes(a)) || "" : "";
-    // What was picked so far lives on the sheet, so the choice for today can follow the severity, the area and the kind as they change.
-    // Kind first, like the pre-workout questionnaire: joints narrow to joint areas, muscles to muscle areas.
-    const kind = s.kind || "";
-    const areasFor = kind === "joint" ? ["Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle", "Neck", "Low back", "Ribs"]
-      : kind === "muscle" ? PR.PAIN_AREAS.filter(a => a !== "Chest" && a !== "Head") : [...PR.PAIN_AREAS];
-    const rawArea = s.area ?? guess;
-    const area = rawArea && areasFor.includes(rawArea) ? rawArea : "";
-    const sev = Number(s.sev) || 3;
-    const setNo = s.set != null ? String(s.set) : inWorkout && e.sets.length ? String(Math.max(1, e.sets.filter(x => x.completed).length)) : "";
-    const today = PS.TODAY_CHOICES.includes(s.today) ? s.today : PS.todayDefault({ severity: sev, area, kind });
+    const f = painForm(s), { e, inWorkout, kind, area, muscle, sev, setNo, today } = f;
+    const chip = (k, v, label, on) => `<button type="button" class="chip ${on ? "on" : ""}" data-act="painPick" data-k="${k}" data-v="${esc(String(v))}" aria-pressed="${on}">${esc(label)}</button>`;
     const pick = (v, head, sub) => `<label class="check-row"><input type="radio" name="painToday" value="${v}" data-change="painField" data-k="today" ${today === v ? "checked" : ""}> <span><b>${head}</b><small>${sub}</small></span></label>`;
+    const feel = PP.KINDS.find(x => x[0] === kind)?.[2];
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Pain: ${esc(s.exercise || "this lift")}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
       ${r ? `<p class="card soft"><b>Status: ${r.level === "stop" ? "stop this lift — your program takes it out on its own." : "recent pain, watch it."}</b> ${esc(r.reasons.join("; "))}.${r.review ? " Because it was severe or kept coming back, your program keeps it out for the full four weeks." : ""} <button type="button" class="btn sm" data-act="painPlan" data-ex="${esc(s.exercise || "")}">Open your pain plan</button></p>` : ""}
       <p class="caption">One entry changes nothing by itself unless you say so below. Severe or repeated pain takes a lift out of your program. Not medical advice.</p>
-      <label class="field">What kind of pain<select name="painKind" data-change="painField" data-k="kind"><option value="">Not sure</option>${PP.KINDS.map(([v, name, feel]) => `<option value="${v}" ${v === kind ? "selected" : ""}>${esc(name)}: ${esc(feel)}</option>`).join("")}</select></label>
-      <label class="field">Where<select name="painArea" data-change="painField" data-k="area"><option value="">Not sure</option>${areasFor.map(a => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(PP.areaLabel(a))}</option>`).join("")}</select></label>
+      <p><b>What kind of pain</b></p>
+      <div class="chips" role="group" aria-label="What kind of pain">${PP.KINDS.map(([v, name]) => chip("kind", v, name, v === kind)).join("")}${chip("kind", "", "Not sure", !kind)}</div>
+      ${feel ? `<p class="caption">${esc(PP.kindLabel(kind))} pain: ${esc(feel)}.</p>` : ""}
+      <p><b>${f.placeLabel}</b></p>
+      <div class="chips" role="group" aria-label="${f.placeLabel}">${kind === "muscle"
+        ? f.places.map(m => chip("muscle", m, m, m === muscle)).join("")
+        : f.places.map(a => chip("area", a, PP.areaLabel(a), a === area)).join("")}</div>
+      ${kind === "muscle" && muscle ? `<p class="caption">Lifts that train your ${esc(muscle.toLowerCase())} are lighter for the next ${PR.musclePainDays(sev)} days.</p>` : ""}
+      ${kind === "muscle" && muscle === "Chest" ? `<p class="caption safety-note">${I("warning")} This means a pull or ache in the chest muscle. Pressure, tightness or heaviness in the chest, or pain spreading to your arm, neck or jaw, with breathlessness, sweating or nausea: stop and call emergency services.</p>` : ""}
       ${area === "Head" ? `<p class="caption">Head pain is treated as a same-day headache: today's headache-trigger moves adjust, and your future programming stays as written.</p>` : ""}
       ${area === "Chest" ? `<p class="caption safety-note">${I("warning")} Pressure, tightness or heaviness in the chest, or pain spreading to your arm, neck or jaw, with breathlessness, sweating or nausea: stop and call emergency services. A sore rib or chest muscle that hurts when you press on it or twist belongs under Ribs or chest wall.</p>` : ""}
       ${inWorkout && e.sets.length ? `<p><b>Which set it came on</b></p><div class="chips" role="group" aria-label="Which set">${e.sets.map((_, i) => `<button type="button" class="chip ${String(i + 1) === setNo ? "on" : ""}" data-act="painSet" data-v="${i + 1}" aria-pressed="${String(i + 1) === setNo}">Set ${i + 1}</button>`).join("")}</div>` : ""}
-      <label class="field">Severity (1 = twinge, 10 = worst)<select name="painSeverity" data-change="painField" data-k="sev">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i + 1 === sev ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+      <p><b>How bad</b> <small class="muted">1 is a twinge, 10 is the worst</small></p>
+      <div class="chips pain-sev" role="group" aria-label="How bad, 1 to 10">${Array.from({ length: 10 }, (_, i) => chip("sev", i + 1, String(i + 1), i + 1 === sev)).join("")}</div>
       ${inWorkout ? `<fieldset class="pain-today"><legend>For the rest of today</legend>
         ${pick("keep", "Keep going", "Nothing changes today. The entry still counts in your pain plan.")}
         ${pick("stop", "Stop this exercise here", "The sets you have done stay logged. The rest of it is left out.")}
-        ${pick("route", "Stop it, and swap or skip what loads the same area", "Later exercises in this workout that load it are swapped or skipped. You can undo a skip from the workout.")}</fieldset>` : ""}
+        ${pick("route", `Stop it, and swap or skip what ${kind === "muscle" ? "trains the same muscle" : "loads the same area"}`, `Later exercises in this workout that ${kind === "muscle" ? "train it" : "load it"} are swapped or skipped. You can undo a skip from the workout.`)}</fieldset>` : ""}
       <label class="field">Note<input name="painNote" maxlength="280" placeholder="Optional" value="${esc(s.note || "")}" data-change="painField" data-k="note"></label>
       <button class="btn primary" data-act="savePain">Save pain entry</button>
-      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.set ? ` · set ${m.set}` : ""}${m.area ? " · " + esc(PP.areaLabel(m.area)) : ""}${m.kind ? " · " + esc(PP.kindLabel(m.kind).toLowerCase()) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
+      ${mine.length ? `<h4>Logged for this lift</h4>${mine.map(m => `<div class="row-between"><small>${new Date(m.at * 1000).toLocaleDateString()} · severity ${m.severity}${m.set ? ` · set ${m.set}` : ""}${m.muscle ? " · " + esc(m.muscle.toLowerCase()) : ""}${m.area ? " · " + esc(PP.areaLabel(m.area)) : ""}${m.kind ? " · " + esc(PP.kindLabel(m.kind).toLowerCase()) : ""}</small><button class="linkish danger" data-act="deletePain" data-id="${esc(m.id)}">Delete</button></div>`).join("")}` : ""}
     </div></div>`;
   }
   if (s.name === "limitForm") {
@@ -1735,5 +1762,35 @@ export function applySessionEdit(original, draft, nowMs = Date.now()) {
 }
 globalThis.__changes.pickMuscle = el => { ui.sheet.muscle = el.value; render(); };
 /** A field of the pain sheet changed: keep it on the sheet and draw again, so the choice for today follows. The note is only kept (drawing again would take a tap on Save away). */
+Object.assign(actions, {
+  /** A chip on the Log pain form. Kind, place and muscle switch off when tapped again; a new kind starts its places over. */
+  painPick(el) {
+    const s = ui.sheet; if (s?.name !== "logPain") return;
+    const k = el.dataset.k, v = el.dataset.v, f = painForm(s);
+    if (k === "sev") s.sev = Number(v);
+    else if (k === "kind") { s.kind = v; delete s.area; delete s.muscle; }
+    else if (k === "area" || k === "muscle") s[k] = f[k] === v ? "" : v;
+    render();
+  },
+  /** The set the pain came on at. A second tap on the one that is picked clears it. */
+  painSet(el) { const s = ui.sheet; if (s?.name !== "logPain") return; s.set = painForm(s).setNo === String(el.dataset.v) ? "" : el.dataset.v; render(); },
+  savePain() {
+    const s = ui.sheet; if (s?.name !== "logPain") return;
+    const p = cur(), exercise = s.exercise || "", ei = s.ei, f = painForm(s), area = f.area || null, muscle = f.muscle || null;
+    // In a workout the player says what happens today: carry on, stop this exercise, or stop it and route around the area or the muscle (pain-skip.mjs).
+    const today = f.inWorkout ? globalThis.document.querySelector('[name="painToday"]:checked')?.value || f.today : "keep";
+    try { L.logPain(store, p.id, { exercise, severity: f.sev, area, kind: f.kind || null, muscle, set: f.setNo ? Number(f.setNo) : null, note: val("painNote") || s.note || "" }); }
+    catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
+    const acc = PM.accommodatePain(T(), Date.now());
+    const changes = today === "route" ? actions.painInWorkout?.(ei, area, muscle) || "" : today === "stop" ? actions.painStopHere?.(ei) || "" : "";
+    persist(); syncPainLog(p.id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
+    closeSheet();
+    const held = muscle ? ` Lifts that train your ${muscle.toLowerCase()} are lighter for the next ${PR.musclePainDays(f.sev)} days.` : "";
+    if (changes) return note(`Pain logged. ${changes}${acc.changed ? " " + acc.notes[0] : ""}${held}`);
+    if (acc.changed) return note(`Pain logged. ${acc.notes[0]}${held}`);
+    const r = L.painRestrictions(store, p.id)[PR.painKey(exercise)];
+    note((r?.level === "stop" ? "Pain logged. That lift is already out of your program." : r?.level === "watch" ? "Pain logged. That lift is eased until it settles." : "Pain logged.") + held);
+  },
+});
 globalThis.__changes.painField = el => { if (ui.sheet?.name !== "logPain") return; ui.sheet[el.dataset.k] = el.value; if (el.dataset.k !== "note") render(); };
 globalThis.__changes.pickEquip = el => { ui.sheet.equipment = el.value; render(); };

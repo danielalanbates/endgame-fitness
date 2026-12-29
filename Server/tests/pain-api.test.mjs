@@ -13,6 +13,7 @@ function setup() {
     + "INSERT INTO ef_accounts VALUES ('a','Ada'),('b','Bea');");
   sqlite.exec(readFileSync(new URL("../migrations/0008_pain.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../migrations/0012_pain_kind_and_set.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../migrations/0016_pain_muscle.sql", import.meta.url), "utf8"));
   function prepare(sql, args = []) {
     const stmt = sqlite.prepare(sql);
     return {
@@ -116,4 +117,15 @@ test("the kind of pain and the set it came on are stored and listed; entries wit
   assert.equal(first.area, "Ribs"); assert.equal(first.kind, "bone"); assert.equal(first.set, 2);
   assert.equal(second.kind, null); assert.equal(second.set, null);
   await assert.rejects(logPain(db, "a", { event: { id: "pain-kind-0003", exercise: "Row", severity: 2, kind: "ghost", at: NOW } }, NOW), /Invalid pain event: kind/);
+});
+
+test("muscle pain keeps the muscle it was in; entries without one still work", async () => {
+  const { db } = setup();
+  await logPain(db, "a", { event: { id: "pain-musc-0001", exercise: "Leg Curls", severity: 5, kind: "muscle", muscle: "Hamstrings", at: NOW } }, NOW);
+  await logPain(db, "a", { event: { id: "pain-musc-0002", exercise: "Leg Curls", severity: 2, area: "Knee", kind: "joint", at: NOW } }, NOW);
+  const { events } = await listPain(db, "a", NOW);
+  const first = events.find(e => e.id === "pain-musc-0001"), second = events.find(e => e.id === "pain-musc-0002");
+  assert.deepEqual([first.kind, first.muscle, first.area], ["muscle", "Hamstrings", null]);
+  assert.deepEqual([second.kind, second.muscle, second.area], ["joint", null, "Knee"]);
+  await assert.rejects(logPain(db, "a", { event: { id: "pain-musc-0003", exercise: "Row", severity: 2, muscle: "Knee", at: NOW } }, NOW), /Invalid pain event: muscle/);
 });

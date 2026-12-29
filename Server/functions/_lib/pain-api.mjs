@@ -14,9 +14,9 @@ const shown = (user, id) => (String(id).startsWith(user + ":") ? String(id).slic
 
 async function history(db, user, now) {
   const { results } = await q(db,
-    "SELECT id,exercise,exercise_key,area,severity,timing,note,occurred_at,kind,set_no FROM ef_pain_events WHERE user_id=? AND occurred_at>=? ORDER BY occurred_at DESC LIMIT ?",
+    "SELECT id,exercise,exercise_key,area,severity,timing,note,occurred_at,kind,set_no,muscle FROM ef_pain_events WHERE user_id=? AND occurred_at>=? ORDER BY occurred_at DESC LIMIT ?",
     user, now - 365 * DAY, HISTORY_LIMIT).all();
-  const events = results.map((r) => ({ id: shown(user, r.id), exercise: r.exercise, key: r.exercise_key, area: r.area, severity: r.severity, timing: r.timing, note: r.note, at: r.occurred_at, kind: r.kind ?? null, set: r.set_no ?? null }));
+  const events = results.map((r) => ({ id: shown(user, r.id), exercise: r.exercise, key: r.exercise_key, area: r.area, severity: r.severity, timing: r.timing, note: r.note, at: r.occurred_at, kind: r.kind ?? null, set: r.set_no ?? null, muscle: r.muscle ?? null }));
   return { events, restrictions: restrictionsByKey(events, now) };
 }
 
@@ -39,8 +39,8 @@ export async function logPain(db, user, body, now) {
   if (today.n >= MAX_PER_DAY) throw new BadRequest("Invalid pain event: too many entries today.");
   // A repeat of an entry this account already has (under either form of its id) is ignored, so a retry is harmless.
   await q(db,
-    "INSERT OR IGNORE INTO ef_pain_events(id,user_id,exercise,exercise_key,area,severity,timing,note,occurred_at,created_at,kind,set_no) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM ef_pain_events WHERE user_id=? AND id=?)",
-    stored(user, ev.id), user, ev.exercise, ev.key, ev.area, ev.severity, ev.timing, ev.note, ev.at, now, ev.kind, ev.set, user, ev.id).run();
+    "INSERT OR IGNORE INTO ef_pain_events(id,user_id,exercise,exercise_key,area,severity,timing,note,occurred_at,created_at,kind,set_no,muscle) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM ef_pain_events WHERE user_id=? AND id=?)",
+    stored(user, ev.id), user, ev.exercise, ev.key, ev.area, ev.severity, ev.timing, ev.note, ev.at, now, ev.kind, ev.set, ev.muscle, user, ev.id).run();
   return { ok: true, ...(await history(db, user, now)) };
 }
 

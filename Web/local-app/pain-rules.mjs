@@ -11,6 +11,16 @@ export const PAIN_TIMINGS = Object.freeze(["during", "after", "next-day"]);
 export const PAIN_AREAS = Object.freeze(["Shoulder", "Knee", "Low back", "Wrist", "Hip", "Neck", "Elbow", "Ankle", "Head", "Abdomen", "Chest", "Ribs", "Other"]);
 // What the pain felt like, when the player can tell. Optional: entries without it are "not sure". It picks the guidance shown, never a diagnosis.
 export const PAIN_KINDS = Object.freeze(["muscle", "joint", "bone", "nerve"]);
+// Muscle pain names the muscle it was in. The catalog's muscle names, so an entry can hold that muscle's other lifts back too.
+export const PAIN_MUSCLES = Object.freeze(["Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"]);
+/** How many days a muscle is held back after pain was logged in it: three for a twinge, a week for moderate, two weeks for severe. */
+export const musclePainDays = severity => (severity >= 7 ? 14 : severity >= 4 ? 7 : 3);
+/** Muscles with pain logged recently enough to still be held back, as of `now` (seconds). */
+export function recentPainMuscles(events, now) {
+  const out = new Set();
+  for (const e of events || []) if (e?.muscle && PAIN_MUSCLES.includes(e.muscle) && e.at <= now + 300 && now - e.at <= musclePainDays(e.severity) * 86400) out.add(e.muscle);
+  return [...out];
+}
 const DAY = 86400;
 // How long a pain "stop" lasts. 28 days unless the caller passes `holdDays` (the app scales it by goal level: pain-hold.mjs).
 // The server never passes it, so its restrictions stay on the 28-day rule.
@@ -40,7 +50,9 @@ export function validatePainEvent(input, now) {
   const kind = input.kind == null || input.kind === "" ? null : PAIN_KINDS.includes(input.kind) ? input.kind : fail("kind");
   // The set it came on at (1 = the first), when the player named one.
   const set = input.set == null || input.set === "" ? null : Number.isInteger(Number(input.set)) && Number(input.set) >= 1 && Number(input.set) <= 99 ? Number(input.set) : fail("set");
-  return { id, exercise, key: painKey(exercise), area, severity, timing, note, at, kind, set };
+  // The muscle it was in, when the player named one.
+  const muscle = input.muscle == null || input.muscle === "" ? null : PAIN_MUSCLES.includes(input.muscle) ? input.muscle : fail("muscle");
+  return { id, exercise, key: painKey(exercise), area, severity, timing, note, at, kind, set, muscle };
 }
 
 /**

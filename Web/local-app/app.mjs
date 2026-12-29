@@ -780,22 +780,6 @@ Object.assign(actions, {
     }
     persist(); closeSheet(); note(v ? `Logged: ${FL.formatFatigue(e.fatigue, e.limiter)}. Future workouts will adapt from this.` : "Cleared.");
   },
-  painSet(el) { if (ui.sheet?.name !== "logPain") return; const v = el.dataset.v; ui.sheet.set = ui.sheet.set != null && String(ui.sheet.set) === String(v) ? undefined : v; render(); },
-  savePain() {
-    const p = cur(), exercise = ui.sheet?.exercise || "", ei = ui.sheet?.ei, area = val("painArea") || null;
-    // In a workout the player says what happens today: carry on, stop this exercise, or stop it and route around the area (pain-skip.mjs).
-    const today = Number.isInteger(ei) && !!T().active ? document.querySelector('[name="painToday"]:checked')?.value || "keep" : "keep";
-    try { L.logPain(store, p.id, { exercise, severity: Number(val("painSeverity")), area, kind: val("painKind") || null, set: ui.sheet?.set ?? null, note: val("painNote") }); }
-    catch (err) { note(err.message.replace(/^Invalid pain event: /, "Pain entry: ")); return; }
-    const acc = PM.accommodatePain(T(), Date.now());
-    const changes = today === "route" ? actions.painInWorkout?.(ei, area) || "" : today === "stop" ? actions.painStopHere?.(ei) || "" : "";
-    persist(); syncPainLog(p.id); if (acc.changed) saveAnswersToAccount({ edited: false, reason: "answers" });
-    closeSheet();
-    if (changes) return note(`Pain logged. ${changes}${acc.changed ? " " + acc.notes[0] : ""}`);
-    if (acc.changed) return note(`Pain logged. ${acc.notes[0]}`);
-    const r = L.painRestrictions(store, p.id)[PR.painKey(exercise)];
-    note(r?.level === "stop" ? "Pain logged. That lift is already out of your program." : r?.level === "watch" ? "Pain logged. That lift is eased until it settles." : "Pain logged.");
-  },
   deletePain(el) {
     L.removePain(store, cur().id, el.dataset.id);
     const acc = PM.accommodatePain(T(), Date.now());

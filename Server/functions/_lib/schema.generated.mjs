@@ -60,5 +60,9 @@ export default [
  {
   "name": "0015_workout_rows.sql",
   "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org\n-- Each finished workout of a save as its own row (state-store.mjs splitState / joinState), so the save itself stops\n-- growing with history and no longer runs into the database's 2,000,000-byte limit on one value. `v` is the workout\n-- and its sessionsMeta entry as JSON, `h` a hash of `v` so an unchanged workout is not written again, `ord` its place\n-- in the save's list. A save's rows count only while ef_state.rows_write equals ef_state.write_id: a save written\n-- without rows (an older build) is read whole from ef_state.data, as before.\nCREATE TABLE IF NOT EXISTS ef_workouts (\n user_id TEXT NOT NULL REFERENCES ef_accounts(id) ON DELETE CASCADE,\n id TEXT NOT NULL,\n ord INTEGER NOT NULL,\n finished INTEGER,\n h TEXT NOT NULL,\n v TEXT NOT NULL,\n PRIMARY KEY(user_id, id)\n);\nCREATE INDEX IF NOT EXISTS ef_workouts_order ON ef_workouts(user_id, ord);\nALTER TABLE ef_state ADD COLUMN rows_write TEXT;\n"
+ },
+ {
+  "name": "0016_pain_muscle.sql",
+  "sql": "-- Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.\n-- A pain entry for muscle pain can name the muscle it was in. Optional.\nALTER TABLE ef_pain_events ADD COLUMN muscle TEXT;\n"
  }
 ];
