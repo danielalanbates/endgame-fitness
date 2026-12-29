@@ -5,6 +5,13 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 29, 2026.
 
+## 2026-12-29: Quieter search, bans in Settings, last set finishes the exercise (8.49.0)
+
+- **No serving box beside search**: the top amount/unit controls are gone; every result row carries its own quantity and unit picker.
+- **Bans live in Settings**: no Ban/Unban buttons on search rows. Settings → Nutrition → Foods to avoid lists banned foods with Unban, plus a Find box that bans from the same universe search answers (own foods, basics, big table). Blocked lines point at Settings.
+- **Last set deleted finishes the exercise**: X'ing out the final set closes the card as done; the plan already shrank with each deletion (`dropPlannedSet`), Undo restores set and card.
+- Checked: 1336 client + 143 server tests, headless Chrome at phone size (no row Ban buttons, no top box, Settings find/ban/unban, no page errors). Not checked: real phone, Safari, signed-in sync.
+
 ## 2026-12-29: Honest fiber calories, a guided meal plan, and no more stuck maintenance (8.48.0)
 
 - **Pure-fiber foods count metabolizable energy** (`pureFiber` in `foods-simple.mjs`, honored in `nutrition.mjs scaleFood` and carried through the search index in `diet-food-search.mjs toFood` plus the Nutrition view's flattening): 1 tbsp psyllium husk logs ~2 cal while its 8 g fiber still counts toward the fiber goal, instead of 17 theoretical carb calories.
