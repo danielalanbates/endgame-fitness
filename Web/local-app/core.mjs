@@ -36,7 +36,11 @@ const accountKey = () => (ui.user ? ui.user.membership_user_id || ui.user.id : n
  */
 export function forgetPlayer(id, { unlink = false } = {}) {
   if (!id) return;
+  const wasLinked = Object.values(store.membershipLinks || {}).includes(id);
+  const answersAt = Number(L.training(store, id)?.answersAt) || 0;
   L.deletePlayer(store, id);
+  // The account's player, deleted here: stamp it so the next sync does not pull the account's copy back in.
+  if (wasLinked) AS.recordPlayerDelete(store, id, answersAt);
   // The link goes only when the account itself is gone. After a plain delete it stays, pointing at nobody, so no other
   // player on a shared device is taken for the account's player in the meantime.
   if (unlink) for (const [k, v] of Object.entries(store.membershipLinks || {})) if (v === id) { delete store.membershipLinks[k]; if (store.accountIds) delete store.accountIds[k]; }
@@ -115,11 +119,16 @@ async function saveOnce({ edited = true, reason = "answers" } = {}) {
     // Take what is newer there first, so a late upload never puts old answers, corrected workouts or deleted ones back.
     if (!known && cloud.state?.players?.[0]) {
       const theirs = cloud.state.players[0];
-      AS.mergeCloudSessions(store, p.id, theirs); relinkHistory();
-      if (AS.syncDecision(store, p.id, theirs) === "pull" && AS.adoptAnswers(store, p.id, AS.mapLegacyPlayer(theirs))) {
-        const t = L.training(store, p.id);
-        if (t.active) t.programModel = 0; // rebuilt once the workout in progress is finished
-        else PM.buildFromAnswers(t, t.programming, Date.now(), { continueMeso: true });
+      // A player deleted on this device stays deleted: the account's copy of them is never pulled back in.
+      // A newer cloud copy (another device saved after the delete) still wins, and drops the tombstone.
+      AS.prunePlayerDeletes(store, AS.answersTime(theirs.port));
+      if (!AS.pullBlockedByDelete(store, theirs)) {
+        AS.mergeCloudSessions(store, p.id, theirs); relinkHistory();
+        if (AS.syncDecision(store, p.id, theirs) === "pull" && AS.adoptAnswers(store, p.id, AS.mapLegacyPlayer(theirs))) {
+          const t = L.training(store, p.id);
+          if (t.active) t.programModel = 0; // rebuilt once the workout in progress is finished
+          else PM.buildFromAnswers(t, t.programming, Date.now(), { continueMeso: true });
+        }
       }
       persist();
     }

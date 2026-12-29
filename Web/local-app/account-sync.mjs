@@ -300,7 +300,35 @@ export function applyMapped(store, playerId, mapped) {
   return true;
 }
 
-const answersTime = port => (Number.isSafeInteger(port?.updatedAt) && port.updatedAt > 0 ? port.updatedAt : 0);
+export const answersTime = port => (Number.isSafeInteger(port?.updatedAt) && port.updatedAt > 0 ? port.updatedAt : 0);
+/**
+ * Player-level deletion tombstones: deleting the account's player on this device must not be undone by the next
+ * sync pulling the account's copy back in. recordPlayerDelete stamps the deleted player's last edit time; a cloud
+ * copy no newer than that is the deleted player, so pullBlockedByDelete refuses the pull. A newer cloud copy (another
+ * device saved after the delete) still wins, and prunePlayerDeletes drops tombstones it supersedes.
+ */
+const DELETED_CAP = 20;
+export function recordPlayerDelete(store, id, answersAt, now = Date.now()) {
+  if (!id) return;
+  const d = { ...(store.deletedPlayers || {}) };
+  d[id] = { at: now, answersAt: Number.isSafeInteger(answersAt) && answersAt > 0 ? answersAt : 0 };
+  const keys = Object.keys(d);
+  if (keys.length > DELETED_CAP) for (const k of keys.slice(0, keys.length - DELETED_CAP)) delete d[k];
+  store.deletedPlayers = d;
+}
+/** True when the account's cloud copy is no newer than a player deleted on this device: pulling would resurrect it. */
+export function pullBlockedByDelete(store, cloudPlayer) {
+  if (!cloudPlayer) return false; // no cloud copy at all: nothing to pull, nothing to block
+  const cloudAt = answersTime(cloudPlayer.port), tombstones = Object.values(store?.deletedPlayers || {});
+  if (!tombstones.length) return false;
+  return tombstones.some(d => (Number(d?.answersAt) || 0) >= cloudAt);
+}
+/** A cloud copy newer than a tombstone supersedes it: the other device's newer save wins. */
+export function prunePlayerDeletes(store, cloudAt) {
+  if (!store?.deletedPlayers || !(cloudAt > 0)) return;
+  for (const [id, d] of Object.entries(store.deletedPlayers)) if ((Number(d?.answersAt) || 0) < cloudAt) delete store.deletedPlayers[id];
+  if (!Object.keys(store.deletedPlayers).length) delete store.deletedPlayers;
+}
 
 /**
  * Which way an onboarded player's answers should move between this device and the account save:

@@ -238,3 +238,33 @@ test("weigh-ins sync across devices inside the port payload and pass the server 
   assert.deepEqual(L.training(mac.store, mac.id).weighins.map(w => [w.d, w.lb]),
     [["2026-11-01", 200], ["2026-11-08", 198], ["2026-11-15", 197]]);
 });
+
+test("deleting the linked player tombstones it: the account copy is not pulled back", () => {
+  const store = L.freshStore();
+  const p = L.addPlayer(store, { name: "Hero" });
+  store.membershipLinks = { acc1: p.id };
+  L.training(store, p.id).answersAt = 1000;
+  AS.recordPlayerDelete(store, p.id, 1000, 2000);
+  assert.deepEqual(store.deletedPlayers[p.id], { at: 2000, answersAt: 1000 });
+  // The account's copy, edited before the delete: blocked.
+  assert.equal(AS.pullBlockedByDelete(store, { port: { updatedAt: 1000 } }), true);
+  assert.equal(AS.pullBlockedByDelete(store, { port: { updatedAt: 900 } }), true);
+  // A newer save from another device wins.
+  assert.equal(AS.pullBlockedByDelete(store, { port: { updatedAt: 1001 } }), false);
+  AS.prunePlayerDeletes(store, 1001);
+  assert.equal(store.deletedPlayers, undefined, "superseded tombstone is dropped");
+  // No tombstone, no block.
+  assert.equal(AS.pullBlockedByDelete(L.freshStore(), { port: { updatedAt: 1000 } }), false);
+  assert.equal(AS.pullBlockedByDelete(store, null), false);
+});
+
+test("tombstones are capped and a delete with no edit time still blocks an empty copy", () => {
+  const store = L.freshStore();
+  for (let i = 0; i < 25; i++) AS.recordPlayerDelete(store, `p${i}`, i, i);
+  assert.equal(Object.keys(store.deletedPlayers).length, 20);
+  assert.equal(store.deletedPlayers.p0, undefined, "oldest first out");
+  const s2 = L.freshStore();
+  AS.recordPlayerDelete(s2, "x", 0, 5);
+  assert.equal(AS.pullBlockedByDelete(s2, { port: {} }), true, "an empty cloud copy is the deleted player with nothing newer");
+  assert.equal(AS.pullBlockedByDelete(s2, null), false);
+});
