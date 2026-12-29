@@ -57,8 +57,8 @@ export function profileStep(a, { all = false } = {}) {
   <div class="cards2 sched" role="radiogroup" aria-label="Schedule type">${[["weekly", "calendar", "Same days each week", "e.g. Mon, Wed, Fri"], ["rolling", "repeat", "Days on, days off", "e.g. 3 on, 1 off, whatever the weekday"]].map(([v, i, l, d]) => {
     const on = (a.scheduleMode === "rolling") === (v === "rolling");
     return `<button class="goal ${on ? "on" : ""}" style="--c:var(--purple)" role="radio" aria-checked="${on}" data-act="pfMode" data-v="${v}"><span>${I(i)}</span><b>${l}</b><small>${d}</small></button>`; }).join("")}</div>
-  ${a.scheduleMode === "rolling" ? `<div class="row2"><label class="field">Days on${sel("daysOn", a.daysOn ?? 3, [1, 2, 3, 4, 5, 6].map(n => [n, n]))}</label><label class="field">Days off${sel("daysOff", a.daysOff ?? 1, [1, 2, 3].map(n => [n, n]))}</label></div>
-  <p class="caption">${a.daysOn ?? 3} days on, ${a.daysOff ?? 1} off, repeating from the day you build it.</p>`
+  ${a.scheduleMode === "rolling" ? `<div class="row2"><label class="field">Days on${sel("daysOn", a.daysOn ?? 3, Array.from({ length: PG.MAX_DAYS_ON }, (_, i) => [i + 1, i + 1]))}</label><label class="field">Days off${sel("daysOff", a.daysOff ?? 1, Array.from({ length: PG.MAX_DAYS_OFF + 1 }, (_, n) => [n, n === 0 ? "None" : n]))}</label></div>
+  <p class="caption">${Number(a.daysOff ?? 1) === 0 ? `${a.daysOn ?? 3} days on with no days off: the cycle repeats back to back from the day you build it, and its easy days sit inside it.` : `${a.daysOn ?? 3} days on, ${a.daysOff ?? 1} off, repeating from the day you build it.`}</p>`
   : `<label class="field">Days per week${sel("daysPerWeek", days, [2, 3, 4, 5, 6, 7].map(n => [n, `${n} days`]))}</label>
   <p><b>Which days suit you?</b> <small class="muted">${picked.length === days ? "" : `Pick ${days}, or leave it and we'll spread them out.`}</small></p>
   <div class="chips" role="group" aria-label="Preferred training days">${PG.SPREAD[7].map(d => `<button class="chip ${picked.includes(d) ? "on" : ""}" data-act="pfWeekday" data-v="${d}" aria-pressed="${picked.includes(d)}">${SHORT(d)}</button>`).join("")}</div>`}

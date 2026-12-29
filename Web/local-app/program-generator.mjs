@@ -353,8 +353,8 @@ export function normalizeAnswers(a = {}) {
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
   // Days on / days off (rolling cycle) instead of fixed weekdays: weekly volume follows the average days per week.
   o.scheduleMode = o.scheduleMode === "rolling" ? "rolling" : "weekly";
-  o.daysOn = clamp(Math.round(Number(o.daysOn)) || 3, 1, 6);
-  o.daysOff = clamp(Math.round(Number(o.daysOff)) || 1, 1, 3);
+  o.daysOn = clamp(Math.round(Number(o.daysOn)) || 3, 1, MAX_DAYS_ON);
+  o.daysOff = o.daysOff === 0 || o.daysOff === "0" ? 0 : clamp(Math.round(Number(o.daysOff)) || 1, 0, MAX_DAYS_OFF);
   if (o.scheduleMode === "rolling") { o.daysPerWeek = clamp(Math.round(7 * o.daysOn / (o.daysOn + o.daysOff)), 2, 7); o.weekdays = []; }
   const wd = WEEKDAY_NAMES.filter(n => (Array.isArray(o.weekdays) ? o.weekdays : []).includes(n));
   o.weekdays = wd.length === o.daysPerWeek ? wd : [];
@@ -504,7 +504,10 @@ export function volumeTargets(answers, weights = weightsOf(answers), cal, fatigu
   return out;
 }
 /** How much of a week one lap of the schedule is: 1 on a weekly schedule, 3/7 on "2 on, 1 off". */
-export const lapShare = a => (a?.scheduleMode === "rolling" ? ((a.daysOn || 3) + (a.daysOff || 1)) / 7 : 1);
+/** Days on, days off: how long a run of training days and a run of rest days may be. No days off is a choice: the cycle
+ *  repeats back to back and its easy days sit inside it. Eight days on is where building a cycle is still quick on a phone. */
+export const MAX_DAYS_ON = 8, MAX_DAYS_OFF = 3;
+export const lapShare = a => (a?.scheduleMode === "rolling" ? ((a.daysOn || 3) + (a.daysOff ?? 1)) / 7 : 1);
 /** Weekly targets for one lap of a days-on, days-off schedule, so a real week stays inside the weekly caps. */
 export function lapTargets(targets, a) {
   const k = lapShare(a);

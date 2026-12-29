@@ -420,3 +420,22 @@ test("intensity apportionment stays top-weighted to protect rep-scheme stability
   assert.equal(mix.length, 5);
   assert.ok(!mix.includes("endurance"), "rank-4 goals do not take over the undulation; they shape it through volume, mix, blocks and audit");
 });
+
+test("days on, days off: up to eight days on, and no days off is a choice", () => {
+  const n = a => G.normalizeAnswers({ ...a, scheduleMode: "rolling" });
+  assert.equal(n({ daysOn: 7, daysOff: 0 }).daysOff, 0, "no days off is kept");
+  assert.equal(n({ daysOn: 7, daysOff: "0" }).daysOff, 0, "also as the form sends it");
+  assert.equal(n({ daysOn: 8, daysOff: 1 }).daysOn, 8);
+  assert.equal(n({ daysOn: 30, daysOff: 9 }).daysOn, G.MAX_DAYS_ON);
+  assert.equal(n({ daysOn: 30, daysOff: 9 }).daysOff, G.MAX_DAYS_OFF);
+  assert.equal(n({ daysOn: 3 }).daysOff, 1, "unanswered is one day off");
+  assert.equal(G.lapShare(n({ daysOn: 7, daysOff: 0 })), 1, "seven on with none off is a seven-day lap");
+  assert.equal(G.lapShare(n({ daysOn: 3, daysOff: 0 })), 3 / 7);
+  for (const [on, off] of [[3, 0], [6, 0], [7, 0], [7, 1], [8, 1]]) {
+    const a = n({ ...G.defaultAnswers(), priorityMode: "custom", priorities: ["muscle", "strength"], daysOn: on, daysOff: off, trainingYears: 5 }), p = G.generateProgram(a);
+    const mains = p.days.filter(d => !d.session || d.session === 1);
+    assert.equal(mains.length, on, `${on} on / ${off} off builds ${on} days`);
+    assert.ok(p.days.every(d => d.items.length > 0), "every day has work");
+    if (off === 0 && on >= 5) assert.ok(mains.some(d => /Zone 2|Recovery|Mobility/.test(d.label)), `${on} on / 0 off has an easy day inside the cycle (${mains.map(d => d.label).join(", ")})`);
+  }
+});
