@@ -2365,9 +2365,9 @@ test("pain from the exercise (390, touch): a Log pain button on every card, 'Dur
   const sheet = pg.locator(".sheet");
   await sheet.getByText(/^Pain: /).waitFor();
   assert.equal(await sheet.locator('select[name="painTiming"]').count(), 0, "no 'When' question: pain after a set and during it do the same thing, and 'next day' told the app nothing");
-  assert.ok(await sheet.locator('select[name="painArea"] option', { hasText: "Head" }).count() > 0, "head pain can be logged");
-  assert.equal(await sheet.locator('select[name="painArea"]').inputValue(), "Shoulder", "the joint is guessed from the exercise");
-  assert.equal(await sheet.locator('input[name="painSkip"]').isChecked(), true, "skip/swap is on by default");
+  assert.ok(await sheet.locator('[data-act="painPick"][data-k="area"][data-v="Head"]').count() > 0, "head pain can be logged");
+  assert.equal(await sheet.locator('[data-act="painPick"][data-k="area"][aria-pressed="true"]').getAttribute("data-v"), "Shoulder", "the joint is guessed from the exercise");
+  await sheet.locator('input[name="painToday"][value="route"]').check();
   await noOverflow(pg, "pain sheet@390");
   await pg.screenshot({ path: SHOTS + "58-log-pain-during-390.png" });
   await click(pg, '[data-act="savePain"]');
@@ -2395,8 +2395,8 @@ test("head pain (390, touch): it can be logged from a workout; only heavy-strain
   await pg.locator(".pain-btn").first().click();
   const sheet = pg.locator(".sheet");
   await sheet.getByText(/^Pain: /).waitFor();
-  await sheet.locator('select[name="painArea"]').selectOption("Head");
-  await sheet.locator('select[name="painSeverity"]').selectOption("6");
+  await sheet.locator('[data-act="painPick"][data-k="area"][data-v="Head"]').click();
+  await sheet.locator('[data-act="painPick"][data-k="sev"][data-v="6"]').click();
   await noOverflow(pg, "head pain sheet@390");
   await pg.screenshot({ path: SHOTS + "65-head-pain-390.png" });
   await click(pg, '[data-act="savePain"]');

@@ -63,24 +63,33 @@ const hardSession = (daysAgo, rir, name = "Sliding Leg Curls") => ({
   exercises: [{ baseName: name, sets: [{ completed: true, reps: 8, weight: 0, rir }, { completed: true, reps: 8, weight: 0, rir }] }],
 });
 
-test("recentlyHardMuscles remembers low-RIR work for a few days, not recovery sessions or easy work", () => {
-  assert.deepEqual(CK.recentlyHardMuscles([hardSession(2, 1)], { now: NOW }), ["Hamstrings"]);
-  assert.deepEqual(CK.recentlyHardMuscles([hardSession(2, 5)], { now: NOW }), [], "easy sets leave no memory");
-  assert.deepEqual(CK.recentlyHardMuscles([{ ...hardSession(2, 1), programName: "Recovery Session" }], { now: NOW }), [], "recovery sessions count nothing");
-  assert.deepEqual(CK.recentlyHardMuscles([hardSession(9, 1)], { now: NOW }), [], "nine days ago is forgotten");
-  assert.deepEqual(CK.recentlyHardMuscles([hardSession(9, 1)], { now: NOW, days: 10 }), ["Hamstrings"], "veterans get the longer window");
+const sorePre = { sore: "muscles", areas: ["Hamstrings"] };
+const curlDay = () => [
+  { name: "Sliding Leg Curls", baseName: "Sliding Leg Curls", kind: "lift", mechanic: "isolation", implement: "bodyweight", targetRir: 2, sets: [makeSet(0, 8), makeSet(0, 8), makeSet(0, 8)] },
+  { name: "Dumbbell Bench Press", baseName: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
+];
+
+test("hard work two days ago, with no soreness ever reported, leaves the day as planned", () => {
+  const exs = curlDay();
+  const out = CK.strategicAdjust(exs, { energy: 4, sleep: "7-8", sore: "none" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags, sessions: [hardSession(2, 1)], now: NOW });
+  assert.equal(exs[0].sets.length, 3); assert.equal(exs[0].targetRir, 2); assert.equal(exs[0].coachNote, undefined);
+  assert.equal(exs[1].sets.length, 3); assert.equal(exs[1].targetRir, 2);
+  assert.equal(out.skipped.length, 0);
 });
 
-test("a hammered muscle eases the day with no soreness report", () => {
-  const exs = [
-    { name: "Sliding Leg Curls", baseName: "Sliding Leg Curls", kind: "lift", mechanic: "isolation", implement: "bodyweight", targetRir: 2, sets: [makeSet(0, 8), makeSet(0, 8), makeSet(0, 8)] },
-    { name: "Dumbbell Bench Press", baseName: "Dumbbell Bench Press", kind: "lift", mechanic: "compound", implement: "dumbbell", targetRir: 2, sets: [makeSet(40), makeSet(40), makeSet(40)] },
-  ];
-  const out = CK.strategicAdjust(exs, { energy: 4, sleep: "7-8", sore: "none" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags, sessions: [hardSession(2, 1)], now: NOW });
-  assert.equal(exs[0].sets.length, 2, "hamstring curl trimmed a set from memory alone");
-  assert.match(exs[0].coachNote, /hit hard/, "the note says why");
+test("a muscle reported sore at the same gap before eases without a check-in today; its lifts only, never skipped", () => {
+  const log = [hardSession(9, 1), { ...hardSession(7, 1), checkin: { pre: sorePre } }, hardSession(2, 1)];
+  assert.deepEqual(CK.recoveringMuscles(log, { now: NOW }), [{ muscle: "Hamstrings", days: 2, gap: 2 }]);
+  const exs = curlDay();
+  const out = CK.strategicAdjust(exs, null, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags, sessions: log, now: NOW });
+  assert.equal(exs[0].sets.length, 2, "hamstring curl trimmed a set");
+  assert.match(exs[0].coachNote, /hamstrings still recovering: sore 2 days after hard work before/, "the note says why");
   assert.equal(exs[1].sets.length, 3, "bench press stays at full volume");
-  assert.ok(out.skipped.length === 0, "memory eases, never skips");
+  assert.equal(exs[1].targetRir, 2, "and keeps its reps in reserve");
+  assert.ok(out.skipped.length === 0, "recovery time eases, never skips");
+  const fresh = curlDay();
+  CK.strategicAdjust(fresh, { sore: "none" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags, sessions: log, now: NOW });
+  assert.equal(fresh[0].sets.length, 3, "'Feeling fresh' today is the newer answer");
 });
 
 test("musclesOf names a lift's prime movers from the catalog", () => {

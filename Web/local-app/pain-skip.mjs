@@ -38,9 +38,11 @@ export function todayDefault({ severity = 3, area = null, kind = null } = {}) {
   return "keep";
 }
 export function planPainChanges(exercises, ei, area, h = {}) {
-  const flagsOf = h.flagsOf || (() => []), stressOf = h.stressOf || (() => 0), swapsFor = h.swapsFor || (() => []);
-  const joint = JOINT_AREAS.includes(area) ? area : null;
-  const loads = name => !!joint && (flagsOf(name).includes(joint) || stressOf(name, joint) >= STRESS_LIMIT);
+  const flagsOf = h.flagsOf || (() => []), stressOf = h.stressOf || (() => 0), swapsFor = h.swapsFor || (() => []), musclesOf = h.musclesOf || (() => []);
+  // Muscle pain names a muscle (h.muscle): what is still to come that trains it is swapped or skipped, the way a joint's lifts are.
+  const muscle = !JOINT_AREAS.includes(area) && h.muscle ? h.muscle : null;
+  const joint = JOINT_AREAS.includes(area) ? area : muscle;
+  const loads = name => !!joint && (muscle ? musclesOf(name).includes(muscle) : flagsOf(name).includes(joint) || stressOf(name, joint) >= STRESS_LIMIT);
   const safeSwap = e => swapsFor(e).find(n => !loads(n)) || null;
   const out = [];
   exercises.forEach((e, j) => {
@@ -92,11 +94,11 @@ export function planStartSkips(exercises, { levelsOf = () => null, injuries = []
 }
 
 /** The sentence for the pop-up: "Skipped Box Pistol Squats, swapped Overhead Press for Landmine Press." */
-export function painNote(plan, exercises, area) {
+export function painNote(plan, exercises, area, muscle = null) {
   if (!plan.length) return "";
   const nm = i => String(exercises[i]?.name || "").replace(/\s*\(.*$/, "");
   const parts = plan.map(p => (p.action === "swap" ? `swapped ${nm(p.ei)} for ${p.to}` : p.action === "stop" ? `stopped ${nm(p.ei)} here` : `skipped ${nm(p.ei)}`));
   const text = parts.join(", ");
-  const why = area === "Head" ? " (heavy straining, upside-down and jarring moves can set a headache off)" : area && JOINT_AREAS.includes(area) ? ` (they load your ${area.toLowerCase()})` : "";
+  const why = area === "Head" ? " (heavy straining, upside-down and jarring moves can set a headache off)" : area && JOINT_AREAS.includes(area) ? ` (they load your ${area.toLowerCase()})` : muscle ? ` (they train your ${muscle.toLowerCase()})` : "";
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}${why}.`;
 }
