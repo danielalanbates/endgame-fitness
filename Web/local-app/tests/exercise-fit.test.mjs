@@ -61,7 +61,15 @@ test("how to move: pause or not, and whether to stop or keep going when it break
   assert.match(paused, /^Pause at the bottom of every rep/);
   assert.doesNotMatch(paused, /\b(one|two|1|2)[-\s]*second/i);
   assert.match(paused, /finish the set/); assert.match(paused, /stop and take about 10% off/);
-  assert.match(tempoLine({ name: "Seated Cable Rows", kind: "lift", reps: "10" }, { pause: true }), /^Pause at the top of every rep/);
+  assert.match(tempoLine({ name: "Seated Cable Rows", kind: "lift", reps: "10" }, { pause: true }), /^Pause with your arms long on every rep, in the stretch/);
+  assert.match(tempoLine({ name: "Lat Pulldowns", kind: "lift", reps: "10" }, { pause: true }), /^Pause at the top of every rep, in the stretch/);
+  assert.match(tempoLine({ name: "Barbell Curls", kind: "lift", reps: "10" }, { pause: true }), /^Pause at the bottom of every rep, in the stretch/);
+  assert.match(tempoLine({ name: "Lateral Raises", kind: "lift", reps: "12" }, { pause: true }), /^Pause at the top of every rep and squeeze/);
+  for (const n of ["Romanian Deadlifts", "Barbell Stiff-Legged Deadlifts", "Dumbbell Romanian Deadlifts"]) {
+    const line = tempoLine({ name: n, kind: "lift", reps: "8" }, { pause: true });
+    assert.match(line, /^Pause at the bottom of every rep, in the stretch/, n);
+    assert.doesNotMatch(line, /settle on the floor|Lift fast/, `${n} never rests on the floor`);
+  }
   assert.match(tempoLine({ name: "Deadlifts", kind: "lift", reps: "5" }, { pause: true }), /^Pause at the bottom: let the weight settle on the floor/);
   assert.match(tempoLine({ name: "Barbell Box Squats", kind: "lift", reps: "5" }, { pause: true }), /^Pause at the bottom: sit fully on the box/);
   const plain = tempoLine({ name: "Back Squats", kind: "lift", reps: "8-10" }, { pause: false });

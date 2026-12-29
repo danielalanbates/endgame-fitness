@@ -2,13 +2,8 @@
 // Program page and the Progress card.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { icon as I } from "./icons.mjs";
-import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val, unit } from "./core.mjs";
+import { ui, persist, T, esc, note, actions, render, openSheet, closeSheet, val } from "./core.mjs";
 import * as CK from "./checkins.mjs";
-import * as EF from "./effort.mjs";
-import * as PG from "./program-generator.mjs";
-import * as PM from "./program-model.mjs";
-import * as RP from "./ramp.mjs";
-import { roundToLoadable } from "./smart-coach.mjs";
 
 /** Asked unless the player turned it off in Settings. */
 export const checkinsOn = (t = T()) => t?.settings?.checkins !== false;
@@ -35,39 +30,14 @@ function usePre(pre, { reused = false } = {}) {
   if (!a || !pre) return render();
   pre = { ...pre }; delete pre.trim;
   const advice = CK.adviceFor(pre);
-  // A workout after a break or prior feedback may already have been eased on start (startTrim); avoid double-stacking.
-  const done = a.startTrim || a.away || { factor: 1, rirAdd: 0 };
-  const ans = T().customProgram?.answers || T().programming;
-  const ownedFor = imp => PM.ownedList(imp, ans);
-  const weightsUnit = ans?.weightsUnit || unit();
-  let summary = advice?.text || "";
-  // Veterans get an extra recovery day; a recently hammered muscle eases the day even when the check-in says fresh.
-  const memDays = PG.yearsOf(ans) >= 10 ? 4 : 3;
-  const mem = CK.recentlyHardMuscles(T().sessions, { days: memDays });
-  if ((advice && (advice.mode || advice.factor < 1 || advice.rirAdd > 0 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) || mem.length) {
-    const strat = CK.strategicAdjust(a.exercises, pre, {
-      advice: done.factor < 1 && !advice.mode ? { ...advice, rirAdd: Math.max(0, (advice.rirAdd || 0) - done.rirAdd) } : advice,
-      ownedFor, weightsUnit, unit: unit(), flagsOf: n => PG.injuryFlags(n), roundFallback: roundToLoadable,
-      sessions: T().sessions, recoveryDays: memDays,
-    });
-    for (const e of a.exercises) EF.syncSetEffort(e);
-    a.exercises.forEach((e, i) => {
-      if (!e.ramp) return;
-      const lift = a.exercises[i + 1];
-      if (!lift || lift.skipped) { e.skipped = true; e.skipReason = "conditions"; e.closed = true; return; }
-      const first = (lift.sets || []).find(s => s.weight > 0);
-      if (!first) return;
-      const imp = lift.implement || RP.implementOf(lift);
-      const sets = RP.rampSets(first.weight, { unit: unit(), implement: imp, reps: lift.targetRepMin ?? 8, ownedWeights: ownedFor(imp), weightsUnit });
-      e.sets = sets.map(s => ({ reps: s.reps, weight: s.weight, rir: 5, completed: false }));
-    });
-    pre.trim = advice.factor;
-    if (strat.summary) summary = strat.summary;
-  }
   a.pre = pre;
+  // One adjustment for the day: the check-in is combined with what was already known at the start (a break, the last
+  // workout's feel, a skipped day) and the open lifts are prescribed again with it (views-train.mjs applyDay).
+  const summary = actions.applyDay?.() || advice?.text || "";
+  if (advice && advice.factor < 1) a.pre.trim = advice.factor;
   persist(); render();
   if (advice && (advice.mode || advice.factor < 1 || pre.sore === "joints" || pre.sore === "muscles" || pre.stress === "high")) note(reused ? `Using your check-in from earlier today. ${summary}` : summary);
-  else if (advice && !reused) note(summary);
+  else if (advice && !reused) note(summary || advice.text);
 }
 
 const chips = (key, list, cur, label) => `<div class="chips" role="group" aria-label="${esc(label)}">${list.map(([v, a, b]) => `<button type="button" class="chip ${cur === v ? "on" : ""}" data-act="ckPick" data-k="${key}" data-v="${esc(String(v))}" aria-pressed="${cur === v}">${b ? `${a} ${esc(b)}` : esc(a)}</button>`).join("")}</div>`;
@@ -143,6 +113,8 @@ Object.assign(actions, {
 
 /** A line inside the open workout that stays on screen when today's check-in trimmed the loads (the pop-up note is short-lived). */
 export function activeNote(a) {
+  // Workouts started before the day had one note keep their separate lines.
+  if (a?.dayNote != null) return a.dayNote ? `<p class="caption checkin-note" role="note">${I("compass")} ${esc(a.dayNote)}</p>` : "";
   const adv = a?.pre ? CK.adviceFor(a.pre) : null;
   return `${a?.away ? `<p class="caption checkin-note" role="note">${I("hand")} ${esc(a.away.text)}</p>` : ""}${a?.feedback ? `<p class="caption checkin-note" role="note">${I("chat")} ${esc(a.feedback.text)}</p>` : ""}${a?.skipTrim?.text ? `<p class="caption checkin-note" role="note">${I("flame")} ${esc(a.skipTrim.text)}</p>` : ""}${adv && adv.factor < 1 ? `<p class="caption checkin-note" role="note">${I("compass")} ${esc(adv.text)}</p>` : ""}`;
 }

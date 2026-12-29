@@ -29,7 +29,7 @@ test("every rung is a catalog lift with a how-to guide, and the handstand ladder
 
 test("ladder-only rungs are never built by the generator on its own", () => {
   const only = SP.CATALOG.filter(m => m.skill === "ladder").map(m => m.name);
-  assert.equal(only.length, 6);
+  assert.equal(only.length, 7);
   for (const [id, level, eq] of [["calisthenics", "intermediate", "Bodyweight"], ["calisthenics", "beginner", "Bodyweight"], ["crossfit", "advanced", "Full Gym"], ["general-strength", "beginner", "Bodyweight"]]) {
     const p = PG.generateProgram(GL.applyGoalToAnswers({ daysPerWeek: 4, sessionsPerDay: 1, equipment: eq }, { id, level }));
     const lifts = p.days.flatMap(d => d.items.filter(i => i.kind === "lift").map(i => i.name));

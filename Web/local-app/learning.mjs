@@ -15,6 +15,7 @@ import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as SP from "./smart-planner.mjs";
 import * as LD from "./ladders.mjs";
+import * as PR from "./pain-rules.mjs";
 
 const IMPL = /\b(barbell|dumbbells?|kettlebells?|cable|band(ed)?|bodyweight|machine|smith|ez|e-z|bar)\b/g;
 const tokens = n => new Set(n.toLowerCase().replace(IMPL, " ").replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean).map(w => w.replace(/(es|s)$/, "")));
@@ -37,7 +38,7 @@ export const basicallySame = (a, b) => {
   return (b.muscles?.[ta] || 0) >= 0.5 && (a.muscles?.[tb] || 0) >= 0.5;
 };
 
-export const freshPrefs = () => ({ subs: {}, extraSets: {}, learnedSwaps: [], ladder: {}, log: [] });
+export const freshPrefs = () => ({ subs: {}, extraSets: {}, learnedSwaps: [], ladder: {}, strikes: {}, tooHard: {}, log: [] });
 const done = e => (e.sets || []).filter(s => s.completed).length;
 
 /** Learns from a finished workout. Returns { program, prefs, notes }. Never mutates its inputs. */
@@ -87,10 +88,29 @@ export function learnFromWorkout(program, active, prefsIn, now = Date.now()) {
   for (const e of ex.filter(x => x.planned && x.baseName && !x.swappedFrom)) {
     const at = PM.findLift(p, e.baseName, di); if (!at) continue;
     const root = PM.ladderRoot(p.days[at[0]].items[at[1]]);
-    const r = LD.stepAfter(e.baseName, LD.judge(e), prefs.ladder[root] || null, { ok: n => PM.rungOk(p, n) });
+    const verdict = LD.judge(e), r = LD.stepAfter(e.baseName, verdict, prefs.ladder[root] || null, { ok: n => PM.rungOk(p, n) });
+    // Nothing easier to step to: after two such workouts in a row the move and its harder rungs are set aside for eight weeks
+    // (program-model.mjs tooHardKeys), and the next build gives the place to another lift for the same muscles.
+    const key = PR.painKey(e.baseName);
+    if (verdict === "missed" && !r.to) {
+      prefs.strikes[key] = (prefs.strikes[key] || 0) + 1;
+      if (prefs.strikes[key] >= 2) {
+        const until = now + PM.TOO_HARD_DAYS * 864e5;
+        for (const n of [e.baseName, ...LD.harderRungs(e.baseName)]) prefs.tooHard[PR.painKey(n)] = until;
+        delete prefs.strikes[key]; delete prefs.ladder[root];
+        learned(`You were short of ${e.targetRepMin} reps on ${e.baseName} two workouts in a row, and there is no easier version of it. It is set aside for ${PM.TOO_HARD_DAYS / 7} weeks and another exercise for the same muscles takes its place.`, "tooHard");
+        continue;
+      }
+    } else if (verdict) delete prefs.strikes[key];
     if (r.to) {
       const before = p; p = PM.setRung(p, root, r.to);
       if (p === before) continue;
+      // Too hard here means too hard everywhere: harder rungs of the same ladder on other days come down to the same rung.
+      if (r.reason === "missed") for (const h of LD.harderRungs(e.baseName)) {
+        if (h === root || !PM.findLift(p, h)) continue;
+        const stepped = PM.setRung(p, h, r.to);
+        if (stepped !== p) { p = stepped; prefs.ladder[h] = { at: r.to, root: h, streak: 0 }; }
+      }
       learned(r.reason === "missed" ? `You were short of ${e.targetRepMin} reps on most sets of ${e.baseName}, so your next workouts use ${r.to} until you hit the range.`
         : `You hit the top of the range on ${e.baseName} two workouts in a row, so it steps up to ${r.to}.`, "ladder");
     }

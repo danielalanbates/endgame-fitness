@@ -107,9 +107,11 @@ async function checkForUpdate() {
 }
 if (globalThis.document) {
   // A tab left open for days: when it comes back, moves whose pain has aged out return and injury dates are kept (ensureProgram).
-  const refreshProgram = () => { try { if (store.players?.length && cur() && PM.ensureProgram(T(), G())) { persist(); render(); } } catch { /* the program is rebuilt at the next launch */ } };
+  // A workout left open across an update gets its open lifts prescribed again (views-train.mjs refreshStaleDay).
+  const refreshProgram = () => { try { if (store.players?.length && cur() && (PM.ensureProgram(T(), G()) | !!actions.refreshStaleDay?.())) { persist(); render(); } } catch { /* the program is rebuilt at the next launch */ } };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkForUpdate(); refreshProgram(); retryPendingSync(); } syncFood(); }); // leaving the app sends what was just logged, coming back fetches; a workout logged with no signal syncs once the app is back (7.58.0)
   checkForUpdate();
+  queueMicrotask(refreshProgram); // once at launch, after every view has registered its actions
 }
 export const hero = (icon, t, sub, act, done = false) => `<button class="hero ${done ? "done" : ""}" data-act="${act}"><span class="hero-icon">${I(icon)}</span><span class="hero-text"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="hero-arrow">${I("arrow")}</span></button>`;
 export const stepper = (name, value, min, max, step = 1, label = v => v) => `<div class="stepper" data-name="${name}" data-min="${min}" data-max="${max}" data-step="${step}"><button type="button" data-act="step" data-dir="-1" aria-label="Decrease">−</button><output>${esc(label(value))}</output><input type="hidden" name="${name}" value="${value}"><button type="button" data-act="step" data-dir="1" aria-label="Increase">+</button></div>`;

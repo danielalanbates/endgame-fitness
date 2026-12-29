@@ -12,6 +12,8 @@
 //  - Earned: two workouts in a row with every working set at the top of the rep range on the easier rung. The program climbs one rung back
 //    toward the move it built, never past it on its own.
 //  - The player can step up or down one rung any time from the workout card, past the built move too.
+//  - Missed on the easiest rung, or on a bodyweight move with no ladder, two workouts in a row: the move is set aside for eight weeks
+//    along with its harder rungs, and the next build gives its place to another lift for the same muscles (learning.mjs).
 //  - A rung is skipped when the gear is missing or it loads a marked injury. A loaded set (any added weight) is not judged: the weight is
 //    doing the progressing then.
 // Every rung is a catalog lift (smart-planner.mjs). The rungs that only exist here carry skill "ladder", so the generator never builds
@@ -26,7 +28,7 @@ export const LADDERS = [
   { id: "squat", label: "Squat", rungs: ["Box Squats", "Bodyweight Squats", "Box Pistol Squats", "Pistol Squats"] },
   { id: "lunge", label: "Split squat", rungs: ["Split Squats", "Reverse Lunges", "Bulgarian Split Squats"] },
   { id: "hang", label: "Hanging core", rungs: ["Hanging Knee Raises", "Toes-to-Bar"] },
-  { id: "hamstring", label: "Hamstring curl", rungs: ["Sliding Leg Curls", "Nordic Curls"] },
+  { id: "hamstring", label: "Hamstring curl", rungs: ["Hamstring Walkouts", "Sliding Leg Curls", "Nordic Curls"] },
   { id: "bridge", label: "Glute bridge", rungs: ["Glute Bridges", "Single-Leg Glute Bridges"] },
 ];
 export const LADDER_NAMES = [...new Set(LADDERS.flatMap(l => l.rungs))];
@@ -50,6 +52,8 @@ export function nextRung(name, dir, { root = null, ok = () => true } = {}) {
   for (let i = l.rungs.indexOf(name) + dir; i >= 0 && i < l.rungs.length; i += dir) if (ok(l.rungs[i])) return l.rungs[i];
   return null;
 }
+/** Every rung above `name` on the ladders that hold it. */
+export const harderRungs = name => [...new Set(LADDERS.filter(l => l.rungs.includes(name)).flatMap(l => l.rungs.slice(l.rungs.indexOf(name) + 1)))];
 /** True when `a` sits below `b` on a ladder they share. */
 export function isEasier(a, b) {
   const l = LADDERS.find(x => x.rungs.includes(a) && x.rungs.includes(b));
