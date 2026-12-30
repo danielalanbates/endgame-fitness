@@ -31,7 +31,8 @@ function live({ use, kg, days, body, settings = {}, eat = t => t, log = e => e, 
 const MAN = { sex: "male", age: 34, heightCm: 178 };
 
 test("own logging counts after the two-week baseline, and stays in use", () => {
-  const rows = live({ use: 2350, kg: 95, days: 70, body: MAN, settings: { pursue: "lose" } });
+  // Auto mode: the recommendation runs the baseline measure first (an explicit fat-loss pick skips it by choice).
+  const rows = live({ use: 2350, kg: 95, days: 70, body: MAN, settings: { pursue: "auto" } });
   assert.equal(rows[15].v.tdee.source === "formula", false, "the baseline measured what this person burns");
   assert.ok(rows.slice(15).every(r => r.v.tdee.source !== "formula"), "never drops back to the formula");
   assert.ok(Math.abs(rows.at(-1).v.tdee.kcal - 2350) < 200, `close to the truth: ${rows.at(-1).v.tdee.kcal}`);
@@ -53,10 +54,17 @@ test("reaching the goal weight holds it: water weight does not start another cut
 });
 
 test("a year holds at most 32 weeks of cutting", () => {
-  const rows = live({ use: 2700, kg: 110, days: 364, body: { sex: "female", age: 38, heightCm: 175 }, settings: { pursue: "lose", skipBaseline: true, dietBreaks: false } });
+  // Auto mode keeps the pacing stops (an explicit fat-loss pick cuts past them by choice; hard vetoes still apply).
+  const rows = live({ use: 2700, kg: 110, days: 364, body: { sex: "female", age: 38, heightCm: 175 }, settings: { pursue: "auto", skipBaseline: true, dietBreaks: false } });
   const weeks = rows.filter(r => r.kind === "lose").length / 7;
   assert.ok(weeks <= 32.2, `${weeks} weeks`);
   assert.ok(weeks > 20, `${weeks} weeks: still a real cut`);
+});
+
+test("an explicit pick keeps cutting past the pacing stops", () => {
+  const rows = live({ use: 2700, kg: 110, days: 364, body: { sex: "female", age: 38, heightCm: 175 }, settings: { pursue: "lose", skipBaseline: true, dietBreaks: false } });
+  const weeks = rows.filter(r => r.kind === "lose").length / 7;
+  assert.ok(weeks > 32, `${weeks} weeks: the pick, not the budget, decides`);
 });
 
 test("body fat read from photos is an estimate, never a measurement", () => {

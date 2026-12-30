@@ -201,13 +201,8 @@ test("a banned food keeps its + button and logs with a warning, never a block", 
 
 test("an explicit fat-loss pick beats the two-week baseline measure", () => {
   player();
-  // A fresh diary asked for fat loss: the engine starts with its baseline measure.
-  const d0 = stored(); d0.settings.pursue = "lose"; mem.set(KEY, JSON.stringify(d0));
-  ui.nutrition = null;
-  assert.equal(V.dietToday().block.kind, "baseline");
-  // Picking fat loss again — every path funnels through setPursue — skips the measure.
-  const d = stored(); actions.setPursue(d, "lose"); mem.set(KEY, JSON.stringify(d));
-  assert.equal(JSON.parse(mem.get(KEY)).settings.skipBaseline, true, "the explicit pick skips the measure");
+  const d = stored(); d.settings.pursue = "lose"; mem.set(KEY, JSON.stringify(d));
+  // A fresh diary asked for fat loss: the pick starts the cut at once, no measure first.
   ui.nutrition = null;
   assert.equal(V.dietToday().block.kind, "lose", "the pick, not the measure, decides");
 });
@@ -228,9 +223,9 @@ test("a vetoed fat-loss row names its blocker and opens the health check", () =>
 test("the Goal tab carries the same eating-goal picker", () => {
   player();
   const html = GV.goalsView();
-  assert.ok(html.includes("Eating goal"), "the section is on the Goal tab");
-  assert.ok(html.includes("Your nutrition goal"), "the goal card moved to the Goal tab too");
-  assert.ok(html.includes('data-act="nutGoalPick"'), "its rows pick through the same action");
+  assert.ok(html.includes("Your nutrition goal"), "the goal card is on the Goal tab");
+  assert.ok(!html.includes("Eating goal"), "no separate eating-goal section");
+  assert.ok(html.includes('data-act="nutGoalOpen"'), "the card's Change button opens the goal sheet");
 });
 
 test("search results come ten a page with a Next button", async () => {
