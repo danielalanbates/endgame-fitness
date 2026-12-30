@@ -64,13 +64,14 @@ test("the plan skips eaten meals and sizes the rest to what is left", () => {
 
 test("the goal card shows one goal: the block the food is set for", () => {
   player({ pursue: "auto" });
-  assert.match(text(V.nutritionView()), /Your nutrition goal/);
-  assert.match(text(V.nutritionView()), /Two weeks at maintenance first/);
-  assert.equal(text(V.nutritionView()).split("Your nutrition goal").length - 1, 1); assert.doesNotMatch(text(V.nutritionView()), /Your nutrition block/);
-  assert.doesNotMatch(text(V.nutritionView()), /App's pick: /);
+  assert.match(text(V.nutritionGoalCard()), /Your nutrition goal/);
+  assert.match(text(V.nutritionGoalCard()), /Two weeks at maintenance first/);
+  assert.equal(text(V.nutritionGoalCard()).split("Your nutrition goal").length - 1, 1); assert.doesNotMatch(text(V.nutritionGoalCard()), /Your nutrition block/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /App's pick: /);
+  assert.doesNotMatch(text(V.nutritionView()), /Your nutrition goal/, "the diary tab carries no goal card");
   player({ pursue: "lose" });
-  assert.match(text(V.nutritionView()), /fat loss/i);
-  assert.match(text(V.nutritionView()), /your choice/);
+  assert.match(text(V.nutritionGoalCard()), /fat loss/i);
+  assert.match(text(V.nutritionGoalCard()), /your choice/);
 });
 
 test("a fresh block that matches the pick shows no switch; one that disagrees offers it", () => {
@@ -82,9 +83,9 @@ test("a fresh block that matches the pick shows no switch; one that disagrees of
     ui.nutrition = null;
   };
   withBlock("gain"); // this profile's pick is a slow gain, so they agree
-  assert.doesNotMatch(text(V.nutritionView()), /Switch to/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /Switch to/);
   withBlock("maintain"); // holding weight while the app leans gain: offered as a switch
-  const html = text(V.nutritionView());
+  const html = text(V.nutritionGoalCard());
   assert.match(html, /Maintenance/);
   assert.match(html, /Switch to Lean gain/);
 });
@@ -108,7 +109,7 @@ test("picking a goal in the sheet saves it as the nutrition goal", () => {
   actions.nutGoalPick({ dataset: { v: "gain" } });
   const saved = JSON.parse(mem.get("endgamefitness.nutrition.v1.p1"));
   assert.equal(saved.settings.pursue, "gain");
-  assert.match(text(V.nutritionView()), /lean gain/i);
+  assert.match(text(V.nutritionGoalCard()), /lean gain/i);
 });
 
 test("the goal sheet lists every choice with a reason", () => {
@@ -123,9 +124,21 @@ test("How this was worked out says each thing once, and the health check is aske
   for (const pursue of ["auto", "lose", "gain", "maintain"]) {
     player({ pursue });
     const key = "endgamefitness.nutrition.v1.p1", doc = JSON.parse(mem.get(key)); delete doc.health; mem.set(key, JSON.stringify(doc)); ui.nutrition = null;
-    const html = V.nutritionView(), card = html.slice(html.indexOf("nut-goal"), html.indexOf("nut-today")), lines = [...card.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1]);
+    const card = V.nutritionGoalCard(), lines = [...card.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1]);
     assert.ok(lines.length >= 2, pursue); assert.equal(new Set(lines).size, lines.length, "no line twice: " + lines.join(" | "));
     assert.ok(card.split(/health (?:check|questions)/i).length - 1 <= 2, "one sentence and its button");
     assert.ok((card.match(/BMI/g) || []).length <= 1, "BMI once");
   }
+});
+
+test("an explicit fat-loss pick beats the yearly rest cap; auto does not", () => {
+  const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return dates.dayKey(d); };
+  const data = () => ({ plan: { block: { kind: "maintain", reason: "rest", start: ago(10), weeks: 4, key: "old" }, history: [{ kind: "lose", start: ago(220), end: ago(10), weeks: 30, key: "x" }] } });
+  const args = { rec: { kind: "lose" }, markers: {}, want: "fatLoss", meso: 4, into: 0, today, safety: {}, skipBaseline: true, key: "muscle|lose" };
+  const auto = data();
+  D.tickPlan(auto, args);
+  assert.equal(auto.plan.block.kind, "maintain", "auto respects the spent year and holds maintenance");
+  const picked = data();
+  D.tickPlan(picked, { ...args, explicit: true });
+  assert.equal(picked.plan.block.kind, "lose", "the explicit pick starts the cut anyway");
 });

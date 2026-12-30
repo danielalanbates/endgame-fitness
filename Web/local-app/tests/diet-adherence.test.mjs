@@ -117,7 +117,7 @@ test("the Nutrition tab shows the fat-loss end date, labeled as based on 100% ad
   const v = V.dietToday();
   assert.equal(v.block.kind, "lose");
   assert.ok(A.dailyDeficit(v) > 0, "a fat-loss week has a deficit");
-  const t = text(V.nutritionView());
+  const t = text(V.nutritionGoalCard());
   assert.match(t, /Ends \w{3}, \w{3} \d+, 20\d\d/);
   assert.match(t, /Based on 100% adherence/);
   assert.equal(stored().daily[today].goalKcal, Math.round(v.targets.kcal), "today's target is kept on the day");
@@ -134,7 +134,7 @@ test("a log over today's target says how many days it sets you back and the new 
   assert.ok(over > 0, "the second dinner goes over");
   assert.match(notice.textContent, new RegExp(`This will set you back ${A.daysText(days).replace(".", "\\.")}`));
   if (Math.round(days) >= 1) assert.match(notice.textContent, /to the new date of \w{3}, \w{3} \d+, 20\d\d\./);
-  const t = text(V.nutritionView());
+  const t = text(V.nutritionGoalCard());
   assert.match(t, /Today is [\d,]+ kcal over target, which sets you back/);
   assert.doesNotMatch(t, /Days over your calorie target have added/, "with only today over, the line is not said twice");
 });
@@ -153,24 +153,24 @@ test("no setbacks outside a deficit, or when the safety screen hides numbers", (
   cutter({ pursue: "maintain" });
   actions.nutLogSaved({ dataset: { i: "0" } }); actions.nutLogSaved({ dataset: { i: "0" } });
   assert.doesNotMatch(notice.textContent, /set you back/);
-  assert.doesNotMatch(text(V.nutritionView()), /100% adherence/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /100% adherence/);
   cutter({ health: { edHistory: true } });
   actions.nutLogSaved({ dataset: { i: "0" } }); actions.nutLogSaved({ dataset: { i: "0" } });
   assert.doesNotMatch(notice.textContent, /set you back/, "an eating-disorder history gets no setback messages");
-  assert.doesNotMatch(text(V.nutritionView()), /100% adherence/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /100% adherence/);
 });
 
 // ---- 8.18.0: a second date from the weigh-in trend ----
 test("with a goal weight, a new block says when the weigh-in trend will give a date", () => {
   cutter({ goalWeightKg: 90 });
-  const t = text(V.nutritionView());
+  const t = text(V.nutritionGoalCard());
   assert.match(t, /Based on 100% adherence/);
   assert.match(t, /From \w{3} \d+, your weigh-in trend will also give a date for 198 lb\./, "90 kg read in pounds");
 });
 
 test("no trend line without a goal weight, or when the safety screen hides numbers", () => {
   cutter();
-  assert.doesNotMatch(text(V.nutritionView()), /weigh-in trend/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /weigh-in trend/);
   cutter({ goalWeightKg: 90, health: { edHistory: true } });
-  assert.doesNotMatch(text(V.nutritionView()), /weigh-in trend/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /weigh-in trend/);
 });

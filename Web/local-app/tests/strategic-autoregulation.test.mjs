@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as CK from "../checkins.mjs";
+import * as CAL from "../calendar.mjs";
 import * as PG from "../program-generator.mjs";
 import { musclesOf } from "../smart-planner.mjs";
 import { readFileSync } from "node:fs";
@@ -214,4 +215,16 @@ test("tired and very tired check-ins strategically shorten and ease steady cardi
   assert.equal(trimList[0].targetSeconds, 30 * 60);
   assert.equal(trimList[0].effort, 5);
   assert.equal(trimRes.trimmedCardio, 1);
+});
+
+test("sets trimmed for low energy stop counting as owed: finishing the rest reads done", () => {
+  const sets = [makeSet(225, 5), makeSet(225, 5), makeSet(225, 5), makeSet(225, 5)];
+  const exs = [{ name: "Back Squats", baseName: "Back Squats", kind: "lift", mechanic: "compound", implement: "barbell", targetRir: 2, planned: true, sets0: 4, sets }];
+  CK.strategicAdjust(exs, { energy: 2, sleep: "5-6" }, { ownedFor, unit: "lb", flagsOf: PG.injuryFlags });
+  assert.equal(exs[0].sets.length, 3, "one set trimmed for low energy");
+  assert.equal(exs[0].sets0, 3, "the plan shrinks with the trim, so the set is not owed");
+  for (const s of exs[0].sets) s.completed = true;
+  const plan = CAL.planCounts(exs);
+  assert.equal(plan.done, plan.sets, "completing the remaining sets finishes the plan");
+  assert.equal(CAL.sessionStatus({ plan }), CAL.STATUS.done, "Home reads done, not finish-the-rest");
 });

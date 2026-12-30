@@ -177,12 +177,12 @@ const roomToCut = (plan, today) => { const w = deficitWeeks(plan, today); return
  * Move the stored plan to today. Mutates data.plan and returns true when it changed.
  * plan: { block: { kind, start, weeks, key }, history: [], committed }
  */
-export function tickPlan(data, { rec, markers, want, meso, into, today, safety, skipBaseline, key }) {
+export function tickPlan(data, { rec, markers, want, meso, into, today, safety, skipBaseline, key, explicit = false }) {
   const plan = (data.plan ||= {});
   plan.history ||= [];
   const start = (kind, extra = {}) => {
     let room = Infinity;
-    if (kind === "lose" || kind === "recomp") { room = roomToCut(plan, today); if (room < 4) return plan.block?.kind === "maintain" && plan.block.reason === "rest" ? rest() : start("maintain", { reason: "rest", weeks: PHASE.MAINTENANCE_MIN_WEEKS }); }
+    if (kind === "lose" || kind === "recomp") { room = roomToCut(plan, today); if (room < 4 && !explicit) return plan.block?.kind === "maintain" && plan.block.reason === "rest" ? rest() : start("maintain", { reason: "rest", weeks: PHASE.MAINTENANCE_MIN_WEEKS }); }
     if (plan.block) plan.history = [...plan.history, { ...plan.block, end: today }].slice(-40);
     const afterLoss = kind === "maintain" && plan.block && (plan.block.kind === "lose" || plan.block.kind === "recomp") ? Math.max(1, Math.round(diffDays(plan.block.start, today) / 7)) : 0;
     plan.block = { kind, start: today, weeks: kind === "habits" ? null : Math.min(room, blockWeeks(kind, meso, into, afterLoss)), key, ...extra };
@@ -262,7 +262,7 @@ export function runDiet(data, { body, training }, today) {
 
   const key = `${training.goalId || want}|${choice}${goalReached ? "|reached" : ""}`;
   if (goalReached) (data.plan ||= {}).reached = goalKg;
-  const changed = tickPlan(data, { rec, markers, want, meso, into, today, safety, skipBaseline: !!s.skipBaseline, key });
+  const changed = tickPlan(data, { rec, markers, want, meso, into, today, safety, skipBaseline: !!s.skipBaseline, key, explicit: choice !== "auto" });
   const block = data.plan.block;
 
   // This week's kind: time off and the deload-week diet break sit on top of the block.

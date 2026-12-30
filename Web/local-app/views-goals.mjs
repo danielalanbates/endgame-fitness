@@ -12,7 +12,7 @@ import * as PM from "./program-model.mjs";
 import * as PG from "./program-generator.mjs";
 import * as GL from "./goals.mjs";
 import { STYLES } from "./goal-plan.mjs";
-import { nutritionGoalSection } from "./views-nutrition.mjs";
+import { nutritionGoalSection, nutritionGoalCard } from "./views-nutrition.mjs";
 import { toDisplay } from "./tools.mjs";
 
 const title = t => `<h1 class="page-title">${esc(t)}</h1>`;
@@ -147,6 +147,7 @@ export function goalsView(top = "") {
   ${assessmentHtml(GL.assessGoal(goal.id, { level: goal.level, profile: t.profile, sessions: t.sessions, answers: PG.normalizeAnswers(t.programming || {}), goalTimeSecs: goal.goalTimeSecs || null }))}
 `
   : `${goal ? `<div class="row-end"><button class="btn" data-act="goalBrowseOff">Back to my goal</button></div>` : ""}${browseHtml(t, goal)}`}
+  ${nutritionGoalCard()}
   ${nutritionGoalSection()}
   <p class="caption">${esc(GL.GOAL_HONESTY)}</p></div>`;
 }

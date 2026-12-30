@@ -23,7 +23,7 @@ import * as RT from "./rest-timer.mjs";
 import * as RD from "./rest-day.mjs";
 import * as RH from "./rehab.mjs";
 import * as VRH from "./views-rehab.mjs";
-import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted } from "./sound.mjs";
+import { audioCtx, playTones, soundOn as soundIsOn, warnIfMuted, PR_FANFARE } from "./sound.mjs";
 import * as JOY from "./joy.mjs";
 import * as TV from "./views-tabata.mjs";
 import * as EF from "./effort.mjs"; // effort menu: one RPE drop-down per set, stored as reps in reserve (effort.mjs)
@@ -954,6 +954,7 @@ function finishSession(a) {
   const nextWhen = next?.opensAt ? `, after your rest day${next.restDays > 1 ? "s" : ""}, on ${new Date(next.opensAt).toLocaleDateString(undefined, { weekday: "long" })}` : "";
   res.records = records;
   openSheet("summary", { session, res, next: next && !partly ? `${next.label}${nextWhen}` : "", stand: partly || session.continues ? { ...stand, canFinish: ownIdx >= 0 } : null, credit: MC.isManual(session) ? credit : null });
+  if (records.length && soundIsOn(T().settings)) playTones(PR_FANFARE, T().settings); // a fanfare for every session with a PR, over the music, off when timer sounds are off
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */
