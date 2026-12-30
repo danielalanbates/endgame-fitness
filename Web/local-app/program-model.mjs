@@ -962,7 +962,8 @@ export function totalLoadOf(ex, weight) {
  *  (125 lb barbell RDL → 2×50 lb dumbbells turns 8–12 into 10–15). Returns the new range or null. */
 export function compensateReps(oldEx, newEx) {
   const ow = oldEx?.sets?.find(s => s.weight > 0)?.weight, nw = newEx?.sets?.find(s => s.weight > 0)?.weight;
-  const omin = oldEx?.targetRepMin, omax = oldEx?.targetRepMax;
+  // From the range before any compensation, not the already-bumped one: swapping back and forth must not ratchet the reps up.
+  const omin = oldEx?.repBase?.min ?? oldEx?.targetRepMin, omax = oldEx?.repBase?.max ?? oldEx?.targetRepMax;
   if (!ow || !nw || omin == null || omax == null || omax >= 30) return null;
   const ratio = totalLoadOf(newEx, nw) / totalLoadOf(oldEx, ow);
   if (!(ratio < 0.95)) return null;

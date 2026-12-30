@@ -36,3 +36,8 @@ test("scaling is capped so a huge drop never programs silly reps", () => {
   const tiny = { implement: "dumbbell", targetRepMin: 8, targetRepMax: 12, sets: [{ weight: 10 }] };
   assert.deepEqual(PM.compensateReps(bb, tiny), { repMin: 16, repMax: 24 });
 });
+
+test("a second swap works from the pre-compensation range, never compounding", () => {
+  const bumped = { implement: "dumbbell", targetRepMin: 10, targetRepMax: 15, repBase: { min: 8, max: 12 }, sets: [{ weight: 50 }] };
+  assert.deepEqual(PM.compensateReps(bumped, { implement: "dumbbell", targetRepMin: 10, targetRepMax: 15, sets: [{ weight: 40 }] }), { repMin: 10, repMax: 15 }, "from the 8-12 base, not the bumped 10-15");
+});
