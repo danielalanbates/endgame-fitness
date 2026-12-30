@@ -1050,3 +1050,7 @@ listed in README "Known limits and next paths".
 For architecture and migration details, read [`BATESAI_LOGIN.md`](BATESAI_LOGIN.md),
 [`Server/README.md`](../Server/README.md), and the website repo's
 `docs/ENDGAME_FITNESS_DEPLOYMENT.md`.
+
+## 8.51.0 (2026-12-30)
+
+Nutrition batch: time off to the Program bottom, phone amount-column fix, days start empty (Build only), per-meal Load replaces + Clear, snacks always planned with custom shares + per-meal macro goals, goal picks stick on every path (veto reasons route to the health check, picker also under the Goals tab), search at 10 results a page, no spotter cue for overhead pressing. Tests 1502 pass.
