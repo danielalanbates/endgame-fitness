@@ -180,7 +180,7 @@ export const GEAR_ITEMS = [
   ["pullupBar", "Pull-up bar / dip station", "🧗", "Machines & stations"], ["suspension", "Suspension trainer (TRX, rings)", "🪢", "Machines & stations"], ["sled", "Sled", "🛷", "Machines & stations"],
   ["bandHandle", "Resistance bands (with handles)", "➰", "Balls & small gear"], ["bandLoop", "Loop bands (pull-up assist)", "⭕", "Balls & small gear"], ["medicineBall", "Medicine ball", "🏐", "Balls & small gear"], ["slamBall", "Slam ball", "⚫", "Balls & small gear"],
   ["stabilityBall", "Stability ball", "🔵", "Balls & small gear"], ["abWheel", "Ab wheel", "🛞", "Balls & small gear"], ["plyoBox", "Plyo box / step", "📦", "Balls & small gear"],
-  ["gripTrainer", "Squeeze grips / grip trainer", "✊", "Balls & small gear"], ["foamRoller", "Foam roller", "🧻", "Balls & small gear"], ["jumpRope", "Jump rope", "🪢", "Balls & small gear"],
+  ["gripTrainer", "Squeeze grips / grip trainer", "✊", "Balls & small gear"], ["thighToner", "Thigh toner (Thighmaster-type)", "mobility", "Balls & small gear"], ["foamRoller", "Foam roller", "🧻", "Balls & small gear"], ["jumpRope", "Jump rope", "🪢", "Balls & small gear"],
   ["treadmill", "Treadmill", "🏃", "Cardio machines"], ["bike", "Exercise bike", "🚴", "Cardio machines"], ["rower", "Rowing machine", "🚣", "Cardio machines"],
   ["elliptical", "Elliptical", "🌀", "Cardio machines"], ["stairClimber", "Stair climber", "🪜", "Cardio machines"], ["skiErg", "Ski erg", "⛷️", "Cardio machines"], ["airBike", "Air / assault bike", "💨", "Cardio machines"],
   // Strongman implements (7.63.0): strongman.mjs swaps in a substitute for any event whose implement isn't ticked.
