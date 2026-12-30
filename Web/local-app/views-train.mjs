@@ -627,7 +627,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const rirChip = rirPart ? `<span class="chip hint chip-rir">${esc(rirPart)}</span>` : "";
   const rangeTxt = e.targetRepMin ? (e.targetRepMax && e.targetRepMax !== e.targetRepMin ? `${e.targetRepMin}\u2013${e.targetRepMax} reps` : `${e.targetRepMin} reps`) : "";
   const rangeChip = rangeTxt && EF.isRirExercise(e) ? `<span class="chip chip-range">${esc(rangeTxt)}</span>` : "";
-  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause</span>` : "";
+  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause ${TP.pausePosition(e.baseName || e.name)}</span>` : ""; // names the spot: a bare "Pause" reads as pausing at the top
   const speedChip = speedChipHtml(e);
   const limitChip = (e.fatigue || e.limiter) && !timed && !isWarm ? `<span class="chip hint chip-fatigue">${esc(FL.formatFatigueChip(e.fatigue, e.limiter))}</span>` : "";
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint chip-assist">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
