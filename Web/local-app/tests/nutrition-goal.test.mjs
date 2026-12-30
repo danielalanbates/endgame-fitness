@@ -142,3 +142,21 @@ test("an explicit fat-loss pick beats the yearly rest cap; auto does not", () =>
   D.tickPlan(picked, { ...args, explicit: true });
   assert.equal(picked.plan.block.kind, "lose", "the explicit pick starts the cut anyway");
 });
+
+test("a pick made days ago still restarts a resting block: the key already matches", () => {
+  const ago = n => { const d = new Date(); d.setDate(d.getDate() - n); return dates.dayKey(d); };
+  // The pick has been lose for a week, but the block is still maintenance: the key matches, so only
+  // the explicit-mismatch rule can restart the cut.
+  const data = () => ({ plan: { block: { kind: "maintain", reason: "rest", start: ago(10), weeks: 4, key: "muscle|lose" }, history: [{ kind: "lose", start: ago(220), end: ago(10), weeks: 30, key: "x" }] } });
+  const args = { rec: { kind: "lose" }, markers: {}, want: "fatLoss", meso: 4, into: 0, today, safety: {}, skipBaseline: true, key: "muscle|lose" };
+  const auto = data();
+  D.tickPlan(auto, args);
+  assert.equal(auto.plan.block.kind, "maintain", "auto with a matching key leaves the rest block alone");
+  const picked = data();
+  D.tickPlan(picked, { ...args, explicit: true });
+  assert.equal(picked.plan.block.kind, "lose", "the explicit pick restarts the cut the next day too");
+  assert.equal(picked.plan.history.length, 2, "the resting block is filed once into history, nothing more");
+  assert.equal(picked.plan.history.at(-1).kind, "maintain", "filed block is the rest that just ended");
+  const next = D.tickPlan(picked, { ...args, explicit: true, key: picked.plan.block.key });
+  assert.equal(next, false, "already cutting: nothing restarts");
+});

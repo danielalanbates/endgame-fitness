@@ -185,19 +185,25 @@ export function tickPlan(data, { rec, markers, want, meso, into, today, safety, 
     if (kind === "lose" || kind === "recomp") { room = roomToCut(plan, today); if (room < 4 && !explicit) return plan.block?.kind === "maintain" && plan.block.reason === "rest" ? rest() : start("maintain", { reason: "rest", weeks: PHASE.MAINTENANCE_MIN_WEEKS }); }
     if (plan.block) plan.history = [...plan.history, { ...plan.block, end: today }].slice(-40);
     const afterLoss = kind === "maintain" && plan.block && (plan.block.kind === "lose" || plan.block.kind === "recomp") ? Math.max(1, Math.round(diffDays(plan.block.start, today) / 7)) : 0;
-    plan.block = { kind, start: today, weeks: kind === "habits" ? null : Math.min(room, blockWeeks(kind, meso, into, afterLoss)), key, ...extra };
+    // An explicit pick runs the full block: capping weeks by a spent yearly room would end it the same day.
+    plan.block = { kind, start: today, weeks: kind === "habits" ? null : Math.max(1, explicit ? blockWeeks(kind, meso, into, afterLoss) : Math.min(room, blockWeeks(kind, meso, into, afterLoss))), key, ...extra };
     return true;
   };
   // Still too soon for another cut: the maintenance block simply runs on.
   const rest = () => { const more = plan.block.key !== key || diffDays(plan.block.start, today) >= plan.block.weeks * 7; plan.block.key = key; if (diffDays(plan.block.start, today) >= plan.block.weeks * 7) plan.block.weeks += PHASE.MAINTENANCE_MIN_WEEKS; return more; };
   const logged = Object.values(data.log || {}).filter(x => x?.length).length;
-  if (!plan.block) return start(rec.kind === "habits" ? "habits" : skipBaseline || logged >= 14 || rec.kind === "maintain" ? rec.kind : "baseline");
+  if (!plan.block) return start(rec.kind === "habits" ? "habits" : skipBaseline || explicit || logged >= 14 || rec.kind === "maintain" ? rec.kind : "baseline");
   const block = plan.block;
   const deficit = block.kind === "lose" || block.kind === "recomp";
-  if (deficit && diffDays(block.start, today) >= 7 && roomToCut(plan, today) < 0) return start("maintain", { reason: "rest" });
+  // An explicit pick keeps cutting past the yearly pacing stops too (hard vetoes above still apply): the pick,
+  // not the budget, decides. Auto mode keeps the stops.
+  if (deficit && diffDays(block.start, today) >= 7 && roomToCut(plan, today) < 0 && !explicit) return start("maintain", { reason: "rest" });
   if (deficit && safety?.allow?.deficit === false) return start("maintain", { reason: "safety" });
   if (block.kind === "gain" && safety?.allow?.surplus === false) return start("maintain", { reason: "safety" });
   if (block.kind === "baseline" && (skipBaseline || diffDays(block.start, today) >= 14)) return start(rec.kind);
+  // An explicit pick that disagrees with the running block restarts it at once: the key already matches when the
+  // pick was made on an earlier day, so the key change below would never fire and maintenance would extend forever.
+  if (explicit && rec.kind !== block.kind) return start(rec.kind);
   if (block.key !== key) { // the goal or the user's choice changed: a new block, except that the baseline runs out first
     if (block.kind === "baseline" && rec.kind !== "habits") { block.key = key; return true; }
     if (rec.kind === block.kind) { block.key = key; return true; }

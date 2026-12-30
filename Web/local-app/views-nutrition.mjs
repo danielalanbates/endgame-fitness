@@ -571,11 +571,6 @@ export function nutritionGoalCard() {
   return goalCard(d, v);
 }
 /** The eating goal where training goals live too: the Goal tab carries the same picker as the Nutrition sheet. */
-export function nutritionGoalSection() {
-  const v = dietToday();
-  if (isEdSafe(v)) return "";
-  return `<section class="card"><h3>Eating goal</h3><p class="caption">Separate from your training goal: you can train for strength while eating to cut, or any mix.</p>${nutritionGoalRows()}</section>`;
-}
 function nutGoalSheet() {
   const v = dietToday();
   if (isEdSafe(v)) {
@@ -1185,7 +1180,9 @@ Object.assign(actions, {
   /** One path for every "eat toward this" choice: the pick wins over the two-week baseline measure and over hand-typed maintenance targets. */
   setPursue(d, v) {
     d.settings.pursue = v;
-    if ((v === "lose" || v === "gain" || v === "recomp") && dietToday()?.block?.kind === "baseline" && !d.settings.skipBaseline) d.settings.skipBaseline = true;
+    // An explicit fat-loss, gain or recomp pick skips the baseline measure outright: the engine restarts
+    // the block for the pick at once (diet.mjs), so the flag only records that the measure was waived by choice.
+    if (v === "lose" || v === "gain" || v === "recomp") d.settings.skipBaseline = true;
     if (v !== "auto" && d.settings.targetMode === "manual" && !d.settings.manualClinician) d.settings.targetMode = "auto";
     ui.nutritionPlan = [];
   },
