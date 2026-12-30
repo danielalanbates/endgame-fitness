@@ -1054,3 +1054,7 @@ For architecture and migration details, read [`BATESAI_LOGIN.md`](BATESAI_LOGIN.
 ## 8.51.0 (2026-12-30)
 
 Nutrition batch: time off to the Program bottom, phone amount-column fix, days start empty (Build only), per-meal Load replaces + Clear, snacks always planned with custom shares + per-meal macro goals, goal picks stick on every path (veto reasons route to the health check, picker also under the Goals tab), search at 10 results a page, no spotter cue for overhead pressing. Tests 1502 pass.
+
+## 8.51.2 (2026-12-30)
+
+Equipment lists bar weights (15/35/45 lb); the floor is the lightest owned bar; barbell loads under it fall back to dumbbells with the bar named. Tests 1514 pass.
