@@ -362,7 +362,6 @@ export function programView(title) {
   ${stoppedNames.length && !bannerOff(t, "painStop", stoppedNames.join("|")) ? `<section class="card banner"><div><b>Pain: ${stoppedNames.length} lift${stoppedNames.length > 1 ? "s" : ""} flagged to stop</b><small>${esc(stoppedNames.join(", "))}. Rebuild to swap ${stoppedNames.length > 1 ? "them" : "it"} out.</small></div><div class="row-end"><button class="btn primary" data-act="pfEdit">Build Your Program</button>${bannerDismiss("painStop", stoppedNames.join("|"))}</div></section>` : ""}
   ${fatigue.length && !bannerOff(t, "fatigue", fatigueSaid) ? `<section class="card banner"><div><b>Time for a lighter week?</b><small>${esc(fatigue.slice(0, 3).join(", "))} ${fatigue.length === 1 ? "is" : "are"} showing fatigue.</small></div><div class="row-end"><button class="btn sm primary" data-act="skipToDeload">Take Deload Week Now</button>${bannerDismiss("fatigue", fatigueSaid, "Not now", "btn sm")}</div></section>` : ""}
   ${t.deloadOffer && !t.deloadOffer.dismissed && !pos?.deload && a.peakDate ? `<section class="card banner"><div><b>Deload due — peak date holds the plan</b><small>${esc(CK.deloadWhy(t.deloadOffer.reason))}, so a deload week is due, but training through toward ${esc(a.peakDate)} keeps the peak. Your call either way.</small></div><div class="row-end"><button class="btn sm primary" data-act="deloadAnyway">Take Deload Anyway</button><button class="btn sm" data-act="keepPeakPlan">Stick to Peak Plan</button></div></section>` : ""}
-  ${timeOffSection(t)}
   ${PM.coachFlags(t, program).map(f => bannerOff(t, coachKey(f), f.text) ? "" : f.kind === "pain"
     ? `<section class="card banner"><div><b>${I("bandage")} Go easy on this one</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="painPlan" data-area="${esc(f.areas?.[0] || "")}">Open your pain plan</button>${bannerDismiss(coachKey(f), f.text)}</div></section>`
     : `<section class="card banner"><div><b>${I("target")} Tighten up your form</b><small>${esc(f.text)}</small></div><div class="row-end"><button class="btn primary" data-act="howToLift" data-name="${esc(f.lift || "")}">See the how-to</button>${bannerDismiss(coachKey(f), f.text)}</div></section>`).join("")}
@@ -374,7 +373,8 @@ export function programView(title) {
   <div class="prog-days-grid">${program.days.map((d, di) => (d.session ? "" : dayCard(t, program, di, week, d.weekday === todayName, pos))).join("")}</div>
   <p class="caption not-a-pro">${NOT_A_PRO} <a href="./terms.html">Terms</a></p>
   <section class="card prog-facts"><details><summary>Program details</summary><dl class="why">${PM.explainProgram(program).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-  ${program.audit?.deficiencies?.length ? `<h4>Not covered this week</h4><p class="caption">More days, time or equipment closes these.</p><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details></section></div>`;
+  ${program.audit?.deficiencies?.length ? `<h4>Not covered this week</h4><p class="caption">More days, time or equipment closes these.</p><ul class="caption">${program.audit.deficiencies.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details></section>
+  ${timeOffSection(t)}</div>`;
 }
 
 

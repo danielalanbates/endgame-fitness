@@ -33,7 +33,7 @@ import { landingPage, initLanding, landingPlan, clearLandingPlan, PLACEHOLDER } 
 import { initKeys, holdPaint, keepPlace, typedFields, restoreTyped } from "./keys.mjs";
 import { pendingInvite, clearInvite } from "./share.mjs";
 import { coachView } from "./views-coach.mjs";
-import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, maybeSubscriptionFill, dietCountdown } from "./views-nutrition.mjs";
+import { syncFood, nutritionView, nutritionSettingsCard, nutritionSheets, wearablesSettingsCard, weightCard, weeklyCheckinCard, fuelCard, waterCard, checkinCard, nutSheets, dietCountdown } from "./views-nutrition.mjs";
 import { goalsView, goalLevelsSection } from "./views-goals.mjs";
 import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
@@ -580,7 +580,6 @@ function route() {
   if (ui.stage === "app" && PM.keepAge(T())) saveSoon(); // a year on, a year older
   render();
   if (ui.stage === "app" && !ui.goalChecked) { ui.goalChecked = true; goalProgressCheck(); } // once per launch: level-up earned? new mesocycle to step up into?
-  if (ui.stage === "app") maybeSubscriptionFill(); // subscribed meal plan fills each untouched day at sign-in
 }
 export function selectPlayer(id) {
   store.currentPlayerId = id;

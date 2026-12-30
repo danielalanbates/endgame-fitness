@@ -19,7 +19,10 @@ function player() {
   store.currentPlayerId = p?.id || p;
   const t = T(); G().onboarded = true;
   t.profile = { sex: "male", age: 35, weight: 190 };
-  PM.buildFromAnswers(t, PG.normalizeAnswers({ ...PG.defaultAnswers(), priorities: ["muscle"], equipment: "Full Gym", daysPerWeek: 4, trainingYears: 3, age: 35, sex: "male" }), Date.now());
+  // Whatever weekday the suite runs on, today is a training day: the finish flow is what is tested, not the schedule.
+  const dayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  const daysPerWeek = [2, 3, 4, 5, 6, 7].find(n => PG.SPREAD[n].includes(dayName)) ?? 7;
+  PM.buildFromAnswers(t, PG.normalizeAnswers({ ...PG.defaultAnswers(), priorities: ["muscle"], equipment: "Full Gym", daysPerWeek, trainingYears: 3, age: 35, sex: "male" }), Date.now());
   ui.sheet = null;
   return t;
 }

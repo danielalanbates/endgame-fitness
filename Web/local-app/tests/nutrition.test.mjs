@@ -21,7 +21,7 @@ test("hard rules block at the single gate, with Portion Daily exceptions", () =>
 test("planner never plans a blocked food and log totals add up", () => {
   const targets = TARGETS.maintain;
   const plan = N.planDay(targets, { presetIds: ["vegetarian"], mealsPerDay: 3 });
-  assert.equal(new Set(plan.map(m => m.meal)).size, 3);
+  assert.equal(new Set(plan.map(m => m.meal)).size, 4, "three meals plus the planned snack");
   assert.ok(plan.every(m => N.checkFood(m.name, { presetIds: ["vegetarian"] }).ok));
   const entries = plan.map(m => ({ kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber }));
   assert.equal(N.dayTotals(entries).kcal, plan.reduce((a, m) => a + m.kcal, 0));
@@ -311,13 +311,14 @@ test("water defaults to ounces; each macro has its own color", async () => {
   }
 });
 
-test("meal-plan subscription fills untouched days at sign-in", () => {
-  assert.equal(N.defaultNutritionSettings().planSubscribe, false, "opt in, never default");
+test("the day starts empty: no auto-suggest, no auto-fill, only Build creates a plan", () => {
+  assert.equal(N.defaultNutritionSettings().planSubscribe, undefined, "no subscription setting anymore");
+  assert.equal(N.defaultNutritionSettings().preplan, undefined, "no suggest-every-day setting anymore");
   const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
-  assert.match(src, /data-nut-setting="planSubscribe"/, "subscribe toggle auto-saves");
-  assert.match(src, /export function maybeSubscriptionFill/, "fill runs from the login path");
-  assert.match(src, /\(d\.log\[tk\] \|\| \[\]\)\.length\) return false/, "a started day is never overwritten");
+  assert.doesNotMatch(src, /data-nut-setting="planSubscribe"/, "no subscribe toggle");
+  assert.doesNotMatch(src, /data-nut-setting="preplan"/, "no suggest toggle");
+  assert.doesNotMatch(src, /maybeSubscriptionFill/, "no auto-fill");
   const app = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
-  assert.match(app, /maybeSubscriptionFill\(\); \/\/ subscribed meal plan fills each untouched day at sign-in/, "route() fills on sign-in");
+  assert.doesNotMatch(app, /maybeSubscriptionFill/, "sign-in fills nothing");
 });
 

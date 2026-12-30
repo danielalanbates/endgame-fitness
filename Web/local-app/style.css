@@ -382,6 +382,7 @@ svg.blob { display: block; margin: 8px auto; max-width: 100%; height: auto; }
 
 /* Program section (views-programming.mjs) */
 .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .row3 .field { margin: 0; } .row3 input { min-width: 0; }
+.row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .row4 .field { margin: 0; } .row4 input { min-width: 0; }
 .prog-head h2 { margin: 0; } .prio { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .prog-lifts li { align-items: center; gap: 8px; } .prog-lifts li > span { flex: 1; min-width: 0; } .prog-lifts small { display: block; }
 .card.day.is-today, :root[data-theme="light"] .card.day.is-today { border-color: var(--amber); }
@@ -1246,9 +1247,17 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-search select { width: auto; margin: 0; }
 @container nutmain (max-width: 600px) {
   .nut-table col.c-amt { width: 0; }
+  .nut-table.meals col.c-amt { width: auto; }
   .nut-table col.c-n { width: 42px; }
   .nut-table col.c-act { width: 32px; }
   .nut-table .amt { padding: 0; font-size: 0; }
+  /* A logged row on a phone: the food and its numbers stay up top; the amount editor takes its own line, one line. */
+  .nut-table.meals tbody tr:has(td.food) { display: flex; flex-wrap: wrap; align-items: center; }
+  .nut-table.meals tbody tr:has(td.food) > td.food { flex: 1 1 0; min-width: 0; }
+  .nut-table.meals tbody tr:has(td.food) > td.n { flex: 0 0 42px; }
+  .nut-table.meals tbody tr:has(td.food) > td.act { flex: 0 0 32px; margin-left: auto; }
+  .nut-table.meals tbody tr:has(td.food) > td.amt { flex: 1 1 100%; order: 9; padding: 2px 0 4px 8px; font-size: .84rem; }
+  .nut-table.meals td.amt .nut-row-qty input[type="number"] { width: 54px; flex: none; }
   .nut-table thead .w { display: none; }
   .nut-table thead .s { display: inline; }
   .nut-table thead th { letter-spacing: 0; }
@@ -1743,7 +1752,11 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .nut-ds-badge.ds-foundation { color: var(--ice-text); border-color: color-mix(in srgb, var(--ice) 40%, var(--line)); background: color-mix(in srgb, var(--ice) 10%, var(--panel-2)); }
 .nut-row-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
 .nut-row-qty input[type="number"] { width: 62px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
-.nut-row-qty select { width: auto; min-width: 84px; max-width: 170px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .82rem; }
+.nut-row-qty select { width: auto; min-width: 0; max-width: 170px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .82rem; }
+/* Logged rows carry their own editor in the amount column: it needs a real column, not the collapsed phone one. */
+.nut-table.meals col.c-amt { width: 200px; }
+.nut-table.meals td.amt .nut-row-qty { margin-top: 0; flex-wrap: nowrap; }
+.nut-table.meals td.amt .nut-row-qty select { flex: 1 1 auto; }
 .nut-g-eq { color: var(--muted); font-size: .74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nut-row-qty .nut-row-ban { margin-left: auto; min-height: 32px; padding: 0 6px; }
 @container nutmain (max-width: 600px) {

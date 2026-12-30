@@ -75,7 +75,7 @@ test("the staples agree with the simplified database where they overlap, and pla
   assert.ok(shared > 10, `enough overlap to pin the values: ${shared}`);
   for (const f of STAPLES) assert.ok(Math.abs(f.protein * 4 + f.carbs * 4 + f.fat * 9 - f.kcal) < f.kcal * 0.35 + 15, `${f.name}: macros and calories agree`);
   const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
-  assert.equal(src.split("role: m.role, foodId: m.foodId").length - 1, 3, "one food, the whole day and the automatic fill");
+  assert.equal(src.split("role: m.role, foodId: m.foodId").length - 1, 2, "one food and the whole day log the same shape (no automatic fill)");
 });
 
 test("an allergy or diet covers foods and dishes whose name does not say it", () => {

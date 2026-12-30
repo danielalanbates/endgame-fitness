@@ -217,11 +217,14 @@ test("days before the diary began are hollow dots: never misses, never over targ
   assert.equal(count(older, "miss"), 1, "only the partial day since logging began counts");
 });
 
-test("the meal-plan toggles say preview versus automatic logging", () => {
+test("nothing is planned or logged until the player presses Build", () => {
   player({});
+  const src = readFileSync(new URL("../views-nutrition.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /data-nut-setting="planSubscribe"/, "no subscribe toggle");
+  assert.doesNotMatch(src, /data-nut-setting="preplan"/, "no suggest toggle");
+  assert.doesNotMatch(src, /maybeSubscriptionFill/, "no automatic fill");
   const t = text(V.nutritionSheets({ name: "nutSettings", g: "meals" }));
-  assert.match(t, /Suggest meals each day/);
-  assert.match(t, /Log them for me each morning/);
+  assert.match(t, /Nothing is planned until you press Build today's plan/, "the meals card says the day starts empty");
 });
 
 // runDiet monitor fixtures (same shape as tests/diet.test.mjs).
