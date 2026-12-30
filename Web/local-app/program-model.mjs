@@ -32,7 +32,7 @@ export const PROGRAM_NAME = "My Program";
  *  prescribed again the next time it is opened (views-train.mjs applyDay). */
 export const RX_VERSION = 2;
 /** Bump when the program model changes in a way every saved program must be rebuilt for. */
-export const MODEL_VERSION = 36; // 36: every hypertrophy week keeps one direct trap slot, focus isolation fills before other isolation. 35: shrugs and reverse curls join the catalog, handle and loop bands split, focus muscles train first, mini-sets match the rows. 34: an easier hamstring rung (Hamstring Walkouts) joins the catalog and its injury lists. 33: a followed goal trains by its own mix, muscle days pick full-range lifts, sets per lift are capped by level. 32: Veteran replaces Expert (6–9 and 10+ years), competitor goals imply 10 years. 31: stair calf raises lead the calf slot and calves rest 90 seconds. 30: removed goals (pctOff) ride in answers so the X can take a category out entirely; the 30-rep ceiling binds every set when the rack tops out. 28: percentage-based priority customization (priorityPercents) drives continuous volume bias, session split, joint-care threshold, Zone 2 quotas, candidate fit and mid-mesocycle live reprogramming; strict owned-weight snapping on ramp-up sets, trims and autoregulated loads. 27: ladder rungs (wall push-ups, knee push-ups, feet-elevated pike and freestanding handstand push-ups, pull-up negatives, box pistols) join the catalog for stepping only (ladders.mjs), so the saved injury-flag table grows; the training built is the same. 26: sessions of 30 minutes or less are built as paired sets with a shared warm-up, every lift at two sets or more; a lift left out for time no longer counts against the week's joint limits; lifts carry what they were picked over and days carry what was left out for time. 25: one day has a ceiling of sets, of sets for one muscle and of lifts, one lift has a ceiling of sets in every week, and the main session never passes two hours; under 18 is its own tier (loaded lifts at 6 reps or more, 8 under 16, two reps in reserve, all-out builds as fill-my-time); no add-on blocks in lifting sessions under half an hour; lone sets are built back to two or folded into another lift; joint-safe building falls back to the gentlest allowed lift; a held sore rib routes around what loads it (program-generator.mjs dayLimits/capDays/consolidate/ageTier/injuryFlags); 24: weekly minimums come first — when a week still leaves a muscle a set short, the day's unused minutes go to it, then lifts above their own minimum, low-ranked add-ons and spare accessories make room; Minimum and Light keep every group's own floor; the audit counts core drills as core work (program-generator.mjs fitVolume/reclaim/generateCore); 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
+export const MODEL_VERSION = 37; // 37: bars are inventoried and a barbell load under the lightest bar falls back to dumbbells. 36: every hypertrophy week keeps one direct trap slot, focus isolation fills before other isolation. 35: shrugs and reverse curls join the catalog, handle and loop bands split, focus muscles train first, mini-sets match the rows. 34: an easier hamstring rung (Hamstring Walkouts) joins the catalog and its injury lists. 33: a followed goal trains by its own mix, muscle days pick full-range lifts, sets per lift are capped by level. 32: Veteran replaces Expert (6–9 and 10+ years), competitor goals imply 10 years. 31: stair calf raises lead the calf slot and calves rest 90 seconds. 30: removed goals (pctOff) ride in answers so the X can take a category out entirely; the 30-rep ceiling binds every set when the rack tops out. 28: percentage-based priority customization (priorityPercents) drives continuous volume bias, session split, joint-care threshold, Zone 2 quotas, candidate fit and mid-mesocycle live reprogramming; strict owned-weight snapping on ramp-up sets, trims and autoregulated loads. 27: ladder rungs (wall push-ups, knee push-ups, feet-elevated pike and freestanding handstand push-ups, pull-up negatives, box pistols) join the catalog for stepping only (ladders.mjs), so the saved injury-flag table grows; the training built is the same. 26: sessions of 30 minutes or less are built as paired sets with a shared warm-up, every lift at two sets or more; a lift left out for time no longer counts against the week's joint limits; lifts carry what they were picked over and days carry what was left out for time. 25: one day has a ceiling of sets, of sets for one muscle and of lifts, one lift has a ceiling of sets in every week, and the main session never passes two hours; under 18 is its own tier (loaded lifts at 6 reps or more, 8 under 16, two reps in reserve, all-out builds as fill-my-time); no add-on blocks in lifting sessions under half an hour; lone sets are built back to two or folded into another lift; joint-safe building falls back to the gentlest allowed lift; a held sore rib routes around what loads it (program-generator.mjs dayLimits/capDays/consolidate/ageTier/injuryFlags); 24: weekly minimums come first — when a week still leaves a muscle a set short, the day's unused minutes go to it, then lifts above their own minimum, low-ranked add-ons and spare accessories make room; Minimum and Light keep every group's own floor; the audit counts core drills as core work (program-generator.mjs fitVolume/reclaim/generateCore); 23: gear needs a real bench, rack, landmine or bar; Max time and All-out fill the session; days-on/off weekly limits; tidyDays (order, repeats, warm-ups that match) (8.0.0); 22: staged rehab plans (rehab.mjs screens + wiring), ankle injury area, skill drills carry exactly LADDER areas (program-generator.mjs, smart-planner.mjs); 21: every ranked goal shapes the program — all priorities propose week templates, rank 4+ earns finisher/power blocks and joint care, coverage flags span the whole ranking (program-generator.mjs); 20: rehab drills open lifting days while an injury is active; 19: headache/abdomen/chest pain steer the program; 18: tracked goals — custom programs can measure a goal without ceding priorities (program-generator.mjs, views-goals.mjs). — body parts train ~1.5x volume, explosive/lactate focuses bend the strength-day mix (program-generator.mjs). // 4: weekly joint repeat limits (joints.mjs); 5: extra sessions by priority, session length from the work, daily time limit; 6: bodyweight skill drills never get a load, skill reps read correctly ("5 each leg") ; 7: the goal drives the training (goal-plan.mjs), overrides and limits banners, CrossFit Olympic lifts, metcons and skills — saved generated programs rebuild from their answers, mesocycle week kept; 8: every cardio block names ONE purposefully chosen activity with its reason (cardio-modality.mjs), never a "pick any" list; 9: "Band-Assisted Pull-ups" is written with its hyphen, not "Band -Assisted"; 10: a hurt elbow keeps out every press, row, pull-up, curl and triceps move (injuryFlags in program-generator.mjs), not seven named lifts; 11: mobility moves that close a training day (cooldowns) are one set, "1x10" not "2x10" (smart-planner.mjs drills); 12: strongman goals train real events with equipment substitutes (strongman.mjs), and answers carry the goal-or-custom priority mode; 13: bands are used last — weekly joint limits and already-used-today no longer promote band work over an available free-weight option (smart-planner.mjs ranked); 14: warm-ups adapt to age, injury history and pain stops — more drills and a longer raise with age and when anything is hurt, pain-stop areas ruled out of drills, fewer reps per drill at 55+ (smart-planner.mjs strengthWarmup/warmDrillItems); 15: injured days backfill the allotted time — extra sets on the surviving lifts and a joint-safe conditioner (smart-planner.mjs strengthItems/build); 16: training intensity — maxTime fills the session with raised set caps and an extra move, allOut adds MRV volume targets and a harder RIR wave (program-generator.mjs, smart-planner.mjs makeCtx). BUMP THIS whenever generated programs change (tests/model-version.test.mjs fails until you do)
 const DAY = 864e5;
 const addDays = (ms, n) => { const d = new Date(ms); d.setDate(d.getDate() + n); return d.getTime(); }; // calendar days: a clock change is not 24 hours
 
@@ -840,12 +840,19 @@ function ownedStep(rx, prev, wanted, implement, answers, ex) {
   const more = Math.min(reps + 1, Math.max(reps, repCeiling(ex)));
   rx.sets = rx.sets.map(s => ({ ...s, reps: more })); rx.note = `Same weight, aim for ${more} reps.`;
 }
+/** The lightest bar the player owns, in pounds: the floor no barbell prescription goes under. */
+export function lightestBarLb(answers) {
+  const u = answers?.weightsUnit === "kg" ? "kg" : "lb", toLb = u === "kg" ? 2.20462 : 1;
+  const list = (answers?.barbells?.length ? answers.barbells : PG.defaultBars(u, answers?.equipment)).map(Number).filter(x => x > 0);
+  return Math.min(...list.map(x => x * toLb));
+}
 /** A barbell cannot weigh less than the bar. Close to it: use the empty bar. Well under it: say so, since a lighter bar or dumbbells are the answer. */
-function barFloor(rx, unit) {
-  const bar = barLb(unit), top = Math.max(0, ...rx.sets.map(s => s.weight || 0));
+function barFloor(rx, unit, bar = barLb(unit)) {
+  const top = Math.max(0, ...rx.sets.map(s => s.weight || 0));
   if (!(top > 0) || rx.sets.every(s => !(s.weight > 0) || s.weight >= bar - 0.01)) return;
-  if (top >= bar * 0.75) { rx.sets = rx.sets.map(s => ({ ...s, weight: s.weight > 0 ? Math.max(bar, s.weight) : s.weight })); if (top < bar) rx.note = "Start with the empty bar."; }
-  else rx.note = "Lighter than an empty bar: use a light bar or dumbbells.";
+  const barName = unit === "kg" ? `${Math.round(bar / 2.20462)} kg bar` : `${Math.round(bar)} lb bar`;
+  if (top >= bar * 0.75) { rx.sets = rx.sets.map(s => ({ ...s, weight: s.weight > 0 ? Math.max(bar, s.weight) : s.weight })); if (top < bar) rx.note = `Start with the empty ${barName}.`; }
+  else rx.note = `Lighter than your ${barName}: use a lighter bar or dumbbells.`;
 }
 /**
  * A typed age is right for a year at most. `profile.ageAsOf` remembers which age was given and when; each full year after that adds one.
@@ -888,24 +895,47 @@ export function prescribeSets(ex, program, pos, opts = {}) {
     note: rx.sets.some(s => s.weight > 0) ? `Lighter on purpose: ${Math.round(ease.share * 100)}% while your ${ease.area.toLowerCase()} gets used to it.` : `Stop well short of failure while your ${ease.area.toLowerCase()} gets used to it.` };
 }
 function prescribeFull(ex, program, pos, opts = {}) {
-  const imp = ex.implement || implementOf(ex.baseName || ex.name, program), raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: imp });
-  // Week-to-week regulation from this lift's last session (micro-cycle.mjs); snap and heaviest-weight cap run right after
-  // so `heaviestIsTooLight` sees the unsnapped wanted load and prescribes slow-lowering + extra reps when the rack tops out.
-  const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";
-  const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
-    unit: opts.unit || "lb", equipment: imp || "barbell" });
-  if (raw.wave) ex.wave = raw.wave; else delete ex.wave; // saved with the workout, so the next wave builds on this training max (smart-coach.mjs)
-  if (ex.wave && rx.sets.length < ex.wave.reps.length) ex.wave = { ...ex.wave, reps: ex.wave.reps.slice(0, rx.sets.length) }; // sets taken off for pain are not missed sets
-  if (imp && ownedList(imp, program?.answers)?.length) {
-    const wanted = Math.max(0, ...rx.sets.map(s => s.weight || 0)), prev = MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
-    rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, imp, program.answers, opts.unit) }));
-    if (!heaviestIsTooLight(rx, wanted, imp, program.answers, ex, opts.unit)) ownedStep(rx, prev, wanted, imp, program.answers, ex);
-  }
-  else if (imp === "dumbbell" && Math.max(0, ...rx.sets.map(s => s.weight || 0)) > 50) {
-    const top = Math.max(...rx.sets.map(s => s.weight || 0)), shown = opts.unit === "kg" ? `${Math.round(top / 2.20462)} kg` : `${Math.round(top)} lb`;
-    rx.note = `${rx.note || ""} No ${shown} dumbbells? Tick the ones you have under Equipment and the weights will match them.`.trim();
-  }
-  if (imp === "barbell" && !/landmine/i.test(ex.baseName || ex.name)) barFloor(rx, opts.unit || "lb");
+  const imp = ex.implement || implementOf(ex.baseName || ex.name, program);
+  const build = impl => {
+    const raw = prescribeSetsRaw(ex, program, pos, { ...opts, implement: impl });
+    // Week-to-week regulation from this lift's last session (micro-cycle.mjs); snap and heaviest-weight cap run right after
+    // so `heaviestIsTooLight` sees the unsnapped wanted load and prescribes slow-lowering + extra reps when the rack tops out.
+    const pain = opts.pain?.[PR.painKey(ex.baseName || ex.name)]?.level ?? "clear";
+    const rx = MC.regulate(raw, ex, { last: MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now()), pain, deload: !!pos?.deload,
+      unit: opts.unit || "lb", equipment: impl || "barbell" });
+    if (raw.wave) ex.wave = raw.wave; else delete ex.wave; // saved with the workout, so the next wave builds on this training max (smart-coach.mjs)
+    if (ex.wave && rx.sets.length < ex.wave.reps.length) ex.wave = { ...ex.wave, reps: ex.wave.reps.slice(0, rx.sets.length) }; // sets taken off for pain are not missed sets
+    if (impl && ownedList(impl, program?.answers)?.length) {
+      const wanted = Math.max(0, ...rx.sets.map(s => s.weight || 0)), prev = MC.lastExposure(opts.sessions, ex, opts.now ?? Date.now());
+      rx.sets = rx.sets.map(s => ({ ...s, weight: snapToOwned(s.weight, impl, program.answers, opts.unit) }));
+      if (!heaviestIsTooLight(rx, wanted, impl, program.answers, ex, opts.unit)) ownedStep(rx, prev, wanted, impl, program.answers, ex);
+    }
+    else if (impl === "dumbbell" && Math.max(0, ...rx.sets.map(s => s.weight || 0)) > 50) {
+      const top = Math.max(...rx.sets.map(s => s.weight || 0)), shown = opts.unit === "kg" ? `${Math.round(top / 2.20462)} kg` : `${Math.round(top)} lb`;
+      rx.note = `${rx.note || ""} No ${shown} dumbbells? Tick the ones you have under Equipment and the weights will match them.`.trim();
+    }
+    return rx;
+  };
+  let rx = build(imp), fellBack = false;
+  if (imp === "barbell" && !ex.implement && !/landmine/i.test(ex.baseName || ex.name) && !/^(warm-?up)/i.test(ex.name || "")) {
+    // Nobody chose the bar: when it cannot go this light, dumbbells are the prescription, not an unloadable bar.
+    const light = lightestBarLb(program?.answers), top = Math.max(0, ...rx.sets.map(s => s.weight || 0));
+    // Owned means ticked, or a full gym's assumed rack — never the home set the planner merely assumes (ownedList fills that in).
+    const tickedDb = (program?.answers?.weights?.dumbbell || []).filter(x => typeof x === "number");
+    const haveDb = tickedDb.length > 0 || (!program?.answers?.gearExact && program?.answers?.equipment === "Full Gym") || (program?.answers?.gear || []).includes("dumbbell");
+    const dbOk = top > 0 && top < light * 0.75 && haveDb
+      && SP.CATALOG.some(x => x.name === (ex.baseName || ex.name) && x.gear.includes("dumbbell"));
+    if (dbOk) {
+      const alt = build("dumbbell");
+      if (Math.max(0, ...alt.sets.map(s => s.weight || 0)) > 0) {
+        ex.implement = "dumbbell"; ex.name = displayName(ex.baseName || ex.name, "dumbbell");
+        const barName = (opts.unit || "lb") === "kg" ? `${Math.round(light / 2.20462)} kg bar` : `${Math.round(light)} lb bar`;
+        alt.note = `Your lightest bar is the ${barName}, so dumbbells instead — same work, a load you own.`;
+        rx = alt; fellBack = true; // falls through to the shared tail below (pause, fatigue, bodyweight) with the dumbbell prescription
+      }
+    }
+    if (!fellBack) barFloor(rx, opts.unit || "lb", light);
+  } else if (imp === "barbell" && !/landmine/i.test(ex.baseName || ex.name)) barFloor(rx, opts.unit || "lb", lightestBarLb(program?.answers));
   if ((ex.tracking === "weighted" || ex.tracking === "bodyweight") && !ex.protocol && ex.kind !== "metcon" && !/^(warm-?up|skill):/i.test(ex.name || "")) ex.pause = pauseFor(ex.baseName || ex.name, program?.primaryGoal);
   const fat = FL.prescriptionAdjustment(ex, opts.sessions || [], { now: opts.now ?? Date.now() });
   if (fat.note) rx.note = `${rx.note || ""} ${fat.note}`.trim();
