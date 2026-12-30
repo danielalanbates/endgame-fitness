@@ -1058,3 +1058,7 @@ Nutrition batch: time off to the Program bottom, phone amount-column fix, days s
 ## 8.51.2 (2026-12-30)
 
 Equipment lists bar weights (15/35/45 lb); the floor is the lightest owned bar; barbell loads under it fall back to dumbbells with the bar named. Tests 1514 pass.
+
+## 8.51.3 (2026-12-30)
+
+Thigh toner (Thighmaster-type) in Equipment with a programmed squeeze, swap support and form guide. Tests 1515 pass.
