@@ -27,7 +27,7 @@ export function groupByMeal(entries, names = MEALS) {
 export function mealNames(settings) {
   const n = Math.min(8, Math.max(1, Number(settings?.mealsPerDay) || 3)), own = settings?.mealNames || [];
   const names = Array.from({ length: n }, (_, i) => String(own[i] || "").trim() || mealName(i + 1));
-  if (n <= 3 && !names.includes("Snack") && !own.some(Boolean)) names.push("Snack");
+  if (n <= 3 && !names.includes("Snack")) names.push("Snack"); // three meals always leaves room for a snack, custom names or not
   return names;
 }
 /** The meal it most likely is, from the time of day. */
@@ -67,7 +67,7 @@ export const defaultNutritionSettings = () => ({
   dietStyle: "app", carbPct: 0, proteinPerKg: 0, fatPct: 0, waterMl: 0,
   weekShape: "even", highDays: [], highDeltaKcal: 300, reviewDay: 1,
   // food
-  mealsPerDay: 3, mealNames: [], dayStartHour: 0, preplan: false, planSubscribe: false,
+  mealsPerDay: 3, mealNames: [], dayStartHour: 0, mealShare: null, // the day starts empty; shares below split it when a plan is built
   presetIds: [], allergyTerms: "", bannedTerms: "", bannedFoodIds: [], bannedFoodNames: {}, exceptions: "", mealRules: [], strictRules: true,
   // tracking and display
   tracking: "full", trackers: { water: true, sleep: true }, weighDisplay: "full", weighEvery: "daily", measures: "servings",
@@ -362,8 +362,33 @@ export function friendlyPortion(row, foods = FOODS) {
   return row?.role === "fat" ? "1 light portion" : row?.role === "produce" ? "1 cup" : "1 plate portion";
 }
 
+/** A meal slot's share of the day: breakfast, lunch, dinner, and all snacks together. Custom percentages, normalized. */
+export const MEAL_SHARE_DEFAULT = { breakfast: 25, lunch: 30, dinner: 30, snack: 15 };
+export function mealShares(settings) {
+  const s = { ...MEAL_SHARE_DEFAULT, ...((settings || {}).mealShare || {}) };
+  for (const k of Object.keys(MEAL_SHARE_DEFAULT)) s[k] = Math.max(0, Number(s[k]) || 0);
+  const sum = s.breakfast + s.lunch + s.dinner + s.snack;
+  if (!(sum > 0)) return { ...MEAL_SHARE_DEFAULT };
+  for (const k of Object.keys(s)) s[k] = (s[k] / sum) * 100;
+  return s;
+}
+/** Which share a meal slot eats from: the slot's usual name, so a renamed dinner still eats dinner's share. */
+export const mealRole = m => { const u = mealName(m + 1); return u === "Breakfast" ? "breakfast" : u === "Lunch" ? "lunch" : u === "Dinner" ? "dinner" : "snack"; };
+/** One meal's goal from the day targets and the shares: the same percentage of every macro. */
+export function mealGoal(name, targets, settings, names) {
+  if (!targets) return null;
+  const list = names || [];
+  const idx = list.indexOf(name);
+  const role = idx >= 0 ? mealRole(idx) : /snack/i.test(name || "") ? "snack" : null;
+  if (!role) return null;
+  const shares = mealShares(settings);
+  const total = list.length ? list.reduce((n, _, i) => n + shares[mealRole(i)], 0) : 100;
+  const g = v => Math.round((v || 0) * (shares[role] / (total || 100)));
+  return { kcal: g(targets.kcal), proteinG: g(targets.proteinG), fatG: g(targets.fatG), carbsG: g(targets.carbsG) };
+}
 /** One day built to the targets: each meal gets a protein, a carb and a fat, plus up to three more foods while it is still off its share.
- *  What one meal misses is carried to the next. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }]. */
+ *  What one meal misses is carried to the next. One row per food: [{ meal, mealName, foodId, name, grams, role, serving, kcal, protein, fat, carbs, fiber }].
+ *  Each open meal eats from its share of the day (mealShares): breakfast, lunch, dinner and all snacks together. */
 export function planDay(targets, settings, foods = FOODS, logged = [], { structureOnly = false, onlyMeals = null, preferIds = [] } = {}) {
   if (!(targets?.kcal > 0 && targets.proteinG > 0)) return [];
   if (onlyMeals && !onlyMeals.length) return [];
@@ -374,9 +399,15 @@ export function planDay(targets, settings, foods = FOODS, logged = [], { structu
   // leave chosen meals out (onlyMeals): the player handles those themselves.
   const eaten = new Set((logged || []).map(e => e.meal));
   const nameOf = m => String(s.mealNames?.[m] || "").trim() || mealName(m + 1);
-  const open = Array.from({ length: meals }, (_, m) => m).filter(m => !eaten.has(nameOf(m)) && (!onlyMeals || onlyMeals.includes(nameOf(m))));
+  const slots = Array.from({ length: Math.max(meals, mealNames(s).length) }, (_, m) => m);
+  const open = slots.filter(m => !eaten.has(nameOf(m)) && (!onlyMeals || onlyMeals.includes(nameOf(m))));
   if (!open.length) return [];
-  const openShare = open.length / meals;
+  // Every named meal is planned, including the snack a three-meal day appends: three meals means breakfast, lunch,
+  // dinner and a snack. Each open meal's want is its share of what is left, renormalized over the open meals.
+  const shares = mealShares(s);
+  const shareTotal = open.reduce((n, m) => n + shares[mealRole(m)], 0) || 1;
+  const frac = m => shares[mealRole(m)] / shareTotal;
+  const openShare = open.length / slots.length;
   const left = dayTotals(logged), rem = structureOnly
     ? { kcal: targets.kcal * openShare, protein: targets.proteinG * openShare, fat: (targets.fatG || 0) * openShare, carbs: (targets.carbsG || 0) * openShare }
     : {
@@ -384,6 +415,7 @@ export function planDay(targets, settings, foods = FOODS, logged = [], { structu
         fat: Math.max(0, (targets.fatG || 0) - left.fat), carbs: Math.max(0, (targets.carbsG || 0) - left.carbs),
       };
   if (!(rem.kcal > 0 && rem.protein > 0)) return [];
+  const rem0 = { ...rem }; // each open meal's want is its share of what the day started with, so snacks get real macros
   // Foods the player already eats come first when asked (preferIds): familiar foods before the defaults, same role fit.
   const prefer = (preferIds || []).map(id => allowed.find(f => f.id === id)).filter(Boolean);
   const listFor = (role, kind) => {
@@ -417,7 +449,8 @@ export function planDay(targets, settings, foods = FOODS, logged = [], { structu
       plans.push(producePick.row);
       for (const k in rem) rem[k] -= producePick.row[k] || 0;
     }
-    const want = Object.fromEntries(Object.entries(rem).map(([k, n]) => [k, Math.max(0, n) / (open.length - at)]));
+    // The meal's budget is its share of the day, produce included: the fruit or vegetable above eats from it first.
+    const want = Object.fromEntries(Object.entries(rem0).map(([k, n]) => [k, Math.max(0, Math.max(0, n) * frac(m) - (producePick?.row?.[k] || 0))]));
     const lists = { protein: listFor("protein", kind), carbs: want.carbs >= 15 ? listFor("carbs", kind) : [], fat: listFor("fat", kind) };
     take("protein", lists.protein.find(f => !roles.has(f) && lists.protein.indexOf(f) >= turn % (lists.protein.length || 1)) || lists.protein[turn % (lists.protein.length || 1)]);
     const freeCarbs = lists.carbs.filter(f => !roles.has(f));

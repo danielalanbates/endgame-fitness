@@ -19,7 +19,7 @@ export function rememberedSafety(sessions, ex) {
     for (const e of s.exercises || []) if (keys.includes(e.baseName) || keys.includes(e.name)) if (Array.isArray(e.safety)) return e.safety.filter(x => SAFETY_IDS.includes(x));
   return [];
 }
-const HEAVY_BARBELL = /\b(back squats?|front squats?|box squats?|bench press|barbell bench|overhead press)\b/i;
+const HEAVY_BARBELL = /\b(back squats?|front squats?|box squats?|bench press|barbell bench)\b/i; // overhead pressing excluded: no pins to set, just re-rack or lower it
 const AREA_SUPPORT = { "Low back": ["belt", "backBrace"], Knee: ["kneeSleeves", "kneeWraps"], Wrist: ["wristWraps"], Elbow: ["elbowSleeves"], Neck: ["neckBrace"] };
 /** Coach notes for the gear (plain words; empty when nothing to say). flags = the lift's injury areas, injuries = the player's. */
 export function safetyNotes(ex, gear, { implement = null, flags = [], injuries = [] } = {}) {

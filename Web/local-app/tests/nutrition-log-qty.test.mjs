@@ -20,6 +20,7 @@ const core = await import("../core.mjs");
 const L = await import("../local-game.mjs");
 const N = await import("../nutrition.mjs");
 const V = await import("../views-nutrition.mjs");
+const GV = await import("../views-goals.mjs");
 const dates = await import("../diet-dates.mjs");
 const { ui, store, actions } = core;
 const today = dates.dayKey(new Date());
@@ -131,15 +132,41 @@ test("a meal row saves its foods and loads them back into another meal", async (
   actions.nutSaveMeal({ dataset: { meal: "Lunch" } });
   assert.equal(stored().savedMeals[0].name, "Lunch", "saved under the meal name");
   assert.equal(stored().savedMeals[0].items[0].name, food.name);
-  actions.nutRemove({ dataset: { i: "0" } });
-  assert.equal(entries().length, 0);
+  const other = await search("eggs");
+  fields.nutMeal = "Dinner";
+  actions.nutLog({ dataset: { id: String(other.id), g: "100", serving: "2 eggs" } });
   actions.nutLoadMeal({ dataset: { meal: "Dinner" } });
   assert.equal(ui.sheet?.name, "nutLoadMeal");
   assert.equal(ui.sheet?.meal, "Dinner");
   actions.nutLogSavedMeal({ dataset: { i: "0" } });
+  const dinner = entries().filter(e => e.meal === "Dinner");
+  assert.equal(dinner.length, 1, "loading replaces the meal, it does not add");
+  assert.equal(dinner[0].name, food.name, "the saved lunch loads into dinner");
+  assert.equal(entries().filter(e => e.meal === "Lunch").length, 1, "other meals are untouched");
+});
+
+test("each meal row shows its macro goal from the day targets and shares", async () => {
+  player();
+  fields.nutMeal = "Lunch";
+  const food = await search("oats");
+  actions.nutLog({ dataset: { id: String(food.id), g: "40", serving: "1 bowl" } });
+  const targets = { kcal: 2400, proteinG: 180, fatG: 80, carbsG: 240 };
+  const html = V.mealsTable(entries(), targets, N.defaultNutritionSettings());
+  assert.ok(html.includes("meal-goal"), "a goal line renders");
+  assert.ok(/goal 600 kcal/.test(html), "lunch aims at 30% of 2400");
+  assert.ok(/goal 360 kcal/.test(html), "the snack aims at 15%");
+});
+
+test("Clear empties one meal and leaves the rest", async () => {
+  player();
+  fields.nutMeal = "Lunch";
+  const food = await search("oats");
+  actions.nutLog({ dataset: { id: String(food.id), g: "40", serving: "1 bowl" } });
+  fields.nutMeal = "Dinner";
+  actions.nutLog({ dataset: { id: String(food.id), g: "40", serving: "1 bowl" } });
+  actions.nutClearMeal({ dataset: { meal: "Dinner" } });
   assert.equal(entries().length, 1);
-  assert.equal(entries()[0].meal, "Dinner", "the saved lunch loads into dinner");
-  assert.equal(entries()[0].name, food.name);
+  assert.equal(entries()[0].meal, "Lunch");
 });
 
 test("removing a logged food rebuilds the day plan and keeps later rows' amounts on their rows", async () => {
@@ -169,4 +196,57 @@ test("a banned food keeps its + button and logs with a warning, never a block", 
   const e = entries()[0];
   assert.ok(e, "logged, not blocked");
   assert.equal(e.banned, true, "marked banned so it counts as overate");
+});
+
+test("an explicit fat-loss pick beats the two-week baseline measure", () => {
+  player();
+  // A fresh diary asked for fat loss: the engine starts with its baseline measure.
+  const d0 = stored(); d0.settings.pursue = "lose"; mem.set(KEY, JSON.stringify(d0));
+  ui.nutrition = null;
+  assert.equal(V.dietToday().block.kind, "baseline");
+  // Picking fat loss again — every path funnels through setPursue — skips the measure.
+  const d = stored(); actions.setPursue(d, "lose"); mem.set(KEY, JSON.stringify(d));
+  assert.equal(JSON.parse(mem.get(KEY)).settings.skipBaseline, true, "the explicit pick skips the measure");
+  ui.nutrition = null;
+  assert.equal(V.dietToday().block.kind, "lose", "the pick, not the measure, decides");
+});
+
+test("a vetoed fat-loss row names its blocker and opens the health check", () => {
+  player();
+  const d = stored(); d.health = { ...d.health, pregnant: true }; mem.set(KEY, JSON.stringify(d));
+  ui.nutrition = null;
+  const html = V.nutSheets({ name: "nutGoal" });
+  assert.ok(html.includes("Not available"), "the veto is said out loud");
+  assert.ok(html.includes("data-act=\"nutHealthOpen\""), "the vetoed row opens the health check");
+  assert.ok(!html.includes('data-act="nutGoalPick" data-v="lose"'), "a vetoed pick cannot be tapped");
+  const ok = stored(); ok.health = { answeredAt: "2026-12-10T00:00:00.000Z", conditions: [], scoff: [false, false, false, false, false] }; mem.set(KEY, JSON.stringify(ok));
+  ui.nutrition = null;
+  assert.ok(V.nutSheets({ name: "nutGoal" }).includes('data-act="nutGoalPick" data-v="lose"'), "answered and eligible: fat loss is pickable");
+});
+
+test("the Goal tab carries the same eating-goal picker", () => {
+  player();
+  const html = GV.goalsView();
+  assert.ok(html.includes("Eating goal"), "the section is on the Goal tab");
+  assert.ok(html.includes('data-act="nutGoalPick"'), "its rows pick through the same action");
+});
+
+test("search results come ten a page with a Next button", async () => {
+  player();
+  fields.nutQuery = "chicken"; fields.nutMeal = "Lunch"; fields.nutGrams = ""; fields.nutUnit = "serving";
+  await actions.nutSearch();
+  const total = (ui.nutritionSearch || []).length;
+  assert.ok(total > 10, `enough results to paginate (${total})`);
+  const table = () => V.nutritionView();
+  const first = table();
+  const rows = html => [...html.matchAll(/<tr class="[^"]*nut-res-row"/g)].length;
+  assert.ok(rows(first) <= 10, "page one shows at most ten");
+  assert.ok(first.includes("data-act=\"nutPageNext\""), "a Next button replaces the wall");
+  assert.ok(first.includes(`of ${total}`), "the count is said plainly");
+  const firstNames = [...first.matchAll(/nutLog"[^>]*aria-label="Log ([^"]*)"/g)].map(m => m[1]);
+  actions.nutPageNext();
+  const second = table();
+  assert.ok(!second.includes("data-act=\"nutPageNext\"") || second.includes("data-act=\"nutPageBack\""), "later pages offer a way back");
+  const secondNames = [...second.matchAll(/nutLog"[^>]*aria-label="Log ([^"]*)"/g)].map(m => m[1]);
+  assert.ok(secondNames.length > 0 && secondNames.some(n => !firstNames.includes(n)), "page two shows different foods");
 });

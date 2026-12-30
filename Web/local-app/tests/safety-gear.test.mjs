@@ -18,4 +18,6 @@ test("coach notes: heavy barbell without safeties, injured area without support,
   assert.match(SG.safetyNotes({ name: "Dumbbell Split Squats" }, [], { flags: ["Knee"], injuries: ["Knee"] })[0], /knee sleeves or knee wraps/);
   assert.deepEqual(SG.safetyNotes({ name: "Dumbbell Split Squats" }, ["kneeSleeves"], { flags: ["Knee"], injuries: ["Knee"] }), []);
   assert.match(SG.safetyNotes({ name: "Barbell Deadlifts" }, ["straps"], {}).join(), /without them/);
+  assert.deepEqual(SG.safetyNotes({ name: "Overhead Press" }, [], { implement: "barbell" }), [], "no safeties cue for overhead pressing");
+  assert.match(SG.safetyNotes({ name: "Barbell Bench Press" }, [], { implement: "barbell" })[0], /safety bars or get a spotter/);
 });
