@@ -722,9 +722,10 @@ const presetGear = a => (SP.GEAR[a.equipment] || SP.GEAR["Full Gym"]).filter(g =
 const savedEquip = a => {
   const gear = a.gear?.length ? PG.gearList(a) : presetGear(a), u = a.gear?.length ? a.weightsUnit : unit();
   const weights = {}; for (const g of gear) if (PG.WEIGHT_SETS[g]) weights[g] = a.weights?.[g]?.length ? a.weights[g] : PG.defaultWeights(g, u, a.equipment);
-  return { gear, weights, unit: u, skills: [...(a.skills || [])], skillsAnswered: !!a.skillsAnswered };
+  const bars = a.barbells?.length ? [...a.barbells] : PG.defaultBars(u, a.equipment);
+  return { gear, weights, bars, unit: u, skills: [...(a.skills || [])], skillsAnswered: !!a.skillsAnswered };
 };
-const sameEquip = (x, y) => JSON.stringify([[...x.gear].sort(), Object.keys(x.weights).sort().map(k => [k, x.weights[k]]), [...(x.skills || [])].sort(), !!x.skillsAnswered]) === JSON.stringify([[...y.gear].sort(), Object.keys(y.weights).sort().map(k => [k, y.weights[k]]), [...(y.skills || [])].sort(), !!y.skillsAnswered]);
+const sameEquip = (x, y) => JSON.stringify([[...x.gear].sort(), Object.keys(x.weights).sort().map(k => [k, x.weights[k]]), [...(x.bars || [])].sort(), [...(x.skills || [])].sort(), !!x.skillsAnswered]) === JSON.stringify([[...y.gear].sort(), Object.keys(y.weights).sort().map(k => [k, y.weights[k]]), [...(y.bars || [])].sort(), [...(y.skills || [])].sort(), !!y.skillsAnswered]);
 const answersNow = t => t.programming || PM.answersFor(t, {}).answers;
 export function equipmentView(title) {
   const t = T(), a = answersNow(t), saved = savedEquip(a);
@@ -740,7 +741,7 @@ export function equipmentView(title) {
   <p class="caption">${current ? `Set up as: <b>${current[2]}</b>.` : `Set up by hand: <b>${d.gear.length} item${d.gear.length === 1 ? "" : "s"}</b> ticked below.`}</p></section>
   <section class="card"><p class="muted">Tick what you have. Bodyweight is always included.</p>
   ${groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><ul class="gear-list">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name, icon]) => `<li><label class="gear-row"><input type="checkbox" data-change="gearToggle" value="${id}" ${d.gear.includes(id) ? "checked" : ""}><span class="gear-ic" aria-hidden="true">${I(iconName(icon) || "box", { size: 18 })}</span><span>${esc(name)}</span></label>
-    ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
+    ${PG.WEIGHT_SETS[id] && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="${esc(name)} weights">${(PG.WEIGHT_SETS[id].label ? `<small class="muted">${PG.WEIGHT_SETS[id].label}:</small>` : "")}${PG.WEIGHT_SETS[id][u].map(w => `<button type="button" class="wchip ${d.weights[id]?.includes(w) ? "on" : ""}" data-act="gearWeight" data-g="${id}" data-w="${esc(String(w))}" aria-pressed="${d.weights[id]?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${PG.WEIGHT_SETS[id].unitLabel?.[u] ?? u}</small></div>` : ""}${id === "barbell" && d.gear.includes(id) ? `<div class="weights" role="group" aria-label="Barbell bars"><small class="muted">Bars:</small>${PG.BARS[u].map(w => `<button type="button" class="wchip ${d.bars?.includes(w) ? "on" : ""}" data-act="gearBar" data-w="${esc(String(w))}" aria-pressed="${d.bars?.includes(w) ? "true" : "false"}">${esc(String(w))}</button>`).join("")}<small class="muted">${u}</small></div>` : ""}</li>`).join("")}</ul>`).join("")}
   <h3 class="gear-group">Bodyweight skills: tick what you can do</h3>
   <div class="weights skills" role="group" aria-label="Bodyweight skills">${GY.SKILLS.map(([id, name]) => `<button type="button" class="wchip ${d.skills.includes(id) ? "on" : ""}" data-act="skillToggle" data-id="${id}" aria-pressed="${d.skills.includes(id)}">${esc(name)}</button>`).join("")}</div>
   <p class="caption">Your program builds toward the next one.</p>${d.skillsAnswered ? "" : `<button class="btn sm" data-act="skillsNone">None of these yet</button>`}
@@ -756,7 +757,14 @@ Object.assign(actions, {
     const d = draft(), name = el.dataset.p, u = d.unit;
     d.gear = PG.GEAR_IDS.filter(g => presetGear({ equipment: name }).includes(g));
     d.weights = Object.fromEntries(d.gear.filter(g => PG.WEIGHT_SETS[g]).map(g => [g, PG.defaultWeights(g, u, name)]));
+    d.bars = PG.defaultBars(u, name);
     d.preset = name; render();
+  },
+  gearBar(el) {
+    const d = draft(), w = Number(el.dataset.w), list = new Set(d.bars || []);
+    list.has(w) ? list.delete(w) : list.add(w);
+    if (!list.size) return note("Keep at least one bar: the prescriptions are built around the lightest one you own.");
+    d.bars = PG.BARS[d.unit].filter(x => list.has(x)); render();
   },
   gearWeight(el) {
     const d = draft(), g = el.dataset.g, w = typeof PG.WEIGHT_SETS[g][d.unit][0] === "number" ? Number(el.dataset.w) : el.dataset.w, list = new Set(d.weights[g] || []);
@@ -771,6 +779,7 @@ Object.assign(actions, {
     const t = T(), a = structuredClone(answersNow(t)), before = t.customProgram, d = draft();
     a.gear = PG.GEAR_IDS.filter(g => d.gear.includes(g)); a.gearExact = true;
     a.weights = Object.fromEntries(Object.entries(d.weights).filter(([g, v]) => a.gear.includes(g) && v.length));
+    if (a.gear.includes("barbell")) a.barbells = [...(d.bars || [])];
     a.weightsUnit = d.unit; a.skills = d.skills; a.skillsAnswered = true;
     if (d.preset) a.equipment = d.preset; // a preset also names the place (a bodyweight-only list is empty, so the name is what says so)
     const program = PM.buildFromAnswers(t, a, Date.now(), { continueMeso: t.customProgram?.source === "generated" }); // a new place is not a new training block

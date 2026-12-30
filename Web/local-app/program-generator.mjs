@@ -206,6 +206,9 @@ export const defaultWeights = (gear, unit = "lb", equipment = "Full Gym") => {
   const list = w[unit === "kg" ? "kg" : "lb"];
   return typeof cap === "number" ? list.filter(x => x <= cap) : list.slice(0, list.indexOf(cap) + 1);
 };
+/** Barbell bars, not plates: a 15 lb prescription needs a bar that light. Full gyms have the rack of bars; home gyms get the one standard bar. */
+export const BARS = { lb: [15, 35, 45], kg: [10, 15, 20] };
+export const defaultBars = (unit = "lb", equipment = "Full Gym") => equipment === "Full Gym" ? [...BARS[unit === "kg" ? "kg" : "lb"]] : [unit === "kg" ? 20 : 45];
 export const GEAR_IDS = GEAR_ITEMS.map(g => g[0]);
 /** The ticked equipment. Lists saved before the bench and rack counted never had them ticked by a quick setup, so they are taken as there. */
 export function gearList(a) {
@@ -352,6 +355,8 @@ export function normalizeAnswers(a = {}) {
   o.weightsUnit = o.weightsUnit === "kg" ? "kg" : "lb";
   o.weights = Object.fromEntries(Object.entries(o.weights && typeof o.weights === "object" ? o.weights : {}).filter(([k, v]) => WEIGHT_SETS[k] && Array.isArray(v))
     .map(([k, v]) => [k, [...new Set(v.map(x => (typeof WEIGHT_SETS[k][o.weightsUnit][0] === "number" ? Number(x) : x)).filter(x => WEIGHT_SETS[k][o.weightsUnit].includes(x)))].sort((a, b) => (typeof a === "number" ? a - b : WEIGHT_SETS[k][o.weightsUnit].indexOf(a) - WEIGHT_SETS[k][o.weightsUnit].indexOf(b)))]));
+  o.barbells = [...new Set((Array.isArray(a?.barbells) ? a.barbells : []).map(Number).filter(x => x > 0 && BARS[o.weightsUnit].includes(x)))];
+  if (!o.barbells.length) o.barbells = defaultBars(o.weightsUnit, o.equipment);
   if (!SEXES.some(([v]) => v === o.sex)) o.sex = "unspecified";
   // Days on / days off (rolling cycle) instead of fixed weekdays: weekly volume follows the average days per week.
   o.scheduleMode = o.scheduleMode === "rolling" ? "rolling" : "weekly";
