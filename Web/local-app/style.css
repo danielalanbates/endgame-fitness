@@ -1247,7 +1247,14 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
 .nut-search select { width: auto; margin: 0; }
 @container nutmain (max-width: 600px) {
   .nut-table col.c-amt { width: 0; }
-  .nut-table.meals col.c-amt { width: auto; }
+  /* The day log on a phone: no fixed columns at all, or the 200 px amount column pushes the table wider than the screen and crushes food names into vertical text. */
+  .nut-table.meals colgroup { display: none; }
+  .nut-table.meals, .nut-table.meals tbody { display: block; width: 100%; }
+  .nut-table.meals tr.meal { display: flex; flex-wrap: wrap; align-items: center; }
+  .nut-table.meals tr.meal > th { flex: 1 1 0; min-width: 0; }
+  .nut-table.meals tr.meal > td.n { flex: 0 0 42px; }
+  .nut-table.meals tr.meal > td.act { flex: 0 0 32px; margin-left: auto; }
+  .nut-table.meals tr.empty { display: block; }
   .nut-table col.c-n { width: 42px; }
   .nut-table col.c-act { width: 32px; }
   .nut-table .amt { padding: 0; font-size: 0; }
