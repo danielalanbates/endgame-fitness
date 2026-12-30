@@ -627,7 +627,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const rirChip = rirPart ? `<span class="chip hint chip-rir">${esc(rirPart)}</span>` : "";
   const rangeTxt = e.targetRepMin ? (e.targetRepMax && e.targetRepMax !== e.targetRepMin ? `${e.targetRepMin}\u2013${e.targetRepMax} reps` : `${e.targetRepMin} reps`) : "";
   const rangeChip = rangeTxt && EF.isRirExercise(e) ? `<span class="chip chip-range">${esc(rangeTxt)}</span>` : "";
-  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause</span>` : "";
+  const pauseChip = e.pause && !timed && !isWarm ? `<span class="chip hint chip-pause">Pause ${TP.pausePosition(e.baseName || e.name)}</span>` : ""; // names the spot: a bare "Pause" reads as pausing at the top
   const speedChip = speedChipHtml(e);
   const limitChip = (e.fatigue || e.limiter) && !timed && !isWarm ? `<span class="chip hint chip-fatigue">${esc(FL.formatFatigueChip(e.fatigue, e.limiter))}</span>` : "";
   const assistChip = assisted && e.sets.some(x => x.assistLb > 0) ? `<span class="chip hint chip-assist">${e.assistFrom === "less" ? `Try less help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (was −${disp(e.assistWas || 0)})` : e.assistFrom === "last" ? `Same help as last time: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension` : e.assistFrom === "set" ? `Your help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (remembered for next time)` : `Suggested help: −${disp(e.sets.find(x => x.assistLb)?.assistLb || 0)} ${u} tension (edit it)`}</span>` : "";
@@ -981,9 +981,13 @@ function replaceExercise(a, i, ex) {
 /** The same exercise built again with another movement (used by Find Substitute and by pain): the sets are prescribed afresh and the plan counts stay. */
 function swapInto(a, i, name) {
   const old = a.exercises[i], base = name, p = T().customProgram, isLift = p && PM.implementsFor(base, p).length, imp = isLift ? PM.implementOf(base, p) : null;
-  const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-  Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom || old.baseName || old.name, planned: old.planned }, isLift ? { baseName: base, implement: imp } : {});
-  const rx = PM.prescribeSwap(ex, old, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+  // The range before compensation started: swapping back to the lift you came from restores it instead of compounding.
+  const repBase = old.repBase || { min: old.targetRepMin, max: old.targetRepMax }, isBack = !!old.swappedFrom && base === old.swappedFrom;
+  const ex = makeExercise({ name: isLift ? PM.displayName(base, imp) : base, kind: old.kind, sets: old.targetSets, repMin: isBack ? repBase.min : old.targetRepMin, repMax: isBack ? repBase.max : old.targetRepMax });
+  Object.assign(ex, { targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: isBack ? undefined : (old.swappedFrom || old.baseName || old.name), repBase: isBack ? undefined : repBase, planned: old.planned }, isLift ? { baseName: base, implement: imp } : {});
+  const rx = isBack
+    ? PM.prescribeSets(ex, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) })
+    : PM.prescribeSwap(ex, old, T().customProgram, PM.mesoPosition(T()), { sessions: T().sessions, profile: T().profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
   ex.sets = rx.sets; ex.coachNote = rx.note; ex.sets0 = old.sets0 ?? ex.sets.length;
   SU.applySetup(ex, T().setupMemory, setupCtx(ex));
   return replaceExercise(a, i, ex);
@@ -1164,7 +1168,12 @@ Object.assign(actions, {
     if (gone) noteUndo(`Removed ${gone.name.replace(/\s*\(.*$/, "")}.`, () => putBack(a, ei, gone, false));
   },
   howTo(el) { openSheet("howTo", { ei: Number(el.dataset.ei) }); },
-  swapActive(el) { openSheet("swapActive", { ei: Number(el.dataset.ei) }); },
+  swapActive(el) {
+    // A warm-up ramp is the lift itself, light: swapping it means swapping the lift it warms up.
+    const a = T().active, e = a?.exercises[Number(el.dataset.ei)];
+    const parent = e?.autoRamp ? a.exercises.find(x => x !== e && !x.skipped && x.name === String(e.name || "").replace(/^Warm-up: Ramp-up Sets for /, "")) : null;
+    openSheet("swapActive", { ei: parent ? a.exercises.indexOf(parent) : Number(el.dataset.ei) });
+  },
   toggleHeadacheLight() {
     const a = T().active;
     if (!a) return;
@@ -1182,11 +1191,14 @@ Object.assign(actions, {
     persist(); closeSheet(); note(`${to}${m.reps ? ` × ${m.reps}` : ""} replaces ${m.name} in this workout.`);
   },
   swapActivePick(el) {
-    const t = T(), a = t.active, old = a.exercises[ui.sheet.ei];
+    const t = T(), a = t.active, old = a?.exercises?.[ui.sheet?.ei];
+    if (!old) return note("That exercise is no longer in this workout.");
     if (!activeSwaps(old).includes(el.dataset.name)) return note("That isn't a substitute for this exercise.");
+    // An approved swap belongs in the program, not just today: route it through the program change.
+    if (progSwaps(old).includes(el.dataset.name)) return actions.swapProgActivePick(el);
     const ex = swapInto(a, ui.sheet.ei, el.dataset.name);
     const ramps = ensureLiftRamps(a.exercises, t, t.customProgram);
-    persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout.${ramps.length ? ` Added warm-up ramp for ${ramps.join(", ")}.` : ""}`);
+    persist(); closeSheet(); note(`Swapped in ${ex.name} for this workout only — it isn't an approved program swap.${ramps.length ? ` Added warm-up ramp for ${ramps.join(", ")}.` : ""}`);
   },
   safetyOpen(el) { const e = T().active.exercises[Number(el.dataset.ei)]; ui.safetyOpen = ui.safetyOpen === e.id ? null : e.id; render(); },
   safetyToggle(el) {
@@ -1200,9 +1212,12 @@ Object.assign(actions, {
     const at = PM.findLift(t.customProgram, old.baseName, a.dayIndex);
     t.customProgram = PM.applySwap(t.customProgram, at[0], at[1], to);
     const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
-    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets });
-    const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
+    const repBase = old.repBase || { min: old.targetRepMin, max: old.targetRepMax }, isBack = !!old.swappedFrom && to === old.swappedFrom;
+    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), kind: old.kind, sets: old.targetSets, repMin: isBack ? repBase.min : old.targetRepMin, repMax: isBack ? repBase.max : old.targetRepMax });
+    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: isBack ? undefined : (old.swappedFrom || old.baseName), repBase: isBack ? undefined : repBase });
+    const rx = isBack
+      ? PM.prescribeSets(ex, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) })
+      : PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.sets0 = ex.sets.length; ex.coachNote = rx.note; replaceExercise(a, ui.sheet.ei, ex);
     const ramps = ensureLiftRamps(a.exercises, t, t.customProgram);
     persist(); closeSheet(); note(`${ex.name} is now in your program and this workout.${ramps.length ? ` Added warm-up ramp for ${ramps.join(", ")}.` : ""}`);
@@ -1216,8 +1231,8 @@ Object.assign(actions, {
     t.prefs = { ...LN.freshPrefs(), ...(t.prefs || {}) }; t.prefs.ladder = { ...(t.prefs.ladder || {}) };
     if (to === r.root) delete t.prefs.ladder[r.root]; else t.prefs.ladder[r.root] = { at: to, root: r.root, streak: 0 };
     const keep = t.schedule.map(w => w.id); t.schedule = PG.toSchedule(t.customProgram).map((w, i) => ({ ...w, id: keep[i] || w.id }));
-    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets });
+    const imp = PM.implementOf(to, t.customProgram), ex = makeExercise({ name: PM.displayName(to, imp), kind: old.kind, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { baseName: to, implement: imp, planned: true, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, repBase: old.repBase || { min: old.targetRepMin, max: old.targetRepMax } });
     const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.sets0 = old.sets0 ?? ex.sets.length; ex.coachNote = rx.note; replaceExercise(a, ei, ex);
     const ramps = ensureLiftRamps(a.exercises, t, t.customProgram);
@@ -1226,8 +1241,8 @@ Object.assign(actions, {
   activeImpl(el) {
     const t = T(), a = t.active, old = a.exercises[Number(el.dataset.ei)], g = el.dataset.g;
     if (!old?.baseName || old.implement === g || !PM.implementsFor(old.baseName, t.customProgram).includes(g)) return;
-    const ex = makeExercise({ name: PM.displayName(old.baseName, g), sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
-    Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom });
+    const ex = makeExercise({ name: PM.displayName(old.baseName, g), kind: old.kind, sets: old.targetSets, repMin: old.targetRepMin, repMax: old.targetRepMax });
+    Object.assign(ex, { baseName: old.baseName, implement: g, targetRir: old.targetRir, restSec: old.restSec, superset: old.superset, restOverride: old.restOverride, baseSets: old.baseSets, swappedFrom: old.swappedFrom, repBase: old.repBase || { min: old.targetRepMin, max: old.targetRepMax } });
     const rx = PM.prescribeSwap(ex, old, t.customProgram, PM.mesoPosition(t), { sessions: t.sessions, profile: t.profile, unit: unit(), pain: L.painRestrictions(store, cur().id) });
     ex.sets = rx.sets; ex.sets0 = old.sets0 ?? ex.sets.length; ex.coachNote = rx.note;
     replaceExercise(a, Number(el.dataset.ei), ex); persist(); render();
@@ -1632,7 +1647,7 @@ export function trainSheets(s) {
     const r = rungSteps(e), subs = activeSwaps(e), pswaps = progSwaps(e);
     const ladderHtml = r ? `<h4>Easier or harder</h4><p class="caption">Changes this workout and every one after it.</p>${r.down ? `<button class="row-btn" data-act="stepRung" data-ei="${s.ei}" data-name="${esc(r.down)}"><span><b>Easier:</b> ${esc(r.down)}</span></button>` : ""}${r.up ? `<button class="row-btn" data-act="stepRung" data-ei="${s.ei}" data-name="${esc(r.up)}"><span><b>Harder:</b> ${esc(r.up)}</span></button>` : ""}` : "";
     const progHtml = pswaps.length ? `<h4>Swap in your program</h4><p class="caption">Changes this workout and every one after it.</p>${pswaps.map(n => `<button class="row-btn" data-act="swapProgActivePick" data-name="${esc(n)}">${esc(PM.displayName(n, PM.implementOf(n, T().customProgram)))}</button>`).join("")}` : "";
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>${headBanner}${ladderHtml}<h4>Substitutes</h4><p class="caption">For this workout only.</p>${subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`}${progHtml}</div></div>`;
+    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Swap ${esc(e.name)}</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>${headBanner}${ladderHtml}<h4>Substitutes</h4><p class="caption">Approved swaps join your program; the rest are for this workout only.</p>${subs.length ? subs.map(n => `<button class="row-btn" data-act="swapActivePick" data-name="${esc(n)}">${esc(T().customProgram && PM.implementsFor(n, T().customProgram).length ? PM.displayName(n, PM.implementOf(n, T().customProgram)) : n)}</button>`).join("") : `<p class="muted">No substitute with the equipment you have. Tick more on the Equipment tab.</p>`}${progHtml}</div></div>`;
   }
   if (s.name === "swapMove") {
     const e = T().active?.exercises[s.ei]; if (!e?.movements?.length) return "";
