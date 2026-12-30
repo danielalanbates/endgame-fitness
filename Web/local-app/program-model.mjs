@@ -597,8 +597,8 @@ export function restFor(it, intensity) {
 /** A day of the program as planned exercises for mesocycle week `week` (sets scaled, RIR and rest attached). */
 // ---------- Implement-first exercise names ("Barbell Split Squats", "Dumbbell Split Squats") ----------
 export const IMPLEMENT_LABEL = { barbell: "Barbell", dumbbell: "Dumbbell", kettlebell: "Kettlebell", cable: "Cable", band: "Band", bodyweight: "Bodyweight",
-  suspension: "Suspension", medicineBall: "Medicine Ball", slamBall: "Slam Ball", stabilityBall: "Stability Ball", machine: "", pullupBar: "", abWheel: "", gripTrainer: "" };
-export const IMPLEMENT_CHIP = { ...IMPLEMENT_LABEL, machine: "Machine", pullupBar: "Bar", abWheel: "Ab Wheel", gripTrainer: "Grip Trainer" };
+  suspension: "Suspension", medicineBall: "Medicine Ball", slamBall: "Slam Ball", stabilityBall: "Stability Ball", machine: "", pullupBar: "", abWheel: "", gripTrainer: "", thighToner: "" };
+export const IMPLEMENT_CHIP = { ...IMPLEMENT_LABEL, machine: "Machine", pullupBar: "Bar", abWheel: "Ab Wheel", gripTrainer: "Grip Trainer", thighToner: "Thigh Toner" };
 const IMPL_WORDS = /\b(Barbell|Dumbbell|Kettlebell|Cable|Band|Bodyweight|Suspension|Medicine Ball|Slam Ball|Stability Ball)\b\s*/g;
 /** Base names retired in favor of clearer ones: shown everywhere under the new name, programmed under the old. */
 export const RENAMED_LIFTS = { "Romanian Deadlifts": "Stiff-Legged Deadlifts", "Dumbbell Romanian Deadlifts": "Dumbbell Stiff-Legged Deadlifts" };

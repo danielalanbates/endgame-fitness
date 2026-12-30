@@ -100,6 +100,7 @@ export const CATALOG = [
   M({ name: "Ab Wheel Rollouts", pattern: "core", gear: ["abWheel", "machine"], muscles: {"Core": 1}, beginner: false, flags: ["Low back"], reps: "8-12", longevity: -1 }),
   M({ name: "Farmer's Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 0.5, "Back": 0.5}, reps: "40m", longevity: 1 }),
   M({ name: "Grip Trainer Squeezes", pattern: "carry", gear: ["gripTrainer"], muscles: {"Core": 0.25, "Back": 0.25}, reps: "15", longevity: 1, longevityOnly: true }),
+  M({ name: "Thigh Toner Squeezes", pattern: "glute", gear: ["thighToner"], muscles: {"Glutes": 0.5, "Quads": 0.5}, reps: "15", longevity: 1, longevityOnly: true }),
   M({ name: "Suitcase Carry", pattern: "carry", gear: ["dumbbell", "kettlebell"], muscles: {"Core": 1}, reps: "30m", longevity: 1 }),
   // Calves
   M({ name: "Standing Calf Raises", pattern: "calf", gear: ["machine"], muscles: {"Calves": 1}, flags: ["Ankle"] }),

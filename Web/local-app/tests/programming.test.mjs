@@ -14,7 +14,7 @@ const aerobic = g => g.days.reduce((a, d) => a + d.items.reduce((x, i) => x + (i
 const base = { age: 30, sex: "male", trainingYears: 3, daysPerWeek: 4, sessionLength: 60, equipment: "Full Gym", injuries: [] };
 
 test("SmartPlanner port: constants match the Swift source", () => {
-  assert.equal(SP.CATALOG.length, 118); // 97 from the Swift source + 9 web-only (equipment gear, gymnastics) + 7 ladder-only rungs (ladders.mjs) + 2 stair calf raises + 2 shrugs + 1 reverse curl
+  assert.equal(SP.CATALOG.length, 119); // 97 from the Swift source + 9 web-only (equipment gear, gymnastics) + 7 ladder-only rungs (ladders.mjs) + 2 stair calf raises + 2 shrugs + 1 reverse curl + 1 thigh toner
   const ctx = SP.makeCtx({ goal: "Get Stronger", experience: "Intermediate" });
   assert.equal(SP.reps("heavy", true, ctx), "4-6");
   assert.equal(SP.reps("foundation", true, SP.makeCtx({ experience: "Beginner" })), "10-15");
