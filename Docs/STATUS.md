@@ -1058,3 +1058,7 @@ Nutrition batch: time off to the Program bottom, phone amount-column fix, days s
 ## 8.51.2 (2026-12-30)
 
 Equipment lists bar weights (15/35/45 lb); the floor is the lightest owned bar; barbell loads under it fall back to dumbbells with the bar named. Tests 1514 pass.
+
+## 8.51.4 (2026-12-30)
+
+Food log on phones: the 200 px amount column no longer pushes the table wider than the screen (food names read horizontally again); meal header rows flex; search + and remove tap cleanly. Tests 1515 pass.

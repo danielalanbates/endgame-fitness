@@ -42,7 +42,7 @@ const PROMPT = /Your targets stay extra careful until you answer the health chec
 
 test("the Health check prompt on Nutrition can be answered in one tap or dismissed", () => {
   player();
-  const html = V.nutritionView();
+  const html = V.nutritionGoalCard();
   assert.match(text(html), PROMPT);
   const prompt = /<div class="nut-prompt"[\s\S]*?<\/div>/.exec(html)[0];
   assert.deepEqual(acts(prompt), ["nutHealthOpen", "nutHealthNone", "nutDismissPrompt"], "answer, none apply, dismiss");
@@ -53,14 +53,14 @@ test("Dismiss hides the prompt for good, on Nutrition and on Home, and the caref
   player();
   actions.nutDismissPrompt({ dataset: { k: "healthPromptDismissed" } });
   assert.equal(stored().settings.healthPromptDismissed, true, "saved with the nutrition settings");
-  const html = V.nutritionView(), t = text(html);
+  const html = V.nutritionGoalCard(), t = text(html);
   assert.doesNotMatch(t, PROMPT);
   assert.doesNotMatch(html, /nutDismissPrompt/);
   assert.equal(V.dietToday().safety.needs.screen, true, "dismissing a message changes no limit");
   assert.match(t, /gentlest setting until you answer the health check/, "the reason is listed under How this was worked out");
   assert.equal(V.weeklyCheckinCard(), "", "the Home card that asked the same thing is gone too");
   ui.nutrition = null;                                                        // a new visit reads the stored flag
-  assert.doesNotMatch(text(V.nutritionView()), PROMPT);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), PROMPT);
 });
 
 test("Dismiss only accepts the prompts it is for", () => {
@@ -68,7 +68,7 @@ test("Dismiss only accepts the prompts it is for", () => {
   actions.nutDismissPrompt({ dataset: { k: "tracking" } });
   assert.equal(stored().settings.tracking, N.defaultNutritionSettings().tracking);
   actions.nutDismissPrompt({ dataset: {} });
-  assert.match(text(V.nutritionView()), PROMPT);
+  assert.match(text(V.nutritionGoalCard()), PROMPT);
 });
 
 test("None apply to me answers the Health check and lifts the careful setting", () => {
@@ -78,7 +78,7 @@ test("None apply to me answers the Health check and lifts the careful setting", 
   assert.ok(stored().health.answeredAt);
   assert.equal(stored().health.declined, false);
   assert.ok(!V.dietToday().safety.needs?.screen);
-  assert.doesNotMatch(text(V.nutritionView()), /health check/i);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /health check/i);
 });
 
 test("Done on the Health check sheet saves the answers as they stand", () => {
@@ -90,7 +90,7 @@ test("Done on the Health check sheet saves the answers as they stand", () => {
   actions.nutHealthDone();
   assert.ok(stored().health.answeredAt, "reading the list and pressing Done with nothing on means none apply");
   assert.ok(!V.dietToday().safety.needs?.screen);
-  assert.doesNotMatch(text(V.nutritionView()), PROMPT);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), PROMPT);
   // Other settings sheets keep the plain Done, and Done never rewrites an answered check.
   assert.match(V.nutritionSheets({ name: "nutSettings", g: "more" }), /data-act="closeSheet">Done</);
   player({ health: answered });
@@ -101,7 +101,7 @@ test("Done on the Health check sheet saves the answers as they stand", () => {
 test("a record marked declined can be answered: the sheet offers None of these apply and Settings says Not answered", () => {
   player({ health: { ...answered, declined: true } });
   assert.equal(V.dietToday().safety.needs.screen, true);
-  assert.match(text(V.nutritionView()), PROMPT);
+  assert.match(text(V.nutritionGoalCard()), PROMPT);
   assert.match(V.nutritionSheets({ name: "nutSettings", g: "health" }), /data-act="nutHealthNone"/);
   assert.match(text(V.nutritionSettingsCard()), /Health check\s+Not answered/);
   actions.nutHealthDone();
@@ -134,11 +134,11 @@ test("an empty account row never erases an answered Health check", () => {
 
 test("the clinician prompt can be dismissed and stays explained", () => {
   player({ age: 66, health: answered });
-  const before = V.nutritionView();
+  const before = V.nutritionGoalCard();
   assert.match(before, /Record a clinician's review/);
   assert.match(before, /data-k="clinicianPromptDismissed"/);
   actions.nutDismissPrompt({ dataset: { k: "clinicianPromptDismissed" } });
-  const after = V.nutritionView();
+  const after = V.nutritionGoalCard();
   assert.doesNotMatch(after, /Record a clinician's review/);
   assert.match(text(after), /clinician/i, "How this was worked out still says what is needed");
 });

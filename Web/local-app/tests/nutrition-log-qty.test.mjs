@@ -152,9 +152,10 @@ test("each meal row shows its macro goal from the day targets and shares", async
   actions.nutLog({ dataset: { id: String(food.id), g: "40", serving: "1 bowl" } });
   const targets = { kcal: 2400, proteinG: 180, fatG: 80, carbsG: 240 };
   const html = V.mealsTable(entries(), targets, N.defaultNutritionSettings());
-  assert.ok(html.includes("meal-goal"), "a goal line renders");
-  assert.ok(/goal 600 kcal/.test(html), "lunch aims at 30% of 2400");
-  assert.ok(/goal 360 kcal/.test(html), "the snack aims at 15%");
+  assert.ok(html.includes("meal-goal"), "a goal row renders");
+  assert.ok(html.includes("Meal goal"), "the row names the meal goal");
+  assert.ok(/Meal goal<\/th>.*600/.test(html), "lunch aims at 600 of 2400");
+  assert.ok(/Meal goal<\/th>.*360/.test(html), "the snack aims at 360");
 });
 
 test("Clear empties one meal and leaves the rest", async () => {
@@ -228,6 +229,7 @@ test("the Goal tab carries the same eating-goal picker", () => {
   player();
   const html = GV.goalsView();
   assert.ok(html.includes("Eating goal"), "the section is on the Goal tab");
+  assert.ok(html.includes("Your nutrition goal"), "the goal card moved to the Goal tab too");
   assert.ok(html.includes('data-act="nutGoalPick"'), "its rows pick through the same action");
 });
 
@@ -249,4 +251,14 @@ test("search results come ten a page with a Next button", async () => {
   assert.ok(!second.includes("data-act=\"nutPageNext\"") || second.includes("data-act=\"nutPageBack\""), "later pages offer a way back");
   const secondNames = [...second.matchAll(/nutLog"[^>]*aria-label="Log ([^"]*)"/g)].map(m => m[1]);
   assert.ok(secondNames.length > 0 && secondNames.some(n => !firstNames.includes(n)), "page two shows different foods");
+});
+
+test("a food outside the player's rules still logs, with a warning", async () => {
+  player();
+  const d = stored(); d.settings.allergyTerms = "peanut"; d.settings.strictRules = true; mem.set(KEY, JSON.stringify(d));
+  ui.nutrition = null;
+  const food = await search("peanut butter");
+  assert.equal(N.checkFood(food, stored().settings, "Lunch", today).ok, false, "outside the allergy rule");
+  actions.nutLog({ dataset: { id: String(food.id), g: "32", serving: "2 tbsp" } });
+  assert.ok(entries()[0], "logged, not blocked");
 });

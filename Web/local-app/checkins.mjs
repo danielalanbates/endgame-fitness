@@ -582,7 +582,7 @@ export function strategicAdjust(exercises, pre, { advice = null, ownedFor = null
     const open = (e.sets || []).filter(s => !s.completed);
     if ((e.sets || []).length >= 3 && open.length >= 2) {
       const idx = e.sets.map((s, i) => (!s.completed ? i : -1)).filter(i => i >= 0).pop();
-      if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; return true; }
+      if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; if (Number.isFinite(e.sets0)) e.sets0 = Math.max(0, e.sets.length); return true; }
     }
     return false;
   };
@@ -833,7 +833,7 @@ export function strategicTrim(exercises, trim, { ownedFor = null, weightsUnit = 
       const open = (e.sets || []).filter(s => !s.completed);
       if ((heavyEase ? (e.sets || []).length >= 3 : (e.sets || []).length >= 4) && open.length >= 2) {
         const idx = e.sets.map((s, i) => (!s.completed ? i : -1)).filter(i => i >= 0).pop();
-        if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; trimmedSets++; }
+        if (idx >= 0) { e.sets.splice(idx, 1); e.targetSets = e.sets.length; if (Number.isFinite(e.sets0)) e.sets0 = Math.max(0, e.sets.length); trimmedSets++; }
       }
       // Step down 1 discrete owned increment only on heavier ease trims or barbell compounds; hold fixed-size dumbbell weights on mild ease trims.
       const allowStep = heavyEase || e.implement === "barbell";

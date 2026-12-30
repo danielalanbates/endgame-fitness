@@ -96,6 +96,12 @@ export function warnIfMuted(say, settings) {
     if (!audio || audio.state !== "running") say("The timer can't play sound: your phone may be on silent, or the browser is blocking it. Tap a beep under “What the beeps mean” to test, or turn on Settings → “Beep even with the silent switch on”.");
   }, 700);
 }
+/** A personal record's fanfare: three soft rising sine steps, modest (Daniel's rule), over the music like every other beep. */
+export const PR_FANFARE = Object.freeze([
+  { hz: 523.25, at: 0, len: 0.16, gain: 0.42 },
+  { hz: 659.25, at: 0.16, len: 0.16, gain: 0.42 },
+  { hz: 783.99, at: 0.32, len: 0.34, gain: 0.45 },
+]);
 /**
  * Play tones: [{ hz, at, len, type?, gain? }] with `at` and `len` in seconds. `type` is the wave shape (default a soft sine). `settings`
  * (optional) picks the music behaviour: by default the tones mix over the player's music; with "Beep even on silent" the audio session is

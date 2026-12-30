@@ -1254,6 +1254,10 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 8px; border: 1px soli
   .nut-table.meals tr.meal > th { flex: 1 1 0; min-width: 0; }
   .nut-table.meals tr.meal > td.n { flex: 0 0 42px; }
   .nut-table.meals tr.meal > td.act { flex: 0 0 32px; margin-left: auto; }
+  .nut-table.meals tr.meal-goal { display: flex; flex-wrap: wrap; align-items: center; }
+  .nut-table.meals tr.meal-goal > th { flex: 1 1 0; min-width: 0; }
+  .nut-table.meals tr.meal-goal > td.n { flex: 0 0 42px; }
+  .nut-table.meals tr.meal-goal > td.act { flex: 0 0 32px; margin-left: auto; }
   .nut-table.meals tr.empty { display: block; }
   .nut-table col.c-n { width: 42px; }
   .nut-table col.c-act { width: 32px; }
@@ -1758,8 +1762,9 @@ input[inputmode="numeric"], input[inputmode="decimal"], #elapsed, .restbar b, .t
 .nut-ds-badge.ds-sr, .nut-ds-badge.ds-usda { color: var(--scale-text); border-color: color-mix(in srgb, var(--scale) 40%, var(--line)); background: color-mix(in srgb, var(--scale) 10%, var(--panel-2)); }
 .nut-ds-badge.ds-foundation { color: var(--ice-text); border-color: color-mix(in srgb, var(--ice) 40%, var(--line)); background: color-mix(in srgb, var(--ice) 10%, var(--panel-2)); }
 .nut-row-qty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.nut-row-qty input[type="number"] { width: 62px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
-.nut-row-qty select { width: auto; min-width: 0; max-width: 170px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; font-size: .82rem; }
+.nut-row-qty input[type="number"] { width: 62px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; border-radius: 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.nut-row-qty select { width: auto; min-width: 0; max-width: 170px; min-height: 32px; height: 32px; padding: 2px 6px; margin: 0; border-radius: 8px; font-size: .82rem; }
+.nut-table tr.meal-goal th, .nut-table tr.meal-goal td { padding-top: 0; padding-bottom: 8px; font-weight: 400; font-size: .8rem; color: var(--muted); border-bottom: 1px solid var(--line); }
 /* Logged rows carry their own editor in the amount column: it needs a real column, not the collapsed phone one. */
 .nut-table.meals col.c-amt { width: 200px; }
 .nut-table.meals td.amt .nut-row-qty { margin-top: 0; flex-wrap: nowrap; }
