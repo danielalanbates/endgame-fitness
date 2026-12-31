@@ -121,6 +121,14 @@ function coachNoteHtml(c) {
   if (!c?.line) return "";
   return `<div class="coach-note" role="note">${I("chat")}<div><p>${esc(c.line)}</p>${c.more.length ? `<details class="coach-more"><summary>Why else</summary><ul>${c.more.map(m => `<li>${esc(m)}</li>`).join("")}</ul></details>` : ""}</div></div>`;
 }
+/** The day's open sessions merged into one short-on-time block, or null. All entries must be generated days. */
+export function mergedPlansFor(t, entries, at, minutes) {
+  const idxs = (entries || []).map(e => e?.w?.dayIndex);
+  if (!idxs.length || !idxs.every(Number.isInteger) || !t?.customProgram || !idxs.every(di => t.customProgram.days?.[di])) return null;
+  const pos = PM.mesoPosition(t, at);
+  const out = PM.mergedDayPlan(t.customProgram, idxs, pos?.week || 1, { hold: PM.energyHold(t, at), short: minutes });
+  return out.length ? out : null;
+}
 export function plansFor(t, w, at = Date.now(), short = ST.pickFor(t, w)) {
   if (!w) return [];
   if (w.dayIndex != null && t.customProgram?.days?.[w.dayIndex]) return PM.workoutPlan(t, w.dayIndex, at, { short });
@@ -199,6 +207,11 @@ export function workoutsView() {
   const plans = new Map(page ? page.entries.map(e => [e.w, plansFor(t, e.w, at, ahead ? null : ST.pickFor(t, e.w))]) : []);
   const coaches = new Map(page ? page.entries.map(e => [e.w, CN.dayCoach(t, e.w, { at, next: coachNext, plan: plans.get(e.w), restrictions })]) : []);
   const dayCoach = CN.mergeCoach([...coaches.values()]);
+  /** The exercise list of one session block, shared by the per-session block and the merged one-block. */
+  const planListHtml = (plan, warm, warmMin, e, coach) => {
+    const WARM = /^warm-?up:\s*/i;
+    return `<ul class="list wk-plan-list">${warm.length > 1 ? `<li class="wk-warm"><details><summary><span>Warm-up</span><small>${warm.length} drills · ${warmMin} min</small></summary><ul class="list">${deep ? `<li class="wk-warm-why">${whyLine({ fit: whyText(warm[0], e.w.dayIndex, 0).fit })}</li>` : ""}${warm.map((p, wi) => `<li><span>${deep ? whyLine({ ...whyText(p, e.w.dayIndex, wi), fit: "" }) : ""}${esc(p.name.replace(WARM, ""))}</span><small class="scheme-pill">${esc(P.schemeText(p))}</small></li>`).join("")}</ul></details></li>` : ""}${plan.map((p, idx) => warm.length > 1 && idx < warm.length ? "" : `<li class="${covered(e.w)?.items.find(i => i.pi === idx)?.done ? "wk-did" : ""}"><span>${covered(e.w)?.items.find(i => i.pi === idx)?.done ? `${I("check", { cls: "ico-sm" })} ` : ""}${deep ? whyLine(whyText(p, e.w.dayIndex, idx, CN.exerciseNote(coach, p))) : ""}${condensed ? `<em class="ex-idx">${idx + 1 - warm.length}.</em> ` : ""}${esc(p.name)}${!deep && CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>`;
+  };
   const sessionBlock = (e, n) => {
     const plan = plans.get(e.w), st = stateOf(e.w.workoutType, e.w), done = st?.status === CAL.STATUS.done, main = e.w === page.w, coach = coaches.get(e.w);
     const rest = st?.status === CAL.STATUS.partly && st.today; // partly done today: the button loads only what is left
@@ -208,8 +221,29 @@ export function workoutsView() {
     const short = plan.short, minutes = short ? short.after : e.w.estimatedDuration;
     const meta = [plural(plan.length - (warm.length > 1 ? warm.length : 0), "exercise"), minutes ? `~${Math.round(minutes)} min` : ""].filter(Boolean).join(" · ");
     return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>${deep ? whyLine(dayWhyText(e.w.dayIndex)) : ""}${short && !done ? shortNote(short) : ""}
-      <ul class="list wk-plan-list">${warm.length > 1 ? `<li class="wk-warm"><details><summary><span>Warm-up</span><small>${warm.length} drills · ${warmMin} min</small></summary><ul class="list">${deep ? `<li class="wk-warm-why">${whyLine({ fit: whyText(warm[0], e.w.dayIndex, 0).fit })}</li>` : ""}${warm.map((p, wi) => `<li><span>${deep ? whyLine({ ...whyText(p, e.w.dayIndex, wi), fit: "" }) : ""}${esc(p.name.replace(WARM, ""))}</span><small class="scheme-pill">${esc(P.schemeText(p))}</small></li>`).join("")}</ul></details></li>` : ""}${plan.map((p, idx) => warm.length > 1 && idx < warm.length ? "" : `<li class="${covered(e.w)?.items.find(i => i.pi === idx)?.done ? "wk-did" : ""}"><span>${covered(e.w)?.items.find(i => i.pi === idx)?.done ? `${I("check", { cls: "ico-sm" })} ` : ""}${deep ? whyLine(whyText(p, e.w.dayIndex, idx, CN.exerciseNote(coach, p))) : ""}${condensed ? `<em class="ex-idx">${idx + 1 - warm.length}.</em> ` : ""}${esc(p.name)}${!deep && CN.exerciseNote(coach, p) ? `<small class="ex-why">${esc(CN.exerciseNote(coach, p))}</small>` : ""}</span><small class="scheme-pill">${esc(P.schemeText(p))}${p.rir != null ? ` · ${p.rir} RIR` : ""}</small></li>`).join("")}</ul>${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
+${planListHtml(plan, warm, warmMin, e, coach)}${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
       ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>${!done && !rest && !short ? shortButton(t, e.w, e.idx) : ""}` : ""}</div>`;
+  };
+  // Short on Time on a day with two open sessions: the sessions become one block for the day, shortened once.
+  const mergeable = (() => {
+    if (!page || ahead || page.entries.length < 2 || !isTodayPage(page)) return null;
+    const open = page.entries.filter(e => stateOf(e.w.workoutType, e.w)?.status !== CAL.STATUS.done);
+    if (open.length < 2) return null;
+    if (open.some(e => { const st = stateOf(e.w.workoutType, e.w); return st?.status === CAL.STATUS.partly && st.today; })) return null;
+    const minutes = open.map(e => ST.pickFor(t, e.w)).find(m => m > 0);
+    if (!minutes) return null;
+    const plans = mergedPlansFor(t, open, at, minutes);
+    if (!plans) return null;
+    return { entries: open, minutes, plans };
+  })();
+  const mergedBlockHtml = m => {
+    const main = m.entries[0], labels = m.entries.map(e => e.w.workoutType), plan = m.plans;
+    const WARM = /^warm-?up:\s*/i, first = plan.findIndex(p => !WARM.test(p.name)), warm = plan.slice(0, first < 0 ? plan.length : first);
+    const warmMin = Math.max(1, Math.round(warm.reduce((x, p) => x + (Number(p.durationSecs) || (/(\d+)\s*min/.exec(P.schemeText(p))?.[1] || 1) * 60), 0) / 60));
+    const short = plan.short, minutes = short ? short.after : null;
+    const meta = [plural(plan.length - (warm.length > 1 ? warm.length : 0), "exercise"), minutes ? `~${Math.round(minutes)} min` : ""].filter(Boolean).join(" · ");
+    return `<div class="wk-session wk-merged"><div class="row-between wk-ex-bar"><h4>${esc(labels.join(" + "))} · One block</h4><small class="muted">${meta}</small></div>${deep ? whyLine(dayWhyText(main.w.dayIndex)) : ""}${short ? shortNote(short) : ""}
+      ${planListHtml(plan, warm, warmMin, main, dayCoach)}${startable(page) ? `<button class="btn primary wide" data-act="startMerged" data-i="${main.idx}">Start One Block · ~${Math.round(minutes || 0)} min</button>` : ""}</div>`;
   };
   const dayMinutes = page ? Math.round(page.entries.reduce((m, e) => m + (Number(plans.get(e.w)?.short?.after ?? e.w.estimatedDuration) || 0), 0)) : 0;
   return `<div class="page wk-idle ${condensed ? "condensed" : ""}"><div class="row-between wk-top"><div class="page-head-art"><img class="page-art" src="./dragon-train.webp?v=px831" alt="" width="74" height="64" loading="lazy" decoding="async">${title("Workout")}</div><button class="btn sm ${condensed ? "pill-on" : ""}" data-act="toggleCondensed" title="Toggle condensed workout layout" aria-label="Layout: ${condensed ? "condensed" : "detailed"}">${I(condensed ? "list" : "menu")}<span class="wk-lay"> ${condensed ? "Condensed" : "Detailed"}</span></button></div>
@@ -222,7 +256,7 @@ export function workoutsView() {
   ${!t.schedule.length ? `<section class="card center"><h3>No program yet</h3><p class="muted">Answer a few questions to build your program, or just start logging.</p><button class="btn primary" data-act="pfEdit">Build Your Program</button></section>`
     : `${cycleNav}${dayPills}<div class="wk-idle-grid"><section class="card wk-sched-card"><div class="row-between wk-sched-head"><button class="btn icon" data-act="browse" data-d="-1" aria-label="Previous day">${I("prev")}</button><div class="${condensed ? "wk-sched-title" : "center"}"><b>${esc(dayTitle(page, i))}</b>${ahead ? "" : SKV.skippedTag(t, page.w)}${upcoming(page.w) ? ` <span class="tag">Next cycle · ${esc(dayName(roll.openFrom))}</span>` : markTag(stateOf(page.w.workoutType, page.w))}<br><small>${!ahead && isTodayPage(page) ? `<span class="tag">TODAY</span> · ` : ""}${ahead && roll ? `${esc(shortDate(at))} · ` : ""}${page.entries.length > 1 ? `${page.entries.length} sessions · ` : ""}${dayMinutes ? `~${dayMinutes} min · ` : ""}${i + 1} of ${pages.length}${pos && page.w.dayIndex != null ? ` · Meso wk ${pos.week}/${pos.total}${pos.deload ? " (deload)" : ""} · ${pos.rir} RIR` : ""}</small></div><button class="btn icon" data-act="browse" data-d="1" aria-label="Next day">${I("play")}</button></div>
       ${dayCoach?.line ? coachNoteHtml(dayCoach) : ""}
-      <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
+      <div class="wk-sessions ${page.entries.length > 1 ? "multi" : ""}">${mergeable ? mergedBlockHtml(mergeable) : page.entries.map(sessionBlock).join("")}</div>${ahead ? "" : SKV.skipButton(t, page.w)}
       ${startable(page) ? "" : `<p class="caption center wk-preview-note">A look ahead: ${esc(RL.cycleLabel(cyc).toLowerCase())}, planned for mesocycle week ${pos?.week ?? "–"}. It opens once this microcycle is done.</p>`}
       ${upcoming(page.w) ? `<p class="caption center">All ${roll.on} days of this cycle are done. This is Day ${roll.next} of your next cycle${roll.off ? `, after your rest day${roll.off > 1 ? "s" : ""}` : ""}: ${esc(dayName(roll.openFrom))}.</p>` : ""}</section></div>`}
   <div class="wk-quick-actions wk-lead wk-foot"><button class="btn" data-act="startEmpty">${I("plus")} Log a Manual Workout</button>${t.schedule.length ? `<button class="btn" data-act="startRecovery">${I("walk")} Start Recovery Session</button>` : ""}${t.schedule.length && t.programming ? `<p class="caption wk-equip">Training with: <b>${t.programming.gear?.length ? `${t.programming.gear.length} items you ticked` : esc(({ "Full Gym": "a full gym", "Home Gym": "a home gym", Minimal: "dumbbells & bands", Bodyweight: "bodyweight only" })[t.programming.equipment] || "your equipment")}</b> <button class="btn link" data-act="tab" data-tab="equipment">Change</button></p>` : ""}</div></div>`;
@@ -297,14 +331,21 @@ function shortNote(sh) {
 function shortSheet(s) {
   const t = T(), w = t.schedule[s.i];
   if (!w) return "";
-  const planned = plannedMinutes(t, w), pick = ST.defaultChoice(planned);
+  // Two sessions today: the pick covers the whole day, and the preview shows the one merged block.
+  const group = RL.dayGroups(t).find(g => g.entries.some(e => e.idx === s.i));
+  const sibs = group && group.entries.length > 1 ? group.entries.filter(e => Number.isInteger(e.w?.dayIndex) && t.customProgram?.days?.[e.w.dayIndex]) : [];
+  const multi = sibs.length > 1;
+  const week = PM.mesoPosition(t)?.week || 1;
+  const planned = multi ? PM.mergedDayPlan(t.customProgram, sibs.map(e => e.w.dayIndex), week, { short: 1 }).short?.before ?? null : plannedMinutes(t, w), pick = ST.defaultChoice(planned);
+  const preview = m => multi ? PM.mergedDayPlan(t.customProgram, sibs.map(e => e.w.dayIndex), week, { hold: PM.energyHold(t, Date.now()), short: m }).short : PM.workoutPlan(t, w.dayIndex, Date.now(), { short: m }).short;
   const rows = ST.choicesFor(planned).map(m => {
-    const sh = PM.workoutPlan(t, w.dayIndex, Date.now(), { short: m }).short, lifts = sh.lines.length && /^Kept: /.test(sh.lines[0]);
+    const sh = preview(m), lifts = sh.lines.length && /^Kept: /.test(sh.lines[0]);
     const detail = [lifts ? "Main lifts kept" : null, sh.paired ? plural(sh.paired, "pair") : null, sh.left.length ? `${plural(sh.left.length, "move")} left out` : null, `about ${sh.after} min`].filter(Boolean).join(" · ");
     return `<button type="button" class="row-btn short-pick ${m === pick ? "on" : ""}" data-act="shortPick" data-i="${s.i}" data-m="${m}"><span><b>${m} minutes</b><small>${esc(detail)}</small></span>${m === pick ? "<em>Suggested</em>" : ""}</button>`;
   }).join("");
+  const names = multi ? sibs.map(e => e.w.workoutType).join(" + ") : w.workoutType;
   return `<div class="sheet-wrap"><div class="sheet small short-sheet" role="dialog" aria-modal="true" aria-labelledby="shortTitle"><header><h2 id="shortTitle">How much time do you have?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
-    <p class="caption">${esc(w.workoutType)} is about ${planned} minutes. Pick your time and only today's workout changes: your main lifts stay, other lifts are paired back to back with shorter rests, and the warm-up is shorter but keeps your ramp-up sets. The rest of your program stays as it is, and Undo puts the full day back.</p>
+    <p class="caption">${esc(names)} is about ${planned} minutes. Pick your time and only today's workout changes${multi ? ", as one block for the day" : ""}: your main lifts stay, other lifts are paired back to back with shorter rests, and the warm-up is shorter but keeps your ramp-up sets. The rest of your program stays as it is, and Undo puts the full day back.</p>
     ${rows}<footer class="row-end"><button class="btn" data-act="closeSheet">Keep Full Workout</button></footer></div></div>`;
 }
 
@@ -417,13 +458,13 @@ export function refreshStaleDay(t = T()) {
   applyDay(t);
   return true;
 }
-export function startScheduled(w) {
+export function startScheduled(w, opts = {}) {
   const t = T();
   const go = () => {
     const program = w?.dayIndex != null ? t.customProgram : null, pos = program ? PM.mesoPosition(t) : null;
     // Today's manual work comes off the plan: covered blocks and lifts are left out, part-done lifts load the sets left.
     const done = w ? MC.todayCredit(t, creditCtx())?.entries.find(e => e.w === w || (Number.isInteger(w.dayIndex) && e.w.dayIndex === w.dayIndex)) : null; // the Program tab passes a copy of the entry
-    const left = MC.remaining(plansFor(t, w), done);
+    const left = MC.remaining(opts.plans || plansFor(t, w), done);
     // Partly done earlier today: this start is the rest of it (calendar.mjs restOf), saved as part of that workout.
     const earlier = w ? partsToday(t, w.workoutType, w.dayIndex) : [];
     const stand = CAL.workStatus(earlier), partly = stand?.status === CAL.STATUS.partly;
@@ -451,8 +492,8 @@ export function startScheduled(w) {
       r.kind = "warmup"; r.autoRamp = true; exercises.splice(exercises.indexOf(lift), 0, r);
     }
     BW.rememberBodyweight(t);
-    t.active = { id: crypto.randomUUID(), name: w ? w.workoutType : "Workout", programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
-      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: stand.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(ST.pickFor(t, w) ? { short: ST.pickFor(t, w) } : {}) };
+    t.active = { id: crypto.randomUUID(), name: opts.name || (w ? w.workoutType : "Workout"), programName: w ? w.workoutType : null, startedAt: Date.now(), exercises, combo: 0, comboKey: null, xp: 0, vol: 0, reps: 0,
+      mesoWeek: pos?.week ?? null, ...(pos?.deload ? { deload: true } : {}), dayIndex: program ? w.dayIndex : null, rollDay: program ? RL.dayNumberOf(t, w) : null, ...(resumed ? { continues: stand.rootId } : {}), ...(earlierLogged?.length ? { earlierLogged } : {}), ...(away ? { away } : {}), ...(fb ? { feedback: fb } : {}), ...(skipped ? { skipTrim: { factor: skipped.factor, rirAdd: skipped.rirAdd, text: skipped.text } } : {}), ...(opts.short || ST.pickFor(t, w) ? { short: opts.short || ST.pickFor(t, w) } : {}), ...(opts.merged?.length ? { merged: opts.merged } : {}) };
     // Pain stops and ticked injuries fold stale exercises away before the first set (pain-skip.mjs planStartSkips,
     // Daniel 2026-12-18): the chip already says they are out, so they render as skipped — no inputs — instead of
     // live inputs next to a "removed from your program" note. Every skip is undoable from the card.
@@ -1042,12 +1083,28 @@ Object.assign(actions, {
   expandAllEx() { const a = T().active; if (!a) return; for (const e of a.exercises) e.closed = false; persist(); render(); },
   rollSkip() { actions.skipOpen(); }, // the missed-day card's Skip asks why too (views-skip.mjs)
   startPage(el) { startScheduled(T().schedule[Number(el.dataset.i)]); },
+  startMerged(el) {
+    const t = T(), groups = RL.dayGroups(t), page = groups.find(g => g.entries.some(e => e.idx === Number(el.dataset.i)));
+    if (!page) return;
+    if (!page.entries.some(e => e.w === P.todaysWorkout(t))) return startScheduled(T().schedule[Number(el.dataset.i)]);
+    const at = Date.now();
+    const runnable = page.entries.filter(e => Number.isInteger(e.w?.dayIndex) && t.customProgram?.days?.[e.w.dayIndex]);
+    if (runnable.length < 2) return startScheduled(T().schedule[Number(el.dataset.i)]);
+    const minutes = runnable.map(e => ST.pickFor(t, e.w, at)).find(m => m > 0);
+    if (!minutes) return startScheduled(T().schedule[Number(el.dataset.i)]);
+    const plans = mergedPlansFor(t, runnable, at, minutes);
+    if (!plans) return startScheduled(T().schedule[Number(el.dataset.i)]);
+    const main = runnable[0];
+    startScheduled(main.w, { plans, merged: runnable.map(e => ({ workoutType: e.w.workoutType, dayIndex: e.w.dayIndex })), name: runnable.map(e => e.w.workoutType).join(" + "), short: minutes });
+  },
   shortOpen(el) { openSheet("shortOnTime", { i: Number(el.dataset.i) }); },
   shortPick(el) {
     const t = T(), w = t.schedule[Number(el.dataset.i)], m = Number(el.dataset.m);
     if (!w || !(m > 0)) return;
     ST.setPick(t, w, m); persist(); closeSheet();
-    note(`Today's ${w.workoutType} now fits about ${m} minutes. Undo puts the full workout back.`);
+    const group = RL.dayGroups(t).find(g => g.entries.some(e => e.idx === Number(el.dataset.i)));
+    const sibs = group && group.entries.length > 1 ? group.entries.filter(e => Number.isInteger(e.w?.dayIndex) && t.customProgram?.days?.[e.w.dayIndex]) : [];
+    note(sibs.length > 1 ? `Today's ${sibs.map(e => e.w.workoutType).join(" + ")} now fits about ${m} minutes in one block. Undo puts the full day back.` : `Today's ${w.workoutType} now fits about ${m} minutes. Undo puts the full workout back.`);
   },
   shortUndo() { ST.clearPick(T()); persist(); render(); note("The full workout is back."); },
   startProgramDay(el) {

@@ -37,6 +37,17 @@ const STRETCH = new Set(["mobility", "stability", "balance", "accessory"]);
 /** The date key a pick is kept under: today only. */
 export const dayKey = (ms = Date.now()) => new Date(ms).toDateString();
 
+/**
+ * One block for the day: the items of several days merged. The first day keeps everything (its warm-up opens
+ * the block); later days bring only work, never a second warm-up. Shortening then runs once over the whole block.
+ */
+export function mergedItems(days) {
+  const lists = (days || []).map(d => d?.items || []);
+  const out = (lists[0] || []).map(clone);
+  for (const items of lists.slice(1)) for (const it of items) if (it?.kind !== "warmup") out.push(clone(it));
+  return out;
+}
+
 /** The minutes the player can pick for a day planned at `planned` minutes (smallest first); empty when none saves enough. */
 export function choicesFor(planned) {
   const p = Number(planned) || 0;
