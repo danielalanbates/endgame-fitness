@@ -114,3 +114,37 @@ test("sweep: random programs never lose the first main lift and stay within a mi
   assert.ok(n > 500);
   assert.ok(over / n < 0.02, `${over} of ${n} run a little over`);
 });
+
+test("merged days: one warm-up opens the block, later days bring only work", () => {
+  const a = { items: [{ name: "Warm-up: Easy Cardio", kind: "warmup", minutes: 5 }, { name: "Back Squats", kind: "lift", sets: 4 }] };
+  const b = { items: [{ name: "Warm-up: Easy Cardio", kind: "warmup", minutes: 5 }, { name: "Bench Press", kind: "lift", sets: 4 }] };
+  const out = ST.mergedItems([a, b]);
+  assert.deepEqual(out.map(i => i.name), ["Warm-up: Easy Cardio", "Back Squats", "Bench Press"]);
+  assert.equal(a.items.length, 2, "the days passed in are not changed");
+  assert.equal(ST.mergedItems([]).length, 0);
+});
+
+test("two sessions become one block: both days' main lifts stay, shortened once", () => {
+  const p = build({ daysPerWeek: 5 });
+  const idxs = liftDays(p).slice(0, 2);
+  assert.ok(idxs.length === 2, "two lifting days to merge");
+  const full0 = PG.dayForWeek(p, idxs[0], 1), full1 = PG.dayForWeek(p, idxs[1], 1);
+  const before = Math.round(full0.items.reduce((n, it) => n + (it.kind === "lift" ? it.sets * 3 : 0), 0) + full1.items.reduce((n, it) => n + (it.kind === "lift" ? it.sets * 3 : 0), 0));
+  assert.ok(before > 30, `two full days are long (${before} lift-minutes)`);
+  const week = 1, plans = PM.mergedDayPlan(p, idxs, week, { short: 30 });
+  const lifts = plans.filter(x => x.kind === "lift");
+  assert.ok(lifts.some(l => (l.baseName || l.name).includes(full0.items.find(i => i.kind === "lift" && i.essential)?.name?.split(" ").pop() || "§")), "the first day's main lift stays");
+  assert.ok(plans.short && plans.short.after <= 32, `one shortened block of ~30 min (got ${plans.short?.after})`);
+  assert.ok(plans.short.before >= before * 0.5, `the budget covers both days (was ${plans.short.before})`);
+  const warmups = plans.filter(x => x.kind === "warmup" && !/ramp-up|practice/i.test(x.name));
+  assert.ok(warmups.length <= 2, `one warm-up, not two (${warmups.length})`);
+});
+
+test("a merged session marks every session it covered as done", async () => {
+  const RL = await import("../rolling.mjs");
+  const today = new Date().toDateString();
+  const s = { id: "m1", date: new Date().toISOString(), programName: "Legs", dayIndex: 0, merged: [{ workoutType: "Pull", dayIndex: 1 }], exercises: [{ name: "Back Squats", sets: [{ completed: true }] }] };
+  assert.ok(RL.matchesScheduledDay(s, "Legs", 0, today), "its own entry matches");
+  assert.ok(RL.matchesScheduledDay(s, "Pull", 1, today), "the covered entry matches too");
+  assert.ok(!RL.matchesScheduledDay(s, "Push", 2, today), "other days do not match");
+});

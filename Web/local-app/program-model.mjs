@@ -639,14 +639,8 @@ export function energyHold(t, now = Date.now()) {
   const age = (now - Date.parse(e.day + "T12:00:00")) / 864e5;
   return age > -2 && age <= ENERGY_DAYS ? e.ramp : null;
 }
-export function dayPlan(program, dayIndex, week, { hold = null, short = null } = {}) {
-  const full = PG.dayForWeek(program, dayIndex, week, { hold }), base0 = program.days[dayIndex];
-  // Short on Time (short-on-time.mjs): today's day cut to the minutes the player has. Its lifts are paired anew, so pairs and the
-  // planned set counts are read from the short day and the base day by name, not by position.
-  const d = short ? ST.shortenDay(full, short, { age: program.config?.age ?? program.answers?.age }) : full;
-  const base = short ? { items: d.items.map(it => base0.items.find(x => x.kind === it.kind && x.name === it.name) || it) } : base0;
-  const pairPool = short ? d.items : base.items;
-  const out = d.items.map((it, i) => {
+function mapItems(d, program, pairPool, baseSetsOf) {
+  return d.items.map((it, i) => {
     const pm = it.kind === "warmup" && /^Warm-up: Practice Set of (.+?) \(/.exec(it.name || "");
     if (pm) {
       const lift = d.items.find(x => x.kind === "lift");
@@ -660,7 +654,7 @@ export function dayPlan(program, dayIndex, week, { hold = null, short = null } =
     const plan = planFor(PG.itemLine(it), "3x8-12");
     if (it.kind === "lift") { const imp = itemImplement(it, program); Object.assign(plan, { name: displayName(it.name, imp), baseName: it.name, implement: imp }); }
     if (it.kind === "lift") {
-      Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: it.restSec ?? restFor(it, d.intensity), baseSets: base.items[i]?.sets ?? it.sets });
+      Object.assign(plan, { sets: it.sets, rir: it.rir, restSec: it.restSec ?? restFor(it, d.intensity), baseSets: baseSetsOf(it, i) ?? it.sets });
       if (typeof it.superset === "string" && it.superset) {
         const mates = pairPool.filter(x => x.superset === it.superset), self = pairPool[i];
         plan.superset = it.superset;
@@ -675,7 +669,32 @@ export function dayPlan(program, dayIndex, week, { hold = null, short = null } =
     // how to do an activity travels with the plan so the workout card can show it
     return { ...plan, kind: it.kind, ...(it.how ? { why: it.how } : {}) };
   });
+}
+/** One day of the generated program, planned for the mesocycle week. */
+export function dayPlan(program, dayIndex, week, { hold = null, short = null } = {}) {
+  const full = PG.dayForWeek(program, dayIndex, week, { hold }), base0 = program.days[dayIndex];
+  // Short on Time (short-on-time.mjs): today's day cut to the minutes the player has. Its lifts are paired anew, so pairs and the
+  // planned set counts are read from the short day and the base day by name, not by position.
+  const d = short ? ST.shortenDay(full, short, { age: program.config?.age ?? program.answers?.age }) : full;
+  const base = short ? { items: d.items.map(it => base0.items.find(x => x.kind === it.kind && x.name === it.name) || it) } : base0;
+  const pairPool = short ? d.items : base.items;
+  const out = mapItems(d, program, pairPool, (it, i) => base.items[i]?.sets);
   if (short) out.short = d.short; // minutes before and after, and what changed, for the Workouts page
+  return out;
+}
+/**
+ * Several days merged into one block for a short-on-time day: the first day keeps its warm-up, later days bring
+ * only work, and shortening runs once over the whole block. `dayIndexes` are the schedule entries being merged.
+ */
+export function mergedDayPlan(program, dayIndexes, week, { hold = null, short = null } = {}) {
+  const fulls = (dayIndexes || []).map(di => PG.dayForWeek(program, di, week, { hold }));
+  const merged = { items: ST.mergedItems(fulls) };
+  const age = program.config?.age ?? program.answers?.age;
+  const d = short ? ST.shortenDay(merged, short, { age }) : merged;
+  const baseItems = (dayIndexes || []).flatMap(di => program.days[di]?.items || []);
+  const pairPool = d.items;
+  const out = mapItems(d, program, pairPool, it => baseItems.find(x => x.kind === it.kind && x.name === it.name)?.sets);
+  if (short) out.short = d.short;
   return out;
 }
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */

@@ -62,6 +62,8 @@ export function dayOfSession(s, mains) {
 export function matchesScheduledDay(s, label, dayIndex, todayStr) {
   if (!s || new Date(s.date).toDateString() !== todayStr) return false;
   if (sameWorkout(s.programName, label)) return true;
+  // One short-on-time block for the whole day: the session names every entry it covered.
+  if ((s.merged || []).some(m => sameWorkout(m.workoutType, label) || (Number.isInteger(m.dayIndex) && Number.isInteger(dayIndex) && m.dayIndex === dayIndex))) return true;
   const di = Number.isInteger(s.dayIndex) ? s.dayIndex : null;
   return di !== null && Number.isInteger(dayIndex) && di === dayIndex;
 }
