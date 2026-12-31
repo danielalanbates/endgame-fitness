@@ -65,7 +65,7 @@ test("no-goal food is chosen by the app, naming priorities and body fat", () => 
   assert.match(rec.why.join(" "), /24%/);
   assert.equal(rec.why.join(" ").match(/24%/g).length, 1, "the body figure is said once");
   assert.doesNotMatch(rec.why.join(" "), /No goal picked yet/);
-  assert.match(read("diet.mjs"), /Chosen by the app \(recommended\)/);
+  assert.match(read("diet.mjs"), /Suggested by the app/);
 });
 
 test("the consistency trial shows seven day-dots plus its row (rendered in the browser probe)", () => {

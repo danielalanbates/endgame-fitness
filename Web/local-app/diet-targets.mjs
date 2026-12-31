@@ -17,7 +17,7 @@ export function resolveDietStyle(style, ctx = {}) {
   return 'balanced';
 }
 export const DIET_STYLES = [
-  { id: 'app', label: "App's pick for my goal", hint: 'Higher protein while building muscle or dieting, balanced otherwise' },
+  { id: 'app', label: "Suggested for my goal", hint: 'Higher protein while building muscle or dieting, balanced otherwise. Your pick always wins.' },
   { id: 'balanced', label: 'Balanced', hint: 'About 30% of calories from fat; the rest from carbs' },
   { id: 'highProtein', label: 'Higher protein', hint: 'Protein toward the top of your range' },
   { id: 'mediterranean', label: 'Mediterranean', hint: 'More olive oil, nuts and fish; about 35% fat' },

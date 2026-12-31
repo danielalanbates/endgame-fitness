@@ -71,7 +71,7 @@ test("the goal card shows one goal: the block the food is set for", () => {
   assert.doesNotMatch(text(V.nutritionView()), /Your nutrition goal/, "the diary tab carries no goal card");
   player({ pursue: "lose" });
   assert.match(text(V.nutritionGoalCard()), /fat loss/i);
-  assert.match(text(V.nutritionGoalCard()), /your choice/);
+  assert.match(text(V.nutritionGoalCard()), /your pick/);
 });
 
 test("a fresh block that matches the pick shows no switch; one that disagrees offers it", () => {
@@ -83,11 +83,11 @@ test("a fresh block that matches the pick shows no switch; one that disagrees of
     ui.nutrition = null;
   };
   withBlock("gain"); // this profile's pick is a slow gain, so they agree
-  assert.doesNotMatch(text(V.nutritionGoalCard()), /Switch to/);
+  assert.doesNotMatch(text(V.nutritionGoalCard()), /Use suggestion/);
   withBlock("maintain"); // holding weight while the app leans gain: offered as a switch
   const html = text(V.nutritionGoalCard());
   assert.match(html, /Maintenance/);
-  assert.match(html, /Switch to Lean gain/);
+  assert.match(html, /Use suggestion: Lean gain/);
 });
 
 test("the Switch button's handler swaps the block to the fresh pick", () => {
@@ -115,7 +115,7 @@ test("picking a goal in the sheet saves it as the nutrition goal", () => {
 test("the goal sheet lists every choice with a reason", () => {
   player({});
   const sheets = V.nutSheets({ name: "nutGoal" });
-  for (const label of ["Chosen by the app", "Lose fat", "Build muscle", "Recomposition", "Maintain", "Habits only"]) assert.match(text(sheets), new RegExp(label));
+  for (const label of ["Suggested by the app", "Lose fat", "Build muscle", "Recomposition", "Maintain", "Habits only"]) assert.match(text(sheets), new RegExp(label));
   assert.match(text(sheets), /Separate from your training goal/);
   assert.equal(V.nutSheets({ name: "other" }), "");
 });

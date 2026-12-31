@@ -19,7 +19,7 @@ import { ENERGY, LOGGING, PHASE, RATE, REVIEW, SAFETY } from "./diet-constants.m
 import { goalById, pathTo } from "./goals.mjs";
 import { resolveAims, normalizeThen, energyFor } from "./diet-goals.mjs";
 
-export const PURSUE = [["auto", "Chosen by the app (recommended)"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
+export const PURSUE = [["auto", "Suggested by the app"], ["lose", "Lose fat"], ["gain", "Build muscle"], ["recomp", "Recomposition"], ["maintain", "Maintain"], ["habits", "Habits only, no numbers"]];
 export const BLOCK_NAMES = { baseline: "Baseline", lose: "Fat loss", gain: "Lean gain", recomp: "Recomposition", maintain: "Maintenance", habits: "Habits", break: "Diet break", holiday: "Time off" };
 const PHASE_OF = { baseline: "maintenance", lose: "loss", gain: "gain", recomp: "recomp", maintain: "maintenance", habits: "habits", break: "dietBreak", holiday: "maintenance" };
 
@@ -82,7 +82,7 @@ export function recommend({ kind: want, goalName, markers, profile, kg, safety, 
   const rc = recompEligible(profile, kg);
 
   let pick;
-  if (choice !== "auto") { pick = choice; why.push(`You chose ${BLOCK_NAMES[choice] || choice} in place of the recommendation.`); }
+  if (choice !== "auto") { pick = choice; why.push(`Your pick: ${BLOCK_NAMES[choice] || choice}, over the app's suggestion. Your pick always wins.`); }
   else if (band === "under") { pick = lifts ? "gain" : "maintain"; why.push("Your weight is low for your height, so no deficit is offered. A clinician can tell you whether something else is going on."); }
   else {
     if (forGoal) why.push(forGoal);

@@ -506,9 +506,9 @@ export function goalCard(d, v) {
     .filter(x => x && !seen.has(x) && seen.add(x));
   const marks = v.markers.list.filter(m => !facts.some(f => f.includes(`${m.label} ${m.value}`))); // a figure already in the text is not listed again
   const endLine = endDateLine(d, v);
-  return `<section class="card nut-goal">${head(`<span class="inline">${auto && !base && rec.kind !== v.kind && rec.kind !== b.kind ? `<button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Switch to ${esc(D.BLOCK_NAMES[rec.kind])}</button> ` : ""}<button class="btn sm" data-act="nutGoalOpen">Change</button></span>`)}
+  return `<section class="card nut-goal">${head(`<span class="inline">${auto && !base && rec.kind !== v.kind && rec.kind !== b.kind ? `<button class="btn sm primary" data-act="nutPursue" data-v="${rec.kind}">Use suggestion: ${esc(D.BLOCK_NAMES[rec.kind])}</button> ` : ""}<button class="btn sm" data-act="nutGoalOpen">Change</button></span>`)}
   <p class="nut-headline">${esc(title)}</p>
-  ${endLine ? `<p class="caption">Week ${v.weeksIn} of ${b.weeks}${rate}${auto ? "" : " · your choice"}</p>${endLine}` : `<p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your choice"}</p>`}
+  ${endLine ? `<p class="caption">Week ${v.weeksIn} of ${b.weeks}${rate}${auto ? "" : " · your pick"}</p>${endLine}` : `<p class="caption">Week ${v.weeksIn}${b.weeks ? ` of ${b.weeks} · to ${shortDate(v.roadmap[0].end)}` : ""}${rate}${auto ? "" : " · your pick"}</p>`}
   ${also.aims.length ? `<p class="caption">Also: ${esc(also.aims.map(aimLabel).join(", "))}</p>` : ""}
   ${next ? `<p>${esc(next)}</p>` : ""}${urgent.map(m => `<div class="nut-prompt" role="note"><p>${esc(m)}</p><span class="inline">${bannerDismiss("nutMonitor", m, "Dismiss", "btn link sm")}</span></div>`).join("")}${also.tensions[0] ? `<p>${esc(also.tensions[0].text)}</p>` : ""}
   ${v.review && !off ? `<p class="nut-review">${I("chart")} Weekly review: ${energy(v.review.from, s)} to ${energy(v.review.to, s)} ${eu(s)}, from your intake and weight trend.</p>` : ""}
@@ -546,7 +546,7 @@ function trendLine(d, v, end) {
 }
 const UNSCREENED = /not answered the health questions|until you answer the health check/i;
 const GOAL_BLURBS = {
-  auto: "The app picks from your training, priorities and body figures, and says why.",
+  auto: "The app suggests from your training, priorities and body figures, and says why. Your pick always wins.",
   lose: "A steady deficit. The first 5 to 10% of bodyweight is the block that counts.",
   gain: "A small surplus, about 0.25% of bodyweight a week, with high protein.",
   recomp: "Trade fat for muscle at a small deficit. Works best in your first year of lifting.",
@@ -947,7 +947,7 @@ const hintOf = (list, id) => { const h = list.find(x => x.id === id)?.hint; retu
 /** What each row in Settings says right now, and which sheet it opens. */
 const listed = names => names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
 const NUT_ROWS = [
-  ["goal", "Goal", ({ s }) => ((s.pursue || "auto") === "auto" ? "Matches my training" : D.PURSUE.find(([v]) => v === s.pursue)?.[1] || "") + (normalizeAims(s.aims).length ? ` + ${normalizeAims(s.aims).length} more` : "")],
+  ["goal", "Goal", ({ s }) => ((s.pursue || "auto") === "auto" ? "Suggested by the app" : D.PURSUE.find(([v]) => v === s.pursue)?.[1] || "") + (normalizeAims(s.aims).length ? ` + ${normalizeAims(s.aims).length} more` : "")],
   ["targets", "Daily targets", ({ s }) => s.targetMode === "manual" ? "My own numbers" : "Automatic"],
   ["meals", "Meals", ({ s }) => `${s.mealsPerDay} a day`],
   ["foods", "Foods to avoid", ({ s }) => {

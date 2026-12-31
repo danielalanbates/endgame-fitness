@@ -66,7 +66,7 @@ export function profileStep(a, { all = false } = {}) {
     ? `<p class="card soft caption">Maximum intensity: up to 4 sessions a day, no time cap.</p>
   <label class="field">Max sessions per day${sel("sessionsPerDay", 4, [[4, "4 (set by Maximum)"]], "disabled")}</label>
   <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" value="" placeholder="No limit (set by Maximum)" disabled aria-label="Max daily workout time in minutes, set by Maximum intensity"></label>`
-    : `<label class="field">Max sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (optimal, recommended)"], [3, "3"], [4, "4"]])}</label>
+    : `<label class="field">Max sessions per day${sel("sessionsPerDay", a.sessionsPerDay ?? 2, [[1, "1"], [2, "2 (suggested)"], [3, "3"], [4, "4"]])}</label>
   <label class="field">Max daily workout time (min)<input name="dailyMinutes" type="number" inputmode="numeric" min="20" max="300" value="${a.dailyMinutes > 0 ? a.dailyMinutes : ""}" placeholder="No limit" data-change="pf" aria-label="Max daily workout time in minutes"></label>`}
   <p class="caption">Covers everything that day. Leave empty for no limit.</p>
   ${all ? `<label class="field">Equipment${sel("equipment", a.equipment, [["Full Gym", "Full Gym"], ["Home Gym", "Home Gym"], ["Minimal", "Minimal"], ["Bodyweight", "Bodyweight"]])}</label>` : ""}
