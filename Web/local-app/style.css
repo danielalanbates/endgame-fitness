@@ -1939,7 +1939,7 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
 /* Idea 44: friend rows. A drawn badge with the first letter, a green ring when they trained today. */
 .friend-badge { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 800; font-size: 1rem; color: var(--text); background: color-mix(in srgb, var(--fb) 24%, var(--panel-2)); border: 2px solid color-mix(in srgb, var(--fb) 50%, transparent); }
 .friend-badge.h0 { --fb: var(--accent); } .friend-badge.h1 { --fb: var(--blue); } .friend-badge.h2 { --fb: var(--teal); } .friend-badge.h3 { --fb: var(--pink); } .friend-badge.h4 { --fb: var(--orange); } .friend-badge.h5 { --fb: var(--cyan); }
-.friend-badge.today { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--green); }
+.friend-badge.fb-today { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--green); }
 .friend-last { color: var(--muted); } .friend-last.on { color: var(--green); font-weight: 600; }
 .friend-last .ico { vertical-align: -2px; }
 /* Idea 26: the finish summary is one card with one Done. */
@@ -1963,6 +1963,9 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
   .set-jump { text-align: left; border: 0; background: none; color: var(--muted); padding: var(--sp-2) var(--sp-3); border-radius: var(--sp-2); font-size: .9rem; cursor: pointer; }
   .set-jump:hover, .set-jump:focus-visible { background: var(--panel-2); color: var(--text); }
   .settings-main > .card:first-child { margin-top: 0; }
+  .content[data-tab="settings"] .page:has(.settings-wrap) { columns: auto; }
+  .settings-main { columns: 2; column-gap: var(--sp-4); }
+  .settings-main > * { break-inside: avoid; margin: 0 0 var(--sp-3); }
 }
 .settings-main > .card { scroll-margin-top: var(--sp-4); }
 .set-flash { animation: set-flash 1.2s ease-out; }
@@ -1974,4 +1977,8 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
   .timer-bars .restbar, .timer-bars > * { border-radius: 999px; box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 35%, transparent); }
   .shell:has(.timer-bars) #content { padding-bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + 92px); }
 }
-
+/* Idea 45 on a Mac: the Total row spans both columns so records and strength rate sit side by side under it. */
+@media (min-width: 1100px) {
+  .content[data-tab="progress"] .page > .prog-total { grid-column: 1 / -1; }
+  .content[data-tab="progress"] .page { align-items: start; }
+}

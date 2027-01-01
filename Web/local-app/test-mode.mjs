@@ -1,5 +1,5 @@
 // test-mode.mjs — a preview-only test mode. A draft build (a Cloudflare Pages preview) opened with ?testmode=1 skips
-// setup and starts with a sample athlete, four weeks of sample workouts and sample friends, so every screen can be
+// setup and starts with a sample athlete, six weeks of sample workouts and sample friends, so every screen can be
 // checked in a browser without anyone accepting the safety terms for a real person. The terms are left unaccepted:
 // Home still shows the "I Agree" banner. It can never switch on in the live app: the live app's addresses
 // (endgamefitness.app, the bare Pages domain and its main alias) never match PREVIEW_HOST.
@@ -26,27 +26,25 @@ export const SAMPLE_ANSWERS = Object.freeze({ name: "Sample Athlete", units: "im
   experience: "Intermediate", equipment: "Full Gym", goalSkipped: true, bench: "185", squat: "225", deadlift: "275" });
 
 const LIFTS = [
-  ["Barbell_Full_Squat", "Barbell Full Squat", 205, 5],
-  ["Barbell_Bench_Press_-_Medium_Grip", "Barbell Bench Press - Medium Grip", 165, 5],
-  ["Barbell_Deadlift", "Barbell Deadlift", 255, 5],
-  ["Bent_Over_Barbell_Row", "Bent Over Barbell Row", 135, 8],
+  ["Barbell_Full_Squat", "Barbell Full Squat", 205, 5, "quadriceps"],
+  ["Barbell_Bench_Press_-_Medium_Grip", "Barbell Bench Press - Medium Grip", 165, 5, "chest"],
+  ["Barbell_Deadlift", "Barbell Deadlift", 255, 5, "lower back"],
+  ["Bent_Over_Barbell_Row", "Bent Over Barbell Row", 135, 8, "middle back"],
 ];
 
-/** Twelve finished workouts over the last four weeks (three a week), each lift a little heavier every week. */
+/** Twelve finished workouts over the last six weeks, each lift a little heavier every few workouts. */
 export function sampleSessions(nowMs = Date.now()) {
   const day = 86400000, out = [];
-  for (let w = 0; w < 4; w++) {
-    for (const [k, back] of [[0, 1], [1, 3], [2, 5]]) {
-      const at = nowMs - ((3 - w) * 7 + back) * day - 2 * 3600000;
-      if (at > nowMs) continue;
-      const lifts = k === 0 ? [LIFTS[0], LIFTS[1]] : k === 1 ? [LIFTS[2], LIFTS[3]] : [LIFTS[0], LIFTS[3]];
-      const id = `sample-${w}-${k}`;
-      const exercises = lifts.map(([exerciseID, name, base, reps], li) => ({
-        id: `${id}-e${li}`, name, key: exerciseID, exerciseID, tracking: "weight", plannedSets: 3, targetRepMin: reps, targetRepMax: reps + 2,
-        sets: [0, 1, 2].map(s => ({ id: `${id}-e${li}-s${s}`, reps: reps + (s === 0 ? 1 : 0), weight: base + w * 10, rir: 2 - Math.min(s, 1), completed: true, completedAt: at + (li * 3 + s) * 180000 })),
-      }));
-      out.push({ id, date: new Date(at).toISOString(), programName: "Sample Program", dayIndex: k, exercises, duration: 2700, completed: true, clientRev: 1, updatedAt: new Date(at).toISOString(), sample: true });
-    }
+  // Twelve workouts about every 3.5 days over the last six weeks, so the strength rate (needs a month) and weekly charts fill.
+  for (let i = 0; i < 12; i++) {
+    const at = nowMs - (1 + (11 - i) * 3.5) * day - 2 * 3600000, k = i % 3, w = Math.floor(i / 3);
+    const lifts = k === 0 ? [LIFTS[0], LIFTS[1]] : k === 1 ? [LIFTS[2], LIFTS[3]] : [LIFTS[0], LIFTS[3]];
+    const id = `sample-${i}`;
+    const exercises = lifts.map(([exerciseID, name, base, reps, muscle], li) => ({
+      id: `${id}-e${li}`, name, key: exerciseID, exerciseID, primaryMuscles: [muscle], tracking: "weight", plannedSets: 3, targetRepMin: reps, targetRepMax: reps + 2,
+      sets: [0, 1, 2].map(s => ({ id: `${id}-e${li}-s${s}`, reps: reps + (s === 0 ? 1 : 0), weight: base + w * 10, rir: 2 - Math.min(s, 1), completed: true, completedAt: at + (li * 3 + s) * 180000 })),
+    }));
+    out.push({ id, date: new Date(at).toISOString(), programName: "Sample Program", dayIndex: k, exercises, duration: 2700, completed: true, clientRev: 1, updatedAt: new Date(at).toISOString(), sample: true });
   }
   return out.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }

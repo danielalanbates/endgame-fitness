@@ -66,8 +66,8 @@ test("idea 44: friend rows say when they last trained, with a ring when it was t
   assert.equal(FR.trainedToday(new Date(2026, 11, 30, 23, 55).getTime(), now), false);
   assert.equal(FR.monogram("  álex"), "Á"); assert.equal(FR.monogram(""), "•");
   assert.equal(FR.hueOf("abc"), FR.hueOf("abc")); assert.ok(FR.hueOf("x") >= 0 && FR.hueOf("x") < 6);
-  assert.match(comm, /friend-badge h\$\{FR\.hueOf\(f\.id\)\}\$\{today \? " today" : ""\}/);
-  assert.match(batch, /\.friend-badge\.today \{ box-shadow:[^}]*var\(--green\)/);
+  assert.match(comm, /friend-badge h\$\{FR\.hueOf\(f\.id\)\}\$\{today \? " fb-today" : ""\}/);
+  assert.match(batch, /\.friend-badge\.fb-today \{ box-shadow:[^}]*var\(--green\)/);
   const server = readFileSync(new URL("../../../Server/functions/_lib/social-api.mjs", import.meta.url), "utf8");
   assert.match(server, /lastAt: p\?\.lastAt \|\| null/, "the friends list carries when they last trained");
 });

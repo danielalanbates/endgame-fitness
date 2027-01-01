@@ -89,7 +89,7 @@ function leaderboardPane() {
 function friendRow(f, menu) {
   const today = FR.trainedToday(f.lastAt), last = FR.lastWorkoutText(f.lastAt);
   const week = f.weeklyDays ? `${plural(f.weeklyDays, "day")}, ${plural(f.weeklySets || 0, "set")} this week` : "Not trained yet this week";
-  return `<div class="row-between friend"><span class="friend-who"><span class="friend-badge h${FR.hueOf(f.id)}${today ? " today" : ""}" aria-hidden="true">${esc(FR.monogram(f.name))}</span><span><b>${esc(f.name)}</b><small>Lv ${f.level || 1} · ${week}</small>${last ? `<small class="friend-last${today ? " on" : ""}">${today ? `${I("check", { cls: "ico-sm" })} ` : ""}${esc(last)}</small>` : ""}</span></span>
+  return `<div class="row-between friend"><span class="friend-who"><span class="friend-badge h${FR.hueOf(f.id)}${today ? " fb-today" : ""}" aria-hidden="true">${esc(FR.monogram(f.name))}</span><span><b>${esc(f.name)}</b><small>Lv ${f.level || 1} · ${week}</small>${last ? `<small class="friend-last${today ? " on" : ""}">${today ? `${I("check", { cls: "ico-sm" })} ` : ""}${esc(last)}</small>` : ""}</span></span>
     ${menu ? `<details class="menu"><summary aria-label="Options for ${esc(f.name)}">${I("more")}</summary><div><button data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Remove friend</button><button data-act="onlineReport" data-tid="${esc(f.id)}" data-name="${esc(f.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Block ${esc(f.name)}</button></div></details>` : ""}</div>`;
 }
 /** Preview builds in test mode only (test-mode.mjs): sample friends, so the rows can be checked without an account. */
