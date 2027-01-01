@@ -26,6 +26,13 @@ test("a Tabata or AMRAP counts once it is logged, even when fewer sets than plan
   assert.equal(AF.isResolved({ ...ex("AMRAP 5", false), protocol: "amrap" }), false);
 });
 
+test("unticked warm-ups and ramp sets do not block auto-finish; the plan is what counts", () => {
+  const warm = { name: "Warm-up: Ramp-up Sets for Squat", kind: "warmup", ramp: true, sets: [set(false), set(false)] };
+  assert.equal(AF.workoutResolved({ exercises: [ex("Squat", true, true), warm] }), true, "all planned sets done, warm-up untouched");
+  assert.equal(AF.workoutResolved({ exercises: [ex("Squat", true, false), warm] }), false, "a planned set still open still blocks it");
+  assert.equal(AF.isResolved(warm), true, "an unticked warm-up is not owed work");
+});
+
 test("the workout is resolved when every exercise is done or skipped and something was really done", () => {
   assert.equal(AF.workoutResolved({ exercises: [ex("A", true), { ...ex("B", false), skipped: true }] }), true, "done + skipped");
   assert.equal(AF.workoutResolved({ exercises: [ex("A", true), ex("B", true, false)] }), false, "one set still open");
