@@ -1549,12 +1549,12 @@ const MUSCLE_GROUP = PGX.MUSCLE_GROUP;
 function rateCard(sessions, u) {
   const rates = SCI.strengthRates(sessions).slice(0, 4);
   return { has: rates.length > 0, html: `<section class="card"><div class="row-between"><h3>Strength Rate</h3><small class="muted">e1RM change per 30 days</small></div>
-  ${rates.length ? `<ul class="list">${rates.map(r => `<li><span><b>${esc(r.name)}</b><small>${r.exposures} workouts · best ${disp(r.recent)} ${u}</small></span><b class="${r.pct30 >= 0 ? "green" : "error"}">${r.pct30 >= 0 ? "+" : ""}${r.pct30}%</b></li>`).join("")}</ul><p class="caption">Best estimated 1RM this month vs the two months before.</p>` : `<p class="muted">Log the same loaded lift across a month to see your rate of gain.</p>`}</section>` };
+  ${rates.length ? `${VP.takeaway((top => top.pct30 > 0 ? `${top.name} is climbing fastest: ${top.pct30}% every 30 days.` : `None of your main lifts is climbing right now.`)([...rates].sort((a, b) => b.pct30 - a.pct30)[0]))}<ul class="list">${rates.map(r => `<li><span><b>${esc(r.name)}</b><small>${r.exposures} workouts · best ${disp(r.recent)} ${u}</small></span><b class="${r.pct30 >= 0 ? "green" : "error"}">${r.pct30 >= 0 ? "+" : ""}${r.pct30}%</b></li>`).join("")}</ul><p class="caption">Best estimated 1RM this month vs the two months before.</p>` : `<p class="muted">Log the same loaded lift across a month to see your rate of gain.</p>`}</section>` };
 }
 /** Training consistency: share of the last 12 weeks with at least one session. Always has a value. */
 function consistencyCard(sessions) {
   const adh = SCI.adherenceWeeks(sessions, { isTraining: s => !L.isRecovery(s) });
-  return { has: true, html: `<section class="card"><div class="row-between"><h3>Consistency</h3><small class="muted">${adh.active} of ${adh.total} weeks</small></div><div class="cons"><b>${adh.pct}%</b><div class="bar"><span style="width:${adh.pct}%"></span></div></div><p class="caption">Weeks with at least one workout, out of the last 12.</p></section>` };
+  return { has: true, html: `<section class="card"><div class="row-between"><h3>Consistency</h3><small class="muted">${adh.active} of ${adh.total} weeks</small></div>${VP.takeaway(`You trained in ${adh.active} of the last ${adh.total} weeks.`)}<div class="cons"><b>${adh.pct}%</b><div class="bar"><span style="width:${adh.pct}%"></span></div></div><p class="caption">Weeks with at least one workout, out of the last 12.</p></section>` };
 }
 export function progressView() {
   const t = T(), u = unit(), sessions = [...t.sessions].sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -1581,20 +1581,20 @@ export function progressView() {
   // Cards with nothing to show yet sink to the bottom; lived-in cards stay on top.
   const rest = [
     { has: PGX.liftChoices(t.sessions, { hist }).length > 0, html: maxHtml },
-    rate, cons,
+    ...(rate.has ? [] : [rate]), cons,
     { has: PGX.weeklyMuscleSets(t.sessions, { weeks: 8 }).groups.length > 0, html: muscleHtml },
     { has: !!checkinHtml, html: checkinHtml },
     { has: Object.keys(muscles).length > 0, html: `<section class="card"><div class="row-between"><h3>Last 7 Days by Muscle</h3>${segmented("muscleMode", [["sets", "Sets"], ["vol", "Volume"]], mode)}</div>${Object.keys(muscles).length ? Object.entries(muscles).map(([g, m]) => { const lm = R.VOLUME_LANDMARKS[g]; const v = mode === "sets" ? m.sets : X.toDisplay(m.vol, u); return `<div class="mrow"><span>${g}</span><div class="bar"><span style="width:${Math.min(100, (mode === "sets" ? m.sets / (lm?.[3] || 20) : m.vol / Math.max(...Object.values(muscles).map(x => x.vol))) * 100)}%"></span></div><b>${fmt(v)}${mode === "sets" && lm ? `/${lm[0]}` : ""}</b></div>`; }).join("") : `<p class="muted">Complete a set this week to see which muscles you trained.</p>`}</section>` },
-    { has: !!recentHtml, html: recentHtml },
     { has: prs.length > 0, html: `<section class="card"><h3>Personal Records</h3>${prs.length ? prs.map(p => `<details><summary><b>${esc(p.name)}</b> <small>Best set ${disp(p.w)} ${u} × ${p.reps}</small></summary><table class="rm">${Object.entries(p.table).map(([r, w]) => `<tr><td>${r} reps</td><td>${disp(w)} ${u}</td></tr>`).join("")}</table></details>`).join("") : `<p class="muted">Log weighted sets to build your records: the best weight you have lifted at each rep count.</p>`}</section>` },
-    { has: days.some(d => d.n > 0), html: `<section class="card"><h3>Workouts, Last 7 Days</h3><div class="bars">${days.map(d => `<div><span style="height:${(d.n / maxN) * 100}%"></span><small>${d.label}</small></div>`).join("")}</div></section>` },
-    { has: last12.length >= 2, html: `<section class="card"><h3>Volume per Workout (${u})</h3>${last12.length >= 2 ? `${CH.lineChart(volPoints, { unit: u, yTitle: `Volume (${u})`, xTitle: "Workout date (latest 12)", aria: "Volume per workout over time" })}<p class="caption">Reps × weight, one dot per workout.</p>` : `<p class="muted">Log two or more workouts to see the trend.</p>`}</section>` },
+    { has: days.some(d => d.n > 0), html: `<section class="card"><h3>Workouts, Last 7 Days</h3>${VP.takeaway(`${plural(days.reduce((n, d) => n + d.n, 0), "workout")} in the last 7 days, on ${plural(days.filter(d => d.n).length, "day")}.`)}<div class="bars">${days.map(d => `<div><span style="height:${(d.n / maxN) * 100}%"></span><small>${d.label}</small></div>`).join("")}</div></section>` },
+    { has: last12.length >= 2, html: `<section class="card"><h3>Volume per Workout (${u})</h3>${last12.length >= 2 ? `${VP.takeaway(VP.volumeTakeaway(volPoints.map(p => p.value)))}${CH.lineChart(volPoints, { unit: u, yTitle: `Volume (${u})`, xTitle: "Workout date (latest 12)", aria: "Volume per workout over time" })}<p class="caption">Reps × weight, one dot per workout.</p>` : `<p class="muted">Log two or more workouts to see the trend.</p>`}</section>` },
   ].sort((a, b) => (b.has ? 1 : 0) - (a.has ? 1 : 0)).map(c => c.html).join("");
   return `<div class="page"><div class="row-between"><div class="page-head-art"><img class="page-art" src="./dragon-progress.webp?v=px831" alt="" width="45" height="64" loading="lazy" decoding="async">${title("Progress")}</div><button class="btn link" data-act="openHistory">${I("clock")} History</button></div>
-  <section class="card"><h3>Total</h3><div class="stats4"><div class="stat"><small>Workouts</small><b>${sessions.length}</b></div><div class="stat"><small>Day Streak</small><b>${L.streakNow(store, cur().id).days}</b></div><div class="stat"><small>Total Volume</small><b>${fmt(X.toDisplay(total, u))} ${u}</b></div><div class="stat"><small>Avg per Workout</small><b>${fmt(X.toDisplay(sessions.length ? total / sessions.length : 0, u))} ${u}</b></div></div></section>
+  <section class="card prog-total"><h3>Total</h3><div class="stats4"><div class="stat"><small>Workouts</small><b>${sessions.length}</b></div><div class="stat"><small>Day Streak</small><b>${L.streakNow(store, cur().id).days}</b></div><div class="stat"><small>Total Volume</small><b>${fmt(X.toDisplay(total, u))} ${u}</b></div><div class="stat"><small>Avg per Workout</small><b>${fmt(X.toDisplay(sessions.length ? total / sessions.length : 0, u))} ${u}</b></div></div></section>
+  ${recentHtml}${rate.has ? rate.html : ""}
   ${VP.recapCard(t)}
   ${calendar}
-  ${rest}</div>`;
+  ${rest}</div>`; // GUI idea 45: records and strength rate come first, right under the totals
 }
 Object.assign(actions, { openHistory() { openSheet("history"); }, calDay(el) { ui.calDay = el.dataset.d || ""; render(); } });
 globalThis.__changes.muscleModeNoop = () => {};
@@ -1793,17 +1793,24 @@ export function trainSheets(s) {
     const e = T().active.exercises[s.ei], [lo, hi] = X.repRange(e, T().customRanges);
     return `<div class="sheet-wrap"><div class="sheet small"><header><h2>Rep range</h2></header><p class="caption">Reach the top of the range on every set and the weight goes up.</p>${e.targetRepMin ? `<p class="caption">This workout's program sets ${e.targetRepMin}–${e.targetRepMax} reps.</p>` : ""}<label class="field">Low${stepper("lo", lo, 1, 50)}</label><label class="field">High${stepper("hi", hi, 1, 50)}</label><footer class="row-end"><button class="btn" data-act="defaultRepRange">Use Default</button><button class="btn primary" data-act="saveRepRange">Save</button></footer></div></div>`;
   }
-  if (s.name === "summary") {
-    const r = s.res, ses = s.session;
-    return `<div class="sheet-wrap"><div class="sheet small"><header><h2>${s.stand?.status === CAL.STATUS.partly ? "Session Saved" : "Session Complete"}</h2></header>${s.stand?.status === CAL.STATUS.partly
+  if (s.name === "summary") { // GUI idea 26: one card, the numbers first, one Done
+    const r = s.res, ses = s.session, partly = s.stand?.status === CAL.STATUS.partly;
+    const head = partly
       ? `<p class="congrats joy-in" style="--d:0s">${I("half")} <b>Saved as partly done.</b> ${s.stand.done} of ${s.stand.planned} planned sets are logged.${s.stand.canFinish ? " Finish the rest today from Workouts and it counts as done." : ""}</p>`
-      : `<p class="congrats joy-in" style="--d:0s">${I("confetti")} <b>Workout complete. Great work!</b>${s.stand ? " That was the rest of it: every planned set is done." : ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p>`}<div class="stats3">${(h => `<div class="stat joy-in" style="--d:.05s"><small>${h.label}</small><b>${h.label === "Volume" ? `${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}` : esc(h.value)}</b></div>`)(X.sessionHeadline(ses, unit()))}<div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>
-    ${r.records?.length ? VP.summaryRecords(r.records) : r.prs ? `<p class="joy-in" style="--d:.4s">${I("trophy")} New best estimated max: ${plural(r.prs, "personal record")}</p>` : ""}${r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : ""}${r.achievements?.length ? `<p>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</p>` : ""}
-    ${CKV.checkinBlock(ses)}${r.learned?.length ? `<div class="learned"><b>${I("brain")} Your program learned</b>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</div>` : ""}
-    ${s.credit?.parts.length ? `<div class="wk-credit"><b>${s.credit.complete ? "Today is covered" : "Counted toward today"}</b>${creditRows(s.credit.parts)}${s.credit.untimed.length ? `<p class="caption">${esc(s.credit.untimed.map(u => u.name).join(", "))} has no time yet. Add the minutes on the Workouts page.</p>` : ""}</div>` : ""}
-    ${s.next && !(s.credit?.parts.length && !s.credit.complete) ? `<p class="next-up"><b>Next workout</b><br><span>${esc(s.next)}</span><br><span class="muted">It is ready on your Workouts page.</span></p>` : ""}
-    <p><b>Next time</b><br><span class="muted">Your next session's targets are on each exercise card.</span></p>
-    <button class="btn primary" data-act="summaryDone">Done</button></div></div>`;
+      : `<p class="congrats joy-in" style="--d:0s">${I("confetti")} <b>Workout complete. Great work!</b>${s.stand ? " That was the rest of it: every planned set is done." : ses.plan && ses.plan.done >= ses.plan.sets ? " You did every planned set." : ""}</p>`;
+    const stats = `<div class="stats3">${(h => `<div class="stat joy-in" style="--d:.05s"><small>${h.label}</small><b>${h.label === "Volume" ? `${fmt(X.toDisplay(volumeOf(ses), unit()))} ${unit()}` : esc(h.value)}</b></div>`)(X.sessionHeadline(ses, unit()))}<div class="stat joy-in" style="--d:.15s"><small>Sets</small><b>${setsOf(ses)}</b></div><div class="stat xp-big joy-in" style="--d:.25s"><small>XP</small><b id="sumXP">+${r.xpGained || 0}</b></div></div>`;
+    const recs = r.records?.length ? VP.summaryRecords(r.records) : r.prs ? `<p class="joy-in" style="--d:.4s">${I("trophy")} New best estimated max: ${plural(r.prs, "personal record")}</p>` : "";
+    const extra = [
+      r.flagged ? `<p class="warn">This session looked implausible, so it earned no XP.</p>` : "",
+      r.achievements?.length ? `<p class="fin-row">${I("medal")} <span>Unlocked: ${r.achievements.map(a => esc(a.title)).join(", ")}</span></p>` : "",
+      CKV.checkinBlock(ses),
+      r.learned?.length ? `<details class="learned"><summary>${I("brain")} Your program learned ${plural(r.learned.length, "thing")}</summary>${r.learned.map(n => `<p class="caption">${esc(n)}</p>`).join("")}</details>` : "",
+      s.credit?.parts.length ? `<div class="wk-credit"><b>${s.credit.complete ? "Today is covered" : "Counted toward today"}</b>${creditRows(s.credit.parts)}${s.credit.untimed.length ? `<p class="caption">${esc(s.credit.untimed.map(u => u.name).join(", "))} has no time yet. Add the minutes on the Workouts page.</p>` : ""}</div>` : "",
+      s.next && !(s.credit?.parts.length && !s.credit.complete) ? `<p class="fin-row next-up">${I("arrow")} <span><b>Next: ${esc(s.next)}</b><small>Ready on your Workouts page, with new targets on each exercise.</small></span></p>` : "",
+    ].filter(Boolean).join("");
+    return `<div class="sheet-wrap"><div class="sheet small fin-sheet"><header><h2>${partly ? "Session Saved" : "Session Complete"}</h2></header>
+    <section class="fin-card">${head}${stats}${recs}${extra ? `<div class="fin-more">${extra}</div>` : ""}</section>
+    <footer class="fin-foot"><button class="btn primary wide" data-act="summaryDone">Done</button></footer></div></div>`;
   }
   if (s.name === "session") {
     const ses = T().sessions.find(x => x.id === s.id); if (!ses) return "";

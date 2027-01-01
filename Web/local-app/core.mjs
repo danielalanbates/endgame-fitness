@@ -282,6 +282,10 @@ Object.assign(actions, {
 actions.undoLast = () => { runUndo(); };
 actions.noticeClose = () => { const el = globalThis.document?.getElementById("notice"); if (el) noticeOff(el); };
 /** Open a page at its top: a workout that just started, a page just switched to. */
+/** GUI idea 40: one empty-state pattern everywhere. A drawn icon, one plain line, and at most one button. */
+export const emptyState = (iconName, line, button = "") => `<div class="empty-state"><span class="es-ic" aria-hidden="true">${icon(iconName)}</span><p>${esc(line)}</p>${button}</div>`;
+/** GUI idea 39: a soft placeholder in the shape of what's coming, instead of "Loading…". Still at rest under Reduce Motion. */
+export const shimmer = (what, rows = 3) => `<div class="shimmer" role="status" aria-label="Loading ${esc(what)}">${Array.from({ length: rows }, (_, i) => `<i style="--w:${[92, 74, 86, 60][i % 4]}%"></i>`).join("")}</div>`;
 export const toTop = () => { try { globalThis.document?.getElementById("content")?.scrollTo?.(0, 0); globalThis.window?.scrollTo?.(0, 0); } catch {} };
 let renderFn = () => {};
 const afterRenderHooks = [];

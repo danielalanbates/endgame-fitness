@@ -134,7 +134,7 @@ function celebrateSheet() {
     const el = doc().getElementById("sumXP"); countUp(el, 0, xp, { prefix: "+" });
     const recs = Math.max(s.res?.records?.length || 0, Number(s.res?.prs) || 0); // a claimed personal record gets its own gold shower and a bright run of notes after the fanfare
     if (recs) { if (soundOn()) play(C.toneFor("record")); confetti(28, "gold"); }
-    say(`Workout complete. ${xp} XP earned.${recs ? ` ${recs === 1 ? "A new personal record" : `${recs} new personal records`}.` : ""}`);
+    say(`${s.stand?.status === "partly" ? "Session saved as partly done" : "Workout complete"}. ${xp} XP earned.${recs ? ` ${recs === 1 ? "A new personal record" : `${recs} new personal records`}.` : ""}`);
   } else if (s.name === "levelup" || s.name === "goalLevelUp" || s.name === "goalAchieved") {
     s.joyed = true;
     if (soundOn()) play(C.toneFor("level"));

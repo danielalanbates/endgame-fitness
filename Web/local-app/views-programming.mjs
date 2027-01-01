@@ -29,7 +29,11 @@ const label = id => PG.PRIORITIES.find(p => p.id === id);
 const SHORT = d => (d || "").slice(0, 3);
 
 // ---------- Build Your Program questions ----------
-const sel = (key, value, opts, attrs = "") => `<select name="${key}" data-change="pf"${attrs ? ` ${attrs}` : ""}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+/** GUI idea 43: up to 4 short choices show as segmented buttons (same name, same change handler); longer lists keep the drop-down. */
+const sel = (key, value, opts, attrs = "") => (!attrs && opts.length >= 2 && opts.length <= 4 && opts.every(([, l]) => String(l).length <= 17)
+  ? `<div class="seg" role="radiogroup">${opts.map(([v, l]) => `<label><input type="radio" name="${key}" value="${v}" data-change="pf" ${String(v) === String(value) ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`
+  : selectMenu(key, value, opts, attrs));
+const selectMenu = (key, value, opts, attrs = "") => `<select name="${key}" data-change="pf"${attrs ? ` ${attrs}` : ""}>${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 /** Every intensity, in words. Maximum means the fastest progress recovery allows; all-out means the hardest sessions inside the days and time set below. */
 export const INTENSITY_LABEL = { minimum: "Minimum", light: "Light", balanced: "Balanced", maxTime: "Max time", allOut: "All-out", maxTraining: "Maximum" };
 const INTENSITY_OPTIONS = [["minimum", "Minimum — smallest dose that progresses"], ["light", "Light — easy and busy weeks"], ["balanced", "Balanced (recommended)"], ["maxTime", "Max time — fill every minute"], ["allOut", "All-out — hardest sessions"], ["maxTraining", "Maximum — fastest progress"]];

@@ -7,7 +7,7 @@ import * as NV from "./native.mjs";
 import * as PR from "./pain-rules.mjs";
 import { icon as I, withIcon, stripEmoji, iconizeHtml } from "./icons.mjs";
 import { initTheme, getTheme, setTheme, THEMES } from "./theme.mjs";
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades, bannerOff, bannerDismiss } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, setRender, render, runAfterRender, openSheet, closeSheet, val, checked, api, setLibrary, relinkHistory, statusText, firstBanner, stripFades, bannerOff, bannerDismiss, emptyState, shimmer } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { todaysWorkout, parseTarget } from "./plan-text.mjs";
@@ -39,6 +39,8 @@ import * as GL from "./goals.mjs";
 import * as PG from "./program-generator.mjs";
 import * as FL from "./fatigue-limiters.mjs";
 import * as JOY from "./joy.mjs";
+import * as TM from "./test-mode.mjs";
+import { installDaySwipe } from "./day-swipe.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalAchievedSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
@@ -223,7 +225,7 @@ function onboarding() {
   return `<main class="onboard"><div class="card ob-card">${bar}${chosenHtml}<div class="ob-body">${body}</div><footer class="ob-foot">${o.step > 0 ? `<button class="btn" data-act="obBack">Back</button>` : o.fromLanding && !ui.user ? `<button class="btn" data-act="lpHome">Back</button>` : "<span></span>"}<button class="btn primary" data-act="obNext" ${canContinue(o) ? "" : "disabled"}>${last ? `${I("check")} Get Started` : "Continue"}</button></footer>${canSkip ? `<p class="ob-skip"><button class="btn link" data-act="obSkip">Skip setup and start with a starter plan</button><small>You can finish it any time from Home.</small></p>` : ""}</div>
   ${ui.sheet?.name === "medical" ? `<div class="alert-wrap"><div class="alert"><h3>${I("medical")} Medical Reminder</h3><p>Please consult with a healthcare provider before starting any new fitness program, especially if you have any health conditions or concerns.</p><button class="btn primary" data-act="closeSheet">I Understand</button></div></div>` : ""}</main>`;
 }
-function finishOnboarding({ skipped = false } = {}) {
+function finishOnboarding({ skipped = false, testMode = false } = {}) {
   const o = ob(), metric = o.units === "metric", toLb = v => Math.round(metric ? Number(v) * 2.20462 : Number(v));
   const weight = metric ? Number(o.weight) * 2.20462 : Number(o.weight);
   const height = obHeight(o);
@@ -238,7 +240,7 @@ function finishOnboarding({ skipped = false } = {}) {
     healthConditions: [], benchPress5RM: five(o.bench), squat5RM: five(o.squat), deadlift5RM: five(o.deadlift), initialWeight: weight, unitPreference: metric ? "kg" : "lb", ...(o.assumed?.length ? { assumed: o.assumed } : {}) }; // assumed: numbers a skipped setup made up
   Object.assign(g, { onboarded: true, trainingGoal: primaryGoals[0], experienceLevel: experience, equipmentLevel: o.equipment, bodyWeight: weight, heightInches: height, units: metric ? "kg" : "lb" });
   applyAnswers(t, { ...GL.applyGoalToAnswers({ ...o, priorityMode: custom ? "custom" : "goal", age: Number(o.age), equipment: o.equipment, trainingYears: o.yearsAnswered ? o.trainingYears : PM.yearsFor(experience), yearsOwn: o.yearsAnswered === true }, goal), goalConfirmed: goal?.id ?? null, ...ownedDumbbells(o, metric) }); // onboarding just asked for these answers, so they count as confirmed; // the goal puts its priorities first
-  t.settings.terms = { v: TERMS_VERSION, at: Date.now() };
+  if (!testMode) t.settings.terms = { v: TERMS_VERSION, at: Date.now() }; // test mode: nobody agreed, so Home keeps asking
   if (o.injured?.area) PM.startRehab(t, o.injured.area, o.injured);
   if (skipped) t.setupSkipped = true; else delete t.setupSkipped; // Home shows "Finish your setup" until the program is rebuilt from real answers
   if (p && o.name.trim() && !L.validatePlayerName(store, o.name.trim(), p.id)) p.name = o.name.trim();
@@ -359,7 +361,7 @@ function dashboardView() {
   ${streakCard(t, streakState)}
   <section class="card dash-quests"><div class="row-between"><h3>${I("sun")} Daily Trials</h3><button class="btn link" data-act="tab" data-tab="quests">All trials</button></div>${quests.map(questRow).join("") || `<p class="muted">Pick a player to pick up trials</p>`}</section>
   <div class="dash-recent"><div class="row-between"><h3>Recent Workouts</h3><button class="btn link" data-act="tab" data-tab="progress">See All</button></div>
-  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || `<p class="muted">No workouts yet</p>`}</div>
+  ${recent.map(s => `<button class="session-row" data-act="sessionDetail" data-id="${s.id}"><div><b>${esc(s.programName || "Workout")}</b><small>${whenText(s.date)}</small></div><div class="right"><b>${esc(sessionHeadline(s, unit()).value)}</b><small>${esc(CAL.partlyText(s, t.sessions) || cardioDetail(s, unit()) || `${plural(setsOf(s), "set")} · ${plural(s.exercises.length, "exercise")}`)}</small></div></button>`).join("") || emptyState("dumbbell", "No workouts yet. Your first one shows here.", `<button class="btn sm primary" data-act="tab" data-tab="workouts">Start a workout</button>`)}</div>
   </div><div class="dash-side">
   <div class="dash-fuel">${fuelCard()}</div>
   <div class="dash-water">${waterCard()}</div>
@@ -453,9 +455,18 @@ export function questRow(q) {
 }
 
 // ---------- Settings ----------
+/** GUI idea 10: on a Mac or wide screen, Settings gets a side index that jumps to each section. Phones never show it.
+ *  Each `<section class="card form…"><h3>Name` gets an id, and the index lists those names in order. */
+export function withSettingsIndex(html) {
+  const names = [];
+  const body = html.replace(/<section class="card form([^"]*)"><h3>([^<]+)<\/h3>/g, (m, cls, name) => { names.push(name.trim()); return `<section class="card form${cls}" id="set-${names.length}"><h3>${name}</h3>`; });
+  if (names.length < 4) return html;
+  const nav = `<nav class="set-index" aria-label="Settings sections">${names.map((n, i) => `<button class="set-jump" data-act="settingsJump" data-id="set-${i + 1}">${n}</button>`).join("")}</nav>`;
+  return `<div class="settings-wrap">${nav}<div class="settings-main">${body}</div></div>`;
+}
 function settingsView() {
   const s = T().settings, p = cur();
-  return `<div class="page">${title("Settings")}
+  return `<div class="page">${title("Settings")}${withSettingsIndex(`
   <section class="card form"><h3>Account</h3><button class="row-btn" data-act="openAccount">${badge(p, 36)}${esc(p?.name || "Player")}<em>Manage</em></button><p class="caption">${esc(statusText())}</p></section>
   <section class="card form"><h3>Appearance</h3><label class="field">Theme${segmented("appTheme", THEMES, getTheme())}</label></section>
   ${phoneAppCard(s)}
@@ -477,10 +488,23 @@ function settingsView() {
   <a class="btn" href="./privacy.html">Privacy and data</a>
   <p class="caption">${NOT_A_PRO}</p>
   <a class="btn" href="https://batesai.org" target="_blank" rel="noopener">Learn more at batesai.org</a>
-  <a class="btn" href="mailto:help@batesai.org?subject=Endgame%20Fitness%20support">Email support: help@batesai.org</a></section>
+  <a class="btn" href="mailto:help@batesai.org?subject=Endgame%20Fitness%20support">Email support: help@batesai.org</a></section>`)}
   <footer class="copyright">${COPYRIGHT}<br><a href="./terms.html">Terms of use</a> · <a href="./privacy.html">Privacy and data</a></footer></div>`;
 }
 // ---------- Phone app (7.58.0): install, offline, screen on, background alerts. Rules and limits: native.mjs, Docs/NATIVE_FEEL.md ----------
+/** Preview builds only: says the data is made up, so a screenshot is never mistaken for a real player's (test-mode.mjs). */
+const testModeBar = () => (store.testMode && TM.isPreviewHost(location.hostname) ? `<div class="test-bar" role="status">${I("info")}<span><b>Test mode.</b> Sample data on a draft build. The live app never shows this.</span></div>` : "");
+/** A preview build opened with ?testmode=1 and nothing saved yet: a sample athlete past setup, with sample workouts.
+ *  The safety terms stay unaccepted (Home keeps its "I Agree" banner). Never runs on the live app (TM.testModeAllowed). */
+function seedTestMode() {
+  store.deviceOnly = true; store.testMode = true;
+  store.currentPlayerId = L.addPlayer(store, { name: TM.SAMPLE_ANSWERS.name, symbol: 4, colorIndex: 3 }).id;
+  ui.onboarding = null; Object.assign(ob(), TM.SAMPLE_ANSWERS);
+  finishOnboarding({ skipped: true, testMode: true });
+  const t = T();
+  for (const s of TM.sampleSessions(Date.now())) { t.sessions.push(s); try { L.applySession(store, cur().id, s); } catch {} }
+  persist(); route();
+}
 function offlineBar() {
   if (ui.online || ui.offlineBarOff) return "";
   const waiting = ui.user && syncPending();
@@ -610,10 +634,11 @@ function stripEdges(strip) {
   const f = stripFades(strip), nav = strip.parentElement;
   nav?.classList.toggle("fade-l", f.left); nav?.classList.toggle("fade-r", f.right);
 }
-/** Persistent Resume Workout bar shown on every page while a workout is open and not currently on screen. */
+/** Persistent Resume Workout bar shown on every page while a workout is open and not currently on screen.
+ *  Home's Today card and the Workout page's own banner already carry End and Resume, so the bar stays off those two (8.53.0). */
 export function resumeBar(t = safeT()) {
   const a = t?.active;
-  if (!a || (ui.tab === "workouts" && !ui.workoutClosed)) return "";
+  if (!a || ui.tab === "workouts" || ui.tab === "dashboard") return "";
   const done = (a.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
   const total = (a.exercises || []).reduce((n, e) => n + (e.skipped ? 0 : (e.sets || []).length), 0);
   const secs = Math.max(0, Math.floor((Date.now() - (a.startedAt || Date.now())) / 1000));
@@ -627,12 +652,12 @@ function paint() {
   // shown. Background calls that finish meanwhile all call render(); leave it as it is until the stage moves on.
   if (ui.stage === "start" && ui.paintedStage === ui.stage && root.firstElementChild) return;
   let html;
-  if (ui.stage === "start") html = `<main class="center-card"><p class="muted launch"><span class="spinner"></span> Loading…</p></main>`;
+  if (ui.stage === "start") html = `<main class="center-card launch">${shimmer("the app", 4)}</main>`; // idea 39
   else if (ui.stage === "signin") html = signIn();
   else if (ui.stage === "picker") html = picker() + sheets();
   else if (ui.stage === "restorefail") html = restoreFailed();
   else if (ui.stage === "onboarding") html = onboarding();
-  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content" data-tab="${ui.tab}">${subtabs()}${offlineBar()}${resumeBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
+  else html = `<div class="shell">${showUpdateBar(ui, safeT()) ? updateBarHtml() : ""}${sidebar()}<main class="content" id="content" data-tab="${ui.tab}">${subtabs()}${testModeBar()}${offlineBar()}${resumeBar()}${content()}</main>${tabbar()}</div>${sheets()}`;
   // Keep every scroll position (page, sheets, onboarding) across re-renders so answer edits don't jump to the top.
   const SCROLLERS = ["#content", ".sheet", ".sheet-wrap", ".onboarding", "main"];
   const saved = SCROLLERS.map(q => document.querySelector(q)?.scrollTop || 0), winY = window.scrollY;
@@ -718,6 +743,11 @@ Object.assign(actions, {
   obBack() { ob().step = Math.max(0, ob().step - 1); render(); },
   obChangeGoal() { const o = ob(); o.changeGoal = true; o.step = stepIds(o).indexOf("goal"); render(); },
   obRehab() { const o = ob(); o.injured = o.injured ? null : newIntake(null); render(); },
+  settingsJump(el) { // idea 10: the Mac side index; no smooth scroll under Reduce Motion (idea 48)
+    const to = document.getElementById(el.dataset.id); if (!to) return;
+    try { to.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch { to.scrollIntoView(); }
+    to.classList.remove("set-flash"); void to.offsetWidth; to.classList.add("set-flash");
+  },
   agreeTerms() { T().settings.terms = { v: TERMS_VERSION, at: Date.now() }; persist(); render(); },
   obSkip() { // after the waiver: build a starter plan from what's filled in so far plus safe defaults
     const o = ob(); if (!o.waiver) return;
@@ -1041,6 +1071,7 @@ function boot() {
   document.addEventListener("change", onChange);
   document.addEventListener("input", onInput);
   document.addEventListener("contextmenu", onContext);
+  installDaySwipe(document); // idea 14: swipe the day card on a phone (the arrows stay)
   // A Google picture that won't load (expired address, offline, blocked): drop it so the player's own picture shows,
   // and don't ask for it again this visit.
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);
@@ -1052,6 +1083,7 @@ function boot() {
   addEventListener("hashchange", handleDeepLinks);
   fetch("./exercise_library.json").then(r => r.json()).then(d => setLibrary(d.exercises || [])).catch(() => {});
   if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").then(r => r.update()).catch(() => {}); let reloaded = false; const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!had || reloaded) return; if (updateBusy(safeT(), ui)) { ui.updateReady = true; ui.updateDismissed = false; render(); return; } reloaded = true; location.reload(); }); } // mid-workout: wait and offer the update when it's done (update-bar.mjs)
+  if (TM.testModeAllowed(location) && !store.players.length) seedTestMode(); // preview builds only (test-mode.mjs)
   // A first visit opens on the home page at once, not on "Loading…" while the account check runs.
   if (!store.players.length && !store.deviceOnly && !new URLSearchParams(location.search).has("signin")) ui.stage = "signin";
   checkAuth().then(() => { if (ui.stage === "signin" && ui.user) route(); else if (ui.stage === "signin") render(); });

@@ -21,6 +21,15 @@ never use GitHub compute).
 Test it: create a branch called `muse/access-check`, then delete it. If that fails, stop and ask Daniel
 to give your GitHub connection write access to this repository.
 
+## Test mode on draft builds (8.53.0)
+
+Open a branch's draft build at `https://<branch>.endgame-fitness-app.pages.dev/endgamefitness/?testmode=1` in a fresh browser
+profile. It skips setup with a sample player, 12 workouts and 3 sample friends (device only), so every screen can be
+checked without signing in. The safety terms stay unaccepted on purpose: accepting them is the person's own step.
+`test-mode.mjs` refuses every other address, so it can't switch on at endgamefitness.app; `tests/gui-batch-4.test.mjs` pins that.
+
+The floating Resume bar (`resumeBar` in `app.mjs`) shows on every page except Home and the Workout page, which carry their own End and Resume.
+
 ## 2. Ship a change
 
 | Step | Do |

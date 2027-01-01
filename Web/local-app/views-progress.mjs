@@ -2,7 +2,7 @@
 // chart and recent records. The numbers come from progress.mjs, the drawings from charts.mjs.
 // Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved. · https://batesai.org · help@batesai.org
 import { icon as I } from "./icons.mjs";
-import { ui, T, unit, esc, fmt, render } from "./core.mjs";
+import { ui, T, unit, esc, fmt, plural, render } from "./core.mjs";
 import * as PG from "./progress.mjs";
 import * as CH from "./charts.mjs";
 import * as X from "./tools.mjs";
@@ -41,6 +41,23 @@ export function recapCard(t = T()) {
   <p class="caption">${which === "this" ? "Compared with the same days last week." : "Monday to Sunday, compared with the week before."}</p></section>`;
 }
 
+/** GUI idea 45: each chart says its one main point in a plain sentence, above the chart. */
+export const takeaway = text => (text ? `<p class="takeaway">${I("bulb")} <span>${esc(text)}</span></p>` : "");
+/** Last workout's volume against the average of the ones before it (values in display units, oldest first). */
+export function volumeTakeaway(values = []) {
+  if (values.length < 2) return "";
+  const last = values[values.length - 1], before = values.slice(0, -1), avg = before.reduce((a, b) => a + b, 0) / before.length;
+  if (!(avg > 0)) return "";
+  const pct = Math.round(((last - avg) / avg) * 100);
+  return Math.abs(pct) < 5 ? "Your last workout's volume was about your usual." : `Your last workout's volume was ${Math.abs(pct)}% ${pct > 0 ? "above" : "below"} your average before it.`;
+}
+/** One line on a muscle's weekly sets: the last full week against its usual productive range. */
+export function muscleTakeaway(group, sets, lm) {
+  if (!group || !Number.isFinite(sets)) return "";
+  if (!lm) return `${group} got ${plural(sets, "working set")} last week.`;
+  const where = sets < lm[0] ? "below its usual range" : sets > lm[2] ? "above its usual range" : "inside its usual range";
+  return `${group} got ${plural(sets, "working set")} last week, ${where} of ${lm[0]} to ${lm[2]}.`;
+}
 /** Estimated 1-rep max chart for one lift, picked from a list. */
 export function maxCard(t = T()) {
   const u = unit(), hist = PG.history(t.sessions), choices = PG.liftChoices(t.sessions, { hist });
@@ -50,6 +67,7 @@ export function maxCard(t = T()) {
   const points = pts.map(p => ({ value: disp(p.e1rm), label: day(p.at), mark: p.pr, title: `${longDay(p.at)}: best set ${fmt(disp(p.weight))} ${u} × ${p.reps}, est. max ${fmt(disp(p.e1rm))} ${u}${p.pr ? ", new record" : ""}` }));
   const gain = disp(pick.last) - disp(pick.first);
   return `<section class="card max-card"><div class="row-between"><h3>${I("chart")} Estimated 1-Rep Max</h3><label class="sr-only" for="progLift">Lift</label><select id="progLift" class="ch-pick" data-change="progLift">${choices.map(c => `<option value="${esc(c.key)}" ${c.key === key ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+  ${takeaway(`${pick.name}: ${gain > 0 ? `up ${fmt(Math.round(gain * 10) / 10)} ${u}` : gain < 0 ? `down ${fmt(Math.round(-gain * 10) / 10)} ${u}` : "level"} since ${day(pts[0].at)}, best ${fmt(disp(pick.best))} ${u}.`)}
   <div class="max-head"><div><small>Best</small><b>${fmt(disp(pick.best))} ${u}</b></div><div><small>Since ${day(pts[0].at)}</small><b class="${gain > 0 ? "rc-up" : ""}">${gain > 0 ? "+" : ""}${fmt(Math.round(gain * 10) / 10)} ${u}</b></div><div><small>Sessions</small><b>${pick.exposures}</b></div></div>
   ${CH.lineChart(points, { unit: u, yTitle: `Est. 1-rep max (${u})`, xTitle: pts.length < pick.exposures ? `Workout date (latest ${pts.length})` : "Workout date", aria: `Estimated 1-rep max for ${pick.name} over time`, fromZero: false, markLabel: "new record" })}
   <p class="caption">Estimated from your best set each workout. Rings mark new records.</p></section>`;
@@ -63,6 +81,7 @@ export function muscleWeeksCard(t = T()) {
   const band = lm ? [lm[0], lm[2]] : null, bandLabel = lm ? `Usual productive range: ${lm[0]} to ${lm[2]} sets a week` : "";
   const bars = wk.weeks.map((w, i) => ({ value: w.sets[g] || 0, label: w.label, partial: i === wk.weeks.length - 1, title: `Week of ${w.label}: ${w.sets[g] || 0} working sets${i === wk.weeks.length - 1 ? " so far" : ""}` }));
   return `<section class="card"><div class="row-between"><h3>${I("muscle")} Weekly Sets per Muscle</h3><label class="sr-only" for="progMuscle">Muscle group</label><select id="progMuscle" class="ch-pick" data-change="progMuscle">${wk.groups.map(m => `<option ${m === g ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>
+  ${takeaway(muscleTakeaway(g, wk.weeks.length > 1 ? wk.weeks[wk.weeks.length - 2].sets[g] || 0 : wk.weeks[0].sets[g] || 0, lm))}
   ${CH.weekBars(bars, { yTitle: "Working sets", xTitle: "Week starting (last 8)", band, bandLabel, aria: `Working sets per week for ${g}` })}
   <p class="caption">${band ? `Shaded: ${esc(bandLabel.toLowerCase())}. ` : ""}The hollow bar is this week so far. Warm-ups, mobility, cardio and conditioning pieces aren't counted.</p></section>`;
 }
