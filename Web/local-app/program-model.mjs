@@ -329,7 +329,11 @@ function fatigueSig(fatigue) {
   return avoid.length || vols.length || sys.length ? JSON.stringify({ avoid, vols, sys }) : "";
 }
 /** Builds and installs the program for these answers (onboarding and "Rebuild my program"). */
-export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
+/**
+ * The options every program build gets from the player's history: skip volume, calibration, zone 2, pain stops and fatigue.
+ * Shared by a full rebuild (buildFromAnswers) and a one-day remake (limited-equipment.mjs), so both read the same history.
+ */
+export function generatorOptions(t, now = Date.now()) {
   // "Workouts are too hard" skips in the last 4 weeks scale every muscle's weekly sets down (skip-reasons.mjs volumeFactor); MEV floors
   // and MRV caps still hold. The factor travels with the program so ensureProgram can rebuild when it lapses.
   const skipVolume = volumeFactor(t.workoutSkips, now);
@@ -342,7 +346,11 @@ export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
   // warm-ups route around them and add extra prep (tests: warmup-personal.test.mjs).
   const avoid = holdAvoidKeys(t, now);
   const painAreas = holdPainAreas(t, now);
-  const built = PG.generateProgram(answers, { calibration, zone2: zone2.delta ? zone2 : null, avoid, painAreas, fatigue: activeFatigue });
+  return { skipVolume, activeFatigue, avoid, opts: { calibration, zone2: zone2.delta ? zone2 : null, avoid, painAreas, fatigue: activeFatigue } };
+}
+export function buildFromAnswers(t, answers, now = Date.now(), opts = {}) {
+  const { skipVolume, activeFatigue, avoid, opts: genOpts } = generatorOptions(t, now);
+  const built = PG.generateProgram(answers, genOpts);
   built.avoid = avoid;
   if (skipVolume !== 1) built.skipVolume = skipVolume;
   const fSig = fatigueSig(activeFatigue);
@@ -698,9 +706,13 @@ export function mergedDayPlan(program, dayIndexes, week, { hold = null, short = 
   return out;
 }
 /** Today's workout plan for a schedule entry of the generated program (current calendar mesocycle week). */
-export function workoutPlan(t, dayIndex, now = Date.now(), { short = null } = {}) {
+export function workoutPlan(t, dayIndex, now = Date.now(), { short = null, limited = null } = {}) {
   const pos = mesoPosition(t, now);
-  return dayPlan(t.customProgram, dayIndex, pos?.week || 1, { hold: energyHold(t, now), short });
+  return dayPlan(withDay(t.customProgram, dayIndex, limited), dayIndex, pos?.week || 1, { hold: energyHold(t, now), short });
+}
+/** The program with one day swapped for a remade day (Limited Equipment, limited-equipment.mjs); every other day is the same object. */
+export function withDay(program, dayIndex, day) {
+  return day && program?.days?.[dayIndex] ? { ...program, days: program.days.map((d, i) => (i === dayIndex ? day : d)) } : program;
 }
 
 /** Starting-load seeds from the onboarding 5-rep maxes: [which 5RM, fraction of that lift's e1RM, equipment for rounding]. */

@@ -5,6 +5,11 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.55.0] - 2027-01-01: Limited Equipment (one day remade from the gear you have today)
+
+### Added
+- **Limited Equipment** (`limited-equipment.mjs`, `Docs/LIMITED_EQUIPMENT.md`): a single session on Workouts has a button that opens a checklist of equipment. Tick what you can use today and the day is remade from those pieces only, with bodyweight moves always allowed (nothing ticked means bodyweight only). Only that day changes; the rest of the program, its week and `MODEL_VERSION` are untouched. The choice is for today, and Undo puts the full workout back. Short on Time works on top of a remade day.
+
 ## [8.54.1] - 2026-12-31: RIR on every exercise with reps, a set after reopening, PIN wording
 
 ### Fixed
