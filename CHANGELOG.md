@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [8.54.0] - 2026-12-31: GUI batch 5 (quick weight chips, chart point labels, two-column workout on a Mac)
 
 ### Added
-- **Quick weight chips** (idea 25, `weight-chips.mjs`): while a set's weight box has focus, four chips sit above it (−5, −2.5, +2.5, +5 lb, or −2.5, −1, +1, +2.5 kg). A press starts from what is in the box, typed or not, keeps the box focused, and the later unticked sets follow as when typing. Ramp-up sets keep their own weights.
+- **Quick weight chips** (idea 25, `weight-chips.mjs`): while a set's weight box has focus, four chips sit above it (−5, −2.5, +2.5, +5 lb, or −2.5, −1, +1, +2.5 kg). A press starts from what is in the box, typed or not, keeps the box focused, and the later unticked sets follow as when typing. Ramp-up sets keep their own weights. A box near the top of the screen scrolls just enough that its chips clear the sticky page bar.
 - **Tap a chart point** (idea 46, `chart-tip.mjs`): each point on the estimated max and volume charts, and each week on the weekly sets chart, has a tall tap column. A tap, click or Tab shows the date and value in a label above it; a second tap, a tap elsewhere or Esc closes it. The max chart's label shows the best set.
 - **Two-column workout on a Mac** (idea 50, `wk-outline.mjs`): at 1200 px and wider, the live workout shows a sticky list of every exercise with sets done on the left and the cards on the right. The exercise you are on is marked in both. A name scrolls to its card. Phones keep one column.
 

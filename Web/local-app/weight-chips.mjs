@@ -28,10 +28,45 @@ export function weightCellHtml(inputHtml, ei, si, unit) {
   return `<span class="w-cell">${inputHtml}${chipsHtml(ei, si, unit)}</span>`;
 }
 
-/** One listener on the document: pressing a chip must not take focus from the box, or the chips would close first. */
+/** How far down the top of the chips is hidden: the bottom of a sticky or fixed bar over them, 0 when they are above the
+ *  screen with nothing over them, or null when they can be seen. */
+export function coverBottom(doc, chips) {
+  const r = chips.getBoundingClientRect();
+  const y = r.top + 2, hit = doc.elementFromPoint?.(r.left + Math.min(12, r.width / 2), Math.max(1, y));
+  if (hit && chips.contains(hit)) return null;
+  const win = doc.defaultView;
+  for (let el = hit; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
+    const pos = win?.getComputedStyle?.(el).position;
+    if (pos === "fixed" || pos === "sticky") return el.getBoundingClientRect().bottom;
+  }
+  return y < 0 ? 0 : null;
+}
+
+/** When a weight box near the top of the screen opens its chips under the sticky page bar, scroll just enough to show them. */
+export function revealChips(doc, input) {
+  const chips = input?.parentElement?.querySelector?.(".wchips");
+  if (!chips) return false;
+  const cover = coverBottom(doc, chips);
+  if (cover == null) return false;
+  const gap = input.getBoundingClientRect().top - chips.getBoundingClientRect().top;
+  const keep = input.style.scrollMarginTop;
+  input.style.scrollMarginTop = `${Math.ceil(cover + gap + 8)}px`;
+  input.scrollIntoView({ block: "start" });
+  input.style.scrollMarginTop = keep;
+  return true;
+}
+
+/** Listeners on the document: pressing a chip must not take focus from the box, or the chips would close first; and a box
+ *  that takes focus makes sure its chips are on screen. */
 export function installWeightChips(doc = globalThis.document) {
   if (!doc?.addEventListener || doc.__weightChips) return false;
   doc.__weightChips = true;
   doc.addEventListener("mousedown", e => { if (e.target?.closest?.(".wchip")) e.preventDefault(); }, true);
+  doc.addEventListener("focusin", e => {
+    const box = e.target;
+    if (!box?.matches?.(".w-cell > input")) return;
+    const raf = doc.defaultView?.requestAnimationFrame || (fn => setTimeout(fn, 0));
+    raf(() => revealChips(doc, box));
+  });
   return true;
 }

@@ -57,6 +57,30 @@ test("weight chips: a press keeps the box focused, and they show only while the 
   assert.match(batch, /\.wchip \{ min-width: 44px; min-height: 40px;/, "a finger-sized target");
 });
 
+test("weight chips: a box near the top scrolls just enough that its chips clear the sticky page bar", () => {
+  const rect = top => ({ top, left: 20, width: 200, bottom: top + 40 });
+  const bar = { parentElement: null, getBoundingClientRect: () => ({ bottom: 56 }) };
+  const win = { getComputedStyle: el => ({ position: el === bar ? "sticky" : "static" }) };
+  let chipTop = 30, hit = bar, scrolled = null;
+  const chips = { getBoundingClientRect: () => rect(chipTop), contains: el => el === chips };
+  const input = { style: { scrollMarginTop: "" }, parentElement: { querySelector: () => chips },
+    getBoundingClientRect: () => rect(chipTop + 52), scrollIntoView: o => { scrolled = [o.block, input.style.scrollMarginTop]; } };
+  const doc = { defaultView: win, body: {}, documentElement: {}, elementFromPoint: () => hit };
+  assert.equal(WC.coverBottom(doc, chips), 56);
+  assert.equal(WC.revealChips(doc, input), true);
+  assert.deepEqual(scrolled, ["start", "116px"], "bar bottom + chip height gap + a little air");
+  assert.equal(input.style.scrollMarginTop, "", "the box's own style is put back");
+  hit = chips; scrolled = null;
+  assert.equal(WC.revealChips(doc, input), false, "chips already in view: no scroll");
+  assert.equal(scrolled, null);
+  chipTop = -20; hit = { parentElement: null };
+  assert.equal(WC.coverBottom(doc, chips), 0, "above the screen with no bar over them still counts as hidden");
+  const listeners = {}, d2 = { addEventListener: (t, fn) => { listeners[t] = fn; }, defaultView: { requestAnimationFrame: fn => fn() } };
+  WC.installWeightChips(d2);
+  assert.equal(typeof listeners.focusin, "function");
+  listeners.focusin({ target: { matches: () => false } });
+});
+
 test("weight chips: wired to the set's weight box only, and a press follows the same later-sets rule as typing", () => {
   assert.match(train, /: WC\.weightCellHtml\(`<input inputmode="decimal" value="\$\{s\.weight \? disp\(s\.weight\) : ""\}" placeholder="0" data-change="setWeight"/);
   assert.ok(!/WC\.weightCellHtml\([^)]*setAssist/.test(train), "band help keeps its own box");
