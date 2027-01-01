@@ -352,11 +352,13 @@ const plainName = name => String(name).replace(/ \([^)]*=[^)]*\)$/, "");
 /** A banned food's name: from the player's foods or the basics, else the name kept when it was banned (a food of the big table). */
 const bannedName = id => { const d = state?.() || null; const f = (d?.customFoods || []).find(x => String(x.id) === String(id)) || N.SIMPLE_BY_ID.get(String(id)); return f ? plainName(f.name) : d?.settings?.bannedFoodNames?.[String(id)] || "A food you banned"; };
 const columns = s => (s?.tracking === "hidden" ? [] : s?.tracking === "simple" ? MACROS.slice(0, 2) : MACROS);
-const numCells = (v, s) => columns(s).map(([k]) => `<td class="n">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
+const numCells = (v, s) => columns(s).map(([k]) => `<td class="n${k === "kcal" ? " kcal" : ""}">${k === "kcal" ? energy(v?.[k], s) : Math.round(Number(v?.[k]) || 0)}</td>`).join("");
+/** Protein, fat and carbs on one muted line under a food or a meal: the phone diary shows it, the table hides it. */
+const macroLine = (v, s) => (columns(s).length ? `<small class="mac" title="Protein, fat and carbs">P ${Math.round(Number(v?.protein) || 0)} · F ${Math.round(Number(v?.fat) || 0)} · C ${Math.round(Number(v?.carbs) || 0)}</small>` : "");
 const tableHead = (first, s, amount = "Amount") => `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col">${first}</th><th scope="col" class="amt">${amount}</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
 const foodRow = (name, amount, values, s, action = "", cls = "", extra = "", amtOverride = null) => { const banned = !!values?.banned || (s && N.bannedIdsOf(s).has(String(values?.foodId || ""))); return `<tr class="${cls}"><td class="food"><span>${esc(plainName(name))}</span>${banned ? ` <span class="nut-ds-badge ds-junk">Banned</span>` : values?.junk || N.isJunkFood(N.entryFood(values)) ? ` <span class="nut-ds-badge ds-junk">Junk food</span>` : ""}<small>${amount}</small>${extra}</td><td class="amt">${amtOverride ?? amount}</td>${numCells(values, s)}<td class="act">${action}</td></tr>`; };
 
-const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")} Swap</button>`;
+const swapButton = (from, i, name) => `<button class="nut-swap" data-act="nutSwapOpen" data-from="${from}" data-i="${i}" aria-label="Swap ${esc(name)}">${I("swap")}<span class="lbl"> Swap</span></button>`;
 /** Today's food: one table for the whole day, a row group per meal, with meal subtotals, the day total and the target.
  *  copyFrom ({ date, short, byMeal }) offers each meal's copy of that day, exactly as it was logged. */
 /** A logged row's amount, editable in place: its logged portion first, then the serving matched to a portion, else plain grams. */
@@ -397,7 +399,7 @@ function applyLogQty(i, qty, unit) {
   const def = N.entryFood(e) || null;
   const r = resolveFoodMeasure(def || { portions: [] }, { qty, unit });
   if (def) Object.assign(e, N.scaleFood(def, r.grams));
-  else if (e.grams > 0) { const k = r.grams / e.grams; for (const m of ["kcal", "proteinG", "fatG", "carbsG", "fiberG", "sugarG", "sodiumMg"]) if (typeof e[m] === "number") e[m] = Math.round(e[m] * k * 10) / 10; }
+  else if (e.grams > 0) { const k = r.grams / e.grams; for (const m of N.DIARY_NUMS) if (typeof e[m] === "number") e[m] = Math.round(e[m] * k * 10) / 10; }
   e.grams = r.grams;
   e.serving = r.unitValue === "g" ? null : r.label;
   if (r.unitValue.startsWith("p:")) e.portion = r.unitValue; else delete e.portion;
@@ -420,13 +422,13 @@ export function mealsTable(entries, targets, settings = null, copyFrom = null, e
     return `<tr class="meal-goal"><th scope="row" colspan="2">Meal goal</th>${numCells({ kcal: mg.kcal, protein: mg.proteinG, fat: mg.fatG, carbs: mg.carbsG }, settings)}<td class="act"></td></tr>`;
   };
   const groups = N.groupByMeal(entries, names).filter(g => g.name !== "Other" || g.entries.length);
-  const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2"><button class="meal-pick" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log food to ${esc(g.name)}">${esc(g.name)}</button>${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="nut-swap" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${copyFrom.short}</button>` : ""}${g.entries.length ? ` <button class="nut-swap" data-act="nutSaveMeal" data-meal="${esc(g.name)}" aria-label="Save ${esc(g.name)} as a custom meal" title="Save this meal to load again">Save</button>` : ""} <button class="nut-swap" data-act="nutLoadMeal" data-meal="${esc(g.name)}" aria-label="Load a saved meal into ${esc(g.name)}, replacing what is there" title="Load a saved meal here (replaces this meal)">Load</button>${g.entries.length ? ` <button class="nut-swap" data-act="nutClearMeal" data-meal="${esc(g.name)}" aria-label="Remove everything logged to ${esc(g.name)}" title="Remove everything logged to this meal">Clear</button>` : ""}</th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map(() => `<td class="n none">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${goalRow(g.name)}${
+  const body = groups.map(g => `<tbody><tr class="meal"><th scope="rowgroup" colspan="2"><button class="meal-pick" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log food to ${esc(g.name)}">${esc(g.name)}</button>${copyFrom?.byMeal?.[g.name]?.length && !g.entries.length ? ` <button class="nut-swap" data-act="nutCopyDay" data-meal="${esc(g.name)}" data-date="${copyFrom.date}" aria-label="Copy ${copyFrom.short}'s ${esc(g.name)}, exactly as logged">Copy ${copyFrom.short}</button>` : ""}${g.entries.length ? ` <button class="nut-swap" data-act="nutSaveMeal" data-meal="${esc(g.name)}" aria-label="Save ${esc(g.name)} as a custom meal" title="Save this meal to load again">Save</button>` : ""} <button class="nut-swap" data-act="nutLoadMeal" data-meal="${esc(g.name)}" aria-label="Load a saved meal into ${esc(g.name)}, replacing what is there" title="Load a saved meal here (replaces this meal)">Load</button>${g.entries.length ? ` <button class="nut-swap" data-act="nutClearMeal" data-meal="${esc(g.name)}" aria-label="Remove everything logged to ${esc(g.name)}" title="Remove everything logged to this meal">Clear</button>` : ""}${g.entries.length ? macroLine(g.totals, settings) : ""}</th>${g.entries.length ? numCells(g.totals, settings) : columns(settings).map((_, i) => `<td class="n none${i === 0 ? " kcal" : ""}">–</td>`).join("")}<td class="act"><button class="nut-act add" data-act="nutMealFocus" data-meal="${esc(g.name)}" aria-label="Log food to ${esc(g.name)}" title="Log here">${I("plus")}</button></td></tr>${goalRow(g.name)}${
     g.entries.map(e => { const i = entries.indexOf(e), def = N.entryFood(e) || null;
-      return foodRow(e.name, edMode ? edServingOnly(e) : N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${i}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "", canSwap(e, foods) ? swapButton("log", i, e.name) : "", editable ? logQtyCtl(e, i, def) : null); }).join("")
+      return foodRow(e.name, edMode ? edServingOnly(e) : N.qtyText(e, settings), e, settings, `<button class="nut-act" data-act="nutRemove" data-i="${i}" aria-label="Remove ${esc(e.name)}" title="Remove">${I("close")}</button>`, "item", canSwap(e, foods) ? swapButton("log", i, e.name) : "", editable ? logQtyCtl(e, i, def) + macroLine(e, settings) : null); }).join("")
     || `<tr class="empty"><td colspan="${width}">Nothing logged yet.</td></tr>`}</tbody>`).join("");
   const goal = targets ? { kcal: targets.kcal, protein: targets.proteinG, fat: targets.fatG, carbs: targets.carbsG } : null;
-  const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Day total</th>${numCells(N.dayTotals(entries), settings)}<td></td></tr>${goal ? `<tr class="target"><th scope="row" colspan="2">Target</th>${numCells(goal, settings)}<td></td></tr>` : ""}</tfoot>` : "";
-  return `<table class="nut-table meals">${tableHead("Food", settings)}${body}${foot}</table>`;
+  const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Day total</th>${numCells(N.dayTotals(entries), settings)}<td></td></tr><tr class="day-mac"><th scope="row" colspan="${width}">${macroLine(N.dayTotals(entries), settings)}</th></tr>${goal ?`<tr class="target"><th scope="row" colspan="2">Target</th>${numCells(goal, settings)}<td></td></tr>` : ""}</tfoot>` : "";
+  return `<table class="nut-table meals diary${settings?.energyUnit === "kj" ? " kj" : ""}">${tableHead("Food", settings)}${body}${foot}</table>`;
 }
 
 /** A planned day, grouped and columned like what has been eaten, with meal subtotals and the day total. */
@@ -437,11 +439,11 @@ export function planTable(plan, settings = null, why = null, { hideGrams = false
   const above = m => { const text = why ? why(m) : ""; return text ? `<tr class="why-row"><td colspan="${columns(settings).length + 3}"><span class="why-line">${esc(text)}</span></td></tr>` : ""; };
   const body = [...new Set(plan.map(m => m.meal))].map(n => {
     const rows = plan.filter(m => m.meal === n);
-    return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
-      above(m) + foodRow(m.name, amountOf(m), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "", swapButton("plan", plan.indexOf(m), m.name))).join("")}</tbody>`;
+    return `<tbody><tr class="meal"><th scope="rowgroup" colspan="2">${esc(rows[0].mealName || N.mealName(n))}${macroLine(N.dayTotals(rows), settings)}</th>${numCells(N.dayTotals(rows), settings)}<td></td></tr>${rows.map(m =>
+      above(m) + foodRow(m.name, amountOf(m), m, settings, `<button class="nut-act add" data-act="nutLogPlan" data-i="${plan.indexOf(m)}" aria-label="Log ${esc(m.name)}" title="Log it">${I("plus")}</button>`, "item", swapButton("plan", plan.indexOf(m), m.name), `${esc(amountOf(m))}${macroLine(m, settings)}`)).join("")}</tbody>`;
   }).join("");
-  const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr></tfoot>` : "";
-  return `<table class="nut-table meals">${tableHead("Planned food", settings)}${body}${foot}</table>`;
+  const foot = columns(settings).length ? `<tfoot><tr class="total"><th scope="row" colspan="2">Plan total</th>${numCells(N.dayTotals(plan), settings)}<td></td></tr><tr class="day-mac"><th scope="row" colspan="${columns(settings).length + 3}">${macroLine(N.dayTotals(plan), settings)}</th></tr></tfoot>` : "";
+  return `<table class="nut-table meals diary${settings?.energyUnit === "kj" ? " kj" : ""}">${tableHead("Planned food", settings)}${body}${foot}</table>`;
 }
 
 // ---------- cards ----------
@@ -717,7 +719,8 @@ function searchResults(d, s = d.settings, edMode = false) {
       : `<div class="nut-row-qty" role="group" aria-label="Amount for ${esc(plainName(food.name))}"><input type="number" inputmode="decimal" min="0.1" max="10000" step="any" value="${esc(trimNum(resolved.qtyValue))}" data-id="${esc(idKey)}" data-change="nutRowAmt" aria-label="Quantity for ${esc(plainName(food.name))}"><select data-id="${esc(idKey)}" data-change="nutRowUnit" aria-label="Unit for ${esc(plainName(food.name))}">${opts.map(o => `<option value="${esc(o.value)}"${o.value === resolved.unitValue ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select>${!hideGrams && resolved.unitValue !== "g" ? `<small class="nut-g-eq">${Math.round(resolved.grams)} g</small>` : ""}</div>`;
     const logLabel = edMode ? (resolved.unitValue.startsWith("p:") ? resolved.label : "") : resolved.label;
     const act = `<button class="nut-act add" data-act="nutLog" data-id="${esc(idKey)}" data-g="${resolved.grams}" data-serving="${esc(logLabel)}" aria-label="Log ${logLabel ? esc(logLabel) + " of " : ""}${esc(food.name)}" title="Log ${logLabel ? esc(logLabel) : esc(food.name)}">${I("plus")}</button>`;
-    return `<tr class="${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}</td>${numCells(N.scaleFood(food, resolved.grams), s)}<td class="act">${act}</td></tr>`;
+    const scaled = N.scaleFood(food, resolved.grams);
+    return `<tr class="item ${check.ok ? "" : "flag"} nut-res-row"><td class="food nut-res-food" colspan="2"><span>${esc(plainName(food.name) + flag)}</span>${junkTag}${bannedTag} ${badge}${qtyCtl}${macroLine(scaled, s)}</td>${numCells(scaled, s)}<td class="act">${act}</td></tr>`;
   }).join("");
   const head = `<colgroup><col><col class="c-amt">${columns(s).map(() => `<col class="c-n">`).join("")}<col class="c-act"></colgroup><thead><tr><th scope="col" colspan="2">Search result</th>${columns(s).map(([k, long, short]) => `<th scope="col" class="n"><span class="w">${k === "kcal" && s?.energyUnit === "kj" ? "Energy kJ" : long}</span><span class="s">${k === "kcal" && s?.energyUnit === "kj" ? "kJ" : short}</span></th>`).join("")}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>`;
   const asked = esc(String(ui.nutritionQuery).slice(0, 60));
@@ -729,7 +732,7 @@ function searchResults(d, s = d.settings, edMode = false) {
   const fullList = !hits.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading the full food list…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Only the everyday basics are showing: the full food list did not load. ${retry}</p>` : "";
   const emptyState = hits.length ? "" : ui.nutritionLoading ? `<p class="caption">Loading food database…</p>` : ui.nutritionLoadFailed && !genericLoaded() ? `<p class="caption blocked">${I("warning")} Could not load the food database right now, and the everyday basics have no "${asked}". ${retry}</p>` : `<p class="caption">No food matches "${asked}". Add it as your own food below.</p>`;
   const pager = allHits.length > 10 ? `<div class="row-between"><span class="caption">${page * 10 + 1}–${Math.min(allHits.length, page * 10 + 10)} of ${allHits.length}</span><span>${page > 0 ? `<button class="btn sm" data-act="nutPageBack">Back</button>` : ""} ${page < pages - 1 ? `<button class="btn sm" data-act="nutPageNext">Next</button>` : ""}</span></div>` : "";
-  return `${readAs}${partOnly}${rows ? `<table class="nut-table nut-results">${head}<tbody>${rows}</tbody></table>${pager}` : ""}${fullList}${emptyState}`;
+  return `${readAs}${partOnly}${rows ? `<table class="nut-table nut-results diary${s?.energyUnit === "kj" ? " kj" : ""}">${head}<tbody>${rows}</tbody></table>${pager}` : ""}${fullList}${emptyState}`;
 }
 
 export function nutritionView() {
@@ -742,6 +745,9 @@ export function nutritionView() {
     }).catch(() => {});
   }
   const d = state(), s = d.settings, v = dietToday(), edMode = isEdSafe(v), hideNums = numbersOff(d, v) || edMode, targets = hideNums ? null : goalsOf(v);
+  // One row per food per meal: rows that earlier logging left apart are added up once and saved (totals do not change).
+  const todays = d.log[today()] || [], tidy = N.consolidateDiary(todays);
+  if (tidy.length !== todays.length) { d.log[today()] = tidy; commit(); }
   const planSpec = N.resolveMealPlanTargets(targets, s), planTargets = planSpec.targets;
   const sEff = hideNums ? { ...s, tracking: "hidden" } : s; // hidden numbers hide in every table, not only the Today card
   const entries = d.log[today()] || [], totals = N.dayTotals(entries), hint = targets ? N.nextFoodHint(entries, targets, s, allFoods(d)) : null;
@@ -1288,14 +1294,14 @@ Object.assign(actions, {
     const p = cur(), counts = !!(p && !check.bannedFood && N.isCleanPick(food) && !dayLog.some(e => e.meal === meal && e.planClean)); // one Clean Fuel step per meal, like plan logging; banned food never counts
     // A food of the big table is not in the player's own lists, so its serving size rides on the entry: junk and banned servings are counted from it.
     const servingG = (food.junk || check.bannedFood) && String(food.id).startsWith("usda:") ? Number(food.portions?.[0]?.grams) || 0 : 0;
-    dayLog.push({ meal, name: food.name, grams, serving: serving || null, ...(fallback.unitValue.startsWith("p:") ? { portion: fallback.unitValue } : {}), ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(servingG ? { servingG } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
+    const { row: logged, merged } = N.addDiaryRow(dayLog, { meal, name: food.name, grams, serving: serving || null, ...(fallback.unitValue.startsWith("p:") ? { portion: fallback.unitValue } : {}), ...N.scaleFood(food, grams), foodId: String(food.id), ...(food.junk ? { junk: true } : {}), ...(servingG ? { servingG } : {}), ...(check.bannedFood ? { banned: true } : {}), ...(counts ? { planClean: true } : {}) });
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); }
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
       ui.nutritionPlan = N.planDay(targets, d.settings, planFoods(d), d.log[today()] || []);
       if (ui.nutritionPlan.length) extra = " The rest of the day is re-planned around it.";
     }
-    commit(); note((bannedWarn ? "Warning: banned food. " : ruleWarn ? `Warning: outside your rules (${check.blockedBy}). ` : "") + `${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.` + (counts ? " Clean fuel, quest progress." : "") + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
+    commit(); note((bannedWarn ? "Warning: banned food. " : ruleWarn ? `Warning: outside your rules (${check.blockedBy}). ` : "") + (merged ? `${food.name} added to ${meal}: ${Math.round(logged.grams)} g in one row.` : `${food.name}${numbersOff(d, v) ? "" : serving ? ` (${serving})` : ` (${Math.round(grams)} g)`} logged.`) + (counts ? " Clean fuel, quest progress." : "") + (advice ? ` ${fitNote(advice)}` : "") + setbackNote(d, v, before) + extra); render();
   },
   nutLogPlan(el) {
     const d = state(), plan = ui.nutritionPlan?.length ? ui.nutritionPlan : ui.nutritionAuto?.plan || [], m = plan[Number(el.dataset.i)];
@@ -1305,11 +1311,12 @@ Object.assign(actions, {
     const p = cur(), f = foods.find(x => x.id === m.foodId);
     const counts = !!(p && f && N.isCleanPick(f)) && !log.some(e => e.meal === meal && e.planClean); // one quest step per planned meal
     const serving = hideNums ? N.friendlyPortion(m, foods) : (m.serving || null);
-    log.push({ meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
+    const { row: logged, merged } = N.addDiaryRow(log, { meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId, ...(counts ? { planClean: true } : {}) });
+    ui.nutritionPlan = plan.filter((_, j) => j !== Number(el.dataset.i)); // a logged food leaves the plan, so it cannot be logged twice
     commit();
     const back = setbackNote(d, v, before);
     if (counts) { L.advanceQuests(store, p.id, { cleanMeals: 1 }, now()); persist(); note(`${m.name} logged: clean fuel, quest progress.${back}`); }
-    else note(`${m.name} logged.${back}`);
+    else note(merged ? `${m.name} added to ${meal}: ${Math.round(logged.grams)} g in one row.${back}` : `${m.name} logged.${back}`);
     render();
   },
   /** Removing a food re-plans the rest of the day around what's left, and slides later rows' pending amounts down: they are keyed by row, so a delete above must not move them onto the wrong food. */
@@ -1327,7 +1334,8 @@ Object.assign(actions, {
     const ok = m.items;
     const v = dietToday(), before = dietEnd(d, v);
     const warned = ok.filter(e => !N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).ok).length;
-    (d.log[today()] ||= []).push(...ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) })));
+    const saved = (d.log[today()] ||= []);
+    for (const e of ok) N.addDiaryRow(saved, { ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) });
     commit(); note(`${m.name} logged to ${meal}${warned ? `; ${warned} outside your rules (logged with a warning)` : ""}.${setbackNote(d, v, before)}`); render();
   },
   nutLoadMeal(el) {
@@ -1342,7 +1350,7 @@ Object.assign(actions, {
     const ok = m.items;
     const warned = ok.filter(e => !N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).ok).length;
     const v = dietToday(), targets = goalsOf(v), before = dietEnd(d, v);
-    d.log[today()] = [...(d.log[today()] || []).filter(e => e.meal !== meal), ...ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) }))];
+    d.log[today()] = [...(d.log[today()] || []).filter(e => e.meal !== meal), ...N.consolidateDiary(ok.map(e => ({ ...e, meal, ...(N.checkFood({ id: e.foodId, name: e.name }, d.settings, meal, today()).bannedFood ? { banned: true } : {}) })))];
     setMeal(meal);
     let extra = "";
     if (ui.nutritionPlan?.length && targets) {
@@ -1438,7 +1446,7 @@ Object.assign(actions, {
     for (const m of plan) {
       const meal = m.mealName || N.mealName(m.meal);
       const serving = hideNums ? N.friendlyPortion(m, foods) : (m.serving || null);
-      log.push({ meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
+      N.addDiaryRow(log, { meal, name: m.name, grams: m.grams, serving, kcal: m.kcal, protein: m.protein, fat: m.fat, carbs: m.carbs, fiber: m.fiber, role: m.role, foodId: m.foodId });
     }
     ui.nutritionPlan = []; ui.nutritionAuto = null;
     commit(); note(`${plan.length} planned foods logged.${setbackNote(d, v, before)}`); render();
@@ -1448,7 +1456,8 @@ Object.assign(actions, {
     const rows = (d.log[date] || []).filter(e => e.meal === meal);
     if (!rows.length) return;
     const v = dietToday(), before = dietEnd(d, v);
-    (d.log[today()] ||= []).push(...rows.map(({ planClean, ...e }) => ({ ...e })));
+    const copied = (d.log[today()] ||= []);
+    for (const { planClean, ...e } of rows) N.addDiaryRow(copied, { ...e });
     commit(); note(`${meal} copied from ${date}, exactly as logged.${setbackNote(d, v, before)}`); render();
   },
   nutMark(el, ev) {

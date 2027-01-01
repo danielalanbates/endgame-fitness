@@ -1842,3 +1842,79 @@ p.checkin-note { padding-right: 12px; }
 /* The page behind an open sheet stays where it is: a swipe that reaches the end of the sheet does not move it. */
 html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
 .sheet-wrap, .alert-wrap, .sheet, .alert { overscroll-behavior: contain; }
+
+/* Diary table: the desktop table is unchanged. Protein, fat and carbs sit on one muted line under each food. */
+.nut-table .mac { display: none; }
+.nut-table tr.day-mac { display: none; }
+/* Phone diary (narrow card): one list per meal. Each food is two lines: its name and calories, then its amount,
+   macros and actions. Rules are scoped to .diary and use tbody cell selectors so they beat the older flex rules above. */
+@container nutmain (max-width: 600px) {
+  .nut-table.meals.diary { display: block; width: 100%; }
+  .nut-table.meals.diary colgroup, .nut-table.meals.diary thead { display: none; }
+  .nut-table.meals.diary tbody, .nut-table.meals.diary tfoot { display: block; }
+  .nut-table.meals.diary tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; background: none; }
+  .nut-table.meals.diary th, .nut-table.meals.diary td { padding: 0; border: 0; background: none; font-size: inherit; font-weight: inherit; text-align: left; vertical-align: middle; }
+  .nut-table.meals.diary td.n ~ td.n { display: none; }
+  .nut-table.meals.diary .mac { display: inline; font-size: .78rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .nut-table.meals.diary td.kcal { grid-column: 2; grid-row: 1; white-space: nowrap; font-size: .95rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+  .nut-table.meals.diary td.kcal::after { content: " kcal"; font-size: .7rem; font-weight: 500; color: var(--muted); }
+  .nut-table.meals.diary.kj td.kcal::after { content: " kJ"; }
+  .nut-table.meals.diary .nut-swap { margin: 0; }
+  .nut-table.meals.diary .nut-swap .lbl { display: none; }
+  .nut-table.meals.diary tbody tr.item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .nut-table.meals.diary tbody tr.item > td.food { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .nut-table.meals.diary tbody tr.item > td.food > span:first-child { min-width: 0; font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; }
+  .nut-table.meals.diary tbody tr.item > td.food small { display: none; }
+  .nut-table.meals.diary tbody tr.item > td.food .nut-swap { min-height: 40px; min-width: 40px; padding: 0 6px; flex: none; }
+  .nut-table.meals.diary tbody tr.item > td.amt { grid-column: 1 / 3; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; padding: 0; font-size: .84rem; color: var(--muted); }
+  .nut-table.meals.diary tbody tr.item > td.amt .nut-row-qty { margin-top: 0; }
+  .nut-table.meals.diary tbody tr.item > td.amt .mac { margin-left: auto; }
+  .nut-table.meals.diary tbody tr.item > td.act { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .nut-table.meals.diary tbody tr.item > td.kcal { grid-row: 1; }
+  .nut-table.meals.diary tbody tr.meal { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 16px 0 6px; border-top: 1px solid var(--line); }
+  .nut-table.meals.diary tbody:first-of-type tr.meal { border-top: 0; padding-top: 4px; }
+  .nut-table.meals.diary tbody tr.meal > th { grid-column: 1; grid-row: 1; font-size: 1.02rem; font-weight: 800; }
+  .nut-table.meals.diary tbody tr.meal > td.kcal { font-size: 1rem; }
+  .nut-table.meals.diary tbody tr.meal > td.act { grid-column: 3; grid-row: 1; }
+  .nut-table.meals.diary tbody tr.meal .mac { display: block; margin-top: 2px; }
+  .nut-table.meals.diary tbody tr.meal .nut-swap { font-size: .76rem; padding: 2px 8px; }
+  .nut-table.meals.diary tbody tr.meal-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 4px 0 8px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .nut-table.meals.diary tbody tr.meal-goal > th { grid-column: 1; font-size: .8rem; font-weight: 400; }
+  .nut-table.meals.diary tbody tr.meal-goal > td.kcal { font-size: .8rem; font-weight: 400; }
+  .nut-table.meals.diary tbody tr.why-row { display: block; padding: 0 0 6px; }
+  .nut-table.meals.diary tbody tr.empty { display: block; padding: 8px 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .84rem; }
+  .nut-table.meals.diary tfoot tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 10px 0 0; border-top: 2px solid var(--line); }
+  .nut-table.meals.diary tfoot tr.total > th { grid-column: 1; font-weight: 800; }
+  .nut-table.meals.diary tfoot tr.target { padding-top: 4px; border-top: 0; color: var(--muted); font-size: .84rem; }
+  .nut-table.meals.diary tfoot tr.target > th { grid-column: 1; font-weight: 400; }
+}
+/* Phone diary, second pass: a meal header has its name on a line of its own, the actions are small text, and the
+   macros come last. The amount select never pushes its line past the card. Log food results use the same two-line rows. */
+@container nutmain (max-width: 600px) {
+  .nut-table.meals.diary tbody tr.meal > th { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .nut-table.meals.diary tbody tr.meal > th > .meal-pick { flex-basis: 100%; font-size: 1.02rem; font-weight: 800; }
+  .nut-table.meals.diary tbody tr.meal .nut-swap { display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; border: 0; background: none; color: var(--accent); font-size: .8rem; }
+  .nut-table.meals.diary tbody tr.meal .mac { flex-basis: 100%; margin-top: 0; }
+  .nut-table.meals.diary tbody tr.item > td.amt .nut-row-qty select { max-width: 150px; }
+  .nut-table.nut-results.diary thead, .nut-table.nut-results.diary colgroup { display: none; }
+  .nut-table.nut-results.diary, .nut-table.nut-results.diary tbody { display: block; width: 100%; }
+  .nut-table.nut-results.diary tbody tr.item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); background: none; }
+  .nut-table.nut-results.diary tbody tr.item > td { padding: 0; border: 0; background: none; font-size: inherit; text-align: left; }
+  .nut-table.nut-results.diary tbody tr.item > td.food { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: .95rem; }
+  .nut-table.nut-results.diary tbody tr.item > td.food > span:first-child { font-weight: 600; overflow-wrap: anywhere; }
+  .nut-table.nut-results.diary tbody tr.item > td.food small { display: none; }
+  .nut-table.nut-results.diary tbody tr.item > td.food .nut-row-qty { flex-basis: 100%; margin-top: 2px; }
+  .nut-table.nut-results.diary tbody tr.item > td.food .mac { display: inline; margin-left: auto; }
+  .nut-table.nut-results.diary tbody tr.item > td.kcal { grid-column: 2; grid-row: 1; white-space: nowrap; font-size: .95rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+  .nut-table.nut-results.diary tbody tr.item > td.kcal::after { content: " kcal"; font-size: .7rem; font-weight: 500; color: var(--muted); }
+  .nut-table.nut-results.diary.kj tbody tr.item > td.kcal::after { content: " kJ"; }
+  .nut-table.nut-results.diary tbody tr.item > td.act { grid-column: 3; grid-row: 1; }
+  .nut-table.nut-results.diary td.n ~ td.n { display: none; }
+  .nut-table.nut-results.diary .mac { display: inline; font-size: .78rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* Day totals: the macros the desktop columns show, as one line under the day total. */
+  .nut-table.meals.diary tfoot tr.day-mac { display: block; padding: 0 0 8px; border: 0; color: var(--muted); font-size: .84rem; }
+  .nut-table.meals.diary tfoot tr.day-mac > th { display: block; padding: 0; font-weight: 400; text-align: left; }
+  /* Touch targets: remove, add, swap and the amount fields are at least 40 px on a phone. */
+  .nut-table.diary .nut-act { width: 44px; height: 44px; }
+  .nut-table.diary .nut-row-qty input, .nut-table.diary .nut-row-qty select { min-height: 40px; }
+}

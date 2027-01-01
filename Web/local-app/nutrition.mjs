@@ -220,6 +220,41 @@ export function dayTotals(entries) {
   return t;
 }
 
+/** Diary rows are one row per food per meal, whichever input logged it (search, a planned food, a saved meal, a copied meal).
+ *  A food is the same row when its id matches (its name when it has none); adding it again grows that row. */
+export const DIARY_NUMS = ["kcal", "protein", "fat", "carbs", "fiber", "sugar", "satFat", "sodiumMg", "alcohol"];
+const DIARY_FLAGS = ["banned", "junk", "planClean"];
+const foodKey = e => (e?.foodId != null && e.foodId !== "" ? `id:${e.foodId}` : `name:${String(e?.name || "").trim().toLowerCase()}`);
+const sameDiaryRow = (a, b) => a.meal === b.meal && foodKey(a) === foodKey(b);
+const addNum = (x, y) => Math.round(((Number(x) || 0) + (Number(y) || 0)) * 10) / 10;
+/** Two entries of one food as one row. Grams and nutrients add up and flags carry over. The serving label drops out,
+ *  because a count of servings cannot be read back from grams, so the row reads in grams. Junk and banned servings still
+ *  add up: they come from grams. */
+export function mergeDiaryRows(a, b) {
+  const out = { ...a, grams: addNum(a.grams, b.grams), serving: null };
+  delete out.portion;
+  for (const k of DIARY_NUMS) if (a[k] != null || b[k] != null) out[k] = addNum(a[k], b[k]);
+  for (const f of DIARY_FLAGS) if (a[f] || b[f]) out[f] = true;
+  if (a.servingG || b.servingG) out.servingG = a.servingG || b.servingG;
+  return out;
+}
+/** Writes one food into a day's rows: a food already in that meal grows by this amount, otherwise it becomes a new row. */
+export function addDiaryRow(rows, e) {
+  const i = rows.findIndex(r => sameDiaryRow(r, e));
+  if (i < 0) { rows.push({ ...e }); return { row: rows.at(-1), merged: false }; }
+  rows[i] = mergeDiaryRows(rows[i], e);
+  return { row: rows[i], merged: true };
+}
+/** A day's rows with one row per food per meal. Rows that older logging left apart are added up; the day's totals do not change. */
+export function consolidateDiary(rows) {
+  const out = [];
+  for (const e of rows || []) {
+    const i = out.findIndex(r => sameDiaryRow(r, e));
+    if (i < 0) out.push({ ...e }); else out[i] = mergeDiaryRows(out[i], e);
+  }
+  return out;
+}
+
 /** What to eat next: the protein (then calorie) gap, and the allowed food that closes it best per 100 g. */
 export function nextFoodHint(entries, targets, settings, foods = FOODS) {
   if (!(targets?.kcal > 0) || !(targets.proteinG >= 0)) return null;
