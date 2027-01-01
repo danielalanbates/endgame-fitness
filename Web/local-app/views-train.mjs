@@ -683,7 +683,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   if (e.kind === "metcon") return metconCard(e, ei);
   const howTo = `<button type="button" class="btn sm icon-sm" data-act="howTo" data-ei="${ei}" aria-label="How to ${esc(e.name)}" title="How To">?</button>`;
   if (condensed && (timed || e.repDrill) && e.sets.length === 1 && /^(warm-?up|skill):/i.test(e.name)) {
-    const s0 = e.sets[0], count = timed ? `<input inputmode="numeric" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time">` : `<input inputmode="numeric" value="${s0.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="0" aria-label="Reps">`;
+    const s0 = e.sets[0], count = timed ? `<input inputmode="text" placeholder="m:ss or h:mm:ss" value="${mmss(s0.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="0" aria-label="Time">` : `<input inputmode="numeric" value="${s0.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="0" aria-label="Reps">`;
     return `<section class="card ex compact-warm ${s0.completed ? "warm-done" : ""}" id="excard-${e.id}">${deepCoaching() ? whyLine(whyText(e, T().active?.dayIndex ?? null)) : ""}<div class="compact-warm-row"><div class="ex-title-line"><button type="button" class="fold-btn" data-act="foldEx" data-ei="${ei}" aria-label="Collapse ${esc(e.name)}" title="Collapse">${I("chevdown", { cls: "ico-sm" })}</button><b>${esc(e.name)}</b></div><div class="compact-warm-right"><div class="sets timed inline-sets"><div class="setrow ${s0.completed ? "done" : ""}${!s0.completed && nextBox === `${ei}:0` ? " next" : ""}">${count}${effortCell(s0, ei, 0, nextBox === `${ei}:0`, true, EF.isRirExercise(e), stretch, e.targetRir, nextBox === `${ei}:0`, e)}</div></div>${WV.startButton(e, ei, true)}${howTo}<details class="menu"><summary aria-label="Exercise menu">${I("more")}</summary><div><button data-act="howTo" data-ei="${ei}">How To</button><button data-act="addSet" data-ei="${ei}">+ Add Set</button>${menuTail(e, ei)}</div></details></div></div></section>`;
   }
   const goal = EF.targetText(e), restText = e.restSec ? `rest ${e.restSec >= 120 ? e.restSec / 60 + " min" : e.restSec + "s"}` : "";
@@ -730,7 +730,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
       ${WV.startButton(e, ei)}
       <div class="sets ${timed || noLoad ? "timed" : "rated"}${metric ? " cardio" : ""}${angled ? " angled" : ""}"><div class="sethead"><span>SET</span><span>PREVIOUS</span>${metric ? `<span>TIME</span><span>${metricHead}</span>` : timed ? "<span>TIME</span>" : noLoad ? "<span>REPS</span>" : bwBoxOnly ? `<span>BOX ${boxUnit.toUpperCase()}</span><span>REPS</span>` : bwAngleOnly ? `<span>ANGLE°</span><span>REPS</span>` : `<span>${unitHead}</span><span>REPS</span>${angled ? "<span>ANGLE°</span>" : ""}`}<span class="done-col ${EF.isRirExercise(e) ? "col-rir" : rated && !stretch ? "col-rpe" : "col-done"}">${EF.isRirExercise(e) ? "RIR" : rated && !stretch ? "RPE" : "DONE"}</span><span></span></div>
       ${e.sets.map((s, si) => { const isNext = nextBox === `${ei}:${si}`, isOpen = si === e.sets.findIndex(x => !x.completed); return `<div class="setrow ${s.completed ? "done" : ""}${isNext ? " next" : ""}"><span>${si + 1}</span><button class="prev" data-act="usePrev" data-ei="${ei}" data-si="${si}">${prevText(last[si])}</button>
-        ${timed ? `<input inputmode="numeric" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${metric ? metricInput(s, si) : ""}`
+        ${timed ? `<input inputmode="text" placeholder="m:ss or h:mm:ss" value="${mmss(s.durationSecs || 0)}" data-change="setTime" data-ei="${ei}" data-si="${si}" aria-label="Time">${metric ? metricInput(s, si) : ""}`
         : `${bwBoxOnly ? boxCell(s, si) : bwAngleOnly ? angleSelect(s, si) : noLoad ? "" : weightCell(s, si)}<div class="rep-step" role="group" aria-label="Reps for set ${si + 1}"><button type="button" class="btn sm step" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="-1" aria-label="One fewer rep" ${(Number(s.reps) || 0) <= 0 ? "disabled" : ""}>−</button><input inputmode="numeric" value="${s.reps || ""}" placeholder="0" data-change="setReps" data-ei="${ei}" data-si="${si}" aria-label="Reps"><button type="button" class="btn sm step" data-act="repStep" data-ei="${ei}" data-si="${si}" data-d="1" aria-label="One more rep" ${(Number(s.reps) || 0) >= 100 ? "disabled" : ""}>+</button></div>${angled ? angleSelect(s, si) : ""}`}
         ${effortCell(s, ei, si, isNext, e.ramp || isWarm && !/^skill:/i.test(e.name), EF.isRirExercise(e), stretch, e.targetRir, isNext || isOpen, e)}<button class="del" data-act="deleteSet" data-ei="${ei}" data-si="${si}" aria-label="Delete set">${I("close", { cls: "ico-sm" })}</button></div>`; }).join("")}</div>
       ${metric ? `<p class="caption cardio-pace" id="cardio-pace-${ei}" aria-live="polite">${esc(cardioLine || `Log time plus ${CL.metricLabel(metric).toLowerCase()} — that one variable is what future programming reads.`)}</p>` : ""}
@@ -768,7 +768,7 @@ function plateHint(lb) {
   if (r.underBar) return `<p class="caption">Lighter than the bar.</p>`;
   return `<p class="caption">${disp(lb)} ${u}: ${r.plates.length ? r.plates.join(" + ") + " per side" : "Empty bar."}${r.exact ? "" : " (inexact)"}</p>`;
 }
-const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const mmss = s => X.clockText(s);
 /** After a cardio set's time, distance or heart rate changes, rewrite the pace line under it without a full redraw (keeps the cursor where it is). */
 function paceRefresh(el, e) {
   if (!CL.logsDistance(e)) return;
@@ -982,7 +982,8 @@ function finishSession(a) {
   const exercises = a.exercises.map(e => ({ ...e, plannedSets: Math.max(e.sets0 ?? 0, e.sets.length), targetRepMin: e.targetRepMin ?? null, targetRepMax: e.targetRepMax ?? null,
     sets: e.sets.filter(s => s.completed) })).filter(e => e.sets.length);
   const lastAt = Math.max(...exercises.flatMap(e => e.sets.map(s => s.completedAt || a.startedAt)));
-  const duration = Math.min(6 * 3600, Math.max(60, Math.round((lastAt - a.startedAt) / 1000) + 60));
+  // XP is paid on duration, so a typed-in hike counts its logged time even when it was never timed live.
+  const duration = Math.min(6 * 3600, Math.max(60, Math.round((lastAt - a.startedAt) / 1000) + 60, X.loggedSeconds(exercises)));
   for (const e of a.exercises) rememberSetup(e); // the box height, the help and the note to start from next time (setup.mjs)
   BW.rememberBodyweight(t, { exercises: a.exercises }); // remembered estimated bodyweight and warm-up sets completed per bodyweight move
   const skipped = a.exercises.filter(e => e.skipped).map(e => e.name);
