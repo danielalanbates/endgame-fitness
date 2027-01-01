@@ -5,6 +5,16 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 31, 2026.
 
+## 2026-12-31: RIR on every exercise with reps (8.54.1)
+
+What changed is in CHANGELOG [8.54.1].
+
+- Root cause: the RIR rule (`effort.mjs` `hasReps`) treated any exercise with a protocol as a club-style block, so myo-rep and rest-pause lifts fell back to RPE. Warm-up drills were planned as one-minute blocks, and names containing "warm up" or "stretch" read as timed, so their reps were lost.
+- `effort.mjs` `isClubBlock`: only metcon kinds and EMOM, AMRAP, Tabata and chipper protocols skip RIR.
+- `plan-text.mjs` `namedReps`, `repCounted`, `planTracking`, `isRepDrill`: a rep count in a drill's name makes it one set of those reps; any plan with reps and no seconds is logged in reps. `core.mjs` `makeExercise` uses them, and `repDrill` exercises show a reps box with no load column.
+- `account-sync.mjs`: lifts restored from the account stay rep-based even when the name reads like a timed block.
+- Tests: `tests/rir-every-rep.test.mjs` checks every generated exercise with reps across 7 goals, 4 gear levels and 2 session lengths.
+
 ## 2026-12-31: GUI batch 5 (8.54.0)
 
 What changed is in CHANGELOG [8.54.0]. Ideas 25 (quick weight chips), 46 (tap a chart point) and 50 (two-column workout on a Mac) from Docs/GUI_IDEAS.md are built.
@@ -22,10 +32,6 @@ What changed is in CHANGELOG [8.54.0]. Ideas 25 (quick weight chips), 46 (tap a 
 - Whether a chip press keeps the keyboard up on iOS Safari and Android Chrome is not checked: the chips stop the press from taking focus (mousedown preventDefault), which desktop Chrome honours.
 - The safety terms were never accepted. Test mode shows the "Our terms changed" banner, as intended.
 - The est. max caption no longer adds a "tap a point" line: no how-to notes in the GUI.
-
-### Seen during checks, not changed in this batch
-
-- Cable Pushdowns (myo-rep) still shows RPE and Done columns, and the warm-up timed items show "Log · RPE 5". Daniel's rule is RIR for every exercise with reps.
 
 ## 2026-12-31: GUI batch 4 and a test mode for draft builds (8.53.0)
 
@@ -47,9 +53,6 @@ What changed is in CHANGELOG [8.53.0]. Ideas 10, 14, 24, 26, 29, 39, 40, 43, 44 
 
 ### Seen during checks, not changed in this batch
 
-- Cable Pushdowns (myo-rep) shows an RPE stepper and a DONE column though it has reps. Daniel's rule is RIR for every exercise with reps.
-- Reopening an exercise whose last set was deleted shows column headers with no rows until Add Set is pressed.
-- The player sheet reads "New PIN (leave empty to keep)" even when no PIN is set yet.
 - Confetti shows on a partly done save.
 - The finish dialog counted 15 planned sets while the day badge counted 17 on a chained day.
 

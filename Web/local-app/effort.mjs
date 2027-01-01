@@ -28,7 +28,10 @@ export const stepRir = (rir, d, target = null) => Math.max(0, Math.min(5, startR
  *  drills counted in reps, rehab moves and exercises added by hand all count. Timed work (holds, carries, cardio by
  *  the clock), cardio and interval blocks, walks and club-style blocks (EMOM, AMRAP, Tabata) finish on the RPE menu. */
 const NO_REPS = new Set(["cardio", "intervals", "walk", "metcon"]);
-export const hasReps = e => !!e && typeof e === "object" && !!(e.kind || e.name) && e.tracking !== "timed" && !e.protocol && !NO_REPS.has(e.kind);
+/** Myo-reps and rest-pause are ordinary sets of reps with short rests: only the club-style blocks run their own flow. */
+const INTENSIFIERS = new Set(["myo", "restpause"]);
+export const isClubBlock = e => !!e && (e.kind === "metcon" || (!!e.protocol && !INTENSIFIERS.has(e.protocol)));
+export const hasReps = e => !!e && typeof e === "object" && !!(e.kind || e.name) && e.tracking !== "timed" && !isClubBlock(e) && !NO_REPS.has(e.kind);
 export const isRirExercise = hasReps;
 /** The effort to aim for, in the words its own control uses: "2 RIR" where reps are counted, "RPE 8" for timed lifts (planks, carries).
  *  Cardio, stretches, drills and club-style blocks carry their pace or their timer instead, so they have none. */
@@ -58,7 +61,7 @@ export const prescribedRpe = e => {
   if (e.kind === "walk" || /easy walk/i.test(name)) return 5;
   if (/zone\s*2/i.test(name)) return 6;
   if (/vo2|interval/i.test(name) || e.kind === "intervals") return /uphill walk/i.test(name) ? 7 : 8;
-  if (e.kind === "metcon" || e.protocol) return 8;
+  if (isClubBlock(e)) return 8;
   if (e.kind === "cardio") return 6;
   return 7;
 };
@@ -98,4 +101,4 @@ export const rirText = rir => (rir == null || rir === "" || !Number.isFinite(Num
  * lifts, power work, skills, warm-up and ramp-up sets, mobility, balance, holds and cardio blocks. Only the club-style blocks
  * (EMOM / AMRAP / Tabata / chipper) keep their own round-by-round flow.
  */
-export const isRated = e => !!e && e.kind !== "metcon" && !e.protocol;
+export const isRated = e => !!e && !isClubBlock(e);

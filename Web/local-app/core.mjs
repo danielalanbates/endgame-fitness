@@ -3,7 +3,7 @@
 import { stripEmoji, icon } from "./icons.mjs";
 import * as L from "./local-game.mjs";
 import * as AS from "./account-sync.mjs";
-import { inferTracking, normalizeName, parseTarget } from "./plan-text.mjs";
+import { isRepDrill, normalizeName, parseTarget, planTracking, repCounted } from "./plan-text.mjs";
 import * as PM from "./program-model.mjs";
 
 const storage = (() => { try { const s = globalThis.localStorage; s.getItem("x"); return s; } catch { return null; } })();
@@ -351,16 +351,17 @@ export function libraryMatch(name) {
 }
 /** A fresh Exercise for the active workout from a plan or a name. */
 export function makeExercise(nameOrPlan) {
-  const plan = typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan;
+  const plan = repCounted(typeof nameOrPlan === "string" ? parseTarget(nameOrPlan) : nameOrPlan);
   const entry = plan.exerciseID ? ui.libraryById.get(plan.exerciseID) : libraryMatch(plan.name);
   // Skill drills are bodyweight practice: reps plus an optional added weight, never a barbell estimate.
   // A plan can say how it is logged (a band drill in a warm-up is reps against a band, not a timed block).
-  const tracking = plan.seconds != null ? "timed" : plan.tracking || (/^(Skill|Rehab):/.test(plan.name) ? "bodyweight" : inferTracking(plan.name, entry));
+  const tracking = planTracking(plan, entry);
   const ex = { id: crypto.randomUUID(), name: plan.name, key: entry?.id || normalizeName(plan.name), exerciseID: entry?.id || null,
     category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || [], tracking,
     kind: plan.kind ?? null,
     targetSets: plan.sets ?? null, targetRepMin: plan.repMin ?? null, targetRepMax: plan.repMax ?? null, targetSeconds: plan.seconds ?? null,
     targetLoadLb: plan.loadLb ?? null, sets: [] };
+  if (isRepDrill(plan, entry)) ex.repDrill = true;
   if (plan.protocol) Object.assign(ex, { protocol: plan.protocol, minutes: plan.minutes ?? null, rounds: plan.rounds ?? null,
     movements: plan.movements ? structuredClone(plan.movements) : undefined, activation: plan.activation ?? null,
     miniSets: plan.miniSets ?? null, miniReps: plan.miniReps ?? null, restSecs: plan.restSecs ?? null, restSec: plan.restSec ?? null });

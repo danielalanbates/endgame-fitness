@@ -15,6 +15,10 @@ import { byId, dayKey } from "./engine.mjs";
 import { cleanSkips } from "./skip-reasons.mjs";
 import { normalizeName, inferTracking } from "./plan-text.mjs";
 import { cleanBodyweightMemory } from "./bodyweight.mjs";
+/** Sets saved in the account's lifts table are counted in reps, so a restored one is never a timed block, even when its
+ *  name reads like one ("Warm-up: Leg Swings (10 each leg)"). */
+const repTracking = (name, entry) => { const t = inferTracking(name, entry); return t === "timed" ? "bodyweight" : t; };
+const countedReps = e => (e?.sets || []).some(x => Number(x?.reps) > 0) && !(e?.sets || []).some(x => Number(x?.durationSecs) > 0);
 const SESSION_ID = /^[\w-]{8,64}$/;
 /** A saved workout's plan count ({ sets, done }) as whole numbers in range, or null. */
 const planOf = p => {
@@ -195,13 +199,13 @@ export function mapLegacySessions(p) {
       }));
       // The key is what ties a set to its history. It used to stay the account's own id ("web:squat:Belt Squats"), which no lift in the
       // app has, so after a restore every lift looked brand new: no previous sets, no records, starting weights all over again.
-      return { id: crypto.randomUUID(), name, key: normalizeName(name), restored: true, exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: inferTracking(name, null),
+      return { id: crypto.randomUUID(), name, key: normalizeName(name), restored: true, exerciseID: null, category: null, mechanic: null, primaryMuscles: [], tracking: repTracking(name, null),
         targetSets: null, targetRepMin: e.low ?? null, targetRepMax: e.high ?? null, targetSeconds: null, targetLoadLb: null, sets };
     }).filter(e => e.sets.length);
     if (Array.isArray(meta?.lifts)) meta.lifts.forEach((m, i) => { // how each lift was planned, so its progression carries on (exportAnswers)
       const e = exercises[i];
       if (!e || !isObj(m) || (m.n && normalizeName(m.n) !== e.key && !/^exercise$/i.test(e.name))) return;
-      if (m.n) Object.assign(e, { name: String(m.n).slice(0, 120), key: normalizeName(m.n), tracking: inferTracking(m.n, null) });
+      if (m.n) Object.assign(e, { name: String(m.n).slice(0, 120), key: normalizeName(m.n), tracking: repTracking(m.n, null) });
       if (Number(m.lo) > 0) Object.assign(e, { targetRepMin: Number(m.lo), targetRepMax: Number(m.hi) || Number(m.lo) });
       if (Number(m.p) > 0) e.plannedSets = Number(m.p);
       if (Array.isArray(m.u)) for (const k of m.u) if (e.sets[k]) e.sets[k].rir = null; // reps left was never answered: the account format needs a number, so the gap is listed
@@ -258,7 +262,7 @@ export function relinkRestored(sessions, match, records = null) {
     if (!old && !e.restored) continue;
     const name = old && parseServerExerciseId(e.key).name !== e.key ? e.name || parseServerExerciseId(e.key).name : e.name, entry = match(name) || null;
     const was = e.key;
-    Object.assign(e, { key: entry?.id || normalizeName(name), exerciseID: entry?.id || null, category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || e.primaryMuscles || [], tracking: inferTracking(name, entry) });
+    Object.assign(e, { key: entry?.id || normalizeName(name), exerciseID: entry?.id || null, category: entry?.category || null, mechanic: entry?.mechanic || null, primaryMuscles: entry?.primary || e.primaryMuscles || [], tracking: countedReps(e) ? repTracking(name, entry) : inferTracking(name, entry) });
     if (was !== e.key) moved.set(was, e.key);
     delete e.restored; n++;
   }
