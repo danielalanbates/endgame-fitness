@@ -67,3 +67,20 @@ test("closing the after-workout questions with sets still open goes back to the 
   assert.ok(t.active, "the workout is still in progress");
   assert.equal(ui.sheet, null);
 });
+
+test("a game-rules PR with no e1rm record still earns the finish fanfare", async () => {
+  const PGX = await import("../progress.mjs"), R = await import("../game-rules.mjs");
+  // Last week: bench 100x5. Today: bench 100x13. Estimated-max tables stop past 12 reps,
+  // so progress.mjs stays silent — but the game rules count the new rep count that beats
+  // the best estimated max, and the Session Complete sheet says so. The ding must follow.
+  const at = i => new Date(Date.now() - i * 864e5).toISOString();
+  const mk = (id, daysAgo, sets) => ({ id, date: at(daysAgo), programName: "Upper", exercises: [{ key: "bench", name: "Bench Press", sets: sets.map(([reps, weight]) => ({ reps, weight, completed: true })) }] });
+  const prior = [mk("s0", 7, [[5, 100]])];
+  const session = mk("s1", 0, [[13, 100]]);
+  assert.deepEqual(PGX.sessionRecords(session, prior), [], "no e1rm record past the rep cap");
+  const records = {};
+  R.detectPRs(prior[0].exercises, records);
+  assert.equal(R.detectPRs(session.exercises, records), 1, "the game counts the new rep count");
+  assert.equal(VT.sessionEarnedPR([], { prs: 1 }), true, "a claimed PR dings even without an e1rm record");
+  assert.equal(VT.sessionEarnedPR([], { prs: 0 }), false, "no PR, no ding");
+});

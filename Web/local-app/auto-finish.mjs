@@ -11,10 +11,11 @@
 import { rollingState, dayGroups, sameWorkout } from "./rolling.mjs";
 
 const logsItself = e => e?.protocol === "tabata" || e?.protocol === "amrap";
-/** True when the exercise was skipped or finished. */
+const isWarmupLike = e => e?.kind === "warmup" || e?.ramp === true || /^\s*warm-?up\s*:/i.test(String(e?.name || ""));
+/** True when the exercise was skipped or finished. Warm-ups and ramp sets are not the plan, so unticked ones never hold the workout open. */
 export const isResolved = e => {
   if (!e) return true;
-  if (e.skipped) return true;
+  if (e.skipped || isWarmupLike(e)) return true;
   const sets = e.sets || [];
   if (!sets.length) return true; // nothing to do on it
   return logsItself(e) ? sets.some(s => s.completed) : sets.every(s => s.completed);

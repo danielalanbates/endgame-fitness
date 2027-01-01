@@ -940,6 +940,8 @@ function activeSwaps(e) {
 }
 function exSet(el) { const a = T().active; const e = a.exercises[Number(el.dataset.ei)]; return [a, e, e.sets[Number(el.dataset.si)]]; }
 
+/** The Session Complete ding: an estimated-max record, or a game-rules PR the sheet names. */
+export const sessionEarnedPR = (records, res) => (records?.length || 0) > 0 || Number(res?.prs) > 0;
 function finishSession(a) {
   const t = T(); cancelAutoFinish();
   // planned + the rep range it was planned to: micro-cycle.mjs compares the next week against these (completed sets only are kept).
@@ -995,7 +997,7 @@ function finishSession(a) {
   const nextWhen = next?.opensAt ? `, after your rest day${next.restDays > 1 ? "s" : ""}, on ${new Date(next.opensAt).toLocaleDateString(undefined, { weekday: "long" })}` : "";
   res.records = records;
   openSheet("summary", { session, res, next: next && !partly ? `${next.label}${nextWhen}` : "", stand: partly || session.continues ? { ...stand, canFinish: ownIdx >= 0 } : null, credit: MC.isManual(session) ? credit : null });
-  if (records.length && soundIsOn(T().settings)) playTones(PR_FANFARE, T().settings); // a fanfare for every session with a PR, over the music, off when timer sounds are off
+  if (sessionEarnedPR(records, res) && soundIsOn(T().settings)) playTones(PR_FANFARE, T().settings); // a fanfare for every session with a PR, over the music, off when timer sounds are off
 }
 
 /** Skip an exercise (or what is left of it) and stop anything running for it. */
