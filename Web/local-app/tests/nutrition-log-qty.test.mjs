@@ -173,9 +173,12 @@ test("Clear empties one meal and leaves the rest", async () => {
 test("removing a logged food rebuilds the day plan and keeps later rows' amounts on their rows", async () => {
   player();
   fields.nutMeal = "Lunch";
+  // Two different foods in one meal: the same food again would grow its one row instead of making a second.
   const food = await search("oats");
+  const other = await search("banana");
+  assert.notEqual(String(other.id), String(food.id));
   actions.nutLog({ dataset: { id: String(food.id), g: "40", serving: "1 bowl" } });
-  actions.nutLog({ dataset: { id: String(food.id), g: "80", serving: "2 bowls" } });
+  actions.nutLog({ dataset: { id: String(other.id), g: "80", serving: "1 banana" } });
   // A stale plan and a pending amount on the second row, the way they look before a delete.
   const stale = [{ meal: "Lunch", name: food.name, grams: 40, kcal: 150, proteinG: 5, fatG: 3, carbsG: 27, fiberG: 4 }];
   ui.nutritionPlan = stale;

@@ -174,7 +174,7 @@ test("every food row has the same columns, so calories and macros line up", () =
   assert.ok(rows.length >= 8);
   for (const row of rows) assert.equal(cells(row), 7, row.slice(0, 80));
   for (const head of ["Calories", "Protein g", "Fat g", "Carbs g"]) assert.ok(html.includes(head), head);
-  assert.match(html, /Day total<\/th><td class="n">493<\/td><td class="n">15<\/td><td class="n">5<\/td><td class="n">96<\/td>/);
+  assert.match(html, /Day total<\/th><td class="n kcal">493<\/td><td class="n">15<\/td><td class="n">5<\/td><td class="n">96<\/td>/);
 });
 
 test("settings ends with a way to learn more and to get help", () => {
