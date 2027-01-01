@@ -170,6 +170,19 @@ test("dumbbell work and ramp-up sets only use weights the player owns, eased or 
   }
 });
 
+test("typing a ramp-up weight changes only that set; typing a working weight still carries to later sets", () => {
+  const t = player(), a = start(t);
+  const ramp = { id: "r1", name: "Warm-up: Ramp-up Sets for Front Squat", kind: "warmup", ramp: true, rampFor: "Front Squat", tracking: "weighted", implement: "barbell", targetRir: 5,
+    sets: [{ reps: 5, weight: 45, rir: 5, completed: false }, { reps: 3, weight: 95, rir: 5, completed: false }, { reps: 1, weight: 135, rir: 5, completed: false }] };
+  const lift = { id: "l1", name: "Front Squat", baseName: "Front Squat", kind: "lift", tracking: "weighted", implement: "barbell", targetRepMin: 3, targetRepMax: 5, targetRir: 2, targetSets: 3,
+    sets: [{ reps: 5, weight: 185, rir: 2, completed: false }, { reps: 5, weight: 185, rir: 2, completed: false }, { reps: 5, weight: 185, rir: 2, completed: false }] };
+  a.exercises.unshift(lift); a.exercises.unshift(ramp);
+  globalThis.__changes.setWeight({ dataset: { ei: "0", si: "0" }, value: "135" });
+  assert.deepEqual(a.exercises[0].sets.map(s => s.weight), [135, 95, 135], "each ramp step keeps its own weight");
+  globalThis.__changes.setWeight({ dataset: { ei: "1", si: "0" }, value: "190" });
+  assert.deepEqual(a.exercises[1].sets.map(s => s.weight), [190, 190, 190], "working sets still follow one edit");
+});
+
 test("an early deload reads what the player did, not only what they said", () => {
   const at = n => new Date(Date.now() - n * DAY).toISOString();
   const lift = reps => ({ name: "Back Squats", kind: "lift", targetRepMin: 6, targetRepMax: 10, sets: reps.map(r => ({ reps: r, weight: 200, completed: true })) });
