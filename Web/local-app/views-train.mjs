@@ -61,6 +61,7 @@ import * as PGX from "./progress.mjs"; // records a finished workout set, and th
 import * as SR from "./skip-reasons.mjs"; // what a skip changes; here: the lighter loads after a tired or sick skip
 import * as WHY from "./why.mjs"; // In-depth coaching (Settings): the reason above each movement
 import * as ST from "./short-on-time.mjs"; // "Short on Time": today's day cut to the minutes the player has (short-on-time.mjs)
+import * as LE from "./limited-equipment.mjs"; // "Limited Equipment": today's day remade from the gear the player has (limited-equipment.mjs)
 import * as WC from "./weight-chips.mjs"; // idea 25: quick weight chips above a focused weight box
 import * as WO from "./wk-outline.mjs"; // idea 50: the Mac's two-column workout
 
@@ -131,9 +132,9 @@ export function mergedPlansFor(t, entries, at, minutes) {
   const out = PM.mergedDayPlan(t.customProgram, idxs, pos?.week || 1, { hold: PM.energyHold(t, at), short: minutes });
   return out.length ? out : null;
 }
-export function plansFor(t, w, at = Date.now(), short = ST.pickFor(t, w)) {
+export function plansFor(t, w, at = Date.now(), short = ST.pickFor(t, w), limited = LE.limitedFor(t, w, at)) {
   if (!w) return [];
-  if (w.dayIndex != null && t.customProgram?.days?.[w.dayIndex]) return PM.workoutPlan(t, w.dayIndex, at, { short });
+  if (w.dayIndex != null && t.customProgram?.days?.[w.dayIndex]) return PM.workoutPlan(t, w.dayIndex, at, { short, limited: limited?.day || null });
   return w.plan || w.exercises.map(P.parseTarget);
 }
 export function workoutsView() {
@@ -220,11 +221,11 @@ export function workoutsView() {
     // The opening drills read as one line; the numbered list starts at the first real exercise.
     const WARM = /^warm-?up:\s*/i, first = plan.findIndex(p => !WARM.test(p.name)), warm = plan.slice(0, first < 0 ? plan.length : first);
     const warmMin = Math.max(1, Math.round(warm.reduce((m, p) => m + (Number(p.durationSecs) || (/(\d+)\s*min/.exec(P.schemeText(p))?.[1] || 1) * 60), 0) / 60));
-    const short = plan.short, minutes = short ? short.after : e.w.estimatedDuration;
+    const short = plan.short, minutes = short ? short.after : e.w.estimatedDuration, lim = LE.limitedFor(t, e.w);
     const meta = [plural(plan.length - (warm.length > 1 ? warm.length : 0), "exercise"), minutes ? `~${Math.round(minutes)} min` : ""].filter(Boolean).join(" · ");
-    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>${deep ? whyLine(dayWhyText(e.w.dayIndex)) : ""}${short && !done ? shortNote(short) : ""}
+    return `<div class="wk-session"><div class="row-between wk-ex-bar"><h4>${esc(e.w.workoutType)}${done ? (page.entries.length > 1 || covered(e.w) ? markTag(st) : "") : page.entries.length > 1 || !main ? markTag(st) : ""}</h4><small class="muted">${meta}</small></div>${deep ? whyLine(dayWhyText(e.w.dayIndex)) : ""}${short && !done ? shortNote(short) : ""}${lim && !done ? limitedNote(lim) : ""}
 ${planListHtml(plan, warm, warmMin, e, coach)}${e.w.notes ? `<p class="caption">${esc(e.w.notes)}</p>` : ""}
-      ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>${!done && !rest && !short ? shortButton(t, e.w, e.idx) : ""}` : ""}</div>`;
+      ${startable(page) ? `<button class="btn ${n === firstOpen || (firstOpen < 0 && main) ? "primary " : ""}wide" data-act="startPage" data-i="${e.idx}">${rest ? `Finish the Rest · ${plural(st.left, "set")}` : main ? "Start This Workout" : `Start Session ${n + 1}`}</button>${!done && !rest && !short ? shortButton(t, e.w, e.idx) : ""}${!done && !rest && page.entries.length === 1 ? limitedButton(t, e.w, e.idx) : ""}` : ""}</div>`;
   };
   // Short on Time on a day with two open sessions: the sessions become one block for the day, shortened once.
   const mergeable = (() => {
@@ -317,7 +318,29 @@ function creditCard(credit) {
 /** The day's planned minutes for this week, as the short day would count them (null for a day the program did not build). */
 function plannedMinutes(t, w) {
   if (w?.dayIndex == null || !t.customProgram?.days?.[w.dayIndex]) return null;
-  return PM.workoutPlan(t, w.dayIndex, Date.now(), { short: 1 }).short?.before ?? (Number(w.estimatedDuration) || null);
+  return PM.workoutPlan(t, w.dayIndex, Date.now(), { short: 1, limited: LE.limitedFor(t, w)?.day || null }).short?.before ?? (Number(w.estimatedDuration) || null);
+}
+/** "Limited Equipment" under a day's Start button: only for a single generated session that is not already remade. */
+function limitedButton(t, w, idx) {
+  if (!Number.isInteger(w?.dayIndex) || !t.customProgram?.days?.[w.dayIndex] || LE.limitedFor(t, w)) return "";
+  return `<button class="btn wide short-btn" data-act="limitedOpen" data-i="${idx}">${I("dumbbell")} Limited Equipment</button>`;
+}
+/** The note on a remade day: how many pieces it was built from, the list, and Undo. */
+function limitedNote(lim) {
+  const names = PG.GEAR_ITEMS.filter(g => lim.gear.includes(g[0])).map(g => g[1]);
+  const count = lim.gear.length ? plural(lim.gear.length, "piece") : "bodyweight only";
+  return `<div class="wk-short" role="note"><div class="row-between"><span class="tag">${I("dumbbell", { cls: "ico-sm" })} Limited Equipment · ${esc(count)}</span><button class="btn sm" data-act="limitedUndo">${I("undo", { cls: "ico-sm" })} Undo</button></div>
+    <details><summary><small>Remade for today only. Equipment used</small></summary><ul class="wk-short-lines">${names.length ? names.map(n => `<li>${esc(n)}</li>`).join("") : "<li>Bodyweight moves only</li>"}</ul></details></div>`;
+}
+function limitedSheet(s) {
+  const t = T(), w = t.schedule[s.i];
+  if (!w) return "";
+  const on = new Set(s.gear || []);
+  const groups = [...new Set(PG.GEAR_ITEMS.map(g => g[3]))];
+  const rows = groups.map(gr => `<h3 class="gear-group">${esc(gr)}</h3><div class="weights" role="group" aria-label="${esc(gr)}">${PG.GEAR_ITEMS.filter(g => g[3] === gr).map(([id, name]) => `<button type="button" class="wchip ${on.has(id) ? "on" : ""}" data-act="limitedToggle" data-g="${id}" aria-pressed="${on.has(id)}">${esc(name)}</button>`).join("")}</div>`).join("");
+  return `<div class="sheet-wrap"><div class="sheet small short-sheet" role="dialog" aria-modal="true" aria-labelledby="limitedTitle"><header><h2 id="limitedTitle">What equipment do you have today?</h2><button class="x" data-act="closeSheet" aria-label="Close">${I("close")}</button></header>
+    <p class="caption">Tick what you can use today. ${esc(w.workoutType)} is remade from those pieces only, for today. Bodyweight moves are always allowed, and with nothing ticked the day is bodyweight only. The rest of your program stays as it is, and Undo puts the full workout back.</p>
+    ${rows}<footer class="row-end"><button class="btn" data-act="closeSheet">Keep Full Workout</button><button class="btn primary" data-act="limitedApply" data-i="${s.i}">${on.size ? `Remake With ${plural(on.size, "Piece")}` : "Remake As Bodyweight Only"}</button></footer></div></div>`;
 }
 /** "Short on Time" under a day's Start button: only for a generated day that is long enough to save real time. */
 function shortButton(t, w, idx) {
@@ -1120,6 +1143,21 @@ Object.assign(actions, {
     note(sibs.length > 1 ? `Today's ${sibs.map(e => e.w.workoutType).join(" + ")} now fits about ${m} minutes in one block. Undo puts the full day back.` : `Today's ${w.workoutType} now fits about ${m} minutes. Undo puts the full workout back.`);
   },
   shortUndo() { ST.clearPick(T()); persist(); render(); note("The full workout is back."); },
+  limitedOpen(el) { openSheet("limitedGear", { i: Number(el.dataset.i), gear: [] }); },
+  limitedToggle(el) {
+    const on = new Set(ui.sheet?.gear || []), g = el.dataset.g;
+    if (on.has(g)) on.delete(g); else on.add(g);
+    openSheet("limitedGear", { i: ui.sheet?.i, gear: PG.GEAR_IDS.filter(x => on.has(x)) });
+  },
+  limitedApply(el) {
+    const t = T(), w = t.schedule[Number(el.dataset.i)];
+    try {
+      const lim = LE.remakeDay(t, w, ui.sheet?.gear || []);
+      LE.setLimited(t, lim); persist(); closeSheet();
+      note(lim.gear.length ? `Today's ${w.workoutType} is remade from ${plural(lim.gear.length, "piece")} of equipment. Undo puts the full workout back.` : `Today's ${w.workoutType} is remade as bodyweight only. Undo puts the full workout back.`);
+    } catch (err) { closeSheet(); note(err.message); }
+  },
+  limitedUndo() { LE.clearLimited(T()); persist(); render(); note("The full workout is back."); },
   startProgramDay(el) {
     const t = T(), di = Number(el.dataset.di), d = t.customProgram?.days?.[di];
     if (!d) return;
@@ -1710,6 +1748,7 @@ export function trainSheets(s) {
   const skip = SKV.skipSheets(s); if (skip) return skip;
   if (s.name === "tool") return toolSheet(s);
   if (s.name === "shortOnTime") return shortSheet(s);
+  if (s.name === "limitedGear") return limitedSheet(s);
   if (s.name === "endWorkout") {
     const a = T().active; if (!a) return "";
     const x = WX.exitChoices(a, s.from, { canFinishLater: T().schedule.some(w => RL.sameWorkout(w.workoutType, a.programName)) }); // a recovery or one-off session has no "Finish the Rest" to come back to
