@@ -20,6 +20,8 @@
   --card-bg: var(--panel); --card-edge: none; --shadow: none; --soft-a: .22;
   --lp: #1E1A17; --lb: #131B21; --lg: #142015; --lo: #1F1811; --soft-card: var(--panel-2);
   --purple: var(--accent); /* legacy name: older rules still say --purple; it is the accent now */
+  /* GUI idea 29 (8.53.0): spacing on a 4/8 px grid. New rules use these; older ones move over as they are touched. */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
   --blue: #7CC4F5; --green: #62C554; --orange: #FF9A57; --yellow: #F2C14E; --amber: #F2C14E;
   --red: #FF6B5E; --cyan: #56BEEA; --teal: #45BFC9; --gray: #8B948D; --pink: #FF7FB6; --ok: #3E9A34; --on-ok: #0B1A08;
   --timer-work: #D92D20; --timer-steady: #0F7F74; --timer-rest: #2877C4; --timer-done: #1C8463; --timer-plenty: #15803D; --timer-low: #F59E0B; /* timer boxes: one fill per phase, the same in both looks; the label is --white, or --on-gold on gold and amber */
@@ -64,9 +66,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.wide { width: 100%; } .btn.big { min-height: 56px; font-size: 1.05rem; }
 .btn.icon { width: 44px; padding: 0; }
 .btn:disabled { opacity: .6; cursor: default; }
-.card { background: var(--panel); border-radius: 12px; padding: 16px; margin: 12px 0; box-shadow: var(--shadow); border: 1px solid var(--line); }
+.card { background: var(--panel); border-radius: 12px; padding: var(--sp-4); margin: var(--sp-3) 0; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .card.soft { background: linear-gradient(135deg, rgb(var(--ice-rgb) / var(--soft-a)), rgb(var(--accent-rgb) / var(--soft-a)), color-mix(in srgb, var(--pink) calc(var(--soft-a) * 60%), transparent)); border-color: transparent; }
-.row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-1) 0; }
 .row-end { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .row2 { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
 .row2 > .field { margin: 0; }
@@ -99,7 +101,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; } .kv span { color: var(--muted); }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; border-top: 3px solid var(--c, var(--purple)); }
 .stat b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
-.stats3, .stats4 { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0; }
+.stats3, .stats4 { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--sp-3) 0; }
 @media (min-width: 900px) { .stats3 { grid-template-columns: repeat(3, 1fr); } .stats4 { grid-template-columns: repeat(4, 1fr); } }
 .hero { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 22px 20px; border-radius: 16px; border: 0; background: var(--hero); color: var(--on-accent); box-shadow: 0 5px 10px rgb(var(--accent-rgb) / .3); margin: 12px 0; }
 .hero.done { background: linear-gradient(90deg, var(--hero-done), var(--green)); }
@@ -892,7 +894,7 @@ svg.ico { width: 1.25em; height: 1.25em; flex: none; vertical-align: -.24em; ove
 .hero .f, .btn.primary .f, .restbar .f { fill-opacity: .28; }
 
 /* Surfaces: a panel is a tone, not a box. Lines are kept for things you can press or read across. */
-.card { background: var(--card-bg); border: 1px solid transparent; border-radius: 18px; padding: 18px; box-shadow: var(--card-edge); }
+.card { background: var(--card-bg); border: 1px solid transparent; border-radius: 18px; padding: var(--sp-4); box-shadow: var(--card-edge); }
 :root[data-theme="light"] .card { border-color: var(--line); }
 .card.soft { background: var(--card-bg); border-color: transparent; }
 .card.tip { background: rgb(var(--accent-rgb) / .08); border-color: transparent; }
@@ -1918,3 +1920,58 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
   .nut-table.diary .nut-act { width: 44px; height: 44px; }
   .nut-table.diary .nut-row-qty input, .nut-table.diary .nut-row-qty select { min-height: 40px; }
 }
+
+/* ---------- 8.53.0: GUI batch 4 (ideas 10, 14, 24, 26, 29, 39, 40, 43, 44, 45; 48 throughout) ---------- */
+/* Test mode bar: preview builds only (test-mode.mjs). */
+.test-bar { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--sp-3); border: 1px dashed var(--line-2); background: var(--panel-2); color: var(--muted); font-size: .86rem; }
+.test-bar .ico { flex: none; color: var(--accent-text); }
+/* Idea 40: one empty state: icon, one line, one button. */
+.empty-state { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-5) var(--sp-3); text-align: center; color: var(--muted); }
+.empty-state .es-ic { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); font-size: 1.4rem; }
+.empty-state p { margin: 0; max-width: 32ch; line-height: 1.4; }
+/* Idea 39: shimmer placeholders. Under Reduce Motion they stay still (idea 48). */
+.shimmer { display: grid; gap: var(--sp-2); padding: var(--sp-1) 0; }
+.shimmer i { display: block; height: 14px; width: var(--w, 80%); border-radius: var(--sp-2); background: linear-gradient(90deg, var(--panel-2) 0%, var(--panel-3) 50%, var(--panel-2) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.shimmer i:first-child { height: 18px; }
+.center-card.launch .shimmer { width: min(320px, 80vw); }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .shimmer i { animation: none; } }
+/* Idea 44: friend rows. A drawn badge with the first letter, a green ring when they trained today. */
+.friend-badge { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 800; font-size: 1rem; color: var(--text); background: color-mix(in srgb, var(--fb) 24%, var(--panel-2)); border: 2px solid color-mix(in srgb, var(--fb) 50%, transparent); }
+.friend-badge.h0 { --fb: var(--accent); } .friend-badge.h1 { --fb: var(--blue); } .friend-badge.h2 { --fb: var(--teal); } .friend-badge.h3 { --fb: var(--pink); } .friend-badge.h4 { --fb: var(--orange); } .friend-badge.h5 { --fb: var(--cyan); }
+.friend-badge.today { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--green); }
+.friend-last { color: var(--muted); } .friend-last.on { color: var(--green); font-weight: 600; }
+.friend-last .ico { vertical-align: -2px; }
+/* Idea 26: the finish summary is one card with one Done. */
+.fin-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--sp-4); background: var(--panel-2); border: 1px solid var(--line); }
+.fin-card .congrats { margin: 0; } .fin-card .stats3 { margin: 0; }
+.fin-more { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.fin-more > * { margin: 0; }
+.fin-row { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.fin-row > span { display: grid; gap: 2px; } .fin-row small { color: var(--muted); }
+.fin-more details.learned summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; }
+.fin-foot { position: sticky; bottom: 0; padding: var(--sp-3) 0 0; background: linear-gradient(to bottom, transparent, var(--panel) 30%); }
+.fin-foot .btn.wide { width: 100%; min-height: 48px; }
+/* Idea 45: one takeaway line per chart. */
+.takeaway { display: flex; align-items: flex-start; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); font-weight: 600; line-height: 1.35; }
+.takeaway .ico { flex: none; color: var(--accent-text); margin-top: 2px; }
+/* Idea 10: Settings side index, on a Mac or wide screen only. */
+.set-index { display: none; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  .settings-wrap { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+  .set-index { display: grid; gap: 2px; position: sticky; top: var(--sp-3); padding: var(--sp-2); border-radius: var(--sp-3); border: 1px solid var(--line); background: var(--panel); }
+  .set-jump { text-align: left; border: 0; background: none; color: var(--muted); padding: var(--sp-2) var(--sp-3); border-radius: var(--sp-2); font-size: .9rem; cursor: pointer; }
+  .set-jump:hover, .set-jump:focus-visible { background: var(--panel-2); color: var(--text); }
+  .settings-main > .card:first-child { margin-top: 0; }
+}
+.settings-main > .card { scroll-margin-top: var(--sp-4); }
+.set-flash { animation: set-flash 1.2s ease-out; }
+@keyframes set-flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .set-flash { animation: none; } }
+/* Idea 24: on a phone the rest timer is a pill pinned just above the tab bar, where a thumb reaches it. */
+@media (max-width: 899px), (max-height: 559px) {
+  .timer-bars, .subtabs ~ .page .timer-bars { position: fixed; top: auto; left: var(--sp-3); right: var(--sp-3); bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + var(--sp-2)); z-index: 19; }
+  .timer-bars .restbar, .timer-bars > * { border-radius: 999px; box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 35%, transparent); }
+  .shell:has(.timer-bars) #content { padding-bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + 92px); }
+}
+

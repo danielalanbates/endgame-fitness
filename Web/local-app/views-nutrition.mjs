@@ -946,7 +946,8 @@ const seg = (label, k, list, sel) => `<div class="field"><span>${label}</span><d
 const numField = (label, k, value, attrs = "") => `<label class="field">${label}<input type="number" name="nut_${k}" data-change="nutSetting" data-nut-setting="${k}" data-num value="${value || ""}" ${attrs}></label>`;
 const textField = (label, k, value, placeholder = "") => `<label class="field">${label}<input name="nut_${k}" data-change="nutSetting" data-nut-setting="${k}" value="${esc(value)}" placeholder="${esc(placeholder)}"></label>`;
 const toggle = (label, attrs, on) => `<label class="toggle"><span>${esc(label)}</span><input type="checkbox" data-change="nutSetting" ${attrs} ${on ? "checked" : ""}></label>`;
-const pick = (label, k, list, sel) => `<label class="field">${label}<select data-change="nutSetting" data-nut-setting="${k}" name="nut_${k}">${list.map(([v, l]) => `<option value="${esc(String(v))}" ${String(sel) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+/** GUI idea 43: a short choice (up to 4 short labels) shows as segmented buttons; longer lists keep the drop-down. */
+const pick = (label, k, list, sel) => list.length <= 4 && list.every(([, l]) => String(l).length <= 18) ? seg(label, k, list, sel) : `<label class="field">${label}<select data-change="nutSetting" data-nut-setting="${k}" name="nut_${k}">${list.map(([v, l]) => `<option value="${esc(String(v))}" ${String(sel) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
 const group = (id, title, body) => `<details class="nut-set" data-group="${id}" ${ui.nutOpen === id ? "open" : ""}><summary>${title}</summary>${body}</details>`;
 const hintOf = (list, id) => { const h = list.find(x => x.id === id)?.hint; return h ? `<p class="caption">${esc(h)}</p>` : ""; };
 

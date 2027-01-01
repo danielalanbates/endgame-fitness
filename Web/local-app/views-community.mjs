@@ -3,7 +3,7 @@
 import { icon, icon as I } from "./icons.mjs";
 // Group emblems (7.56.0): picked from the app's own icons, stored by name. Older groups that saved an emoji still draw the matching icon.
 const GROUP_EMBLEMS = [["castle", "Castle"], ["shield", "Shield"], ["crown", "Crown"], ["flame", "Flame"], ["swords", "Swords"], ["trophy", "Trophy"], ["bolt", "Bolt"], ["mountain", "Mountain"]];
-import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile, saveSoon, bannerOff, bannerDismiss } from "./core.mjs";
+import { store, ui, persist, cur, T, G, unit, now, esc, fmt, plural, note, actions, render, openSheet, closeSheet, val, checked, api, syncSocialProfile, saveSoon, bannerOff, bannerDismiss, emptyState, shimmer } from "./core.mjs";
 import * as L from "./local-game.mjs";
 import * as R from "./game-rules.mjs";
 import { KUDOS } from "./social.mjs";
@@ -12,6 +12,8 @@ import { tierForXp, xpRequiredForTier, rewardFor, seasonAt } from "./seasons.mjs
 import { HOME, inviteLink, share, shareNote, pendingInvite, clearInvite } from "./share.mjs";
 import { badge, title, questRow } from "./app.mjs";
 import { shadowRivalsCard } from "./shadow-rivals.mjs";
+import * as FR from "./friend-row.mjs";
+import * as TM from "./test-mode.mjs";
 import * as LQ from "./lifetime-quests.mjs";
 import { lifetimeRow, weeklyQuests, achievementCard } from "./views-game.mjs";
 
@@ -33,7 +35,7 @@ function srv(key, path) {
 const refresh = (...keys) => { for (const k of keys) delete (ui.srv ||= {})[k]; render(); };
 /** Drop cached leaderboard pages so blocks take effect on next view. */
 const purgeBoards = () => { for (const k of Object.keys(ui.srv || {})) if (k.startsWith("lb:")) delete ui.srv[k]; };
-const loading = what => `<p class="muted"><span class="spinner"></span> Loading ${what}…</p>`;
+const loading = what => shimmer(what); // idea 39
 const srvError = (r, key) => `<p class="error">${esc(r.error)}</p><button class="btn sm" data-act="srvRetry" data-k="${key}">Retry</button>`;
 const SYNC_NOTE = "Synced automatically from workouts logged under your BatesAI account.";
 const BOARD = [["relVolume", "Volume ÷ bodyweight"], ["days", "Training days"]];
@@ -63,7 +65,7 @@ function feedPane() {
       const kudos = e.kudos || {};
       return `<div class="feed"><div><b>${esc(e.name)}</b>${e.mine ? " (you)" : ""} finished <b>${esc(e.title || "Workout")}</b> — ${plural(e.sets || 0, "set")}${e.volumeKg != null ? ` · ${fmtWeight(volLb, u)}` : ""}${e.prs?.length ? ` <span class="tag green">${I("trophy")} ${plural(e.prs.length, "PR")}</span>` : ""}<small>${new Date(e.at).toLocaleString()}</small></div>
       <div class="reacts">${KUDOS.map(k => `<button class="${e.myKudos === k ? "on" : ""}" data-act="onlineKudos" data-id="${esc(e.id)}" data-e="${esc(k)}" aria-label="Send kudos"${e.mine ? " disabled title=\"Can't react to your own workout\"" : ""}>${I(k)} ${kudos[k] || ""}</button>`).join("")}${e.mine ? "" : `<details class="menu"><summary aria-label="More">${I("more")}</summary><div><button data-act="onlineReport" data-id="${esc(e.id)}" data-oid="${esc(e.user)}" data-name="${esc(e.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(e.user)}" data-name="${esc(e.name)}">Block ${esc(e.name)}</button></div></details>`}</div></div>`;
-    }).join("") : `<p class="muted">No workouts from friends in the last 14 days.</p>`}
+    }).join("") : emptyState("bolt", "No workouts from friends in the last 14 days.", `<button class="btn sm" data-act="community" data-s="friends">See friends</button>`)}
     </section>`;
   }
 }
@@ -78,12 +80,25 @@ function leaderboardPane() {
   const who = scope === "friends" ? "you and your accepted friends" : scope === "group" ? "group members" : "the top trainers on Endgame";
   return `${shadows}<section class="card">${scopeBar}<div class="seg">${BOARD.map(([v, l]) => `<label><input type="radio" name="lbOnlineMetric" value="${v}" ${v === metric ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>
   ${needBw && !bannerOff(T(), "fairScoring", T().profile.weight) ? `<div class="banner"><div><b>Fair scoring</b><small>Sync your bodyweight (${fmtWeight(T().profile.weight, unit())}) so relative volume normalizes accurately.</small></div><div class="row-end"><button class="btn sm primary" data-act="syncSocialBody">Sync now</button>${bannerDismiss("fairScoring", T().profile.weight, "Not now", "btn sm")}</div></div>` : ""}
-  ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGroup === false ? `<p class="muted">You're not in an online group yet. Join or start one in Group.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}${e.scores?.prs ? ` <small class="tag">${I("trophy")} ${e.scores.prs}</small>` : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : `<p class="muted">No one on this board yet.</p>`}
+  ${!r ? loading("leaderboard") : r.error ? srvError(r, key) : r.inGroup === false ? `<p class="muted">You're not in an online group yet. Join or start one in Group.</p>` : r.entries.length ? r.entries.map(e => `<div class="row-between ${e.me ? "me" : ""}"><span>#${e.rank} ${esc(e.name)}${e.me ? " (you)" : ""}${e.scores?.prs ? ` <small class="tag">${I("trophy")} ${e.scores.prs}</small>` : ""}</span><b>${fmtV(e.value)}</b></div>`).join("") : emptyState("trophy", "No one on this board yet.")}
   <p class="caption">This week's ${who}, from BatesAI accounts. ${SYNC_NOTE}</p></section>`;
 }
 /** Friends (7.60.0): the heart of Community. Signed in, friends come from the BatesAI account, most active first,
  *  with requests and the add-a-friend code below; signed out, it lists the other players on this device. */
+/** A friend row (idea 44): drawn badge with a ring when they trained today, level, week and when they last trained. */
+function friendRow(f, menu) {
+  const today = FR.trainedToday(f.lastAt), last = FR.lastWorkoutText(f.lastAt);
+  const week = f.weeklyDays ? `${plural(f.weeklyDays, "day")}, ${plural(f.weeklySets || 0, "set")} this week` : "Not trained yet this week";
+  return `<div class="row-between friend"><span class="friend-who"><span class="friend-badge h${FR.hueOf(f.id)}${today ? " today" : ""}" aria-hidden="true">${esc(FR.monogram(f.name))}</span><span><b>${esc(f.name)}</b><small>Lv ${f.level || 1} · ${week}</small>${last ? `<small class="friend-last${today ? " on" : ""}">${today ? `${I("check", { cls: "ico-sm" })} ` : ""}${esc(last)}</small>` : ""}</span></span>
+    ${menu ? `<details class="menu"><summary aria-label="Options for ${esc(f.name)}">${I("more")}</summary><div><button data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Remove friend</button><button data-act="onlineReport" data-tid="${esc(f.id)}" data-name="${esc(f.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Block ${esc(f.name)}</button></div></details>` : ""}</div>`;
+}
+/** Preview builds in test mode only (test-mode.mjs): sample friends, so the rows can be checked without an account. */
+function sampleFriendsCard() {
+  const friends = TM.sampleFriends();
+  return `<section class="card"><div class="row-between"><h3>${I("people")} Friends</h3><small>Sample friends (test mode)</small></div>${friends.map(f => friendRow(f, false)).join("")}</section>`;
+}
 function friendsPane() {
+  if (!ui.user && store.testMode && TM.isPreviewHost(globalThis.location?.hostname)) return sampleFriendsCard();
   if (!ui.user) {
     const others = store.players.filter(p => p.id !== cur().id);
     return `<section class="card"><h3>${I("people")} Friends</h3><p class="muted">Sign in to add friends with a friend code.</p>
@@ -91,16 +106,15 @@ function friendsPane() {
     ${others.map(p => { const g = L.game(store, p.id); return `<div class="row-between friend"><button class="av-btn" data-act="viewPlayer" data-id="${p.id}">${badge(p, 32)} ${esc(p.name)}</button><small>Lv ${g.level} · ${R.rankBand(g.level)}</small></div>`; }).join("") || `<p class="caption">Add players on this device from the player menu.</p>`}</section>`;
   }
   const s = ui.social;
-  if (!s) { api("social").then(r => { ui.social = r; render(); }).catch(e => { ui.social = { error: e.message }; render(); }); return `<section class="card"><p class="muted"><span class="spinner"></span> Loading friends…</p></section>`; }
+  if (!s) { api("social").then(r => { ui.social = r; render(); }).catch(e => { ui.social = { error: e.message }; render(); }); return `<section class="card">${shimmer("friends")}</section>`; }
   if (s.error) return `<section class="card"><p class="error">${esc(s.error)}</p><button class="btn" data-act="reloadSocial">Retry</button></section>`;
   const pending = s.incoming || [], sent = s.outgoing || [];
   const friends = (s.friends || []).slice().sort((a, b) => (b.weeklyDays || 0) - (a.weeklyDays || 0) || (b.level || 1) - (a.level || 1) || String(a.name).localeCompare(String(b.name)));
   const active = friends.filter(f => f.weeklyDays > 0).length;
-  const row = f => `<div class="row-between friend"><span class="friend-who"><span class="friend-sym">${I("person")}</span><span><b>${esc(f.name)}</b><small>Lv ${f.level || 1} · ${f.weeklyDays ? `${plural(f.weeklyDays, "day")}, ${plural(f.weeklySets || 0, "set")} this week` : "Not trained yet this week"}</small></span></span>
-    <details class="menu"><summary aria-label="Options for ${esc(f.name)}">${I("more")}</summary><div><button data-act="removeFriend" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Remove friend</button><button data-act="onlineReport" data-tid="${esc(f.id)}" data-name="${esc(f.name)}">Report…</button><button class="danger" data-act="onlineBlock" data-id="${esc(f.id)}" data-name="${esc(f.name)}">Block ${esc(f.name)}</button></div></details></div>`;
+  const row = f => friendRow(f, true);
   const blocked = blockPane();
   return `<section class="card"><div class="row-between"><h3>${I("people")} Friends</h3>${friends.length ? `<small>${active} of ${friends.length} trained this week</small>` : ""}</div>
-  ${friends.length ? friends.map(row).join("") : `<p class="muted">No friends yet. Share your code or enter theirs.</p>`}</section>
+  ${friends.length ? friends.map(row).join("") : emptyState("people", "No friends yet. Share your code or enter theirs.", `<button class="btn sm primary" data-act="inviteFriend">${I("share")} Invite a friend</button>`)}</section>
   ${pending.length ? `<section class="card"><h3>${I("plus")} Friend requests</h3>${pending.map(f => `<div class="row-between friend"><b>${esc(f.name)}</b><span class="row-end"><button class="btn sm primary" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="1">${I("check")} Accept</button><button class="btn sm" data-act="respondFriend" data-id="${esc(f.id)}" data-ok="0">Decline</button></span></div>`).join("")}</section>` : ""}
   <section class="card"><h3>${I("share")} Add a friend</h3>${pendingInvite() && pendingInvite() !== ui.user.friend_code ? `<p class="caption"><b>A friend invited you.</b> Their code is filled in below: send the request to train together.</p>` : ""}<div class="row-between"><span><small>Your friend code</small><b class="code">${esc(ui.user.friend_code)}</b></span><span class="row-end"><button class="btn sm primary" data-act="inviteFriend">${I("share")} Invite a friend</button><button class="btn sm" data-act="copyFriendCode">Copy code</button></span></div><div class="row2"><input name="friendCode" placeholder="Their friend code" autocomplete="off" value="${esc(pendingInvite() && pendingInvite() !== ui.user.friend_code ? pendingInvite() : "")}"><button class="btn primary" data-act="addFriend">Send request</button></div>
   ${sent.length ? `<h4>Waiting for a reply</h4>${sent.map(f => `<div class="row-between friend"><span>${esc(f.name)}</span><small>Request sent</small></div>`).join("")}` : ""}

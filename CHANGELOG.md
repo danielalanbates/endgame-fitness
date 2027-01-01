@@ -5,6 +5,26 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.53.0] - 2026-12-31: GUI batch 4 (ten look-and-feel ideas) and a test mode for draft builds
+
+### Added
+- **Settings side index on a Mac** (idea 10): `withSettingsIndex` in `app.mjs` lists the sections in a sticky side column at 1100 px and wider; a tap scrolls there and flashes the card (no smooth scroll or flash under Reduce Motion).
+- **Swipe between days** (idea 14, `day-swipe.mjs`): a quick sideways swipe on the day card presses the same ◀ ▶ arrow; short, slow or mostly vertical swipes and touches on fields or buttons do nothing.
+- **Friend rows** (idea 44, `friend-row.mjs`): letter badge, a green ring when they trained today, and "Trained 2 h ago" / "Last workout 9 days ago". The server's friends list now carries `lastAt` (additive; old cached rows give null).
+- **Takeaway lines on Progress** (idea 45): one sentence under the max chart, muscle weeks, workouts, volume, strength rate and consistency.
+- **Test mode for draft builds** (`test-mode.mjs`): a `*.endgame-fitness-app.pages.dev` draft address opened with `?testmode=1` on an empty device gets a sample player, 12 workouts and 3 friends, device only. It never accepts the safety terms and can't switch on in the live app.
+- **Spacing tokens** (idea 29): `--sp-1` to `--sp-8` on a 4/8 px grid.
+
+### Changed
+- **Rest timer pill** (idea 24): on a phone the running timer is fixed just above the tab bar.
+- **Finish summary** (idea 26): one card and one Done; the "Next time" filler line is gone and "What we learned" folds.
+- **Shimmer instead of Loading…** (idea 39) and **one empty-state pattern** (idea 40) in `core.mjs`.
+- **Segmented buttons** (idea 43) for short choices in programming and nutrition settings.
+- **Progress order** (idea 45): records and strength rate come right after the total, before the weekly recap.
+
+### Checked
+- 1550 tests pass (13 new in `tests/gui-batch-4.test.mjs`). Layout checks on the draft build are listed in `Docs/STATUS.md`.
+
 ## [8.21.0] - 2026-12-26: Home screen endgame goal countdown and historical athlete percentile standing
 
 ### Added

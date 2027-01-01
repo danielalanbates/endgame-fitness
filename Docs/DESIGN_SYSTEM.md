@@ -53,6 +53,10 @@ Contrast held by the stylesheet (measured 2026-12-22, static): text and labels a
 
 `index.html`, `manifest.webmanifest` and the goal pages use the dark page colour #0A0C0B as theme colour; `theme.mjs` switches the theme-color meta to #F1F3EE in light.
 
+### Spacing (8.53.0, GUI idea 29)
+
+`--sp-1` 4px, `--sp-2` 8px, `--sp-3` 12px, `--sp-4` 16px, `--sp-5` 20px, `--sp-6` 24px, `--sp-8` 32px, declared once in the dark `:root` (both looks share them). New rules use only these; `.card`, `.row-between`, `.stats3` already do, older rules move over when they are touched. A test keeps the 8.53.0 block on the grid.
+
 ## Type
 
 | Face | File | Use |
@@ -116,6 +120,15 @@ The Forge layer is the block "===== Forge design system (7.56.0) =====" near the
 - Messages (8.16.0, `#notice`): a small panel card with a mark: a green tick, or an amber warning sign when the text says something didn't or can't happen (`core.mjs` `noticeTone`). Words only; never an emoji.
 - Sets x reps (8.16.0, `.scheme-pill`): a soft ember pill on the right of every exercise row; green when that exercise is done.
 - Home (8.16.0): one setup banner at a time; cards in one order on every screen: Today, streak, food, today's tiles, quests, recent, achievements, community.
+- Empty state (8.53.0, `emptyState(icon, line, button)` in `core.mjs`): a round tinted icon, one line, at most one button. Used for Home recent workouts, the feed, the board and friends.
+- Loading (8.53.0, `shimmer(what, rows)`): grey bars that sweep; still under Reduce Motion; `role="status"` with "Loading …" for screen readers. Replaces spinner + "Loading…".
+- Friend row (8.53.0, `friendRow` in `views-community.mjs`, `friend-row.mjs`): a drawn letter badge in one of six token hues, a green ring when they trained today, and a small "Trained 2 h ago" line.
+- Finish summary (8.53.0, `.fin-card`): one card (stats, records, then extras under a hairline), one sticky Done.
+- Takeaway (8.53.0, `.takeaway`): one plain sentence with the bulb mark under a chart, saying what it means.
+- Settings index (8.53.0, `.set-index`): a sticky side list of section names at 1100 px and wider; hidden on phones.
+- Rest pill (8.53.0): in the phone layout the running timer is a round-ended bar fixed just above the tab bar.
+- Short choices (8.53.0): 2 to 4 short options are segmented buttons (`.seg`), longer lists keep the drop-down; RIR keeps its stepper.
+- Test bar (8.53.0, `.test-bar`): dashed strip on draft builds in test mode only.
 - Pressed look (8.16.0): buttons and menu rows shrink a touch when pressed, or darken under Reduce Motion.
 
 ## Voice

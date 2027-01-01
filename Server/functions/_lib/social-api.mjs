@@ -242,7 +242,7 @@ export async function friendList(db, user, epoch) {
     const name = publicName(row.display_name, row.id, row.public_name);
     if (!row.accepted) { (row.recipient === user ? incoming : outgoing).push({ id: row.id, name }); continue; }
     const p = people.get(row.id);
-    friends.push({ id: row.id, name, ...(p?.life || { xp: 0, level: 1, sessions: 0, sets: 0 }), weeklyDays: p?.weeklyDays || 0, weeklySets: p?.weeklySets || 0 });
+    friends.push({ id: row.id, name, ...(p?.life || { xp: 0, level: 1, sessions: 0, sets: 0 }), weeklyDays: p?.weeklyDays || 0, weeklySets: p?.weeklySets || 0, lastAt: p?.lastAt || null });
   }
   return { friends, incoming, outgoing, verified: false };
 }

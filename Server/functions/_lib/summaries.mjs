@@ -36,7 +36,7 @@ export const loadPlayer = async (db, id) => (await loadPlayers(db, [id])).get(id
  */
 export function summarize(id, player, profile, epoch) {
   const nowMs = epoch * 1000, start = weekStart(epoch) * 1000;
-  if (!player) return { week: weekStart(epoch), pendingAt: null, v: { scores: noScores(epoch, profile.bodyweightKg), life: NO_LIFE, wd: 0, ws: 0, pub: true, feed: [] } };
+  if (!player) return { week: weekStart(epoch), pendingAt: null, v: { scores: noScores(epoch, profile.bodyweightKg), life: NO_LIFE, wd: 0, ws: 0, la: null, pub: true, feed: [] } };
   const sessions = Array.isArray(player.sessions) ? player.sessions : [];
   const week = sessions.filter((s) => s.finished >= start && s.finished <= nowMs);
   const ahead = sessions.map((s) => s.finished).filter((f) => Number.isFinite(f) && f > nowMs);
@@ -51,6 +51,8 @@ export function summarize(id, player, profile, epoch) {
       life,
       wd: Math.min(7, new Set(week.map((s) => s.day)).size),
       ws: week.reduce((n, s) => n + completedSets(s).length, 0),
+      // When they last finished a workout (not one dated ahead of our clock): a friend's row says "Trained 2 h ago".
+      la: sessions.reduce((m, s) => (Number.isFinite(s.finished) && s.finished <= nowMs && s.finished > m ? s.finished : m), 0) || null,
       pub: isPublic(player),
       feed: feedEvents(id, "", player, { sinceMs: (epoch - FEED_DAYS * 86400) * 1000, patternOf, bodyweightKg: profile.bodyweightKg, nowMs }),
     },
@@ -58,7 +60,7 @@ export function summarize(id, player, profile, epoch) {
 }
 
 /**
- * id -> { id, name, saved, profile, scores, life, weeklyDays, weeklySets, isPublic, feed } for every account in `ids`.
+ * id -> { id, name, saved, profile, scores, life, weeklyDays, weeklySets, lastAt, isPublic, feed } for every account in `ids`.
  * `saved` is false for an account with no save. The week's numbers are this week's: a row from an earlier week counts
  * nothing for this one, and its recent workouts are still its recent workouts.
  */
@@ -76,7 +78,7 @@ export async function loadSummaries(db, ids, epoch) {
       id: r.id, name: publicName(r.display_name, r.id, r.public_name), saved,
       profile: { bodyweightKg: r.bodyweight_kg, sex: r.sex || "m" },
       scores: thisWeek ? v.scores : noScores(epoch, r.bodyweight_kg),
-      life: v.life, weeklyDays: thisWeek ? v.wd : 0, weeklySets: thisWeek ? v.ws : 0, isPublic: v.pub !== false,
+      life: v.life, weeklyDays: thisWeek ? v.wd : 0, weeklySets: thisWeek ? v.ws : 0, lastAt: Number.isFinite(v.la) ? v.la : null, isPublic: v.pub !== false,
       feed: (v.feed || []).filter((e) => e.at >= since),
     });
   };
