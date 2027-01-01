@@ -64,13 +64,13 @@ export function maxCard(t = T()) {
   if (!choices.length) return `<section class="card"><h3>${I("chart")} Estimated 1-Rep Max</h3><p class="muted">Log the same loaded lift in two workouts (sets of 1 to 12 reps) to see its estimated max over time.</p></section>`;
   const key = choices.some(c => c.key === ui.progLift) ? ui.progLift : choices[0].key;
   const pick = choices.find(c => c.key === key), pts = PG.liftSeries(t.sessions, key, { hist });
-  const points = pts.map(p => ({ value: disp(p.e1rm), label: day(p.at), mark: p.pr, title: `${longDay(p.at)}: best set ${fmt(disp(p.weight))} ${u} × ${p.reps}, est. max ${fmt(disp(p.e1rm))} ${u}${p.pr ? ", new record" : ""}` }));
+  const points = pts.map(p => ({ value: disp(p.e1rm), label: day(p.at), mark: p.pr, tip: `${day(p.at)}: ${fmt(disp(p.weight))} × ${p.reps}, est. ${fmt(disp(p.e1rm))} ${u}${p.pr ? ", record" : ""}`, title: `${longDay(p.at)}: best set ${fmt(disp(p.weight))} ${u} × ${p.reps}, est. max ${fmt(disp(p.e1rm))} ${u}${p.pr ? ", new record" : ""}` }));
   const gain = disp(pick.last) - disp(pick.first);
   return `<section class="card max-card"><div class="row-between"><h3>${I("chart")} Estimated 1-Rep Max</h3><label class="sr-only" for="progLift">Lift</label><select id="progLift" class="ch-pick" data-change="progLift">${choices.map(c => `<option value="${esc(c.key)}" ${c.key === key ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
   ${takeaway(`${pick.name}: ${gain > 0 ? `up ${fmt(Math.round(gain * 10) / 10)} ${u}` : gain < 0 ? `down ${fmt(Math.round(-gain * 10) / 10)} ${u}` : "level"} since ${day(pts[0].at)}, best ${fmt(disp(pick.best))} ${u}.`)}
   <div class="max-head"><div><small>Best</small><b>${fmt(disp(pick.best))} ${u}</b></div><div><small>Since ${day(pts[0].at)}</small><b class="${gain > 0 ? "rc-up" : ""}">${gain > 0 ? "+" : ""}${fmt(Math.round(gain * 10) / 10)} ${u}</b></div><div><small>Sessions</small><b>${pick.exposures}</b></div></div>
   ${CH.lineChart(points, { unit: u, yTitle: `Est. 1-rep max (${u})`, xTitle: pts.length < pick.exposures ? `Workout date (latest ${pts.length})` : "Workout date", aria: `Estimated 1-rep max for ${pick.name} over time`, fromZero: false, markLabel: "new record" })}
-  <p class="caption">Estimated from your best set each workout. Rings mark new records.</p></section>`;
+  <p class="caption">Estimated from your best set each workout. Rings mark new records. Tap a point for its date and value.</p></section>`;
 }
 
 /** Working sets per week for one muscle group, with its usual productive range shaded. */

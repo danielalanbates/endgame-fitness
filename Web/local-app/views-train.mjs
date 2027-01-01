@@ -61,6 +61,8 @@ import * as PGX from "./progress.mjs"; // records a finished workout set, and th
 import * as SR from "./skip-reasons.mjs"; // what a skip changes; here: the lighter loads after a tired or sick skip
 import * as WHY from "./why.mjs"; // In-depth coaching (Settings): the reason above each movement
 import * as ST from "./short-on-time.mjs"; // "Short on Time": today's day cut to the minutes the player has (short-on-time.mjs)
+import * as WC from "./weight-chips.mjs"; // idea 25: quick weight chips above a focused weight box
+import * as WO from "./wk-outline.mjs"; // idea 50: the Mac's two-column workout
 
 /** How fast to move (speed-guide.mjs): set by what the movement is for and, on the big lifts, by the player's top goal. */
 export const speedOfEx = e => SPD.speedOf(e, SPD.goalOf(T().customProgram?.answers));
@@ -548,16 +550,17 @@ function activeWorkout(a) {
   const u = unit(), condensed = isCondensedWorkout();
   const canFoldDone = a.exercises.some(e => !e.closed && e.sets.length > 0 && e.sets.every(s => s.completed));
   const openWarmups = a.exercises.some(e => !e.closed && /^warm-?up:/i.test(e.name) && e.sets.some(s => !s.completed));
-  const nextBox = nextTick(a);
+  const nextBox = nextTick(a), cur = WO.currentIndex(nextBox), outline = WO.outlineHtml(a, nextBox);
   return `<div class="page workout ${condensed ? "condensed" : ""}"><header class="wk-head"><div class="wk-head-left"><h1 class="page-title">${esc(a.name)}</h1><small>${I("stopwatch")} <span id="elapsed">${elapsed(a.startedAt)}</span> · ${done}/${planned} sets</small>${ui.nutritionHr ? ` <span class="chip">${I("heart")} <b id="live-hr">${ui.nutritionHrBpm ? `${ui.nutritionHrBpm} bpm` : "— bpm"}</b></span>` : ""} <span class="chip" id="xpChip" data-xp="${a.xp}"><span class="xpnum">${fmt(a.xp)}</span> XP est.${a.combo >= 2 ? ` x${a.combo}` : ""}</span></div>
   <div class="row-end"><details class="menu wk-menu"><summary aria-label="Workout options" title="Workout options"><span aria-hidden="true">${I("more")}</span><span class="wk-menu-label">More</span></summary><div>${openWarmups ? `<button data-act="completeWarmups">Mark Warm-ups Done</button>` : ""}${canFoldDone ? `<button data-act="foldDone">Fold Completed Exercises</button>` : ""}<button data-act="expandAllEx">Expand All Exercises</button><button data-act="toggleCondensed">${condensed ? "Detailed Layout" : "Condensed Layout"}</button><button data-act="skipActive">Skip This Workout…</button><button class="danger" data-act="discardWorkout">Discard Workout</button></div></details><button class="btn primary" data-act="finishWorkout">Finish</button></div></header>${planned ? `<div class="wk-progress" role="progressbar" aria-label="Sets done" aria-valuemin="0" aria-valuemax="${planned}" aria-valuenow="${done}"><i style="width:${Math.round(done / planned * 100)}%"></i></div>` : ""}
+  <div class="wk-cols${outline ? " has-outline" : ""}">${outline}<div class="wk-main">
   ${a.earlierLogged?.length ? `<details class="card soft"><summary><b>Already logged earlier today (${plural(a.earlierLogged.reduce((n, e) => n + e.sets.length, 0), "set")})</b></summary>${a.earlierLogged.map(e => `<p class="caption"><b>${esc(e.name)}</b>: ${e.sets.map(x => { const rt = EF.displayRating(x).aria; const main = e.tracking === "timed" ? mmss(x.durationSecs || 0) : `${x.assistLb ? `−${disp(x.assistLb)} ` : `${disp(x.weight)} `}${unit()} × ${x.reps}`; return `${main}${rt && rt !== "done" ? ` (${rt})` : ""}`; }).join(", ")}${e.effort > 0 ? ` · RPE ${e.effort}` : ""}</p>`).join("")}</details>` : ""}
   ${CKV.activeNote(a)}
   ${checkHint(done, a.exercises.some(e => EF.isRated(e) && !RH.isRehab(e.name)))}
   ${timerBars()}
   ${!a.exercises.length ? `<p class="muted center">Add your first exercise</p>` : ""}
-  ${a.exercises.map((e, ei) => exerciseCard(a, e, ei, { u, condensed, nextBox })).join("")}
-  <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button>${autoFinishBar(a)}</div>`;
+  ${a.exercises.map((e, ei) => { const card = exerciseCard(a, e, ei, { u, condensed, nextBox }); return ei === cur ? card.replace('class="card ex', 'class="card ex is-current') : card; }).join("")}
+  <button class="btn wide add-ex-btn" data-act="openPicker">+ Add Exercise</button></div></div>${autoFinishBar(a)}</div>`;
 }
 // ---------- Every exercise done or skipped: the workout finishes by itself ----------
 const AUTO_FINISH_MS = 4000;
@@ -687,7 +690,7 @@ function exerciseCard(a, e, ei, { u, condensed, nextBox }) {
   const unitHead = assisted ? `−${u.toUpperCase()} TENSION` : bandResisted ? `${u.toUpperCase()} TENSION` : e.tracking === "bodyweight" ? "+" + u.toUpperCase() : u.toUpperCase();
   const weightCell = (s, si) => assisted
     ? `<span class="neg-wrap"><b class="neg" aria-hidden="true">−</b><input inputmode="decimal" value="${s.assistLb ? disp(s.assistLb) : ""}" placeholder="0" data-change="setAssist" data-ei="${ei}" data-si="${si}" aria-label="Band tension in ${u}, taken off your bodyweight"></span>`
-    : `<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="${bandResisted ? `Band tension in ${u}` : "Weight"}">`;
+    : WC.weightCellHtml(`<input inputmode="decimal" value="${s.weight ? disp(s.weight) : ""}" placeholder="0" data-change="setWeight" data-ei="${ei}" data-si="${si}" aria-label="${bandResisted ? `Band tension in ${u}` : "Weight"}">`, ei, si, u);
   const cardio = CL.logsDistance(e), du = CL.distUnit(u);
   const cardioLine = (cardio || (timed && (e.kind === "cardio" || e.kind === "intervals"))) ? CL.exerciseSummary(e, u) : "";
   const metric = cardio || (timed && e.kind === "intervals") ? CL.metricOf(e) : null;
@@ -937,6 +940,14 @@ function activeSwaps(e) {
   const LIB_GEAR = { barbell: "barbell", "e-z curl bar": "barbell", dumbbell: "dumbbell", kettlebells: "kettlebell", cable: "cable", machine: "machine", bands: "bandHandle", "body only": "bodyweight" };
   return lib.filter(x => x.primary?.[0] === muscle && x.name !== e.name && !inWorkout.includes(x.name) && owned.has(LIB_GEAR[x.equipment]) && ["strength", "powerlifting"].includes(x.category) && CK.headSafeMove(x.name, pre))
     .sort((a, b) => (a.equipment === me?.equipment) - (b.equipment === me?.equipment)).slice(0, 12).map(x => x.name);
+}
+/** Sets one set's weight. Going up or down, the sets after it (same exercise, not yet ticked) follow, so one edit is enough.
+ *  Ramp-up sets are the exception: each step has its own weight, so one edit must not flatten the ramp. Returns how many followed. */
+function applyWeight(e, s, si, w) {
+  s.weight = w; s.tweaked = true;
+  const later = w > 0 && !e.ramp ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
+  later.forEach(x => { x.weight = w; x.tweaked = true; });
+  return later.length;
 }
 function exSet(el) { const a = T().active; const e = a.exercises[Number(el.dataset.ei)]; return [a, e, e.sets[Number(el.dataset.si)]]; }
 
@@ -1398,6 +1409,22 @@ Object.assign(actions, {
   },
   /** The up and down arrows on the reps box: tap to step, or type any number straight into the box. Never finishes the set. */
   repStep(el) { const [, , s] = exSet(el); s.reps = Math.max(0, Math.min(100, (Number(s.reps) || 0) + Number(el.dataset.d))); s.tweaked = true; persist(); render(); },
+  /** Idea 25: a quick weight chip. It starts from what is in the box now, typed or not, and the later sets follow as when typing. */
+  weightStep(el) {
+    const [, e, s] = exSet(el), si = Number(el.dataset.si), u = unit();
+    const box = globalThis.document?.querySelector?.(`input[data-change="setWeight"][data-ei="${Number(el.dataset.ei)}"][data-si="${si}"]`);
+    const typed = box && box.value.trim() !== "" ? X.typedNumber(box.value) : NaN;
+    const now = Number.isFinite(typed) ? typed : (s.weight ? disp(s.weight) : 0);
+    applyWeight(e, s, si, Math.max(0, X.fromDisplay(WC.stepWeight(now, Number(el.dataset.d)), u)));
+    persist(); render();
+  },
+  /** Idea 50: a name in the Mac's exercise list scrolls its card into view (no smooth scroll under Reduce Motion). */
+  jumpEx(el) {
+    const e = T().active?.exercises?.[Number(el.dataset.ei)], card = e && globalThis.document?.getElementById?.(`excard-${e.id}`);
+    if (!card) return;
+    try { card.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth", block: "start" }); } catch {}
+    card.classList.remove("set-flash"); void card.offsetWidth; card.classList.add("set-flash");
+  },
   /** − and + beside a rep-based set: change the reps left. They never finish the set. */
   setRirStep(el) {
     const [, e, s] = exSet(el);
@@ -1447,14 +1474,9 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setWeight(el) {
     const [, e, s] = exSet(el), si = Number(el.dataset.si), typed = el.value.trim() === "" ? 0 : X.typedNumber(el.value);
     if (!Number.isFinite(typed)) { el.value = s.weight ? disp(s.weight) : ""; return note(`Type a weight like ${unit() === "kg" ? "62.5" : "135"}.`); }
-    const w = Math.max(0, X.fromDisplay(typed, unit()));
-    s.weight = w; s.tweaked = true;
-    // Going up or down: the sets after this one (same exercise, not yet ticked) follow, so one edit is enough.
-    // Ramp-up sets are the exception: each step has its own weight, so one edit must not flatten the ramp.
-    const later = w > 0 && !e.ramp ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
-    later.forEach(x => { x.weight = w; x.tweaked = true; });
+    const w = Math.max(0, X.fromDisplay(typed, unit())), later = applyWeight(e, s, si, w);
     persist();
-    if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} ${disp(w)} ${unit()}`); }
+    if (later) { render(); note(`${later === 1 ? "The next set now uses" : "The next sets now use"} ${disp(w)} ${unit()}`); }
   },
   /** Help on an assisted lift, typed as a plain number (the screen puts the minus in front): kept as pounds of help; the later sets follow. */
   setAssist(el) {

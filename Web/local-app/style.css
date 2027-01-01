@@ -1983,3 +1983,40 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
   .content[data-tab="progress"] .page > .prog-total { grid-column: 1 / -1; }
   .content[data-tab="progress"] .page { align-items: start; }
 }
+/* ---------- 8.54.0: GUI batch 5 (ideas 25, 46, 50) ---------- */
+/* Idea 25: quick weight chips above a focused weight box (weight-chips.mjs). Above, because a phone keyboard covers below. */
+.w-cell { position: relative; display: block; min-width: 0; }
+.w-cell > input { width: 100%; min-width: 0; }
+.wchips { display: none; position: absolute; left: 0; bottom: calc(100% + var(--sp-1)); z-index: 8; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--sp-3); background: var(--panel-3); border: 1px solid var(--line-2); box-shadow: 0 6px 18px color-mix(in srgb, var(--black) 30%, transparent); }
+.w-cell:focus-within .wchips { display: flex; }
+.wchip { min-width: 44px; min-height: 40px; padding: 0 var(--sp-2); border: 1px solid var(--line-2); border-radius: var(--sp-2); background: var(--panel); color: var(--text); font: inherit; font-weight: 700; font-size: .92rem; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
+.wchip:hover { border-color: var(--accent); color: var(--accent-text); }
+.workout.condensed .wchip { min-height: 36px; }
+/* Idea 46: tap a chart point for its date and value (chart-tip.mjs). The tap area is a tall invisible column per point. */
+.chart .ch-hit { fill: transparent; stroke: none; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+.chart .ch-hit:focus-visible { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.chart .ch-dot.sel { r: 5; stroke: var(--text); stroke-width: 1.5; }
+.chart .ch-bar.sel { stroke: var(--text); stroke-width: 1.5; }
+.chart .ch-tipbox { pointer-events: none; }
+.chart .ch-tipbox rect { fill: var(--text); }
+.chart text.ch-tiptext { fill: var(--bg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Idea 50: on a Mac or wide screen the live workout is two columns: the exercise list left, the cards right (wk-outline.mjs). */
+.wk-outline { display: none; }
+@media (min-width: 1200px) and (min-height: 560px) {
+  .page.workout:has(.wk-cols.has-outline) { max-width: 1240px; }
+  .wk-cols.has-outline { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+  .wk-outline { display: block; position: sticky; top: var(--sp-3); max-height: calc(100vh - var(--sp-6)); overflow-y: auto; padding: var(--sp-2); border-radius: var(--sp-3); border: 1px solid var(--line); background: var(--panel); }
+  .wk-outline ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .wk-ol-item { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); text-align: left; border: 0; background: none; color: var(--muted); padding: var(--sp-2) var(--sp-2); border-radius: var(--sp-2); font: inherit; font-size: .88rem; cursor: pointer; }
+  .wk-ol-item:hover, .wk-ol-item:focus-visible { background: var(--panel-2); color: var(--text); }
+  .wk-ol-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wk-ol-n { font-variant-numeric: tabular-nums; font-size: .8rem; }
+  .wk-ol-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line-2); }
+  .wk-ol-item.current { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); font-weight: 700; }
+  .wk-ol-item.current .wk-ol-dot { border-color: var(--accent); background: var(--accent); }
+  .wk-ol-item.done .wk-ol-dot { border-color: var(--scale); background: var(--scale); }
+  .wk-ol-item.done .wk-ol-name { color: var(--muted); }
+  .wk-ol-item.skipped .wk-ol-name { text-decoration: line-through; }
+  .wk-cols.has-outline .card.ex.is-current { box-shadow: inset 3px 0 0 var(--accent); }
+  .workout:not(.condensed) .wk-cols.has-outline .sets { max-width: 820px; }
+}

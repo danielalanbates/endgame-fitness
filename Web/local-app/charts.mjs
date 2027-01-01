@@ -24,6 +24,15 @@ export function compact(n) {
   return `${sign}${trim(v)}`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/** 12400 → "12,400", 262.5 → "262.5": the full number for a tapped point's label (the axis keeps the short form). */
+export function fullNumber(n) {
+  const v = Math.round((Number(n) || 0) * 10) / 10;
+  return v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+/** Idea 46: a tall invisible column over one point, to tap or Tab to; chart-tip.mjs draws the label from data-tip. */
+function hitColumn(i, x0, x1, top, bottom, px, py, tip, aria) {
+  return `<rect class="ch-hit" x="${x0.toFixed(1)}" y="${top}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${bottom - top}" data-chart-pt="${i}" data-x="${px.toFixed(1)}" data-y="${py.toFixed(1)}" data-tip="${esc(tip)}" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(aria)}"/>`;
+}
 
 /** Which of `n` x labels to show so they never touch: every label for a few points, else about every k-th plus the last. */
 export function labelIndexes(n, max = 6) {
@@ -62,12 +71,14 @@ export function lineChart(points, { unit = "", yTitle = "", xTitle = "Workout da
   const grid = ticks.map(v => `<line class="ch-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ch-y" x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${esc(format(v))}</text>`).join("");
   const poly = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const area = `${L},${T + ph} ${poly} ${x(points.length - 1).toFixed(1)},${T + ph}`;
-  const dots = points.map((p, i) => `${p.mark ? `<circle class="ch-pr" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="6.5"/>` : ""}<circle class="ch-dot${p.mark ? " on" : ""}" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.2"><title>${esc(p.title || `${p.label}: ${format(p.value)} ${unit}${p.mark ? `, ${markLabel}` : ""}`)}</title></circle>`).join("");
+  const dots = points.map((p, i) => `${p.mark ? `<circle class="ch-pr" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="6.5"/>` : ""}<circle class="ch-dot${p.mark ? " on" : ""}" data-chart-dot="${i}" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.2"><title>${esc(p.title || `${p.label}: ${format(p.value)} ${unit}${p.mark ? `, ${markLabel}` : ""}`)}</title></circle>`).join("");
+  const mid = i => (i <= 0 ? L : i >= points.length ? W - R : (x(i - 1) + x(i)) / 2);
+  const hits = points.map((p, i) => hitColumn(i, mid(i), mid(i + 1), T, T + ph, x(i), y(p.value), p.tip || `${p.label}: ${fullNumber(p.value)}${unit ? ` ${unit}` : ""}${p.mark ? `, ${markLabel}` : ""}`, p.title || `${p.label}: ${fullNumber(p.value)} ${unit}${p.mark ? `, ${markLabel}` : ""}`)).join("");
   const xs = labelIndexes(points.length).map(i => `<line class="ch-tick" x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${T + ph}" y2="${T + ph + 4}"/><text class="ch-x" x="${x(i).toFixed(1)}" y="${T + ph + 16}" text-anchor="middle">${esc(points[i].label)}</text>`).join("");
   const yT = yTitle || (unit ? `Volume (${unit})` : "");
-  return `<svg viewBox="0 0 ${W} ${H}" class="line chart" role="img" aria-label="${esc(aria)}">
+  return `<svg viewBox="0 0 ${W} ${H}" class="line chart" role="group" aria-label="${esc(aria)}">
   ${grid}<polygon class="ch-area" points="${area}"/><line class="ch-axis" x1="${L}" x2="${L}" y1="${T}" y2="${T + ph}"/><line class="ch-axis" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>
-  <polyline class="ch-line" points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}${xs}
+  <polyline class="ch-line" points="${poly}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}${xs}${hits}
   <text class="ch-title" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">${esc(xTitle)}</text>
   ${yT ? `<text class="ch-title" transform="translate(11 ${T + ph / 2}) rotate(-90)" text-anchor="middle">${esc(yT)}</text>` : ""}</svg>`;
 }
@@ -87,11 +98,12 @@ export function weekBars(bars, { yTitle = "Working sets", xTitle = "Week startin
   const bandSvg = band && band[1] > band[0] ? `<rect class="ch-band" x="${L}" y="${y(band[1]).toFixed(1)}" width="${pw}" height="${(y(band[0]) - y(band[1])).toFixed(1)}"><title>${esc(bandLabel)}</title></rect>` : "";
   const cols = bars.map((b, i) => {
     const cx = L + slot * i + slot / 2, h = Math.max(b.value > 0 ? 2 : 0, (b.value / top) * ph);
-    return `<rect class="ch-bar${b.partial ? " partial" : ""}" x="${(cx - bw / 2).toFixed(1)}" y="${(T + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${esc(b.title || `${b.label}: ${b.value}`)}</title></rect>${b.value > 0 ? `<text class="ch-val" x="${cx.toFixed(1)}" y="${(T + ph - h - 4).toFixed(1)}" text-anchor="middle">${b.value}</text>` : ""}`;
+    return `<rect class="ch-bar${b.partial ? " partial" : ""}" data-chart-dot="${i}" x="${(cx - bw / 2).toFixed(1)}" y="${(T + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${esc(b.title || `${b.label}: ${b.value}`)}</title></rect>${b.value > 0 ? `<text class="ch-val" x="${cx.toFixed(1)}" y="${(T + ph - h - 4).toFixed(1)}" text-anchor="middle">${b.value}</text>` : ""}`;
   }).join("");
+  const hits = bars.map((b, i) => { const cx = L + slot * i + slot / 2, h = Math.max(b.value > 0 ? 2 : 0, (b.value / top) * ph); return hitColumn(i, L + slot * i, L + slot * (i + 1), T, T + ph, cx, T + ph - h, b.tip || b.title || `${b.label}: ${b.value}`, b.title || `${b.label}: ${b.value}`); }).join("");
   const xs = labelIndexes(bars.length, 5).map(i => { const cx = L + slot * i + slot / 2; return `<text class="ch-x" x="${cx.toFixed(1)}" y="${T + ph + 16}" text-anchor="middle">${esc(bars[i].label)}</text>`; }).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" class="bars-chart chart" role="img" aria-label="${esc(aria)}">
-  ${grid}${bandSvg}<line class="ch-axis" x1="${L}" x2="${L}" y1="${T}" y2="${T + ph}"/><line class="ch-axis" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${cols}${xs}
+  return `<svg viewBox="0 0 ${W} ${H}" class="bars-chart chart" role="group" aria-label="${esc(aria)}">
+  ${grid}${bandSvg}<line class="ch-axis" x1="${L}" x2="${L}" y1="${T}" y2="${T + ph}"/><line class="ch-axis" x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}"/>${cols}${xs}${hits}
   <text class="ch-title" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">${esc(xTitle)}</text>
   <text class="ch-title" transform="translate(11 ${T + ph / 2}) rotate(-90)" text-anchor="middle">${esc(yTitle)}</text></svg>`;
 }
