@@ -151,3 +151,11 @@ test("idea 45: records and strength rate come first on Progress, and each chart 
   assert.equal(VP.muscleTakeaway("Chest", 8, [6, 10, 20]), "Chest got 8 working sets last week, inside its usual range of 6 to 20.");
   assert.equal(VP.muscleTakeaway("Back", 3, [6, 10, 20]), "Back got 3 working sets last week, below its usual range of 6 to 20.");
 });
+
+test("8.53.0: the floating Resume bar stays off Home and the Workout page, which carry their own End and Resume", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../app.mjs", import.meta.url), "utf8");
+  assert.match(src, /if \(!a \|\| ui\.tab === "workouts" \|\| ui\.tab === "dashboard"\) return "";/);
+  const today = readFileSync(new URL("../today-card.mjs", import.meta.url), "utf8");
+  assert.match(today, /data-act="resumeWorkout"/);
+});

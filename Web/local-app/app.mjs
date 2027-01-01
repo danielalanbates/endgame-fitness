@@ -634,10 +634,11 @@ function stripEdges(strip) {
   const f = stripFades(strip), nav = strip.parentElement;
   nav?.classList.toggle("fade-l", f.left); nav?.classList.toggle("fade-r", f.right);
 }
-/** Persistent Resume Workout bar shown on every page while a workout is open and not currently on screen. */
+/** Persistent Resume Workout bar shown on every page while a workout is open and not currently on screen.
+ *  Home's Today card and the Workout page's own banner already carry End and Resume, so the bar stays off those two (8.53.0). */
 export function resumeBar(t = safeT()) {
   const a = t?.active;
-  if (!a || (ui.tab === "workouts" && !ui.workoutClosed)) return "";
+  if (!a || ui.tab === "workouts" || ui.tab === "dashboard") return "";
   const done = (a.exercises || []).reduce((n, e) => n + (e.sets || []).filter(s => s.completed).length, 0);
   const total = (a.exercises || []).reduce((n, e) => n + (e.skipped ? 0 : (e.sets || []).length), 0);
   const secs = Math.max(0, Math.floor((Date.now() - (a.startedAt || Date.now())) / 1000));
