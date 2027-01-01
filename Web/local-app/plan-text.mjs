@@ -121,6 +121,28 @@ export function inferTracking(name, entry) {
   return "weighted";
 }
 
+/** A rep count written in a drill's name: "Leg Swings (10 each leg)" is 10, "Wall Slides (10)" is 10. */
+export const namedReps = name => { const m = /\((\d{1,3})(?: each (?:side|leg|way|arm))?\)/i.exec(String(name || "")); return m ? Number(m[1]) : null; };
+/** A warm-up drill planned as a minute whose name counts its reps is one set of those reps, not a timed block. */
+export function repCounted(plan) {
+  const n = namedReps(plan?.name);
+  if (n == null || plan.repMin != null || plan.protocol) return plan;
+  const { seconds, ...rest } = plan;
+  return { ...rest, sets: 1, repMin: n, repMax: n, repDrill: true };
+}
+/** How a planned exercise is logged. Anything with reps to count is logged in reps, whatever its name suggests
+ *  ("World's Greatest Stretch 1x5" is five reps, not a hold): only a plan with seconds is timed. */
+export function planTracking(plan, entry) {
+  if (plan.seconds != null) return "timed";
+  if (plan.tracking) return plan.tracking;
+  if (/^(Skill|Rehab):/.test(plan.name)) return "bodyweight";
+  const t = inferTracking(plan.name, entry);
+  if (t !== "timed" || plan.repMin == null) return t;
+  return entry?.equipment && entry.equipment !== "body only" && entry.category !== "stretching" && entry.category !== "cardio" ? "weighted" : "bodyweight";
+}
+/** Counted drills (warm-up drills, stretches done for reps) log reps only: no load column. */
+export const isRepDrill = (plan, entry) => !!plan.repDrill || (plan.seconds == null && !plan.tracking && plan.repMin != null && !/^(Skill|Rehab):/.test(plan.name) && inferTracking(plan.name, entry) === "timed");
+
 /** CatalogProgram.plan(for:scheme:) */
 export function planFor(name, scheme) {
   const parsed = parseTarget(name);

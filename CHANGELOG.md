@@ -5,6 +5,15 @@ All notable changes to WorkoutTracker Enhanced will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.54.1] - 2026-12-31: RIR on every exercise with reps, a set after reopening, PIN wording
+
+### Fixed
+- **RIR everywhere reps are counted**: myo-rep and rest-pause accessories (such as Cable Pushdowns) now rate each set in reps in reserve instead of RPE, and their column reads RIR. Only EMOM, AMRAP, Tabata and chipper blocks keep their own flow.
+- **Warm-up drills that count reps** (Leg Swings 10 each leg, Wall Slides 10, Band Pull-Aparts 15 and the rest) are one set of those reps with a reps box and the RIR control, instead of a one-minute timer rated in RPE. Drills by the clock (easy cardio, build-up efforts) keep their timer and RPE.
+- **Anything planned in reps is logged in reps**: a move whose name reads like a hold or a stretch but is planned as reps (World's Greatest Stretch 1 x 5) gets a reps box and RIR. Mobility, stability, balance and rehab moves with reps rate RIR too; holds by the clock still finish with Log.
+- **Reopening an exercise whose last set was deleted** gives it one set at the planned reps, instead of a row of column headers with nothing under them.
+- **Player PIN**: with no PIN set, the box reads "4-digit PIN", and turning the lock on asks for a PIN instead of saving without one.
+
 ## [8.54.0] - 2026-12-31: GUI batch 5 (quick weight chips, chart point labels, two-column workout on a Mac)
 
 ### Added

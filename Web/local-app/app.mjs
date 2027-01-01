@@ -577,7 +577,7 @@ function playerEditor(s) {
   <h3>Avatar</h3><div class="symgrid">${L.SYMBOLS.map((e, i) => `<button class="${i === sym ? "on" : ""}" data-act="pedSym" data-i="${i}" aria-label="Symbol ${e}">${I(e)}</button>`).join("")}</div>
   <div class="dots">${L.COLOR_ORDER.map((i, n) => `<button class="${i === col ? "on" : ""}" style="--c:${L.COLORS[i]}" data-act="pedCol" data-i="${i}" aria-label="Colour ${n + 1}"></button>`).join("")}</div>
   <label class="toggle"><span>Lock with a PIN</span><input type="checkbox" name="usePin" ${s.usePin ?? !!p?.pinHash ? "checked" : ""}></label>
-  <label class="field pin-new">${p ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+  <label class="field pin-new">${p?.pinHash ? "New PIN (leave empty to keep)" : "4-digit PIN"}<input name="pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
   ${p?.pinHash ? `<label class="field">Current PIN (to change or remove it)<input name="oldPin" inputmode="numeric" maxlength="4" autocomplete="off"></label>` : ""}
   <p class="caption">Optional. Keeps someone else from logging sets as you.</p>
   <footer class="row-end"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="savePlayer" data-id="${p?.id || ""}">${p ? "Save" : "Create"}</button></footer></div></div>`;
@@ -712,9 +712,9 @@ Object.assign(actions, {
   pedCol(el) { Object.assign(ui.sheet, { color: Number(el.dataset.i), draftName: val("pname"), usePin: checked("usePin") }); render(); },
   async savePlayer(el) {
     const id = el.dataset.id || null, name = val("pname").trim(), pin = val("pin"), usePin = checked("usePin"), s = ui.sheet;
-    const err = L.validatePlayerName(store, name, id) || (usePin && (pin || !id) && !/^\d{4}$/.test(pin) ? "A PIN is 4 digits." : null);
-    if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
     const existing = store.players.find(x => x.id === id);
+    const err = L.validatePlayerName(store, name, id) || (usePin && (pin || !existing?.pinHash) && !/^\d{4}$/.test(pin) ? "A PIN is 4 digits." : null); // turning the lock on needs a PIN; an empty box only keeps one that is already set
+    if (err) { Object.assign(s, { error: err, draftName: name, usePin }); return render(); }
     if (existing?.pinHash && (!usePin || pin) && !(await L.pinMatches(existing, val("oldPin")))) { Object.assign(s, { error: "Enter the current PIN to change or remove it.", draftName: name, usePin }); return render(); }
     const symbol = s.symbol ?? existing?.symbol ?? 0, colorIndex = s.color ?? existing?.colorIndex ?? L.DEFAULT_COLOR;
     const avatarEmoji = (s.emoji !== undefined ? s.emoji : existing?.avatarEmoji || "").trim() || null, avatarImg = (s.img !== undefined ? s.img : existing?.avatarImg) || null;
