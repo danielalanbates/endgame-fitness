@@ -1448,7 +1448,8 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
     const w = Math.max(0, X.fromDisplay(typed, unit()));
     s.weight = w; s.tweaked = true;
     // Going up or down: the sets after this one (same exercise, not yet ticked) follow, so one edit is enough.
-    const later = w > 0 ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
+    // Ramp-up sets are the exception: each step has its own weight, so one edit must not flatten the ramp.
+    const later = w > 0 && !e.ramp ? e.sets.filter((x, j) => j > si && !x.completed && x.weight !== w) : [];
     later.forEach(x => { x.weight = w; x.tweaked = true; });
     persist();
     if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} ${disp(w)} ${unit()}`); }
@@ -1457,7 +1458,7 @@ globalThis.__changes = Object.assign(globalThis.__changes || {}, {
   setAssist(el) {
     const [, e, s] = exSet(el), si = Number(el.dataset.si), w = Math.max(0, X.fromDisplay(X.typedNumber(el.value) || 0, unit()));
     s.assistLb = w; s.weight = 0; s.tweaked = true;
-    const later = w > 0 ? e.sets.filter((x, j) => j > si && !x.completed && x.assistLb !== w) : [];
+    const later = w > 0 && !e.ramp ? e.sets.filter((x, j) => j > si && !x.completed && x.assistLb !== w) : [];
     later.forEach(x => { x.assistLb = w; x.weight = 0; x.tweaked = true; });
     e.assistFrom = "set"; rememberSetup(e); persist();
     if (later.length) { render(); note(`${later.length === 1 ? "The next set now uses" : "The next sets now use"} −${disp(w)} ${unit()} of help`); }

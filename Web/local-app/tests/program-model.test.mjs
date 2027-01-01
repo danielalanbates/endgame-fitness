@@ -457,6 +457,29 @@ test("metcon prescriptions: emom rounds, tabata 8x20, amrap logs rounds, myo/res
   assert.equal(rp.sets.length, 3); assert.ok(rp.sets[0].reps >= rp.sets[1].reps);
 });
 
+test("intensifiers keep activation-then-minis when owned weights cap the load", () => {
+  // The rack topping out must not flatten a rest-pause/myo row into straight sets: the protocol IS the progression.
+  const answers = { equipment: "Home Gym", weights: { dumbbell: [5, 10, 15] }, weightsUnit: "lb", age: 35, sex: "male" };
+  const program = { answers, primaryGoal: "Build Muscle", experience: "Intermediate", meso: { loadingWeeks: 3, weeks: [{ rir: 1 }] } };
+  const prev = [{ reps: 17, weight: 30, rir: 1, completed: true }, { reps: 9, weight: 30, rir: 0, completed: true }, { reps: 9, weight: 30, rir: 0, completed: true }];
+  const sessions = [{ id: "s1", date: new Date(NOW - 3 * DAY).toISOString(), programName: "x", exercises: [{ key: "dumbbell curl", name: "Dumbbell Curl", sets: prev }] }];
+  const ex = { name: "Dumbbell Curl", key: "dumbbell curl", baseName: "Dumbbell Curl", kind: "lift", tracking: "weighted", implement: "dumbbell", protocol: "restpause", activation: 17, miniSets: 2, miniReps: 9, targetSets: 3, baseSets: 3, targetRepMin: null, targetRepMax: null, targetRir: 1 };
+  const rx = PM.prescribeSets(ex, program, { week: 1, rir: 1 }, { sessions, profile: {}, unit: "lb", now: NOW });
+  assert.deepEqual(rx.sets.map(s => s.weight), [15, 15, 15], "snapped to the heaviest owned dumbbell");
+  assert.equal(rx.sets.length, 3);
+  assert.ok(rx.sets[0].reps >= 17 && rx.sets[0].reps <= 21, `activation set, got ${rx.sets[0].reps}`);
+  assert.deepEqual([rx.sets[1].reps, rx.sets[2].reps], [9, 9], "mini-sets stay small");
+  assert.match(rx.note, /rest 20 seconds/, "the intensifier note stands, not the outgrown note");
+  const myoPrev = [{ reps: 10, weight: 30, rir: 1, completed: true }, { reps: 5, weight: 30, rir: 0, completed: true }, { reps: 5, weight: 30, rir: 0, completed: true }];
+  const myoSessions = [{ id: "s2", date: new Date(NOW - 3 * DAY).toISOString(), programName: "x", exercises: [{ key: "dumbbell curl", name: "Dumbbell Curl", sets: myoPrev }] }];
+  const myo = { ...ex, protocol: "myo", activation: 10, miniSets: 2, miniReps: 5 };
+  const mrx = PM.prescribeSets(myo, program, { week: 1, rir: 1 }, { sessions: myoSessions, profile: {}, unit: "lb", now: NOW });
+  assert.deepEqual(mrx.sets.map(s => s.weight), [15, 15, 15]);
+  assert.equal(mrx.sets.length, 3);
+  assert.ok(mrx.sets[0].reps >= 10 && mrx.sets[0].reps <= 14, `myo activation set, got ${mrx.sets[0].reps}`);
+  assert.deepEqual([mrx.sets[1].reps, mrx.sets[2].reps], [5, 5], "myo minis stay small");
+});
+
 test("chipper prescription: one row per movement, for time", () => {
   const rx = PM.prescribeSets({ kind: "metcon", protocol: "chipper", minutes: 15, rounds: 1, restSecs: 60, movements: [{ name: "Pushups", reps: 20 }, { name: "Bodyweight Squats", reps: 30 }] }, null, {}, {});
   assert.equal(rx.sets.length, 2);
