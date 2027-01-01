@@ -15,6 +15,17 @@ export function typedSeconds(text) {
   if (p.length > 3 || p.some(x => !/^\d+(\.\d+)?$/.test(x))) return NaN;
   return Math.round(p.reduce((n, x) => n * 60 + Number(x), 0));
 }
+/** A time on screen: "4:05" under an hour, "1:05:00" from an hour up (so typed hours are shown, not folded into minutes). */
+export function clockText(secs) {
+  const s = Math.max(0, Math.round(Number(secs) || 0)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const pad = n => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+}
+/** Seconds a workout's timed blocks took, from the sets the player completed: the time they typed in, whether or not they timed it live. */
+export function loggedSeconds(exercises) {
+  return (exercises || []).filter(e => e.tracking === "timed")
+    .reduce((n, e) => n + (e.sets || []).filter(s => s.completed !== false).reduce((m, s) => m + (Number(s.durationSecs) || 0), 0), 0);
+}
 /** The empty bar in pounds: 45 lb, or 20 kg for a kilogram player. */
 export const barLb = unit => (unit === "kg" ? 20 * LB_PER_KG : 45);
 export const fmtWeight = (lb, unit) => { const v = toDisplay(lb, unit); return (Math.round(v * 10) / 10).toLocaleString("en-US") + " " + unit; };
