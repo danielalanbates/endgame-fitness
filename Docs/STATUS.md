@@ -3,7 +3,33 @@
 Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.
 Website: https://endgamefitness.app/ · Support: help@batesai.org
 
-Updated December 29, 2026.
+Updated December 31, 2026.
+
+## 2026-12-31: GUI batch 4 and a test mode for draft builds (8.53.0)
+
+What changed is in CHANGELOG [8.53.0]. Ideas 10, 14, 24, 26, 29, 39, 40, 43, 44 and 45 from Docs/GUI_IDEAS.md are built.
+
+### Layout checks (cloud headless browser, draft build with ?testmode=1)
+
+| Layout | Browser size | What was tapped through |
+|---|---|---|
+| Mac | 1440x900 | Home, Settings side index, Workout page, finish flow and summary card, Progress |
+| Phone portrait | 500x992 (approximate; a real phone is about 390x844) | Home, Train sub-tabs, Finish the Rest, delete last set with Undo card, Settings, player sheet, PIN box, Nutrition |
+| Phone landscape | 844x600 (approximate; a real phone is about 844x390) | Home, finish flow, Settings, Nutrition, Resume bar placement |
+
+- The browser can't go narrower than 500 px or shorter than 600 px, so both phone sizes are approximate. No physical phone or Mac was used.
+- Swipe between days is covered by unit tests only; the headless browser can't do a touch swipe.
+- The Undo button on the delete-set card was seen but not pressed: it closes after a few seconds, faster than a browser round trip. Unit tests cover it.
+- The safety terms were never accepted. Home shows the "Our terms changed" banner in test mode, as intended.
+- Test mode only runs on a *.endgame-fitness-app.pages.dev draft address with ?testmode=1. It must be checked on endgamefitness.app after release.
+
+### Seen during checks, not changed in this batch
+
+- Cable Pushdowns (myo-rep) shows an RPE stepper and a DONE column though it has reps. Daniel's rule is RIR for every exercise with reps.
+- Reopening an exercise whose last set was deleted shows column headers with no rows until Add Set is pressed.
+- The player sheet reads "New PIN (leave empty to keep)" even when no PIN is set yet.
+- Confetti shows on a partly done save.
+- The finish dialog counted 15 planned sets while the day badge counted 17 on a chained day.
 
 ## 2026-12-29: Logged amounts edit in place, banned foods log with a warning, Finish sticks (8.50.0)
 

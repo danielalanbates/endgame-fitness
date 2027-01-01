@@ -21,9 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Shimmer instead of Loading…** (idea 39) and **one empty-state pattern** (idea 40) in `core.mjs`.
 - **Segmented buttons** (idea 43) for short choices in programming and nutrition settings.
 - **Progress order** (idea 45): records and strength rate come right after the total, before the weekly recap.
+- **Resume bar**: the floating Active workout bar stays off Home and the Workout page, which already carry End and Resume. On a landscape phone it had covered the Today card's buttons.
 
 ### Checked
-- 1550 tests pass (13 new in `tests/gui-batch-4.test.mjs`). Layout checks on the draft build are listed in `Docs/STATUS.md`.
+- 1551 tests pass (14 new in `tests/gui-batch-4.test.mjs`). Layout checks on the draft build are listed in `Docs/STATUS.md`.
 
 ## [8.21.0] - 2026-12-26: Home screen endgame goal countdown and historical athlete percentile standing
 

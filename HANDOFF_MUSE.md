@@ -28,6 +28,8 @@ profile. It skips setup with a sample player, 12 workouts and 3 sample friends (
 checked without signing in. The safety terms stay unaccepted on purpose: accepting them is the person's own step.
 `test-mode.mjs` refuses every other address, so it can't switch on at endgamefitness.app; `tests/gui-batch-4.test.mjs` pins that.
 
+The floating Resume bar (`resumeBar` in `app.mjs`) shows on every page except Home and the Workout page, which carry their own End and Resume.
+
 ## 2. Ship a change
 
 | Step | Do |
