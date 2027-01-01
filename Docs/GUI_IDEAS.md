@@ -36,7 +36,7 @@ Size: S = an hour or two, M = a day, L = several days. Status: done in a release
 | 22 | Keep a set's delete cross away from Log (edit mode or long press) | M | Covered on main by 8.46.0 (batch 3 PR #218 closed as superseded) |
 | 23 | Workout header actions (Warm-ups done, Fold done, layout) into one menu | S | Done 8.16.0 |
 | 24 | Rest timer as a pill pinned above the tab bar | M | Done 8.53.0 (phone layout: fixed pill above the tab bar) |
-| 25 | Quick weight chips (−5, −2.5, +2.5, +5) on a focused weight box | L | Batch 5 |
+| 25 | Quick weight chips (−5, −2.5, +2.5, +5) on a focused weight box | L | Done 8.54.0 (`weight-chips.mjs`; kg steps −2.5, −1, +1, +2.5; later sets follow) |
 | 26 | Cleaner finish summary on one card with one Done | M | Done 8.53.0 (`.fin-card`, one Done) |
 | 27 | Type scale: 63 font sizes down to 7 tokens | M | Covered on main by 8.46.0 (batch 3 PR #218 closed as superseded) |
 | 28 | Corner radius tokens (about 12 radii down to 4) | S | Covered on main by 8.46.0 (batch 3 PR #218 closed as superseded) |
@@ -57,11 +57,11 @@ Size: S = an hour or two, M = a day, L = several days. Status: done in a release
 | 43 | Segmented buttons instead of drop-downs for short choices (RIR keeps its stepper) | M | Done 8.53.0 (programming and nutrition settings with 2 to 4 short options) |
 | 44 | Friends rows: badge, last workout, a ring when they trained today | M | Done 8.53.0 (`friend-row.mjs`; server sends `lastAt`) |
 | 45 | Progress: records and strength rate first, one takeaway line per chart | M | Done 8.53.0 (records and rate first; takeaway lines on max, muscle, volume, rate, consistency) |
-| 46 | Tap a chart point to see value and date | M | Batch 5 |
+| 46 | Tap a chart point to see value and date | M | Done 8.54.0 (`chart-tip.mjs`; max, volume and weekly sets charts; Tab and Esc too) |
 | 47 | Rep up/down arrows as 44 px targets | S | Done 8.16.0 (24 px wide with a taller touch area; 44 px does not fit the reps box) |
 | 48 | Every new motion respects Reduce Motion | S | Each batch (8.15.0: the progress bars; 8.16.0: the pressed look; 8.53.0: shimmer, Settings jump and flash) |
 | 49 | Names for every icon-only button; rest timer announces its end | S | Done 8.16.0 (rest end already spoken) |
-| 50 | Mac workout in two columns: list left, current exercise large right | L | Batch 5 |
+| 50 | Mac workout in two columns: list left, current exercise large right | L | Done 8.54.0 (`wk-outline.mjs`; 1200 px and wider; current exercise marked in both) |
 
 ## How it was checked
 

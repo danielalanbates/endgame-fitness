@@ -41,6 +41,8 @@ import * as FL from "./fatigue-limiters.mjs";
 import * as JOY from "./joy.mjs";
 import * as TM from "./test-mode.mjs";
 import { installDaySwipe } from "./day-swipe.mjs";
+import { installWeightChips } from "./weight-chips.mjs";
+import { installChartTips } from "./chart-tip.mjs";
 import { onboardingGoalStep, onboardingNeedsStep, onboardingNeedsAnything, goalPromptCard, goalNeedsCard, goalSetupSheet, goalLevelUpSheet, goalAchievedSheet, goalProgressCheck } from "./views-goal-setup.mjs";
 
 export const COPYRIGHT = "Copyright © 2026 Daniel Bates / Bates LLC. All rights reserved.";
@@ -1072,6 +1074,8 @@ function boot() {
   document.addEventListener("input", onInput);
   document.addEventListener("contextmenu", onContext);
   installDaySwipe(document); // idea 14: swipe the day card on a phone (the arrows stay)
+  installWeightChips(document); // idea 25: a chip press keeps the weight box focused
+  installChartTips(document); // idea 46: tap a chart point for its date and value
   // A Google picture that won't load (expired address, offline, blocked): drop it so the player's own picture shows,
   // and don't ask for it again this visit.
   document.addEventListener("error", e => { const im = e.target; if (im?.classList?.contains("gpic")) { (ui.failedPictures ||= new Set()).add(im.getAttribute("src")); im.remove(); } }, true);

@@ -5,6 +5,28 @@ Website: https://endgamefitness.app/ · Support: help@batesai.org
 
 Updated December 31, 2026.
 
+## 2026-12-31: GUI batch 5 (8.54.0)
+
+What changed is in CHANGELOG [8.54.0]. Ideas 25 (quick weight chips), 46 (tap a chart point) and 50 (two-column workout on a Mac) from Docs/GUI_IDEAS.md are built.
+
+### Layout checks (cloud headless browser, draft build with ?testmode=1)
+
+| Layout | Browser size | What was tapped through |
+|---|---|---|
+| Mac | 1440x900 | Workout: two-column list with the current exercise marked, a list name scrolls to and flashes its card; weight chips +5 on Cable Flyes (20 to 25, set 2 followed, box kept focus). Progress: est. max point label opens, same point closes it; weekly sets bar label |
+| Phone portrait | 500x992 (approximate; a real phone is about 390x844) | Workout: no side list, one column; weight chips -2.5 (25 to 22.5, set 2 followed, box kept focus). Progress: right-edge point label stays on screen, a tap outside closes it |
+| Phone landscape | 844x600 (approximate; a real phone is about 844x390) | Workout: no side list; chips on a box near the top sat under the sticky page bar, fixed (see below) and checked again. Progress: left-edge volume point label stays on screen |
+
+- The browser can't go narrower than 500 px or shorter than 600 px, so both phone sizes are approximate. No physical phone or Mac was used.
+- Found in landscape: a weight box just under the sticky page bar opened its chips behind the bar. `revealChips` in `weight-chips.mjs` now scrolls just enough to show them.
+- Whether a chip press keeps the keyboard up on iOS Safari and Android Chrome is not checked: the chips stop the press from taking focus (mousedown preventDefault), which desktop Chrome honours.
+- The safety terms were never accepted. Test mode shows the "Our terms changed" banner, as intended.
+- The est. max caption no longer adds a "tap a point" line: no how-to notes in the GUI.
+
+### Seen during checks, not changed in this batch
+
+- Cable Pushdowns (myo-rep) still shows RPE and Done columns, and the warm-up timed items show "Log · RPE 5". Daniel's rule is RIR for every exercise with reps.
+
 ## 2026-12-31: GUI batch 4 and a test mode for draft builds (8.53.0)
 
 What changed is in CHANGELOG [8.53.0]. Ideas 10, 14, 24, 26, 29, 39, 40, 43, 44 and 45 from Docs/GUI_IDEAS.md are built.

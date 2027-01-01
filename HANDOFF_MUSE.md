@@ -30,6 +30,16 @@ checked without signing in. The safety terms stay unaccepted on purpose: accepti
 
 The floating Resume bar (`resumeBar` in `app.mjs`) shows on every page except Home and the Workout page, which carry their own End and Resume.
 
+## Workout and chart helpers (8.54.0)
+
+| Module | What it does | Wired in |
+|---|---|---|
+| `weight-chips.mjs` | −/+ chips above a focused weight box; `applyWeight` in `views-train.mjs` makes later unticked sets follow (not ramps) | `weightCell`, action `weightStep`, `installWeightChips` in `app.mjs` |
+| `chart-tip.mjs` | Tall invisible `.ch-hit` columns in `lineChart` and `weekBars` carry `data-tip`; tap, Tab or focus shows a label | `installChartTips` in `app.mjs` |
+| `wk-outline.mjs` | Sticky exercise list beside the cards at 1200 px and wider; `jumpEx` scrolls to a card | `activeWorkout` in `views-train.mjs` |
+
+Keep the chart hit targets as rects: `tests/workout-polish.test.mjs` counts the circles in a chart.
+
 ## 2. Ship a change
 
 | Step | Do |

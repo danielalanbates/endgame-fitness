@@ -129,6 +129,9 @@ The Forge layer is the block "===== Forge design system (7.56.0) =====" near the
 - Rest pill (8.53.0): in the phone layout the running timer is a round-ended bar fixed just above the tab bar.
 - Short choices (8.53.0): 2 to 4 short options are segmented buttons (`.seg`), longer lists keep the drop-down; RIR keeps its stepper.
 - Test bar (8.53.0, `.test-bar`): dashed strip on draft builds in test mode only.
+- Weight chips (8.54.0, `.wchips` in `weight-chips.mjs`): four chips above a focused weight box, 44×40 px, out of the Tab order; shown only while the box has focus.
+- Chart label (8.54.0, `.ch-tipbox` in `chart-tip.mjs`): a text-coloured rounded label with the background colour for its words, kept inside the chart, above the point unless there's no room. The tapped dot or bar gets an outline.
+- Workout list (8.54.0, `.wk-outline` in `wk-outline.mjs`): at 1200 px wide and 560 px tall or more, a sticky 236 px list beside the cards; the current exercise has an accent dot and an inset accent edge on its card.
 - Pressed look (8.16.0): buttons and menu rows shrink a touch when pressed, or darken under Reduce Motion.
 
 ## Voice
