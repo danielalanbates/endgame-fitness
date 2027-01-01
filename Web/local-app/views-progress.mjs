@@ -70,7 +70,7 @@ export function maxCard(t = T()) {
   ${takeaway(`${pick.name}: ${gain > 0 ? `up ${fmt(Math.round(gain * 10) / 10)} ${u}` : gain < 0 ? `down ${fmt(Math.round(-gain * 10) / 10)} ${u}` : "level"} since ${day(pts[0].at)}, best ${fmt(disp(pick.best))} ${u}.`)}
   <div class="max-head"><div><small>Best</small><b>${fmt(disp(pick.best))} ${u}</b></div><div><small>Since ${day(pts[0].at)}</small><b class="${gain > 0 ? "rc-up" : ""}">${gain > 0 ? "+" : ""}${fmt(Math.round(gain * 10) / 10)} ${u}</b></div><div><small>Sessions</small><b>${pick.exposures}</b></div></div>
   ${CH.lineChart(points, { unit: u, yTitle: `Est. 1-rep max (${u})`, xTitle: pts.length < pick.exposures ? `Workout date (latest ${pts.length})` : "Workout date", aria: `Estimated 1-rep max for ${pick.name} over time`, fromZero: false, markLabel: "new record" })}
-  <p class="caption">Estimated from your best set each workout. Rings mark new records. Tap a point for its date and value.</p></section>`;
+  <p class="caption">Estimated from your best set each workout. Rings mark new records.</p></section>`;
 }
 
 /** Working sets per week for one muscle group, with its usual productive range shaded. */
