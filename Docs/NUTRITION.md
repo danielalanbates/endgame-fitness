@@ -22,6 +22,10 @@ nutrition block, and blocks run in training mesocycles.
 
 Rules and sources: [NUTRITION_SCIENCE.md](NUTRITION_SCIENCE.md).
 
+## Diary rows
+
+One row per food per meal. Search, a planned food, a saved meal, a copied meal and the whole day all add to the row for that food in that meal. Adding a food again grows that row: its grams and nutrients add up, and the row reads in grams. A planned food leaves the plan when it is logged. Rows saved before this rule are added up once when the day opens, and the day's totals do not change. The rule lives in `addDiaryRow` and `consolidateDiary` (`nutrition.mjs`); its tests are in `tests/diary-rows.test.mjs`.
+
 ## Bringing a Portion Daily diary across
 
 The diary lives in the browser under batesai.org, which this app (endgamefitness.app) cannot read.
