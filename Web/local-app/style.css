@@ -1944,7 +1944,8 @@ html:has(.sheet-wrap), html:has(.alert-wrap) { overflow: hidden; }
 .friend-last .ico { vertical-align: -2px; }
 /* Idea 26: the finish summary is one card with one Done. */
 .fin-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--sp-4); background: var(--panel-2); border: 1px solid var(--line); }
-.fin-card .congrats { margin: 0; } .fin-card .stats3 { margin: 0; }
+.fin-card .congrats { margin: 0; } .fin-card .stats3 { margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fin-card .stats3 .stat:last-child:nth-child(odd) { grid-column: auto; }
 .fin-more { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
 .fin-more > * { margin: 0; }
 .fin-row { display: flex; align-items: flex-start; gap: var(--sp-2); }
