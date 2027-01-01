@@ -213,6 +213,7 @@ const FEATURES = [
   ["stopwatch", "Every timer", "Rest, Tabata and work timers that keep running while you lift."],
   ["scale", "Calculators", "Plates, one-rep max, energy needs and macros."],
   ["chart", "Progress you can see", "Records, weekly sets per muscle, strength rate and a 12-month calendar."],
+  ["plate", "Food diary", "Thousands of foods with calories and macros against your targets, plus a guided meal plan."],
   ["heart", "Live heart rate", "Pair a Bluetooth strap in Chrome, on a computer or Android."],
   ["bolt", "Works with no signal", "Add it to your home screen and train in the gym basement."],
   ["people", "Household players", "Share one device; each person gets a hero, with a PIN if wanted."],
