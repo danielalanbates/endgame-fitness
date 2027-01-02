@@ -18,7 +18,7 @@ import { DIET_STYLES, waterWhy, waterContextFor } from "./diet-targets.mjs";
 import * as DB from "./diet-body.mjs";
 import { ACTIVITY_LEVELS } from "./diet-energy.mjs";
 import { dayKey as engineDay } from "./diet-dates.mjs";
-import { loadGeneric, searchFull, genericLoaded, consolidateFoods, datasetTier } from "./diet-food-search.mjs";
+import { loadGeneric, searchFull, genericLoaded, consolidateFoods, datasetTier, usedFirst } from "./diet-food-search.mjs";
 import { G_PER_OZ, LB_PER_KG, ML_PER_FLOZ } from "./diet-units.mjs";
 import { normalizeAnswers, trainingDays } from "./program-generator.mjs";
 import { mesoPosition } from "./program-model.mjs";
@@ -1220,7 +1220,8 @@ Object.assign(actions, {
         ...(f.pureFiber ? { pureFiber: true } : {}),
         fiber: 0, ...f.per100, portions: f.portions,
       }));
-      const combined = consolidateFoods([...own, ...tables]).slice(0, 25);
+      // Foods already logged come first (most recent, then most used), before the list is cut to 25.
+      const combined = usedFirst(consolidateFoods([...own, ...tables]), d.log).slice(0, 25);
       ui.nutritionFound = combined;
       ui.nutritionRead = full.corrected && tables.some(f => !f.partial) ? full.corrected : null;
       ui.nutritionSearch = combined.map(food => ({ food, check: N.checkFood(food, s) }));

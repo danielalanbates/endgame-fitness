@@ -799,6 +799,41 @@ export function recentToFood(r) {
   };
 }
 
+/** How often and how recently each food was logged: Map of "id:<foodId>" or "name:<name>" to { last, count }, where
+ *  `last` is the latest date (YYYY-MM-DD) and `count` the number of log rows. Entries without a foodId count by name. */
+export function usageOf(log) {
+  const use = new Map();
+  const add = (key, date) => {
+    const u = use.get(key) || { last: '', count: 0 };
+    u.count += 1;
+    if (date > u.last) u.last = date;
+    use.set(key, u);
+  };
+  for (const [date, rows] of Object.entries(log || {})) {
+    for (const e of rows || []) {
+      if (!e) continue;
+      if (e.foodId != null && e.foodId !== '') add(`id:${e.foodId}`, date);
+      else if (e.name) add(`name:${String(e.name).trim().toLowerCase()}`, date);
+    }
+  }
+  return use;
+}
+
+/** Foods the player has logged before move to the top of a search: most recently used first, then most used. Every
+ *  other food keeps its place. Part matches (`partial`) never move, since they answer only some of the query's words. */
+export function usedFirst(foods, log) {
+  const use = usageOf(log);
+  if (!use.size) return foods;
+  const usageFor = f => (f.id != null ? use.get(`id:${f.id}`) : null) || use.get(`name:${String(f.name || '').trim().toLowerCase()}`) || null;
+  const used = [], rest = [];
+  foods.forEach((f, i) => {
+    const u = f.partial ? null : usageFor(f);
+    if (u) used.push({ f, i, u }); else rest.push(f);
+  });
+  used.sort((a, b) => (b.u.last > a.u.last ? 1 : b.u.last < a.u.last ? -1 : (b.u.count - a.u.count) || (a.i - b.i)));
+  return [...used.map(x => x.f), ...rest];
+}
+
 /** Merge result lists, dropping repeats of the same food (by id, else by name + brand + kcal). */
 export function mergeResults(...lists) {
   const seen = new Set();
